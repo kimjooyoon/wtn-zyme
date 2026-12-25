@@ -1,0 +1,380 @@
+use serde_json::{Value, json};
+use std::{collections::HashMap, rc::Rc};
+
+pub type Fault = (u32, usize);
+type R<T> = Result<T, Fault>;
+pub const LIMIT: usize = 65535;
+#[derive(Clone)]
+enum Item {
+    N(usize),
+    B(usize),
+    S(Rc<str>),
+    Q(Rc<[u8]>),
+}
+use Item::*;
+#[derive(Hash, Eq, PartialEq, Clone, Copy)]
+struct Op(u8, u64, u64);
+#[derive(Default)]
+struct Builder {
+    stack: Vec<Item>,
+    code: Vec<Op>,
+    ids: HashMap<Op, usize>,
+    reads: Vec<String>,
+    queries: HashMap<String, usize>,
+    outputs: Vec<[usize; 3]>,
+    pool: Vec<Vec<u8>>,
+    work: usize,
+}
+pub struct Plan {
+    reads: Vec<String>,
+    code: Vec<Op>,
+    outputs: Vec<[usize; 3]>,
+    pool: Vec<Vec<u8>>,
+}
+impl Builder {
+    fn node(&mut self, op: Op) -> usize {
+        *self.ids.entry(op).or_insert_with(|| {
+            self.code.push(op);
+            self.code.len() - 1
+        })
+    }
+    fn lit(&mut self, x: u64) {
+        let i = self.node(Op(1, x, 0));
+        self.stack.push(N(i))
+    }
+    fn expand(&mut self, src: &[u8], depth: usize, origin: usize) -> R<()> {
+        if self.work > 1 << 20 || depth > 32 {
+            return Err((4, origin));
+        }
+        let mut pc = 0;
+        while pc < src.len() {
+            let at = if depth == 0 { pc } else { origin };
+            let op = src[pc];
+            pc += 1;
+            let mut take = |n: usize| {
+                let s = src.get(pc..pc + n).ok_or((1, at))?;
+                pc += n;
+                Ok(s)
+            };
+            self.work += 1;
+            if self.work > 1 << 20
+                || self.code.len() >= LIMIT
+                || self.stack.len() >= 4096
+                || self.outputs.len() >= 4096
+            {
+                return Err((4, at));
+            }
+            macro_rules! pop {
+                () => {
+                    self.stack.pop().ok_or((2, at))?
+                };
+                ($t:ident) => {
+                    match pop!() {
+                        $t(x) => x,
+                        _ => return Err((3, at)),
+                    }
+                };
+            }
+            match op {
+                1 => self.lit(u64::from_le_bytes(take(8)?.try_into().unwrap())),
+                2 => {
+                    let n = take(1)?[0] as usize;
+                    let s = std::str::from_utf8(take(n)?).map_err(|_| (5, at))?;
+                    if s.is_empty()
+                        || s.chars()
+                            .any(|c| c.is_control() || c.is_whitespace() || "#\"'\\ ".contains(c))
+                    {
+                        return Err((5, at));
+                    }
+                    self.stack.push(S(s.into()));
+                    self.work += n;
+                }
+                3 => {
+                    let n = u16::from_le_bytes(take(2)?.try_into().unwrap()) as usize;
+                    self.stack.push(Q(take(n)?.into()));
+                    self.work += n;
+                }
+                4 => {
+                    let a = self.stack.last().ok_or((2, at))?.clone();
+                    self.stack.push(a)
+                }
+                5 => {
+                    let b = pop!();
+                    let a = pop!();
+                    self.stack.extend([b, a])
+                }
+                6 => {
+                    pop!();
+                }
+                7 => {
+                    let q = pop!(Q);
+                    self.expand(&q, depth + 1, at)?;
+                }
+                8 => {
+                    let b = pop!(Q);
+                    let a = pop!(Q);
+                    let n = a.len() + b.len();
+                    self.work += n;
+                    if n > LIMIT {
+                        return Err((4, at));
+                    }
+                    self.stack.push(Q([&*a, &*b].concat().into()))
+                }
+                9 => {
+                    let q = pop!(Q);
+                    let i = pop!(N);
+                    let Op(1, n, _) = self.code[i] else {
+                        return Err((6, at));
+                    };
+                    if n > 4096 {
+                        return Err((4, at));
+                    }
+                    for _ in 0..n {
+                        self.work += 1;
+                        self.expand(&q, depth + 1, at)?;
+                    }
+                }
+                16..=18 => {
+                    let line = match op {
+                        16 => format!("balance {}", pop!(S)),
+                        17 => format!("offers {}", pop!(S)),
+                        _ => "phase_totals".into(),
+                    };
+                    if self.reads.len() >= 4096 && !self.queries.contains_key(&line) {
+                        return Err((4, at));
+                    }
+                    let k = *self.queries.entry(line.clone()).or_insert_with(|| {
+                        self.reads.push(line);
+                        self.reads.len() - 1
+                    });
+                    let i = self.node(Op(op, k as u64, 0));
+                    self.stack.push(N(i))
+                }
+                32..=35 => {
+                    let b = pop!(N);
+                    let a = pop!(N);
+                    if let (Op(1, x, _), Op(1, y, _)) = (self.code[a], self.code[b])
+                        && op != 35
+                    {
+                        self.lit(calc(op, x, y).ok_or((7, at))?)
+                    } else {
+                        let i = self.node(Op(op, a as u64, b as u64));
+                        self.stack.push(if op == 35 { B(i) } else { N(i) })
+                    }
+                }
+                48 => {
+                    let i = pop!(N);
+                    self.outputs.push([0, i, 0])
+                }
+                49 => {
+                    let f = pop!(Q);
+                    let t = pop!(Q);
+                    let i = pop!(B);
+                    self.work += t.len() + f.len();
+                    if self.work > 1 << 20 {
+                        return Err((4, at));
+                    }
+                    self.outputs.push([1, i, self.pool.len()]);
+                    self.pool.extend([t.to_vec(), f.to_vec()]);
+                }
+                50 => {
+                    let q = pop!(Q);
+                    self.work += q.len();
+                    if self.work > 1 << 20 {
+                        return Err((4, at));
+                    }
+                    self.outputs.push([2, 0, self.pool.len()]);
+                    self.pool.push(q.to_vec())
+                }
+                128..=255 => self.lit((op - 128) as u64),
+                _ => return Err((0, at)),
+            }
+        }
+        Ok(())
+    }
+}
+fn calc(op: u8, x: u64, y: u64) -> Option<u64> {
+    match op {
+        32 => x.checked_add(y),
+        33 => x.checked_sub(y),
+        34 => x.checked_mul(y),
+        35 => Some((x >= y) as u64),
+        _ => None,
+    }
+}
+pub fn compile(src: &[u8]) -> R<Plan> {
+    let mut fuel = 1 << 20;
+    build(src, &mut fuel)
+}
+fn build(src: &[u8], fuel: &mut usize) -> R<Plan> {
+    if src.len() > LIMIT {
+        return Err((4, LIMIT));
+    }
+    let mut b = Builder::default();
+    b.expand(src, 0, 0)?;
+    *fuel = fuel.checked_sub(b.work).ok_or((4, src.len()))?;
+    if !b.stack.is_empty() || b.outputs.is_empty() {
+        return Err((8, src.len()));
+    }
+    let mut live = vec![false; b.code.len()];
+    for &[tag, id, _] in &b.outputs {
+        if tag != 2 {
+            live[id] = true
+        }
+    }
+    for (i, &Op(op, a, c)) in b.code.iter().enumerate().rev() {
+        if live[i] && op >= 32 {
+            live[a as usize] = true;
+            live[c as usize] = true;
+        }
+    }
+    let mut remap = vec![0; b.code.len()];
+    let mut reads = Vec::new();
+    let mut code = Vec::new();
+    for (i, Op(op, a, c)) in b.code.into_iter().enumerate() {
+        if !live[i] {
+            continue;
+        }
+        remap[i] = code.len();
+        code.push(match op {
+            16..=18 => {
+                reads.push(std::mem::take(&mut b.reads[a as usize]));
+                Op(op, reads.len() as u64 - 1, 0)
+            }
+            32..=35 => Op(op, remap[a as usize] as u64, remap[c as usize] as u64),
+            _ => Op(op, a, c),
+        });
+    }
+    for [tag, id, _] in &mut b.outputs {
+        if *tag != 2 {
+            *id = remap[*id]
+        }
+    }
+    Ok(Plan {
+        reads,
+        code,
+        outputs: b.outputs,
+        pool: b.pool,
+    })
+}
+impl Plan {
+    pub fn reads(&self) -> &[String] {
+        &self.reads
+    }
+    pub fn artifact(&self) -> Value {
+        json!([
+            1,
+            self.reads,
+            self.code
+                .iter()
+                .map(|&Op(o, a, b)| (o, a, b))
+                .collect::<Vec<_>>(),
+            self.outputs,
+            self.pool
+        ])
+    }
+    pub fn eval(&self, answers: &[Value]) -> R<Vec<Value>> {
+        if answers.len() != self.reads.len() {
+            return Err((9, answers.len()));
+        }
+        let mut regs = Vec::with_capacity(self.code.len());
+        for &Op(op, a, b) in &self.code {
+            let k = a as usize;
+            let x = match op {
+                1 => a,
+                16..=18 => {
+                    let v = &answers[k];
+                    if v.get("error").is_some() {
+                        return Err((10, k));
+                    }
+                    match op {
+                        16 if v["who"].as_str() == self.reads[k].strip_prefix("balance ") => {
+                            v["has"].as_u64()
+                        }
+                        17 => v.as_array().map(|a| a.len() as u64),
+                        18 => v["day"].as_u64(),
+                        _ => None,
+                    }
+                    .ok_or((10, k))?
+                }
+                _ => calc(op, regs[k], regs[b as usize]).ok_or((7, regs.len()))?,
+            };
+            regs.push(x)
+        }
+        let mut fuel = 1 << 20;
+        self.outputs
+            .iter()
+            .map(|&[tag, i, p]| {
+                if tag == 2 {
+                    Ok(json!([2, build(&self.pool[p], &mut fuel)?.artifact()]))
+                } else if tag == 0 {
+                    Ok(json!([0, regs[i]]))
+                } else {
+                    let next = &self.pool[p + usize::from(regs[i] == 0)];
+                    build(next, &mut fuel)?;
+                    Ok(json!([1, next]))
+                }
+            })
+            .collect()
+    }
+}
+pub fn frontier(src: &[u8]) -> R<Value> {
+    if src.len() > LIMIT {
+        return Err((4, LIMIT));
+    }
+    let mut b = Builder::default();
+    b.expand(src, 0, 0)?;
+    let tags: Vec<u8> = b
+        .stack
+        .iter()
+        .map(|x| match x {
+            N(_) => 1,
+            S(_) => 2,
+            Q(_) => 3,
+            B(_) => 4,
+        })
+        .collect();
+    let mut ops = vec![1, 2, 3, 18, 128];
+    if !tags.is_empty() {
+        ops.extend([4, 6]);
+    }
+    if tags.len() >= 2 {
+        ops.push(5);
+    }
+    if tags.ends_with(&[2]) {
+        ops.extend([16, 17]);
+    }
+    if tags.ends_with(&[1]) {
+        ops.push(48);
+    }
+    if tags.ends_with(&[1, 1]) {
+        ops.extend(32..=35);
+    }
+    if tags.ends_with(&[3]) {
+        ops.extend([7, 50]);
+    }
+    if tags.ends_with(&[3, 3]) {
+        ops.push(8);
+    }
+    if tags.ends_with(&[4, 3, 3]) {
+        ops.push(49);
+    }
+    if let [.., N(i), Q(_)] = b.stack.as_slice()
+        && matches!(b.code[*i], Op(1, 0..=4096, _))
+    {
+        ops.push(9);
+    }
+    if src.len() == LIMIT
+        || tags.len() >= 4096
+        || b.outputs.len() >= 4096
+        || b.code.len() >= LIMIT
+        || b.work >= 1 << 20
+    {
+        ops.clear()
+    }
+    Ok(json!([
+        tags,
+        ops,
+        tags.is_empty() && !b.outputs.is_empty() && b.work <= 1 << 20
+    ]))
+}

@@ -1,0 +1,1 @@
+{"v":1,"entry":"README.md","md":"application/json","source":"application/octet-stream","invariants":["deterministic","bounded-expansion","read-only","typed-stack","no-auto-dispatch"],"checks":[["cargo","fmt","--check"],["cargo","clippy","--locked","--all-targets","--","-D","warnings"],["cargo","test","--locked"]]}
