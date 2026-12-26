@@ -547,6 +547,7 @@ def metrics(reports):
 
 def attach(records):
     import selection
+    import verify_indexed
     import verify_rank
 
     summary, result, pages, reports = verify()
@@ -569,6 +570,7 @@ def attach(records):
         "measure10": metrics(reports),
         "selected": selection.attach(records, workload, frame),
         "ranked": verify_rank.attach(records, frame, workload),
+        "indexed_metrics": verify_indexed.attach(records),
     }
 
 
