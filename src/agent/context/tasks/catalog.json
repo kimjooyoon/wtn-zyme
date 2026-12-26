@@ -519,6 +519,16 @@
   "trial":[
     ["scope","free","local","no_dispatch","no_upload"],
     [
+      "lookup",
+      "GET",
+      "https://api.github.com/repos/kimjooyoon/wtn/issues/comments/8093357667",
+      "wtn.evaluate.1",
+      "wtn.interest.1",
+      "optional",
+      "2027-01-22",
+      "network_off"
+    ],
+    [
       "entry",
       [
         "run",
