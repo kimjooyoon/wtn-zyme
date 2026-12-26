@@ -1,4 +1,9 @@
 mod bench;
+mod disk;
+mod feedback;
+mod guards;
+mod held;
+mod host;
 mod judge;
 mod ledger;
 mod score;
@@ -52,8 +57,13 @@ fn main() {
     let args: Vec<_> = env::args().skip(1).collect();
     let result = match args[0].as_str() {
         "6" => ledger::run(&mut c, &args[1]),
+        "7" => guards::check(&mut c),
+        "8" => disk::bench(&mut c),
         "9" => bench::run(&mut c, &z, &args[1]),
         "12" => score::run(&mut c, &args[1]),
+        "10" => feedback::loopback(),
+        "11" => feedback::stream(&mut c),
+        "14" => feedback::activate(),
         "97" => judge::run(&mut c, &args[1]),
         "5" => {
             let mut request = vec![json!(37)];
