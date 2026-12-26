@@ -271,6 +271,11 @@ impl Agent {
                 Catalog::get()?.bundles.get(idx).cloned().ok_or((28, idx))
             }
             [op] if op == 30 => Ok(json!([30, crate::actions::ops()])),
+            [op, mode] if op == 30 && mode == 1 => {
+                let native = &crate::actions::ops()[32][3]["job"];
+                let code = Bank::default().product(native)?.src;
+                Ok(json!([30, code, []]))
+            }
             [op, src, args] if op == 30 => crate::actions::emit(src, args),
             [op, frames] if op == 31 => crate::trace::replay(frames, None),
             [op, frames, digest] if op == 32 => crate::trace::replay(frames, Some(digest)),
@@ -284,6 +289,9 @@ impl Agent {
             }
             [op, seed, checks, nums, ops, budget] if op == 35 => {
                 crate::synthesis::refine(&self.bank, seed, checks, nums, ops, budget)
+            }
+            [op, src, seed, constants, ops, limit] if op == 37 => {
+                crate::refinement::run(src, seed, constants, ops, limit)
             }
             [op, events] if op == 38 => crate::book::run::<64, false>(events),
             [op, id, events] if op == 38 => match crate::library::byte(id, 1)? {

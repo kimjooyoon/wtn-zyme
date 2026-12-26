@@ -1,5 +1,9 @@
 set -eu
-export PYTHONOPTIMIZE=0 ZYME="${ZYME:-target/release/wtn-zyme}"
+export ZYME="${ZYME:-target/release/wtn-zyme}"
+if [ -z "${ZYME_EVIDENCE:-}" ]; then
+    cargo build --quiet --release --locked --example evidence
+    ZYME_EVIDENCE=target/release/examples/evidence
+fi
 m=perf/Cargo.toml
 export CARGO_TARGET_DIR="$PWD/bridge/target"
 mkdir -p target
@@ -9,4 +13,6 @@ cargo build --quiet --locked --manifest-path "$m" --release
 cp bridge/target/release/wtn-zyme-perf target/zyme-time
 cargo build --quiet --locked --manifest-path "$m" --release --features meter
 cp bridge/target/release/wtn-zyme-perf target/zyme-meter
-python3 -B perf/check.py
+out=$(mktemp -d target/bench.XXXXXXXX)
+trap 'rm -R "$out"' EXIT
+"$ZYME_EVIDENCE" 9 "$out"

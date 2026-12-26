@@ -47,7 +47,7 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         (43,"packed_ledger",Wire(51),"lossless packed tape quantized compression columns mask compact 69 압축 양자화 이진"),
         (44,"packed_io",Bridge(69,0),"binary ledger read write 69 compact 원장 읽기 쓰기 이진"),
         (45,"feedback",Wire(39),"adaptive program receipts feedback state 실행 피드백"),
-        (46,"actions",Wire(30),"github workflow ci build generate codegen 깃허브 액션 생성"),
+        (46,"actions",Wire(30),"github workflow ci build generate codegen native arm64 깃허브 액션 생성"),
         (47,"extend",Certified,"verified module extension proof certificate 검증 확장 모듈"),
         (48,"evolve",Certified,"agent candidate synthesis verified evolution 진화 최적화 합성"),
         (49,"activate",Certified,"pinned verified chain activation 고정 활성화"),
@@ -69,6 +69,7 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         (65,"balance_page",Wire(57),"wtn balance held escrow offered pending claim page cursor next 57 잔액 보류 제안 다음 커서 조회"),
         (66,"tune_stream",Wire(42),"flow autotune choose optimizer memory workspace receipts speed audit heap book 42 43 최적화 후보 메모리 영수증 비교"),
         (67,"compact_index",Wire(38),"lossless stride pattern account balances compact index storage sparse bitmap 7 원장 압축 계정 인덱스 메모리 희소 비트맵 잔액"),
+        (68,"synthesize_verified",Wire(37),"solver refine synthesis counterexample guided CEGIS equivalence z3 wasm proof 37 반례 합성 동등성 검증 개선"),
         (70,"unchecked_text_drift",Rule,"untyped stale prose unchecked meaning drift 설명 불일치"),
         (71,"rounding_breaks_conservation",Rule,"inexact rounding residual conservation 잔액 오차"),
         (72,"duplicate_debit",Rule,"unknown receipt duplicate payment debit 중복 차감"),
@@ -98,6 +99,7 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         (96,"src/flow/source.rs",Check,"source graph image"),
         (97,"src/book/index/sparse.rs",Check,"sparse bitmap eviction promotion"),
         (98,"proof/ledger/Sparse.lean",Check,"rank insert widen replay"),
+        (99,"tests/codegen.rs",Check,"solver guided refinement"),
     ] {
         g.add(id,key,kind,tags)?;
     }
@@ -153,7 +155,10 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         ("measured_cost",Uses,"phase_budget rank cost"),
         ("phase_budget",Uses,"actions"),
         ("adaptive",Uses,"learn check improve feedback extend evolve activate"),
-        ("adaptive",Uses,"tune_stream"),
+        ("adaptive",Uses,"tune_stream synthesize_verified"),
+        ("synthesize_verified",Requires,"typed_dag offline_verification"),
+        ("synthesize_verified",Uses,"learn improve prove"),
+        ("synthesize_verified",CheckedBy,"tests/codegen.rs"),
         ("tune_stream",Requires,"verify_before_commit measured_cost"),
         ("tune_stream",Uses,"feedback compact_index"),
         ("tune_stream",CheckedBy,"src/flow/compare.rs src/flow/source.rs tests/flows.rs ci/score.py"),

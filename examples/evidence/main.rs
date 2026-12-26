@@ -1,0 +1,74 @@
+mod bench;
+mod ledger;
+mod score;
+
+use serde_json::{Value, json};
+use std::{
+    env, fs,
+    io::{BufRead, BufReader, Write},
+    process::{Child, ChildStdin, ChildStdout, Command, Stdio},
+};
+
+struct Channel {
+    proc: Child,
+    input: ChildStdin,
+    output: BufReader<ChildStdout>,
+}
+impl Channel {
+    fn new(cmd: &mut Command) -> Self {
+        let mut proc = cmd
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let input = proc.stdin.take().unwrap();
+        let output = BufReader::new(proc.stdout.take().unwrap());
+        Self {
+            proc,
+            input,
+            output,
+        }
+    }
+    fn call(&mut self, request: &Value) -> Value {
+        let mut frame = serde_json::to_vec(request).unwrap();
+        frame.push(b'\n');
+        self.input.write_all(&frame).unwrap();
+        let mut row = String::new();
+        assert_ne!(self.output.read_line(&mut row).unwrap(), 0);
+        serde_json::from_str(&row).unwrap()
+    }
+    fn finish(mut self) {
+        drop(self.input);
+        assert!(self.proc.wait().unwrap().success());
+    }
+}
+fn file(name: &str) -> Value {
+    serde_json::from_slice(&fs::read(name).unwrap()).unwrap()
+}
+fn main() {
+    let z = env::var("ZYME").unwrap_or_else(|_| "target/release/wtn-zyme".into());
+    let mut c = Channel::new(Command::new(&z).arg("0"));
+    let args: Vec<_> = env::args().skip(1).collect();
+    let result = match args[0].as_str() {
+        "6" => ledger::run(&mut c, &args[1]),
+        "9" => bench::run(&mut c, &z, &args[1]),
+        "12" => score::run(&mut c, &args[1]),
+        "5" => {
+            let mut request = vec![json!(37)];
+            request.extend_from_slice(file("ci/3.json").as_array().unwrap());
+            let request = Value::Array(request);
+            let r = c.call(&request);
+            assert_eq!(r[0], 37);
+            assert_eq!(r[1], 1);
+            assert_eq!(r[2].as_array().unwrap().len(), 2);
+            assert!(!r[2][0][3].is_null() && r[2][1][3].is_null());
+            assert_eq!(r[3][2][3], request[1]);
+            let before = c.call(&json!([25]));
+            assert_eq!(before, json!([25, 16]));
+            r
+        }
+        _ => panic!(),
+    };
+    c.finish();
+    println!("{result}");
+}

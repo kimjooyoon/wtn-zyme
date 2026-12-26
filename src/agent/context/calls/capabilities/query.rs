@@ -114,6 +114,12 @@ impl Graph {
             }
             Event => json!({"q":"ledger","event":id-300}),
             Type => json!({"type":id-400}),
+            Wire(30) => json!({"op":30,"native":[30,1],"next":"eval_reply",
+                "out":["op","dag","key","workflow"],"branch":"native/arm64"}),
+            Wire(37) => json!({"op":37,"example":[37,[10,0,10,1,35,54],[[3,3],[0,1]],[],[40,35],100],
+                "in":["src","seed","constants","ops","limit"],
+                "out":["op","pass","history","bundle|fault","wasm_sha256?"],
+                "host":"z3","persist":false}),
             Wire(38) => json!({"op":38,"variant":7,"in":["event[4][]"],"out":["receipt[11][]"],
                 "example":[38,7,[[2,1,0,50],[7,1,3,10],[0,3,0,0]]],
                 "keys":"u16_stride","fallback":"exact","persist":false,

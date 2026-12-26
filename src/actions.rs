@@ -24,6 +24,7 @@ pub(super) fn emit(src: &Value, params: &Value) -> R<Value> {
     let values = crate::session::numbers(params, p.arity())?;
     let mut jobs = serde_json::Map::new();
     let mut dag = vec![];
+    let mut profile = None;
     for (i, child) in p.eval_with(&values, &[])?.iter().enumerate() {
         let code = crate::session::bytes(&child[1])?;
         let stage = compile(&code)?;
@@ -39,6 +40,16 @@ pub(super) fn emit(src: &Value, params: &Value) -> R<Value> {
             || mask >= 1 << i
             || actions.first() != Some(&0)
             || actions.len() > 32
+        {
+            return Err((35, i));
+        }
+        let native = actions.contains(&32);
+        if profile.replace(native).is_some_and(|prior| prior != native)
+            || (native
+                && (!actions.contains(&24)
+                    || actions
+                        .iter()
+                        .any(|id| !matches!(id, 0..=5 | 8 | 13 | 24 | 28 | 32..=38))))
         {
             return Err((35, i));
         }
@@ -70,7 +81,9 @@ pub(super) fn emit(src: &Value, params: &Value) -> R<Value> {
                         })
                         .ok_or((35, i))?;
                     let cmd = command.as_str().ok_or((35, i))?;
-                    let cmd = if id == 3 && tag == "release" && !actions.contains(&7) {
+                    let cmd = if id == 3 && tag == "release" && native {
+                        "cargo build --release --locked --bin wtn-zyme --example evidence"
+                    } else if id == 3 && tag == "release" && !actions.contains(&7) {
                         "cargo build --release --locked --bin wtn-zyme"
                     } else {
                         cmd
@@ -132,7 +145,7 @@ pub(super) fn emit(src: &Value, params: &Value) -> R<Value> {
             }]
         }),
     );
-    let workflow = json!({
+    let mut workflow = json!({
         "name":"z5",
         "on":{"push":{"branches":["main"]},"pull_request":{},"workflow_dispatch":{"inputs":{"runner":{"type":"choice","options":["auto","macos-15","ubuntu-24.04-arm"],"default":"auto","description":"arm64"},"extended":{"type":"boolean","default":false,"description":"25+26"}}}},
         "permissions":{"contents":"read"},
@@ -140,5 +153,11 @@ pub(super) fn emit(src: &Value, params: &Value) -> R<Value> {
         "env":{"ZYME":"target/release/wtn-zyme","WTN":"../wtn/target/release/wtn","CARGO_TERM_COLOR":"never","RUSTFLAGS":"-Ctarget-cpu=native","HOMEBREW_NO_INSTALL_CLEANUP":"1","CARGO_PROFILE_DEV_DEBUG":"0","CARGO_PROFILE_TEST_DEBUG":"0","CARGO_INCREMENTAL":"0"},
         "jobs":jobs
     });
+    if profile == Some(true) {
+        workflow["name"] = json!("z6");
+        workflow["on"] = json!({"push":{"branches":["native/arm64"]}});
+        workflow["env"]["ZYME_EVIDENCE"] = json!("target/release/examples/evidence");
+        workflow["concurrency"]["group"] = json!("z6-${{ github.ref }}");
+    }
     Ok(json!([30, dag, hash(&workflow), workflow]))
 }

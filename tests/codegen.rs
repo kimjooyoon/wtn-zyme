@@ -223,17 +223,12 @@ fn program_equivalence_and_fault_domains() {
 #[test]
 fn solver_guided_refinement() {
     let run = |v: Value| {
-        let mut p = Command::new("python3")
-            .args(["-B", "verification/refine.py"])
-            .env("ZYME", env!("CARGO_BIN_EXE_wtn-zyme"))
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .spawn()
-            .unwrap();
-        serde_json::to_writer(p.stdin.take().unwrap(), &v).unwrap();
-        let r = p.wait_with_output().unwrap();
-        assert!(r.status.success());
-        serde_json::from_slice::<Value>(&r.stdout).unwrap()
+        let mut frame = vec![json!(37)];
+        frame.extend_from_slice(v.as_array().unwrap());
+        wtn_zyme::Agent::open(None)
+            .unwrap()
+            .request(&Value::Array(frame))
+            .unwrap()
     };
     let fixture = serde_json::from_str::<Value>(include_str!("../ci/3.json")).unwrap();
     let result = run(fixture.clone());
@@ -256,4 +251,33 @@ fn solver_guided_refinement() {
     ]));
     assert_eq!(bool_fn[1], 1);
     assert_eq!(bool_fn[3][2][3], json!([10, 0, 10, 1, 35, 54]));
+}
+
+#[test]
+fn refinement_is_discoverable_bounded_and_isolated() {
+    let mut agent = wtn_zyme::Agent::open(None).unwrap();
+    let before = agent.request(&json!([25])).unwrap();
+    let page = agent
+        .request(&json!([56, ["show", "반례 합성"], 512]))
+        .unwrap();
+    let frame = &page[1]["data"][1]["example"];
+    assert_eq!(frame[0], 37);
+    let answer = agent.request(frame).unwrap();
+    assert_eq!(answer[1], 1);
+    assert_eq!(agent.request(&json!([25])).unwrap(), before);
+    assert_eq!(agent.request(&json!([31, [frame]])), Err((36, 0)));
+    let mut invalid = frame.clone();
+    for bad in [json!(0), json!(100001), json!(true)] {
+        invalid[5] = bad;
+        assert_eq!(agent.request(&invalid), Err((27, 0)));
+    }
+    for bad in [json!([18, 48]), json!([10, 0, 48, 10, 1, 48])] {
+        invalid = frame.clone();
+        invalid[1] = bad;
+        assert_eq!(agent.request(&invalid), Err((26, 0)));
+    }
+    let code: Vec<u8> = serde_json::from_value(answer[3][2][3].clone()).unwrap();
+    let wasm = compile(&code).unwrap().wasm().unwrap();
+    use sha2::{Digest, Sha256};
+    assert_eq!(answer[4], hex::encode(Sha256::digest(wasm)));
 }

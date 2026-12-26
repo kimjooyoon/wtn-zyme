@@ -191,3 +191,27 @@ fn cost_gate_tracks_growth_without_unsigned_wrap() {
         assert!(a.request(&json!([55, [], v])).is_err());
     }
 }
+
+#[test]
+fn native_job_is_closed_and_reproducible() {
+    let mut a = Agent::open(None).unwrap();
+    let src = a.request(&json!([30, 1])).unwrap();
+    let out = a.request(&src).unwrap();
+    let workflow = &out[3];
+    assert_eq!(
+        *workflow,
+        serde_json::from_str::<Value>(include_str!("../.github/workflows/1.yml")).unwrap()
+    );
+    assert_eq!(
+        workflow["on"],
+        json!({"push":{"branches":["native/arm64"]}})
+    );
+    assert_eq!(out[1].as_array().unwrap().len(), 4);
+    assert!(!workflow.to_string().contains("python"));
+    let mut spec = a.request(&json!([30])).unwrap()[1][32][3]["job"].clone();
+    let bytes = spec[3][1][1].as_array_mut().unwrap();
+    let pos = bytes.iter().position(|op| op == 161).unwrap();
+    bytes[pos] = json!(134);
+    let wrong = a.request(&json!([19, spec])).unwrap();
+    assert_eq!(a.request(&json!([30, wrong[1], []])), Err((35, 0)));
+}

@@ -61,7 +61,7 @@ pub(super) fn replay(script: &Value, expected: Option<&Value>) -> R<Value> {
         let args = array(&frame, id)?;
         if matches!(
             args.first().and_then(Value::as_u64),
-            Some(31 | 32 | 42 | 43)
+            Some(31 | 32 | 37 | 42 | 43)
         ) {
             return Err((36, id));
         }

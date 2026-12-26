@@ -615,6 +615,7 @@ mod library;
 mod link;
 pub use agent::Agent;
 
+mod refinement;
 mod synthesis;
 
 mod wasm;
