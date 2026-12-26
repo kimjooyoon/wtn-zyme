@@ -2,7 +2,7 @@
  "v":1,
  "entry":["sh","proof/induction/handles/check.sh"],
  "args":["level?","step?"],
- "levels":["rust"],
+ "levels":["rust","rust_lean"],
  "requires":["cargo","rustc","jq","aarch64","neon","little-endian"],
  "source":["context.json","src/agent.rs","src/agent/context.rs","src/agent/context/calls.rs","src/agent/context/calls/capabilities.rs","src/agent/context/image.rs"],
  "wire":[38,52,53,56],
@@ -45,5 +45,16 @@
   "records":28,
   "skips":11,
   "steps":74
+ },
+ "kernel":{
+  "toolchain":"leanprover/lean4:v4.34.1",
+  "warnings":"error",
+  "axioms":["propext","Classical.choice","Quot.sound"],
+  "imports":["proof/induction/refine/Window.lean"],
+  "state":["serial:Nat<=4294967295","queue:Bool->List(Nat×α)"],
+  "changes":"List(Option(Bool×α))",
+  "claim":["oldest_first_enqueue","age_by_class_only","lookup_exact_identity_or_expired","ignore_aborted_and_excess_requests","saturate_without_wrap","dense_record_projection","lookup_only_noninterference","future_reference_missing"],
+  "counterexample":["serial_gap",["record","lookup*8"],"record_still_live"],
+  "theorems":{"HandleStore":["empty_valid","positive","newest","remember_valid","step_valid","run_valid","saturated","clip","raw_count","serial"],"HandleAge":["before_serial","shrink","aged","placed","room","lane","find_hits","lifetime"],"HandleProjection":["projected_insert","projected_fold","projected","untouched","no_future","final_slot","serial_gap"]}
  }
 }
