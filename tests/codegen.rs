@@ -258,7 +258,7 @@ fn refinement_is_discoverable_bounded_and_isolated() {
     let mut agent = wtn_zyme::Agent::open(None).unwrap();
     let before = agent.request(&json!([25])).unwrap();
     let page = agent
-        .request(&json!([56, ["show", "반례 합성"], 512]))
+        .request(&json!([56, ["show", "counterexample synthesis"], 512]))
         .unwrap();
     let frame = &page[1]["data"][1]["example"];
     assert_eq!(frame[0], 37);

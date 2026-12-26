@@ -200,10 +200,10 @@ impl Graph {
                 Type,
                 [
                     "sink",
-                    "integer amount 정수",
+                    "integer amount",
                     "symbol account",
                     "code",
-                    "bit boolean 조건",
+                    "bit boolean",
                 ][i],
             )?;
         }
@@ -297,6 +297,11 @@ impl Graph {
         let mut todo = vec![root];
         while let Some(id) = todo.pop() {
             let n = &self.nodes[&id];
+            if !n.key.bytes().all(|b| b.is_ascii_graphic())
+                || !n.tags.bytes().all(|b| b.is_ascii_graphic() || b == 32)
+            {
+                return Err((27, id.into()));
+            }
             let has = |r| n.out.iter().any(|&(rel, _)| rel == r);
             let parent = |r| n.back.contains(&(r, root));
             let checked = n.out.iter().any(|&(rel, to)| {

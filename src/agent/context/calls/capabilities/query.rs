@@ -28,20 +28,36 @@ fn menu() -> Vec<Value> {
 
 impl Graph {
     fn search(&self, term: &str) -> R<Vec<Id>> {
-        let term = term.trim().to_ascii_lowercase();
-        if term.is_empty() || term.len() > 96 || term.chars().any(char::is_control) {
+        if term.len() > 96 || !term.is_ascii() || term.as_bytes().iter().any(u8::is_ascii_control) {
             return Err((27, 1));
         }
-        if let Some(&id) = self.names.get(term.as_str()) {
+        let term = term.trim_ascii();
+        if let Some(&id) = self.names.get(term) {
             return Ok(vec![id]);
         }
-        let parts: Vec<_> = term
-            .split([' ', '_', '-'])
-            .filter(|s| !s.is_empty())
-            .collect();
-        if parts.is_empty() || parts.len() > 8 {
+        let mut lower = [0u8; 96];
+        let term = if term.as_bytes().iter().any(u8::is_ascii_uppercase) {
+            let bytes = &mut lower[..term.len()];
+            bytes.copy_from_slice(term.as_bytes());
+            bytes.make_ascii_lowercase();
+            let word = std::str::from_utf8(bytes).unwrap();
+            if let Some(&id) = self.names.get(word) {
+                return Ok(vec![id]);
+            }
+            word
+        } else {
+            term
+        };
+        let mut words = [""; 8];
+        let mut count = 0;
+        for s in term.split([' ', '_', '-']).filter(|s| !s.is_empty()) {
+            *words.get_mut(count).ok_or((27, 1))? = s;
+            count += 1;
+        }
+        if count == 0 {
             return Err((27, 1));
         }
+        let parts = &words[..count];
         let mut hits = vec![];
         for (&id, n) in &self.nodes {
             if n.kind == Check {
@@ -49,7 +65,7 @@ impl Graph {
             }
             let score = if n.tags.split_ascii_whitespace().any(|tag| tag == term) {
                 0
-            } else if n.key.starts_with(&term) {
+            } else if n.key.starts_with(term) {
                 1
             } else if parts
                 .iter()
@@ -116,6 +132,7 @@ impl Graph {
             Type => json!({"type":id-400}),
             Wire(30) => json!({"op":30,"native":[30,1],"next":"eval_reply",
                 "out":["op","dag","key","workflow"],"branch":"native/arm64"}),
+            Wire(45) => json!({"op":45,"next":46,"program":[2,"nodes"],"names":["A-Z","a-z","0-9","-","."],"limits":[100,500],"legacy":1,"dispatch":false}),
             Wire(37) => json!({"op":37,"example":[37,[10,0,10,1,35,54],[[3,3],[0,1]],[],[40,35],100],
                 "in":["src","seed","constants","ops","limit"],
                 "out":["op","pass","history","bundle|fault","wasm_sha256?"],

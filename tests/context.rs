@@ -215,7 +215,7 @@ fn mcp_stdio_is_single_tool_and_bounded() {
         ("tools/call",json!({"name":"none"})),
         ("ping",json!({})),
         ("tools/call",json!({"name":"zyme","arguments":{"q":"?"}})),
-        ("tools/call",json!({"name":"zyme","arguments":{"q":"??주석","tokens":180}})),
+        ("tools/call",json!({"name":"zyme","arguments":{"q":"??comments","tokens":180}})),
         ("tools/call",json!({"name":"zyme","arguments":{"call":"find","args":["guard","comments","excluded","append","requires","host_authority","claim_issue","available"]}})),
     ].into_iter().enumerate(){
         let mut packet=json!({"jsonrpc":"2.0","method":method,"params":params});

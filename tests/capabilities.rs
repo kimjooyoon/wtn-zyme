@@ -26,7 +26,7 @@ fn all(a: &mut Agent, args: Value) -> Vec<Value> {
 #[test]
 fn discover_verify_and_replay_stream() {
     let mut a = fresh();
-    let hits = all(&mut a, json!(["search", "희소 잔액"]));
+    let hits = all(&mut a, json!(["search", "sparse balance"]));
     assert_eq!(hits[0][1], "compact_index");
     let index = all(&mut a, json!(["show", hits[0][0]]));
     let spec: Value = serde_json::from_str(include_str!("../streams/protocol.json")).unwrap();
@@ -148,12 +148,12 @@ fn direction_exclusions_and_unknowns_are_distinct() {
             assert!(reason.iter().any(|r| r[1] == rel), "{reason:?}")
         }
     }
-    for s in ["comments", "주석", "COMMENT"] {
+    for s in ["comments", "annotations", "COMMENT"] {
         let q = a.tool(&json!({"q":format!("??{s}"),"remaining":4096}));
         assert_eq!(q["data"][0][2], "excluded", "{q}");
         assert_eq!(q["data"][1][3], "unchecked_text_drift");
     }
-    let writes = a.tool(&json!({"q":"?원장 쓰기","remaining":4096}));
+    let writes = a.tool(&json!({"q":"?ledger write","remaining":4096}));
     assert_eq!(writes["data"][0][1], "append");
     assert_eq!(writes["data"][0][2], "needs_bridge");
     for arg in [
@@ -164,8 +164,8 @@ fn direction_exclusions_and_unknowns_are_distinct() {
         assert_eq!(all(&mut a, arg), vec![json!([0, "unknown"])])
     }
     assert_eq!(
-        all(&mut a, json!(["why", "원장 쓰기"])),
-        all(&mut a, json!(["원장 쓰기"]))
+        all(&mut a, json!(["why", "ledger write"])),
+        all(&mut a, json!(["ledger write"]))
     );
     assert_eq!(all(&mut a, json!(["signed_append"]))[0][2], "external");
 }
@@ -482,5 +482,92 @@ fn string_vectors_match_nested_conditions() {
     ] {
         let r = a.tool(&json!({"call":"find","args":bad,"remaining":4096}));
         assert_eq!(r["fault"], "shape", "{bad} {r}");
+    }
+}
+
+#[test]
+fn discovery_uses_ascii_control_and_versioned_identifiers() {
+    use sha2::{Digest, Sha256};
+    let mut a = fresh();
+    let show = all(&mut a, json!(["show", "lower_events"]));
+    assert_eq!(show[1]["program"][0], 2);
+    assert_eq!(all(&mut a, json!(["CEGIS"]))[0][1], "synthesize_verified");
+    assert_eq!(all(&mut a, json!(["english"]))[0][0], 18);
+    assert_eq!(
+        all(&mut a, json!(["why", "localized_aliases"]))[0][2],
+        "excluded"
+    );
+    for name in [
+        "\u{c8fc}\u{c11d}",
+        "l\u{0435}dger",
+        "\u{00a0}append",
+        "a\u{301}",
+    ] {
+        assert_eq!(
+            a.request(&json!([56, [name], 512])).unwrap()[1]["fault"],
+            "shape"
+        );
+        assert!(!a.tool(&json!({"q":name,"remaining":4096}))["fault"].is_null());
+    }
+    for r in all(&mut a, json!(["list", "*"])) {
+        assert!(r[1].as_str().unwrap().is_ascii());
+    }
+    let schema = a.request(&json!([44])).unwrap();
+    let src = |v: u8| json!([v, [[1, 1], [1, 0], [1, 2], [5, 1, [0, 1, 2]]]]);
+    let old = src(1);
+    let new = src(2);
+    let compile = |a: &mut Agent, p: &Value| {
+        let receipt = a.request(&json!([45, p])).unwrap();
+        let key = hex::encode(Sha256::digest(
+            serde_json::to_vec(&json!([1, schema[1], p])).unwrap(),
+        ));
+        assert_eq!(receipt[1], key);
+        key
+    };
+    let k1 = compile(&mut a, &old);
+    let k2 = compile(&mut a, &new);
+    assert_ne!(k1, k2);
+    let call = |a: &mut Agent, k: &str, p: &Value, actor: &[u8], name: &[u8]| {
+        a.request(&json!([46, k, p, [actor, 10, name]]))
+    };
+    assert_eq!(call(&mut a, &k1, &new, b"a", b"id"), Err((31, 0)));
+    let legacy = "\u{ac00}\u{d7a3}".as_bytes();
+    assert_eq!(
+        call(&mut a, &k1, &old, legacy, b"id").unwrap()[1],
+        json!(format!("deposit {} 10 id\n", std::str::from_utf8(legacy).unwrap()).as_bytes())
+    );
+    assert_eq!(call(&mut a, &k2, &new, legacy, b"id"), Err((27, 0)));
+    assert_eq!(call(&mut a, &k2, &new, b"x", legacy), Err((27, 2)));
+    for b in 0..=u8::MAX {
+        let ok = b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.');
+        assert_eq!(call(&mut a, &k2, &new, &[b], b"x").is_ok(), ok);
+        assert_eq!(call(&mut a, &k2, &new, b"x", &[b]).is_ok(), ok);
+    }
+    for size in [0, 1, 99, 100, 101, 499, 500, 501] {
+        let id = vec![b'x'; size];
+        assert_eq!(
+            call(&mut a, &k2, &new, &id, b"x").is_ok(),
+            (1..=100).contains(&size)
+        );
+        assert_eq!(
+            call(&mut a, &k2, &new, b"x", &id).is_ok(),
+            (1..=500).contains(&size)
+        );
+    }
+    let constant = json!([2, [[0, 1, legacy], [5, 12, [0]]]]);
+    assert_eq!(a.request(&json!([45, constant])), Err((27, 0)));
+    let bytes = json!([2, [[1, 3], [5, 7, [0]]]]);
+    let pin = compile(&mut a, &bytes);
+    assert_eq!(
+        a.request(&json!([46, pin, bytes, [[0, 255, 35]]])).unwrap()[1],
+        json!(b"check 00ff23\n")
+    );
+    let mut v1: Value = serde_json::from_str(include_str!("../streams/4.json")).unwrap();
+    let mut earlier = None;
+    for version in [1, 2] {
+        v1[0] = json!(version);
+        let pin = compile(&mut a, &v1);
+        let result = a.request(&json!([46, pin, v1, [[97], [98], 10]])).unwrap();
+        assert_eq!(*earlier.get_or_insert(result.clone()), result);
     }
 }

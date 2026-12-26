@@ -544,7 +544,7 @@ impl Context {
                 None => String::new(),
                 Some(s) => s
                     .as_str()
-                    .filter(|x| x.chars().take(65).count() <= 64)
+                    .filter(|x| x.len() <= 64 && x.is_ascii())
                     .ok_or((27, 0))?
                     .to_ascii_lowercase(),
             };
