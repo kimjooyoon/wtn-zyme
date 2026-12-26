@@ -2,6 +2,7 @@ mod batch;
 mod store;
 #[path = "../ordered/wire.rs"]
 mod wire;
+mod witness;
 
 use batch::{Batch, View, preview};
 use serde_json::{Value, from_slice, json, to_vec};
@@ -22,7 +23,7 @@ struct Case {
 }
 
 impl Case {
-    fn certify(&self, reply: &Value, code: &mut String, names: &mut Vec<String>) {
+    fn certify(&self, code: &mut String, names: &mut Vec<String>) {
         let Self {
             id,
             amounts: [grant, deposit, count],
@@ -31,17 +32,10 @@ impl Case {
             after,
         } = self;
         let n = count - 1;
-        let raw: Vec<[usize; 3]> = serde_json::from_value(reply[2].clone()).unwrap();
-        let marks = raw
-            .iter()
-            .map(|[i, p, w]| format!("({i},{p},{w})"))
-            .collect::<Vec<_>>()
-            .join(",");
-        writeln!(code, "def packet{id} : Reply := ⟨{},[{}]⟩", reply[1], marks).unwrap();
-        writeln!(code, "theorem bytes{id} : emit accounts 0 (batch {grant} {deposit} {n}) = packet{id} := by decide +kernel").unwrap();
+        writeln!(code, "theorem bytes{id} : emit accounts 0 (batch {grant} {deposit} {n}) = observed{id} := by decide +kernel").unwrap();
         writeln!(code, "theorem state{id} : sample {prior:?} {grant} {deposit} {count} = ({failure},{after:?}) := by decide +kernel").unwrap();
-        writeln!(code, "theorem result{id} : observe {prior:?} (nodes (batch {grant} {deposit} {n})) packet{id} = some ({failure},{after:?}) := (observed {prior:?} {grant} {deposit} {n} packet{id} bytes{id}).trans (congrArg some state{id})").unwrap();
-        writeln!(code, "theorem raw{id} : payload accounts packet{id}.data = some (events accounts (batch {grant} {deposit} {n})) := recovered (nodes (batch {grant} {deposit} {n})) packet{id} _ ((read_iff _ _ _).mpr bytes{id})").unwrap();
+        writeln!(code, "theorem result{id} : observe {prior:?} (nodes (batch {grant} {deposit} {n})) observed{id} = some ({failure},{after:?}) := (observed {prior:?} {grant} {deposit} {n} observed{id} bytes{id}).trans (congrArg some state{id})").unwrap();
+        writeln!(code, "theorem raw{id} : payload accounts observed{id}.data = some (events accounts (batch {grant} {deposit} {n})) := recovered (nodes (batch {grant} {deposit} {n})) observed{id} _ ((read_iff _ _ _).mpr bytes{id})").unwrap();
         for kind in ["bytes", "state", "result", "raw"] {
             names.push(format!("``{kind}{id}"));
         }
@@ -57,9 +51,16 @@ fn main() {
     let table: Value = from_slice(include_bytes!("../../../streams/target.json")).unwrap();
     let pick = env::args().nth(1).and_then(|x| x.parse::<usize>().ok());
     let mut z = Wire::open();
-    let mut stores = env::var_os("REPLAY").map(|_| (Store::open("direct"), Store::open("chosen")));
+    let mut stores = env::var_os("REPLAY").map(|_| {
+        (
+            (Store::open("direct"), Store::open("chosen")),
+            (Store::open("branch-direct"), Store::open("branch-chosen")),
+        )
+    });
+    let mut pins = None;
+    let mut rejected = 0;
     let mut submitted = vec![];
-    let mut settled = Value::Null;
+    let mut control = Value::Null;
     let mut issued = 0;
     let mut locations = vec![];
     let mut receipt_hashes = vec![];
@@ -114,20 +115,36 @@ fn main() {
             digests.push((payload.clone(), plan.clone()));
             witnesses.push([id, deposit as usize, failure, batch.data.len()]);
         }
-        case.certify(&reply, &mut code, &mut names);
-        if matches!(id, 0 | 1 | 16 | 17 | 19..=22)
-            && let Some((flat, chosen)) = &mut stores
-        {
-            let left = flat.submit(&adapt(&direct));
-            let right = chosen.submit(&adapt(&packet));
+        assert_eq!(packet[0], if count == 8 { 58 } else { 46 });
+        if let Some((main, branch)) = &mut stores {
+            let direct_request = adapt(&direct);
+            let chosen_request = adapt(&packet);
+            let mirrored = if id < 2 {
+                Some((
+                    branch.0.submit(&direct_request),
+                    branch.1.submit(&chosen_request),
+                ))
+            } else {
+                None
+            };
+            let (flat, chosen) = if id == 19 { &mut *branch } else { main };
+            if id == 1 {
+                pins = Some((packet[1].clone(), packet[3][1].clone()));
+            }
+            if (2..=17).contains(&id) {
+                rejected += chosen.reject_keys(&packet, pins.as_ref().unwrap(), &journal);
+            }
+            let left = flat.submit(&direct_request);
+            let right = chosen.submit(&chosen_request);
             assert_eq!(left, right);
             assert_eq!(left[4], reply);
             let mut logged = journal.clone();
+            let mut total = issued;
             if failure == 0 {
                 assert_eq!(left[0], 0);
                 assert_eq!(left[1], json!({"added":batch.rows.len()}));
                 logged.extend_from_slice(&batch.data);
-                issued += grant + deposit;
+                total += grant + deposit;
             } else {
                 assert_eq!(left[0], 1);
                 assert!(left[1]["because"].is_string());
@@ -138,23 +155,52 @@ fn main() {
             assert_eq!(actual, expected);
             locations.push(json!([id, failure, left[0], actual]));
             receipt_hashes.push(digest(&left[1]));
+            witness::witness(
+                &mut code,
+                &mut names,
+                id,
+                &batch,
+                count as usize,
+                &left[4],
+                true,
+            );
+            case.certify(&mut code, &mut names);
             let field = actual.map_or_else(|| "none".to_owned(), |j| format!("some {j}"));
-            writeln!(code,"theorem receipt{id} : report true (observe {prior:?} (nodes (batch {grant} {deposit} {})) packet{id}) = some ({},{field}) := by rw [result{id}]; rfl",count-1,left[0]).unwrap();
+            writeln!(code,"theorem receipt{id} : report true (observe {prior:?} (nodes (batch {grant} {deposit} {})) observed{id}) = some ({},{field}) := by rw [result{id}]; rfl",count-1,left[0]).unwrap();
             names.push(format!("``receipt{id}"));
             assert_eq!(left[2], sha(&logged));
             flat.verify(&logged);
             chosen.verify(&logged);
-            verify_reads(&left[3], after, issued);
+            if let Some((a, b)) = mirrored {
+                assert_eq!(left, a);
+                assert_eq!(a, b);
+                branch.0.verify(&logged);
+                branch.1.verify(&logged);
+            }
+            verify_reads(&left[3], after, total);
+            if id != 19 {
+                issued = total;
+            }
             submitted.push(id);
             if let Some(row) = old {
                 assert_eq!(row[4], digest(&left[1]));
             } else if id == 19 {
                 assert_eq!(receipts[1][4], digest(&left[1]));
                 assert_ne!(receipts[1][3], left[2]);
-                settled = json!({"stores":2,"ids":submitted,"bytes":logged.len(),"revision":left[2],
-                    "events":history.len()+batch.rows.len(),"issued":issued,"receipt":digest(&left[1]),
-                    "locations":locations,"receipt_set":digest(&json!(receipt_hashes))});
+                control = json!({"ids":[0,1,19],"bytes":logged.len(),"revision":left[2],
+                    "events":history.len()+batch.rows.len(),"issued":total,"receipt":digest(&left[1])});
             }
+        } else {
+            witness::witness(
+                &mut code,
+                &mut names,
+                id,
+                &batch,
+                count as usize,
+                &reply,
+                false,
+            );
+            case.certify(&mut code, &mut names);
         }
         if let Some(row) = old {
             if failure == 0 {
@@ -185,6 +231,17 @@ fn main() {
             ]);
         }
     }
+    let settled = if stores.is_some() {
+        assert_eq!(snapshot["rejected"], rejected);
+        assert_eq!(snapshot["issued"], issued);
+        assert_eq!(snapshot["bytes"], journal.len());
+        json!({"stores":4,"ids":submitted,"pins_rejected":rejected,
+            "prior":{"receipts":receipts.len(),"events":history.len(),"bytes":journal.len(),
+            "issued":issued,"revision":sha(&journal)},"branch":control,
+            "locations":locations,"receipt_set":digest(&json!(receipt_hashes))})
+    } else {
+        Value::Null
+    };
     assert_eq!(witnesses.len(), 3);
     assert_eq!(snapshot["digest"], sha(&journal));
     assert_eq!(snapshot["events"], history.len());

@@ -55,6 +55,9 @@ build() {
 kernel() {
     lean "$toolchain" -j1 -DwarningAsError=true -R "$out" "$1"
 }
+awk '/^theorem /{print $2}' "$here/Settlement.lean" > "$out/static"
+jq -er '.kernel.static[]' "$here/ledger.json" | cmp - "$out/static"
+grep -o '``Repack\.[a-zA-Z0-9_]*' "$here/Settlement.lean" | cut -d. -f2 | cmp - "$out/static"
 set -- Command Layout Bridge Mixed Threshold Refusal Payload
 for unit in "$@"; do
     awk '/^theorem /{print $2}' "$here/$unit.lean" > "$out/names"
@@ -63,29 +66,37 @@ for unit in "$@"; do
     cat "$out/names" >> "$out/static"
 done
 awk '/^theorem /{print $2}' "$out/Linked.lean" > "$out/live"
-grep -Eo '``(bytes|state|result|raw|receipt)[0-9]+' "$out/Linked.lean" | cut -c3- | cmp - "$out/live"
+grep -Eo '``(trace|flat|bytes|state|result|raw|receipt)[0-9]+' "$out/Linked.lean" | cut -c3- | cmp - "$out/live"
 jq -er --argjson level "$level" '
-    .kernel.order[] as $id | (.kernel.live + (
-      if $level==2 and (.settled.ids|index($id))!=null then [.kernel.stores] else [] end
-    ))[] + ($id|tostring)' "$spec" | cmp - "$out/live"
+    .kernel.order[] as $id | (if $level==2 then
+      .kernel.repeat + .kernel.live + [.kernel.stores] else .kernel.live end)[] + ($id|tostring)' "$spec" | cmp - "$out/live"
 build proof/ledger Book Transitions Assets Trace Bounds Frame Commit
 build proof/induction/rewards Rewards
 build proof/pattern Pattern
 build "$here" Selection Rebase Settlement "$@"
 kernel "$out/Linked.lean" >&2
-awk '/^import |^open |^def packet1[67] /{print}' "$out/Linked.lean" > "$out/Invalid.lean"
+awk '/^import |^open |^def observed1[67]? /{print}' "$out/Linked.lean" > "$out/Invalid.lean"
 cat >> "$out/Invalid.lean" <<'LEAN'
-theorem wrongPacket : fixture 188 = packet17 := by decide +kernel
-theorem trailingByte : fixture 190 = {packet17 with data := packet17.data ++ [0]} := by decide +kernel
+theorem wrongPacket : fixture 188 = observed17 := by decide +kernel
+theorem trailingByte : fixture 190 = {observed17 with data := observed17.data ++ [0]} := by decide +kernel
 theorem wrongPosition : sample baseline 0 190 8 = (16,baseline) := by decide +kernel
 theorem outerFault : recover false (1,none) = some 1 := by decide +kernel
 LEAN
+if test "$level" = 2; then
+    awk '/^theorem trace1 /{sub(/: Reply\) 6 /,": Reply) 7 ");print}' "$out/Linked.lean" >> "$out/Invalid.lean"
+else
+    echo 'theorem wrongNode : repeatTail (emit accounts 0 (initial 0 144)) 7 (operations.map (line accounts)) 7 = observed1 := by decide +kernel' >> "$out/Invalid.lean"
+fi
 if kernel "$out/Invalid.lean" > "$out/negative" 2>&1; then exit 1; fi
 rejects=$(jq -er '.kernel.reject|length' "$spec")
-test "$(grep -Fc 'error: (kernel) application type mismatch' "$out/negative")" -eq 2
+test "$(grep -Fc 'error: (kernel) application type mismatch' "$out/negative")" -eq 3
 test "$(grep -Fxc 'is false' "$out/negative")" -eq 2
-grep -Fq 'fixture 188 = packet17' "$out/negative"
+grep -Fq 'fixture 188 = observed17' "$out/negative"
 grep -Fq 'recover false (1, none) = some 1' "$out/negative"
 test "$(grep -Fc 'error:' "$out/negative")" -eq "$rejects"
 jq -c --argjson n "$(awk 'END {print NR}' "$out/static")" --argjson m "$(awk 'END {print NR}' "$out/live")" \
-    --argjson k "$rejects" '.+{ok:true,kernel:{static:$n,live:$m,rejected:$k}}' "$out/report"
+    --argjson k "$rejects" '.+{ok:true,kernel:{static:$n,live:$m,rejected:$k}} |
+    if .settled then .evidence[0] as $id |
+      .settled |= (.+{cases:(.ids|length),location:(.locations|map(select(.[0]==$id))|first)} |
+        del(.ids,.locations))
+    else . end' "$out/report"
