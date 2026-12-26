@@ -13,6 +13,7 @@ fn targets(kind: u64, values: &Value) -> R<Vec<u64>> {
     for k in list(values)? {
         let x = n(k)?;
         if !(match kind {
+            0 => x == 0,
             1 => x < max,
             2 => (18..=21).contains(&x),
             _ => false,
@@ -57,7 +58,11 @@ pub(super) fn plan(tickets: &[Value]) -> R<Value> {
     let mut union = BTreeSet::new();
     let mut links = vec![];
     for (_, id, t, items) in &ready {
-        if t[2] == head[2] && t[3] == head[3] && t[4] == head[4] {
+        if (head[2] != 0 || t[0] == head[0])
+            && t[2] == head[2]
+            && t[3] == head[3]
+            && t[4] == head[4]
+        {
             union.extend(items.iter().copied());
             links.push(json!([id, items]))
         }
@@ -116,6 +121,7 @@ fn txn<T>(root: &Path, f: impl FnOnce(&mut State) -> R<T>) -> R<T> {
     } else {
         serde_json::from_slice(&bytes).map_err(|_| (31, 0))?
     };
+    reap(root, &mut state)?;
     let result = f(&mut state)?;
     let out = serde_json::to_vec(&state).unwrap();
     if bytes != out {
@@ -130,6 +136,36 @@ fn txn<T>(root: &Path, f: impl FnOnce(&mut State) -> R<T>) -> R<T> {
         fs::rename(tmp, path).map_err(io)?;
     }
     Ok(result)
+}
+
+fn reap(root: &Path, s: &mut State) -> R<()> {
+    let mut i = 0;
+    while i < s.1.len() {
+        let ticket = &s.1[i];
+        if ticket[2] == 0 {
+            let path = root.join(format!("owner-{}", n(&ticket[0])?));
+            let f = open(&path)?;
+            match f.try_lock() {
+                Ok(()) => {
+                    let batch = plan(std::slice::from_ref(ticket))?;
+                    remember(&mut s.3, json!([62, batch[1], batch[2], "abandoned"]));
+                    s.1.remove(i);
+                    fs::remove_file(path).map_err(io)?;
+                    continue;
+                }
+                Err(std::fs::TryLockError::WouldBlock) => (),
+                Err(_) => return Err((11, 0)),
+            }
+        }
+        i += 1;
+    }
+    if !s.2.is_null()
+        && let Ok(_slot) = exclusive(root)
+    {
+        remember(&mut s.3, json!([62, s.2[1], s.2[2], "interrupted"]));
+        s.2 = Value::Null;
+    }
+    Ok(())
 }
 
 fn remember(log: &mut Vec<Value>, row: Value) {
@@ -149,7 +185,7 @@ fn query(dir: &Path, args: &[Value]) -> R<Vec<Value>> {
         [s] if s == "next" => Ok(vec![plan(pending)?]),
         [s] if s == "history" => Ok(history.iter().rev().cloned().collect()),
         [s] if s == "feedback" => Ok(notes.iter().rev().cloned().collect()),
-        [s, p, k, r, pins, checks] if s == "put" => {
+        [s, p, k, r, pins, checks] if s == "put" && k != 0 => {
             if pending.len() >= 128 {
                 return Err((4, 128));
             }
@@ -219,8 +255,107 @@ pub fn call(args: &[Value]) -> R<Vec<Value>> {
 fn exclusive(dir: &Path) -> R<File> {
     private(dir)?;
     let f = open(&dir.join("execution"))?;
-    f.try_lock().map_err(|_| (19, 0))?;
+    f.try_lock().map_err(|e| match e {
+        std::fs::TryLockError::WouldBlock => (19, 0),
+        _ => (11, 0),
+    })?;
     Ok(f)
+}
+
+pub fn native(priority: u8, program: &str, args: &[String]) -> R<i32> {
+    if !matches!(program, "cargo" | "rustc" | "lean" | "lake" | "z3") {
+        return Err((27, 0));
+    }
+    let root = root()?;
+    let cwd = std::env::current_dir().map_err(io)?;
+    let key = hash(&json!([cwd.as_os_str().as_encoded_bytes(), program, args]));
+    let revision = Command::new("git")
+        .args(["rev-parse", "HEAD"])
+        .output()
+        .ok()
+        .filter(|p| p.status.success())
+        .and_then(|p| String::from_utf8(p.stdout).ok())
+        .map(|s| s.trim().to_owned())
+        .filter(|s| pin(&json!(s), 40))
+        .unwrap_or_else(|| "0".repeat(40));
+    let (ticket, lease, path) = txn(&root, |(seq, pending, _, _, _)| {
+        if pending.len() >= 128 {
+            return Err((4, 128));
+        }
+        let id = *seq;
+        let path = root.join(format!("owner-{id}"));
+        let lease = open(&path)?;
+        lease.try_lock().map_err(|_| (19, 0))?;
+        pending.push(json!([id, priority, 0, revision, [key], [0]]));
+        *seq = seq.checked_add(1).ok_or((4, 0))?;
+        Ok((id, lease, path))
+    })?;
+    let result = (|| {
+        let (slot, batch) = loop {
+            let acquire = exclusive(&root);
+            if let Err(e) = &acquire
+                && *e != (19, 0)
+            {
+                return Err(*e);
+            }
+            if let Ok(slot) = acquire {
+                let picked = txn(&root, |(_, pending, active, history, _)| {
+                    let Some(i) = pending.iter().position(|t| t[0] == ticket) else {
+                        return Err((36, 0));
+                    };
+                    let approved = pending
+                        .iter()
+                        .filter(|t| t[2] == 0)
+                        .cloned()
+                        .collect::<Vec<_>>();
+                    let next = plan(&approved)?;
+                    if next[2][4][0][0] != ticket {
+                        return Ok(None);
+                    }
+                    if !active.is_null() {
+                        remember(history, json!([62, active[1], active[2], "interrupted"]));
+                    }
+                    pending.remove(i);
+                    *active = next.clone();
+                    Ok(Some(next))
+                })?;
+                if let Some(next) = picked {
+                    break (slot, next);
+                }
+            }
+            std::thread::sleep(std::time::Duration::from_millis(120));
+        };
+        let outcome = Command::new(program)
+            .args(args)
+            .stdin(Stdio::from(slot.try_clone().map_err(io)?))
+            .env("CARGO_BUILD_JOBS", "1")
+            .env("RUST_TEST_THREADS", "1")
+            .status();
+        let code = outcome.as_ref().ok().and_then(|s| s.code()).unwrap_or(1);
+        txn(&root, |(_, _, active, history, _)| {
+            if *active != batch {
+                return Err((31, 0));
+            }
+            remember(
+                history,
+                json!([
+                    62,
+                    batch[1],
+                    batch[2],
+                    if code == 0 { "passed" } else { "failed" },
+                    code
+                ]),
+            );
+            *active = Value::Null;
+            Ok(())
+        })?;
+        drop(slot);
+        outcome.map_err(io)?;
+        Ok(code)
+    })();
+    drop(lease);
+    let _ = fs::remove_file(path);
+    result
 }
 
 fn current(sha: &Value) -> bool {
@@ -248,7 +383,7 @@ fn execute(
             *active = Value::Null
         }
         let next = plan(pending)?;
-        if next[1] != expected || next[2].is_null() {
+        if next[1] != expected || next[2].is_null() || next[2][0] == 0 {
             return Ok(None);
         }
         let links = list(&next[2][4])?;

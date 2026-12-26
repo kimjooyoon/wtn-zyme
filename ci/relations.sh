@@ -6,12 +6,22 @@ spec=ci/forecast.json
 d=$(mktemp -d "${TMPDIR:-/tmp}/zyme-edges.XXXXXXXX")
 trap 'rm -r "$d"' EXIT
 sha() { shasum -a 256 | cut -d' ' -f1; }
-jq -ces 'map(select(type=="object" and has("dag") and has("fields") and has("results"))) |
+(
+    cd ecosystem/equivalence/order
+    shasum -a 256 received*.json | jq -Rsc 'split("\n") | map(select(length>0)|capture("^(?<value>[a-f0-9]{64})  (?<key>received[.a-z0-9]+json)$"))|from_entries' >"$d/pins"
+    jq -nc --slurpfile pins "$d/pins" '
+      [inputs|select(type=="object" and has("dag")) | {key:input_filename,value:.}] | from_entries as $docs |
+      [$docs[]|select((.dag|type)=="string")|.base[0] as $file |
+       if .dag==($file+"#dag") and ($docs[$file].dag|type)=="array" and $pins[0][$file]==.base[1] and (.base[1]|type)=="string"
+       then [.v,"reuses",$docs[$file].v,.base[1]] else error("binding") end] | sort' received*.json >"$d/aliases"
+)
+jq -ces 'map(select(type=="object" and (.dag|type)=="array" and has("fields") and has("results"))) |
     sort_by(.v) | select((map(.v)|unique|length)==length)' ecosystem/equivalence/order/received*.json >"$d/jobs"
 jq -c '.[]|[19,.dag]' "$d/jobs" | "$z" 0 >"$d/compiled"
 jq -ces --slurpfile jobs "$d/jobs" -f ci/policy.jq "$d/compiled" >"$d/now"
 if [ "${1:-}" = capture ]; then
-    jq -c --arg rev "$(git rev-parse HEAD)" '{v:1,source:$rev,compiler:$rev,measurements:.,expected:[],edits:[],queue:[1,18],profiles:[]}' "$d/now"
+    count=$(git ls-files 'tests/*.rs'|wc -l|tr -d ' ')
+    jq -c --slurpfile bindings "$d/aliases" --argjson count "$count" --arg rev "$(git rev-parse HEAD)" '{v:1,source:$rev,compiler:$rev,measurements:.,bindings:$bindings[0],expected:[],edits:[],queue:[1,$count],profiles:[]}' "$d/now"
     exit 0
 fi
 test "$#" = 0
@@ -34,17 +44,17 @@ jq -ce --slurpfile now "$d/now" --slurpfile resources "$d/resources" --slurpfile
     ($profiles[0]//null) as $base |
     .expected as $exceptions | ((graph(.measurements)+suite(.queue))|forecast($exceptions)) as $plan |
     {input:[62,1,($plan+(if $base==null then [] else (host($base[1])|forecast($base[2])) end)),
-      (graph($now[0])+suite([1,($receipt[0][2][3]|length)])+(if $base==null then [] else host($resources[0]) end))],
+      (graph($now[0])+suite([($receipt|length),($receipt[0][2][3]|length)])+(if $base==null then [] else host($resources[0]) end))],
      resources:host($resources[0]),coverage:(if $base==null then "unpaired" else "paired" end)}' "$spec" >"$d/gate"
 jq -c '.input' "$d/gate" | "$z" 0 >"$d/verdict"
 jq -c --slurpfile now "$d/now" '.measurements[] | . as $old | [$now[0][]|select(.[0]==$old[0])][0] as $new | [62,2,$old[2],($new[2]//[])]' "$spec" | "$z" 0 >"$d/changes"
-jq -ces --slurpfile spec "$spec" --slurpfile plan "$d/gate" --slurpfile verdict "$d/verdict" --slurpfile host "$d/host" \
+jq -ces --slurpfile bindings "$d/aliases" --slurpfile spec "$spec" --slurpfile plan "$d/gate" --slurpfile verdict "$d/verdict" --slurpfile host "$d/host" \
     --arg hash "$(sha <"$spec")" --arg rev "$head" --arg src "$(sha <"$d/jobs")" --arg projection "$(sha <"$d/compiled")" '
     select(length==($spec[0].measurements|length) and all(.[];.[0]==62) and $verdict[0][0]==62) |
     [to_entries[]|select(.value[1]!=0)|[$spec[0].measurements[.key][0],.value[1],.value[2],.value[3]]] as $edges |
     {v:1,source:[$spec[0].source,$spec[0].compiler,$rev,$hash,$src,$projection],
       host:$host[0],resources:$plan[0].resources,coverage:$plan[0].coverage,
-      comparisons:$verdict[0],edges:$edges,expected:$spec[0].edits,
-      ok:($verdict[0][1]==true and $edges==$spec[0].edits)}' "$d/changes" >"$out/38.json"
+      comparisons:$verdict[0],edges:$edges,expected:$spec[0].edits,bindings:$bindings[0],
+      ok:($verdict[0][1]==true and $edges==$spec[0].edits and $bindings[0]==$spec[0].bindings)}' "$d/changes" >"$out/38.json"
 jq -c '[.ok,.coverage,.resources,.edges,[.comparisons[3][]|select(.[1]!=0)]]' "$out/38.json"
 jq -e '.ok' "$out/38.json" >/dev/null

@@ -150,12 +150,12 @@ fn describe(name: &str, active: Option<(u32, &Program)>) -> R<Value> {
     }
     if name == "queue" {
         return Ok(
-            json!({"example":{"call":"queue","args":["next"]},"in":crate::checks::schema()["queue"],"put":["priority","class","revision","ordered_input_pins","targets"],"host":[18,"pin"],"dispatch":false}),
+            json!({"example":{"call":"queue","args":["next"]},"in":crate::checks::schema()["queue"],"put":["priority","class","revision","ordered_input_pins","targets"],"host":[18,"pin"],"serial":[19,"priority","tool","argv..."],"dispatch":false}),
         );
     }
     if name == "checks" {
         return Ok(
-            json!({"example":{"call":"checks","args":[2,[[1,2,3]],[[1,2,3],[3,2,4]]]},"schema":[62],"select":["metrics","gate","delta","plan","classes","feedback"]}),
+            json!({"example":{"call":"checks","args":[2,[[1,2,3]],[[1,2,3],[3,2,4]]]},"schema":[62],"select":["metrics","gate","delta","plan","classes","feedback","observed","serial"]}),
         );
     }
     if name == "find" {
@@ -723,6 +723,11 @@ impl Context {
         }
         match name {
             "checks" => {
+                if let [op, rest @ ..] = args
+                    && op == "observed"
+                {
+                    return rows(crate::checks::observed(rest)?);
+                }
                 if let [Value::String(k)] = args {
                     let v = crate::checks::schema().get(k).ok_or((27, 0))?;
                     return rows(v.as_array().cloned().unwrap_or_else(|| vec![v.clone()]));

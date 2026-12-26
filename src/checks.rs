@@ -125,12 +125,49 @@ fn delta(a: &Value, b: &Value) -> R<Value> {
     Ok(json!([62, relation, removed, added]))
 }
 
+pub(crate) fn observed(args: &[Value]) -> R<Vec<Value>> {
+    static DATA: OnceLock<Value> = OnceLock::new();
+    let log = DATA
+        .get_or_init(|| serde_json::from_str(include_str!("checks/observations.json")).unwrap());
+    let mut result = vec![];
+    for r in list(log)? {
+        match args {
+            [] => result.push(json!([r["source"], r["receipt"], r["coverage"]])),
+            [id] if id.is_u64() => {
+                for item in list(&r["observed"])? {
+                    if item[0][0] == *id {
+                        result.push(json!([item, r["coverage"], r["source"], r["receipt"]]))
+                    }
+                }
+            }
+            [run, Value::String(k)]
+                if run.is_u64()
+                    && matches!(
+                        k.as_str(),
+                        "host" | "artifact" | "producer" | "links" | "edges"
+                    ) =>
+            {
+                if r["source"][1] == *run {
+                    if k == "links" || k == "edges" {
+                        result.extend_from_slice(list(&r[k])?)
+                    } else {
+                        result.push(r[k].clone())
+                    }
+                }
+            }
+            _ => return Err((27, 1)),
+        }
+    }
+    Ok(result)
+}
+
 pub(crate) fn run(args: &[Value]) -> R<Value> {
     match args {
         [] => Ok(json!([62, schema()])),
         [op, a, b] if op == 1 => gate(a, b),
         [op, a, b] if op == 2 => delta(a, b),
         [op, tickets] if op == 3 => queue::plan(list(tickets)?),
+        [op, rest @ ..] if op == 4 => Ok(json!([62, observed(rest)?])),
         _ => Err((27, 0)),
     }
 }

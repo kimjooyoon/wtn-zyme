@@ -14,6 +14,7 @@
   [508,"batch_invocations","processes","src/checks/queue.rs",62,0],
   [509,"batch_coverage","targets","src/checks/queue.rs",62,0]
  ],
+ "observed":[4,"metric?|run,host|links|artifact|producer|edges"],
  "gate":[1,["edge","baseline","direction","limit_abs","tolerance_bp"],["edge","observed"]],
  "direction":["within","increase","decrease"],
  "verdict":["accepted","unexpected","over_limit","missing","undeclared"],
@@ -21,6 +22,8 @@
  "relation":["equal","subset","superset","incomparable"],
  "plan":[3,["ticket","priority","class","revision","ordered_input_pins","targets"]],
  "classes":[[1,"cargo_test",["batch","capabilities","codegen","context","contract","discovery","ecosystem","effects","flows","graph","held","impact","meta","pattern","program_image","session","transport","checks"]],[2,"held",[18,19,20,21]]],
+ "serial":[19,["cargo","rustc","lean","lake","z3"],"host_only","exclusive","nonpreemptive"],
+ "priority":["u8","higher_first","fifo"],
  "queue":["list","put","priority","cancel","next","feedback","history"],
  "feedback":["blocked_by","harder_than","duplicates","reused_by","simpler_than"]
 }

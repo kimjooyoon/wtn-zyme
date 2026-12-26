@@ -41,6 +41,13 @@ fn run() -> Result<(), Fault> {
     match args.as_slice() {
         [mode, rest @ ..] if mode == "3" => return ledger::run(rest, input(stdin)?),
         [mode] if mode == "17" => return rpc::serve(stdin, out),
+        [mode, priority, program, arguments @ ..] if mode == "19" => {
+            let p = priority.parse::<u8>().map_err(|_| (27, 0))?;
+            let code = wtn_zyme::checks::queue::native(p, program, arguments)?;
+            if code != 0 {
+                std::process::exit(code)
+            }
+        }
         [mode] if mode == "18" => {
             let data = input(stdin)?;
             if data.len() > LIMIT {

@@ -117,3 +117,70 @@ fn only_independent_tests_share_an_ordered_input() {
         json!([[2, [20, 21]]])
     );
 }
+
+#[test]
+fn host_priorities_reorder_waiters_and_prune_dead_owners() {
+    use std::{
+        fs,
+        io::Write,
+        os::unix::fs::DirBuilderExt,
+        process::{Command, Stdio},
+        time::Duration,
+    };
+    let path = std::env::temp_dir().join(format!("zyme-live-{}", std::process::id()));
+    fs::DirBuilder::new().mode(0o700).create(&path).unwrap();
+    let slot = fs::File::create(path.join("execution")).unwrap();
+    slot.lock().unwrap();
+    let cmd = || {
+        let mut c = Command::new(env!("CARGO_BIN_EXE_wtn-zyme"));
+        c.env("ZYME_QUEUE_ROOT", &path);
+        c
+    };
+    let query = |v: Value| {
+        let mut p = cmd()
+            .arg("18")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        p.stdin
+            .take()
+            .unwrap()
+            .write_all(&serde_json::to_vec(&v).unwrap())
+            .unwrap();
+        let output = p.wait_with_output().unwrap();
+        assert!(output.status.success());
+        serde_json::from_slice::<Value>(&output.stdout).unwrap()
+    };
+    let launch = |level: &str, count: usize| {
+        let mut p = cmd()
+            .args(["19", level, "rustc", "-V"])
+            .stdout(Stdio::null())
+            .spawn()
+            .unwrap();
+        for _ in 0..100 {
+            if query(json!(["list"])).as_array().unwrap().len() == count {
+                return p;
+            }
+            std::thread::sleep(Duration::from_millis(20))
+        }
+        let _ = p.kill();
+        let _ = p.wait();
+        panic!()
+    };
+    let mut low = launch("1", 1);
+    let mut high = launch("90", 2);
+    let mut dead = launch("255", 3);
+    dead.kill().unwrap();
+    dead.wait().unwrap();
+    let req = query(json!(["priority", 1, 200]));
+    assert_eq!(req[0][2][4], json!([[1, [0]]]));
+    assert_eq!(query(json!(["history"]))[0][3], "abandoned");
+    drop(slot);
+    assert!(low.wait().unwrap().success());
+    assert!(high.wait().unwrap().success());
+    let log = query(json!(["history"]));
+    assert_eq!(log[1][2][4][0][0], 1);
+    assert_eq!(log[0][2][4][0][0], 2);
+    fs::remove_dir_all(path).unwrap()
+}
