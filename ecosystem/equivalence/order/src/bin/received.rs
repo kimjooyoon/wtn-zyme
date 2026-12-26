@@ -10,6 +10,8 @@ use std::{
 };
 use wtn_zyme::{Fault, Kernel, Plan, compile};
 
+#[path = "received/bound.rs"]
+mod bound;
 #[path = "received/inspect.rs"]
 mod inspect;
 
@@ -93,10 +95,11 @@ fn decode(bytes: &[u8]) -> R<Query<'_>> {
 struct Scope {
     needs: Store<Document>,
     deals: Store<Ledger>,
+    bound: Option<bound::Binding>,
 }
 
 impl Scope {
-    fn open() -> R<Self> {
+    fn open(bound: bool) -> R<Self> {
         let err = |_| (18, 0);
         let root = env::current_dir().map_err(err)?;
         let tmp = env::temp_dir().canonicalize().map_err(err)?;
@@ -105,8 +108,13 @@ impl Scope {
                 .file_name()
                 .is_some_and(|n| n.as_encoded_bytes().starts_with(b"zyme-received-"))
             || root.metadata().map_err(err)?.mode() & 0o077 != 0
-            || fs::read_dir(&root).map_err(err)?.count() != 2
         {
+            return Err((18, 0));
+        }
+        if bound {
+            return bound::Binding::inherited(root);
+        }
+        if fs::read_dir(&root).map_err(err)?.count() != 2 {
             return Err((18, 0));
         }
         for name in ["market.needs", "market.deals"] {
@@ -122,10 +130,14 @@ impl Scope {
         Ok(Self {
             needs: Store::with_keys("market.needs", root.join("keys")),
             deals: Store::with_keys("market.deals", root.join("keys")),
+            bound: None,
         })
     }
 
     fn snapshot(&mut self, versions: &[String; 2]) -> R<(&Document, &Ledger)> {
+        if let Some(bound) = &self.bound {
+            bound.check()?;
+        }
         let (needs, a) = self.needs.read_versioned().map_err(|_| (11, 0))?;
         if versions[0] != a {
             return Err((31, 0));
@@ -133,6 +145,9 @@ impl Scope {
         let (deals, b) = self.deals.read_versioned().map_err(|_| (11, 1))?;
         if versions[1] != b {
             return Err((31, 1));
+        }
+        if let Some(bound) = &self.bound {
+            bound.check()?;
         }
         Ok((needs, deals))
     }
@@ -164,10 +179,12 @@ fn policy(spec: &Value, bytes: &[u8], inputs: usize, outputs: usize) -> R<Plan> 
     Ok(plan)
 }
 
-fn actor() -> R<String> {
+fn actor() -> R<(String, bool)> {
     let args = env::args_os().skip(1).collect::<Vec<_>>();
-    let [channel, index] = args.as_slice() else {
-        return Err((18, 0));
+    let (channel, index, bound) = match args.as_slice() {
+        [channel, index] => (channel, index, false),
+        [channel, index, mode] if mode == "1" => (channel, index, true),
+        _ => return Err((18, 0)),
     };
     let index = index
         .to_str()
@@ -179,7 +196,7 @@ fn actor() -> R<String> {
     let host: Value = serde_json::from_slice(HOST).map_err(|_| (27, 0))?;
     host["actors"][usize::from(index)]
         .as_str()
-        .map(str::to_owned)
+        .map(|actor| (actor.to_owned(), bound))
         .ok_or((18, 0))
 }
 
@@ -260,8 +277,11 @@ impl Reader<'_> {
     }
 }
 
-fn run(input: &[u8], caller: String) -> R<Vec<u8>> {
+fn run(input: &[u8], caller: String, bound: bool) -> R<Vec<u8>> {
     let request = decode(input)?;
+    if bound && input[6] != 14 {
+        return Err((18, 0));
+    }
     let mut spec: Value = serde_json::from_slice(SPEC).map_err(|_| (27, 0))?;
     if spec["host"][1] != deals::hash(HOST) {
         return Err((31, 2));
@@ -273,7 +293,7 @@ fn run(input: &[u8], caller: String) -> R<Vec<u8>> {
         .then(|| policy(&spec, CODE, 10, 4))
         .transpose()?;
     let inspect = (input[6] == 14).then(inspect::Policy::load).transpose()?;
-    let mut scope = Scope::open()?;
+    let mut scope = Scope::open(bound)?;
     scope.paired(&request.versions, |needs, deals| {
         let mut reader = plan
             .as_ref()
@@ -314,14 +334,14 @@ fn run(input: &[u8], caller: String) -> R<Vec<u8>> {
 }
 
 fn execute() -> R<()> {
-    let caller = actor()?;
+    let (caller, bound) = actor()?;
     let mut bytes = Vec::new();
     io::stdin()
         .lock()
         .take(FRAME as u64 + 1)
         .read_to_end(&mut bytes)
         .map_err(|_| (27, 0))?;
-    let output = run(&bytes, caller)?;
+    let output = run(&bytes, caller, bound)?;
     io::stdout().lock().write_all(&output).map_err(|_| (21, 0))
 }
 
@@ -395,6 +415,7 @@ mod tests {
         let mut scope = Scope {
             needs: Store::with_keys(paths[0].to_str().unwrap(), keys.clone()),
             deals: Store::with_keys(paths[1].to_str().unwrap(), keys),
+            bound: None,
         };
         let mut pins = [deals::hash(b""), deals::hash(b"")];
         for (index, line) in [
