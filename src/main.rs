@@ -1,3 +1,4 @@
+mod ledger;
 use std::{
     io::{self, BufRead, Read, Write},
     process::ExitCode,
@@ -16,6 +17,7 @@ fn run() -> Result<(), Fault> {
     let mut out = io::BufWriter::new(io::stdout().lock());
     let ioerr = |_| (11, 0);
     match args.as_slice() {
+        [mode, rest @ ..] if mode == "x" => return ledger::run(rest, input(stdin)?),
         [mode] if mode == "r" => {
             let mut session = wtn_zyme::Session::default();
             let mut line = Vec::new();
@@ -51,6 +53,9 @@ fn run() -> Result<(), Fault> {
                 return Err((4, LIMIT));
             }
             out.write_all(&bytes).map_err(ioerr)?;
+        }
+        [mode] if mode == "g" => {
+            writeln!(out, "{}", compile(&input(stdin)?)?.graph()).map_err(ioerr)?
         }
         [mode] if mode == "n" => writeln!(out, "{}", frontier(&input(stdin)?)?).map_err(ioerr)?,
         [mode] if mode == "c" || mode == "s" => {

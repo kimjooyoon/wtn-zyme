@@ -26,11 +26,18 @@ struct Builder {
     pool: Vec<Vec<u8>>,
     work: usize,
 }
+mod graph;
+fn symbol(s: &str) -> bool {
+    !s.is_empty()
+        && s.len() <= 255
+        && !s
+            .chars()
+            .any(|c| c.is_control() || c.is_whitespace() || "#\"'\\ ".contains(c))
+}
 pub struct Plan {
     checked: Vec<OnceLock<usize>>,
     reads: Vec<String>,
-    code: Vec<Op>,
-    outputs: Vec<[usize; 3]>,
+    graph: graph::Graph,
     pool: Vec<Vec<u8>>,
 }
 impl Builder {
@@ -82,10 +89,7 @@ impl Builder {
                 2 => {
                     let n = take(1)?[0] as usize;
                     let s = std::str::from_utf8(take(n)?).map_err(|_| (5, at))?;
-                    if s.is_empty()
-                        || s.chars()
-                            .any(|c| c.is_control() || c.is_whitespace() || "#\"'\\ ".contains(c))
-                    {
+                    if !symbol(s) {
                         return Err((5, at));
                     }
                     self.stack.push(S(s.into()));
@@ -179,9 +183,36 @@ impl Builder {
                     self.outputs.push([1, i, self.pool.len()]);
                     self.pool.extend([t.to_vec(), f.to_vec()]);
                 }
-                50 | 51 => {
+                64..=66 => {
+                    let policy = if op == 66 {
+                        let q = pop!(Q);
+                        check_policy(&q, at)?;
+                        q.to_vec()
+                    } else {
+                        vec![]
+                    };
+                    let i = pop!(N);
+                    let who = pop!(S);
+                    let name = if op == 65 {
+                        pop!(S).as_bytes().to_vec()
+                    } else {
+                        policy
+                    };
+                    self.work += who.len() + name.len();
+                    self.outputs.push([(op - 60) as usize, i, self.pool.len()]);
+                    self.pool.push(who.as_bytes().to_vec());
+                    if op != 64 {
+                        self.pool.push(name)
+                    }
+                }
+                50..=53 => {
                     let q = pop!(Q);
-                    let sink = if op == 51 {
+                    let sink = if op == 53 {
+                        [8, pop!(N), self.pool.len()]
+                    } else if op == 52 {
+                        check_policy(&q, at)?;
+                        [7, pop!(N), self.pool.len()]
+                    } else if op == 51 {
                         [3, pop!(N), self.pool.len()]
                     } else {
                         [2, 0, self.pool.len()]
@@ -259,9 +290,8 @@ fn build(src: &[u8], fuel: &mut usize) -> R<Plan> {
     }
     Ok(Plan {
         checked: (0..b.pool.len()).map(|_| OnceLock::new()).collect(),
+        graph: graph::Graph::checked(code, b.outputs, &reads, &b.pool)?,
         reads,
-        code,
-        outputs: b.outputs,
         pool: b.pool,
     })
 }
@@ -269,28 +299,41 @@ impl Plan {
     pub fn reads(&self) -> &[String] {
         &self.reads
     }
+    pub fn graph(&self) -> Value {
+        self.graph.export(&self.reads, &self.pool)
+    }
+    pub fn effects(&self) -> u8 {
+        self.graph.effects()
+    }
     pub fn artifact(&self) -> Value {
         json!([
-            if self.outputs.iter().any(|s| s[0] == 3) {
+            if self.graph.roots.iter().any(|s| s[0] >= 4) {
+                3
+            } else if self.graph.roots.iter().any(|s| s[0] == 3) {
                 2
             } else {
                 1
             },
             self.reads,
-            self.code
+            self.graph
+                .code
                 .iter()
                 .map(|&Op(o, a, b)| (o, a, b))
                 .collect::<Vec<_>>(),
-            self.outputs,
-            self.pool
+            self.graph.roots,
+            self.pool,
+            self.graph()
         ])
     }
     pub fn eval(&self, answers: &[Value]) -> R<Vec<Value>> {
+        self.evaluate(answers).map(|(out, _)| out)
+    }
+    fn evaluate(&self, answers: &[Value]) -> R<(Vec<Value>, Vec<u64>)> {
         if answers.len() != self.reads.len() {
             return Err((9, answers.len()));
         }
-        let mut regs = Vec::with_capacity(self.code.len());
-        for &Op(op, a, b) in &self.code {
+        let mut regs = Vec::with_capacity(self.graph.code.len());
+        for &Op(op, a, b) in &self.graph.code {
             let k = a as usize;
             let x = match op {
                 1 => a,
@@ -314,9 +357,34 @@ impl Plan {
             regs.push(x)
         }
         let mut fuel = 1 << 20;
-        self.outputs
+        let out = self
+            .graph
+            .roots
             .iter()
             .map(|&[tag, i, p]| {
+                if tag == 8 {
+                    build(&self.pool[p], &mut fuel)?;
+                    return Ok(json!([4, regs[i], self.pool[p]]));
+                }
+                if tag == 7 {
+                    let candidate = tune(regs[i], &self.pool[p], &mut fuel)?;
+                    return Ok(json!([1, candidate.src]));
+                }
+                if (4..=6).contains(&tag) {
+                    let who = std::str::from_utf8(&self.pool[p]).map_err(|_| (5, p))?;
+                    let n = regs[i];
+                    return Ok(match tag {
+                        4 => json!([3, 64, who, n]),
+                        5 => json!([
+                            3,
+                            65,
+                            who,
+                            n,
+                            std::str::from_utf8(&self.pool[p + 1]).map_err(|_| (5, p))?
+                        ]),
+                        _ => json!([3, 66, who, n, self.pool[p + 1]]),
+                    });
+                }
                 if tag == 2 {
                     Ok(json!([2, build(&self.pool[p], &mut fuel)?.artifact()]))
                 } else if tag == 0 {
@@ -348,7 +416,8 @@ impl Plan {
                     Ok(json!([1, next]))
                 }
             })
-            .collect()
+            .collect::<R<Vec<_>>>()?;
+        Ok((out, regs))
     }
 }
 pub fn frontier(src: &[u8]) -> R<Value> {
@@ -387,7 +456,16 @@ pub fn frontier(src: &[u8]) -> R<Value> {
         ops.extend([7, 50]);
     }
     if tags.ends_with(&[1, 3]) {
-        ops.push(51);
+        ops.extend([51, 52, 53]);
+    }
+    if tags.ends_with(&[2, 1]) {
+        ops.push(64);
+    }
+    if tags.ends_with(&[2, 2, 1]) {
+        ops.push(65);
+    }
+    if tags.ends_with(&[2, 1, 3]) {
+        ops.push(66);
     }
     if tags.ends_with(&[3, 3]) {
         ops.push(8);
@@ -417,3 +495,11 @@ pub fn frontier(src: &[u8]) -> R<Value> {
 
 mod session;
 pub use session::Session;
+
+mod tune;
+use tune::{check_policy, tune};
+
+pub fn improve(target: u64, policy: &[u8]) -> R<(Vec<u8>, u64, usize)> {
+    let c = tune(target, policy, &mut (1 << 20))?;
+    Ok((c.src, c.score, c.trials))
+}
