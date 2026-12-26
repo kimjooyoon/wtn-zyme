@@ -1,5 +1,7 @@
 #[cfg(host)]
 mod host;
+#[cfg(kernel)]
+mod live;
 
 use serde_json::{Value, from_value, json};
 use std::{
@@ -368,6 +370,13 @@ fn main() {
     {
         report["host"] = host::verify(&cfg, &cases, &queries, &sizes);
         assert_eq!(report["host"], cfg["host"]["expected"]);
+    }
+    #[cfg(kernel)]
+    {
+        report["kernel"] = live::verify(&agent, &cfg, &cases, &queries, &sizes);
+        assert_eq!(report["kernel"], cfg["kernel"]["expected"]);
+        report["capacity"] = live::capacity(&agent, &sizes);
+        assert_eq!(report["capacity"], cfg["capacity"]["expected"]);
     }
     if let Some(value) = evidence {
         report["evidence"] = value;

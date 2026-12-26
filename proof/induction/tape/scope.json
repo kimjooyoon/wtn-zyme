@@ -4,7 +4,7 @@
  "args":["level?","record?","columns?"],
  "levels":["rust","rust_lean","rust_temporary_bridge"],
  "requires":["cargo","rustc","jq","aarch64","neon","little-endian"],
- "source":["src/book/tape.rs","src/agent/packed.rs","src/agent/context/calls.rs","src/book.rs"],
+ "source":["src/book/tape.rs","src/agent/packed.rs","src/agent/context/calls.rs","src/book.rs","src/book/balances.rs"],
  "schema":{
   "descriptor":[51,69],
   "registry":"ecosystem/protocol.json#/exchange",
@@ -13,7 +13,7 @@
   "reply":"receipt[rows][selected_width]",
   "selection":"column_0_required_lowest_bit_first",
   "pages":["52","ledger","get","next"],
-  "ledger":"temporary",
+  "ledger":"memory",
   "error_order":["short_header","mask","tail","count"],
   "write_failure":["io","row_index","prefix_bytes"],
   "record":[0,42],
@@ -58,6 +58,14 @@
   "axioms":["propext","Classical.choice","Quot.sound"],
   "source":["proof/Encoding.lean","proof/induction/bytes/Octets.lean","proof/ledger/Book.lean","proof/ledger/Bounds.lean","proof/ledger/Trace.lean","proof/ledger/Compact.lean","proof/ledger/Streaming.lean"],
   "universal":["exact_parse_iff_canonical_bytes","error_precedence_and_index","narrowing_changes_acceptance","u8_u32_u48_for_bounded_ledger","selected_bytes_exact_size_and_left_inverse","compact_append_within_capacity","read_at_capacity_after_write_replay","partial_row_offset_and_prefix","status_only_read_and_write"],
-  "theorems":{"TapeWire":["event_iff","body_size","decode_iff","parse_iff","enough","total","short","bad_mask","truncated","bad_count","complete","narrowing"],"TapeBounds":["success_fit","failure_fit","step_fit","trace_fit","capacity","appended_fit","history_bound","inspect_fit","compact_aligned","inspect_equal"],"TapeColumns":["selection","packed_size","unpack_pack","exact_columns","appended","inspected","replay_reads","parsed_result"],"TapeStatus":["bounded_stride","cutoff","select_none","status_byte","status_run","read_status"]}
+  "theorems":{"TapeWire":["event_iff","body_size","decode_iff","parse_iff","enough","total","short","bad_mask","truncated","bad_count","complete","narrowing"],"TapeBounds":["success_fit","failure_fit","step_fit","trace_fit","capacity","appended_fit","history_bound","inspect_fit","compact_aligned","inspect_equal"],"TapeColumns":["selection","packed_size","unpack_pack","exact_columns","appended","inspected","replay_reads","parsed_result"],"TapeStatus":["bounded_stride","cutoff","select_none","status_byte","status_run","read_status"]},
+  "mask":[2047,645,1],
+  "expected":{"comparisons":28,"events":43,"faults":6,"input_bytes":642,"output_bytes":1831,"reads":27},
+  "compared":["descriptor_widths","event_bytes","raw_receipts","successful_writes","replayed_queries","selected_receipt_bytes","selected_query_bytes","error_code_and_index"]
+ },
+ "capacity":{
+  "engine":"rust",
+  "level":1,
+  "expected":{"rows":65536,"stride":19,"balance":65534000000019,"net":949999981,"fee":50000000,"read_at_limit":6,"rejected":[[4,2],[4,1],[4,65537],[25,65537]]}
  }
 }

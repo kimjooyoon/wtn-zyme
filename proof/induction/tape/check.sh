@@ -16,7 +16,11 @@ artifact() {
 serde_json=$(artifact serde_json)
 zyme=$(artifact wtn_zyme)
 set --
-if test "$level" = 2; then
+if test "$level" = 1; then
+    cp "$here/live.rs" "$out/"
+    export TAPE_CASES="$out/LiveTape.lean"
+    set -- --cfg kernel
+elif test "$level" = 2; then
     cp "$here/host.rs" "$out/"
     set -- --cfg host --extern "sha2=$(artifact sha2)"
     cargo build --quiet --locked --manifest-path bridge/Cargo.toml --bin wtn-zyme-bridge \
@@ -51,4 +55,5 @@ build proof Machine Validation Wire Encoding
 build proof/induction/bytes Octets
 build proof/ledger Book Transitions Assets Trace Bounds Frame Commit Compact Streaming
 build "$here" "$@" TapeAudit
+lean "$toolchain" -j1 -DwarningAsError=true -R "$out" "$TAPE_CASES" >&2
 jq -c --argjson count "$(awk 'END {print NR}' "$out/all")" '.kernel.theorems=$count' "$out/report.json"
