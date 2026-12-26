@@ -60,7 +60,7 @@ if [ -s "$d/40.json" ]; then
         $raw[0][:3]==[1281,"confirm",0] and $b[0]==62 and $b[3]=="passed" and $b[2][0]==3 and
         $b[2][1]==$run[0][0] and ($b[4]|map(.[0]))==$b[2][3] and
         ($b[4]|map(.[2:4])|unique|length)==1 and
-        ([$b[2][3],($b[4]|map(.[4].metrics|length))] | .==[[22,23],[2,3]] or .==[[24],[2]])) |
+        ([$b[2][3],($b[4]|map(.[4].metrics|length))] | .==[[22,23],[2,3]] or .==[[24],[2]] or .==[[25],[2]])) |
       {v:1,source:$run[0][:3],artifact:$zip[0],host:$host[0],batch:$b,phase:$raw[0]}'
     exit
 fi

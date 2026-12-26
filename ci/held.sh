@@ -14,6 +14,7 @@ case "${1:-held}" in
         case "$*" in
             confirm) modes='22 23' ;;
             'confirm 24') modes=24 ;;
+            'confirm 25') modes=25 ;;
             *) exit 2 ;;
         esac ;;
     *) exit 2 ;;
@@ -34,7 +35,11 @@ done
 cargo build --locked --bin wtn-zyme
 z=target/debug/wtn-zyme
 rev=$(git rev-parse HEAD)
-pins=$(shasum -a 256 ci/peers.json "$spec/received.direct.json" "$spec/received.$file.json" "$spec/received.cases.json" "$out/21.json" | shasum -a 256|cut -d' ' -f1)
+set -- ci/peers.json "$spec/received.direct.json" "$spec/received.$file.json" "$spec/received.cases.json" "$out/21.json"
+if [ "$modes" = 25 ]; then
+    set -- "$@" "$spec/received.follow.json" "$spec/received.follow.cases.json" "$spec/received.sequence.json" "$spec/received.sequence.cases.json"
+fi
+pins=$(shasum -a 256 "$@" | shasum -a 256|cut -d' ' -f1)
 for k in $modes;do
     jq -nc --arg sha "$rev" --arg pin "$pins" --argjson id "$k" --argjson kind "$kind" '["put", $id, $kind, $sha,[$pin],[$id]]' | "$z" 18 >/dev/null
 done

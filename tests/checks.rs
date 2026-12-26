@@ -132,9 +132,19 @@ fn pinned_purchase_confirmations_share_one_inspection_but_never_a_legacy_referen
     let r = drive(&mut a, json!([62, 3, cases]));
     let session = drive(&mut a, json!([62, 3, [[1, 40, 3, rev, pins, [24]]]]));
     assert_eq!(session[2][3], json!([24]));
+    let batch = drive(
+        &mut a,
+        json!([
+            62,
+            3,
+            [[1, 40, 3, rev, pins, [24]], [2, 50, 3, rev, pins, [25]]]
+        ]),
+    );
+    assert_eq!(batch[2][3], json!([24, 25]));
+    assert_eq!(batch[2][4], json!([[2, [25]], [1, [24]]]));
     assert_eq!(r[2][3], json!([22, 23]));
     assert_eq!(r[2][4], json!([[3, [23]], [4, [22, 23]], [1, [22]]]));
-    for t in [json!([21]), json!([22, 25]), json!([23, 22])] {
+    for t in [json!([21]), json!([22, 26]), json!([23, 22])] {
         assert!(
             a.request(&json!([62, 3, [[1, 1, 3, rev, pins, t]]]))
                 .is_err()
