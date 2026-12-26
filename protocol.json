@@ -1,4 +1,5 @@
 {
+ "capabilities":{"tx":"020000009138","request":[56],"tool":{"q":"?"},"continuation":52},
  "program":{"request":[53,"ref|image","rows?"],"schema":"context.json#/program"},
  "v":4,
  "entry":{"tx":"020000009134","request":[52],"stdio":[17],"schema":"context.json","config":"mcp.json"},

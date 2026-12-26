@@ -1,6 +1,9 @@
 use super::{Agent, Context, Program, R, Value, array, json};
 use crate::{agent::Catalog, library::Bank, session::numbers};
 
+mod capabilities;
+mod policy;
+
 const JOBS: [&str; 9] = [
     "split_fee",
     "priced_offers",
@@ -29,7 +32,8 @@ const OPS: [&str; 15] = [
     "mask",
     "xor",
 ];
-const FLOW: [&str; 18] = [
+const FLOW: [&str; 19] = [
+    "find",
     "price",
     "quote",
     "ledger",
@@ -107,8 +111,28 @@ fn example(program: &Program) -> R<Option<Value>> {
     Ok(None)
 }
 
+fn needs_program(name: &str) -> bool {
+    matches!(
+        name,
+        "run"
+            | "check"
+            | "improve"
+            | "graph"
+            | "prove"
+            | "examples"
+            | "image"
+            | "focus"
+            | "compare"
+    )
+}
+
 fn describe(name: &str, active: Option<(u32, &Program)>) -> R<Value> {
     let mut call = json!({"call":name});
+    if name == "find" {
+        return Ok(
+            json!({"example":{"call":"find","args":["append"]},"grammar":{"q":"?"},"why":{"q":"??comments"}}),
+        );
+    }
     if let Some(id) = JOBS.iter().position(|n| *n == name) {
         let schema = &Catalog::get()?.index[1][id][5];
         let mut inputs = array(&schema[2], id)?.to_vec();
@@ -223,18 +247,7 @@ fn describe(name: &str, active: Option<(u32, &Program)>) -> R<Value> {
         "examples" => (json!([]), json!([]), json!("training_rows")),
         _ => return Err((28, 0)),
     };
-    if matches!(
-        name,
-        "run"
-            | "check"
-            | "improve"
-            | "graph"
-            | "prove"
-            | "examples"
-            | "image"
-            | "focus"
-            | "compare"
-    ) {
+    if needs_program(name) {
         let Some((reference, program)) = active else {
             return Ok(json!({"call":name,"requires":"program","next":{"q":"learn"}}));
         };
@@ -531,10 +544,19 @@ impl Context {
                 None => String::new(),
                 Some(s) => s
                     .as_str()
-                    .filter(|x| x.len() <= 64)
+                    .filter(|x| x.chars().take(65).count() <= 64)
                     .ok_or((27, 0))?
                     .to_ascii_lowercase(),
             };
+            if let Some(term) = needle.strip_prefix('?') {
+                return Ok((
+                    capabilities::shorthand(capabilities::Scope::new(agent, self), term)?,
+                    Retained::Lookup,
+                ));
+            }
+            if needle == "find" {
+                return Ok((vec![describe("find", None)?], Retained::Lookup));
+            }
             let active = self
                 .cache
                 .iter()
@@ -590,18 +612,7 @@ impl Context {
             return rows(hits);
         };
         let name = cmd.as_str().ok_or((27, 0))?;
-        let program_call = matches!(
-            name,
-            "run"
-                | "check"
-                | "improve"
-                | "graph"
-                | "prove"
-                | "examples"
-                | "image"
-                | "focus"
-                | "compare"
-        );
+        let program_call = needs_program(name);
         if (!program_call && q.get("ref").is_some())
             || (matches!(
                 name,
@@ -628,6 +639,10 @@ impl Context {
             return packed(agent, j as u8, args);
         }
         match name {
+            "find" => Ok((
+                capabilities::ask(capabilities::Scope::new(agent, self), args)?,
+                Retained::Lookup,
+            )),
             "cost" => {
                 let [now, prev] = args else {
                     return Err((25, args.len()));

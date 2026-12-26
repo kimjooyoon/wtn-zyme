@@ -239,6 +239,23 @@ impl Agent {
                 Ok(json!([27, a.arity(), a.comparison(&b)?]))
             }
             [op, current, baseline] if op == 55 => crate::actions::cost::rank(current, baseline),
+            [op, rest @ ..] if op == 56 => {
+                let mut q = json!({"call":"find"});
+                match rest {
+                    [] => {}
+                    [args] | [args, _] if args.is_array() => {
+                        q["args"] = args.clone();
+                        if let Some(cap) = rest.get(1) {
+                            if !cap.is_u64() {
+                                return Err((27, 2));
+                            }
+                            q["tokens"] = cap.clone();
+                        }
+                    }
+                    _ => return Err((27, 1)),
+                }
+                Ok(json!([56, self.tool(&q)]))
+            }
             [op, q] if op == 52 => Ok(json!([52, self.tool(q)])),
             [op] if op == 52 => Ok(json!([52, self.tool(&json!({}))])),
             [op] if op == 51 => Catalog::get()?.shape(),

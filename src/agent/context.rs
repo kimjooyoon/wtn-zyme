@@ -19,6 +19,7 @@ struct Program {
 enum Retained {
     Program(Box<Program>),
     Feedback(Vec<Value>),
+    Lookup,
     Image,
     Data,
 }
@@ -34,6 +35,7 @@ pub(super) struct Context {
     reserve: u64,
     serial: u32,
     cache: VecDeque<Record>,
+    lookups: VecDeque<Record>,
 }
 
 impl Default for Context {
@@ -43,6 +45,7 @@ impl Default for Context {
             reserve: 0,
             serial: 0,
             cache: VecDeque::new(),
+            lookups: VecDeque::new(),
         }
     }
 }
@@ -62,7 +65,11 @@ fn cost(v: &Value) -> u64 {
 impl Context {
     fn record(&self, id: &Value) -> R<&Record> {
         let n = id.as_u64().ok_or((36, 0))?;
-        self.cache.iter().find(|r| r.id as u64 == n).ok_or((36, 0))
+        self.cache
+            .iter()
+            .chain(&self.lookups)
+            .find(|r| r.id as u64 == n)
+            .ok_or((36, 0))
     }
 
     fn args(&self, q: &Value) -> R<Value> {
@@ -182,11 +189,16 @@ impl Context {
     }
 
     fn remember(&mut self, rec: Record) {
-        if self.cache.len() == SLOTS {
-            self.cache.pop_front();
+        let (cache, limit) = if matches!(rec.retained, Retained::Lookup) {
+            (&mut self.lookups, 2)
+        } else {
+            (&mut self.cache, SLOTS)
+        };
+        if cache.len() == limit {
+            cache.pop_front();
         }
         self.serial = rec.id;
-        self.cache.push_back(rec);
+        cache.push_back(rec);
     }
 
     fn submit(&mut self, agent: &Agent, q: &Value) -> Value {

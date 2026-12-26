@@ -1,0 +1,405 @@
+use super::*;
+
+const MODES: [&str; 8] = [
+    "search",
+    "show",
+    "edges",
+    "why",
+    "list",
+    "path",
+    "direction",
+    "relations",
+];
+
+fn menu() -> Vec<Value> {
+    vec![
+        json!({"call":"find","args":["append"]}),
+        json!([0, "search", "term"]),
+        json!([1, "show", "id|key"]),
+        json!([2, "edges", "id", "-?rel|*", "1..4"]),
+        json!([3, "why", "id"]),
+        json!([4, "list", "kind|*", "state|*?"]),
+        json!([5, "path", "src", "dst"]),
+        json!([6, "direction"]),
+        json!([7, "relations"]),
+        json!([8, "guard", ["key", "state"], ["src", "rel", "dst"]]),
+    ]
+}
+
+impl Graph {
+    fn search(&self, term: &str) -> R<Vec<Id>> {
+        let term = term.trim().to_ascii_lowercase();
+        if term.is_empty() || term.len() > 96 || term.chars().any(char::is_control) {
+            return Err((27, 1));
+        }
+        if let Some(&id) = self.names.get(term.as_str()) {
+            return Ok(vec![id]);
+        }
+        let parts: Vec<_> = term
+            .split([' ', '_', '-'])
+            .filter(|s| !s.is_empty())
+            .collect();
+        if parts.is_empty() || parts.len() > 8 {
+            return Err((27, 1));
+        }
+        let mut hits = vec![];
+        for (&id, n) in &self.nodes {
+            if n.kind == Check {
+                continue;
+            }
+            let score = if n.tags.split_ascii_whitespace().any(|tag| tag == term) {
+                0
+            } else if n.key.starts_with(&term) {
+                1
+            } else if parts
+                .iter()
+                .all(|s| n.key.contains(s) || n.tags.contains(s))
+            {
+                2
+            } else {
+                continue;
+            };
+            hits.push((score, id));
+        }
+        hits.sort_unstable();
+        Ok(hits.into_iter().map(|(_, id)| id).collect())
+    }
+
+    fn resolve(&self, term: &Value) -> R<Vec<Id>> {
+        if let Some(s) = term.as_str() {
+            return self.search(s);
+        }
+        let id = term
+            .as_u64()
+            .and_then(|v| Id::try_from(v).ok())
+            .ok_or((27, 1))?;
+        Ok(self
+            .nodes
+            .contains_key(&id)
+            .then_some(id)
+            .into_iter()
+            .collect())
+    }
+
+    fn row(&self, agent: Scope, id: Id) -> Value {
+        let n = &self.nodes[&id];
+        json!([id, n.key, n.state(agent), n.kind.key()])
+    }
+
+    fn results(&self, agent: Scope, ids: &[Id]) -> Vec<Value> {
+        if ids.is_empty() {
+            return vec![json!([0, "unknown"])];
+        }
+        ids.iter().map(|&id| self.row(agent, id)).collect()
+    }
+
+    fn show(&self, agent: Scope, id: Id) -> Vec<Value> {
+        let n = &self.nodes[&id];
+        let mut result = vec![self.row(agent, id)];
+        result.push(match n.kind {
+            Managed if !agent.managed => json!({"argv":[17],"q":n.key}),
+            Call | Managed => json!({"q":n.key}),
+            Op => {
+                let op = (id - 200) as u8;
+                let (input, out) = ports(op).unwrap();
+                json!({"op":op,"in":input,"out":out,"bits":bits(op),"schema":[10]})
+            }
+            Event => json!({"q":"ledger","event":id-300}),
+            Type => json!({"type":id-400}),
+            Wire(_) if n.key == "packed_ledger" => json!({"schema":[51,crate::book::tape::ID]}),
+            Wire(op) => json!({"op":op}),
+            Certified => json!({"argv":[14,15],"op":id}),
+            Bridge(69, _) => {
+                json!({"bridge":69,"modes":[0,1,3],"schema":[51,crate::book::tape::ID]})
+            }
+            Bridge(host, mode) => json!({"bridge":host,"mode":mode}),
+            Goal if matches!(id, 31..=33) => {
+                json!({"baseline_over_candidate_min":if id==33{100}else{1000},"gate":"12.json"})
+            }
+            _ => json!({"call":"find","args":[3,id]}),
+        });
+        result
+    }
+
+    fn guard(&self, agent: Scope, clauses: &[Value]) -> R<Vec<Value>> {
+        if !(1..=16).contains(&clauses.len()) {
+            return Err((27, 0));
+        }
+        let exact = |v: &Value| match v {
+            Value::String(s) => self.names.get(s.as_str()).copied(),
+            _ => v
+                .as_u64()
+                .and_then(|n| Id::try_from(n).ok())
+                .filter(|i| self.nodes.contains_key(i)),
+        };
+        let mut failure = None;
+        for (i, clause) in clauses.iter().enumerate() {
+            let parts = clause.as_array().ok_or((27, i))?;
+            if !matches!(parts.len(), 2 | 3)
+                || parts
+                    .iter()
+                    .any(|v| !v.is_u64() && v.as_str().is_none_or(|s| s.is_empty() || s.len() > 96))
+            {
+                return Err((27, i));
+            }
+            let pred = parts[1].as_str().ok_or((27, i))?;
+            if parts.len() == 2 && !state_key(pred)
+                || parts.len() == 3 && !Relation::ALL.iter().any(|r| r.key() == pred)
+            {
+                return Err((27, i));
+            }
+            if failure.is_some() {
+                continue;
+            }
+            let Some(id) = exact(&parts[0]) else {
+                failure = Some(vec![json!([0, i, "unknown", 0])]);
+                continue;
+            };
+            let n = &self.nodes[&id];
+            let pass = if let Some(target) = parts.get(2) {
+                let Some(to) = exact(target) else {
+                    failure = Some(vec![json!([0, i, "unknown", 2])]);
+                    continue;
+                };
+                n.out.iter().any(|&(rel, t)| rel.key() == pred && t == to)
+            } else {
+                n.state(agent) == pred
+            };
+            if !pass {
+                failure = Some(vec![
+                    json!([0, i, "mismatch"]),
+                    self.row(agent, id),
+                    json!({"call":"find","args":[3,id]}),
+                ]);
+            }
+        }
+        Ok(failure.unwrap_or_else(|| vec![json!([1, clauses.len()])]))
+    }
+
+    fn edge(&self, id: Id, rel: Relation, to: Id) -> Value {
+        json!([id, rel.key(), to, self.nodes[&to].key])
+    }
+
+    fn why(&self, agent: Scope, id: Id) -> Vec<Value> {
+        let mut result = vec![self.row(agent, id)];
+        let n = &self.nodes[&id];
+        let mut checks = BTreeSet::new();
+        for &(r, t) in &n.out {
+            if matches!(
+                r,
+                Because
+                    | Alternative
+                    | Requires
+                    | Uses
+                    | Prioritizes
+                    | Targets
+                    | Prefers
+                    | Fallback
+                    | CheckedBy
+            ) {
+                result.push(self.edge(id, r, t));
+                if r == CheckedBy {
+                    checks.insert(t);
+                }
+            }
+        }
+        for &(r, t) in &n.out {
+            if matches!(r, Because | Requires) {
+                for &(e, k) in &self.nodes[&t].out {
+                    if e == CheckedBy && checks.insert(k) {
+                        result.push(self.edge(t, e, k))
+                    }
+                }
+            }
+        }
+        if result.len() == 1 {
+            for &(rel, from) in &n.back {
+                if matches!(rel, Uses | Requires | Alternative | Offers | CheckedBy) && from != 1 {
+                    result.push(json!([
+                        id,
+                        format!("-{}", rel.key()),
+                        from,
+                        self.nodes[&from].key
+                    ]))
+                }
+            }
+        }
+        if result.len() == 1 {
+            result.push(json!([id, "reason_unknown"]))
+        }
+        result
+    }
+
+    fn edges(&self, start: Id, filter: &str, depth: u64) -> R<Vec<Value>> {
+        let (reverse, key) = match filter.strip_prefix('-') {
+            Some(k) => (true, k),
+            None => (false, filter),
+        };
+        if !(1..=4).contains(&depth)
+            || (key != "*" && !Relation::ALL.iter().any(|r| r.key() == key))
+        {
+            return Err((27, 2));
+        }
+        let mut seen = BTreeSet::from([start]);
+        let mut todo = VecDeque::from([(start, 0)]);
+        let mut out = vec![];
+        while let Some((id, d)) = todo.pop_front() {
+            let n = &self.nodes[&id];
+            for &(rel, to) in if reverse { &n.back } else { &n.out } {
+                if key != "*" && key != rel.key() {
+                    continue;
+                }
+                if reverse {
+                    out.push(json!([
+                        id,
+                        format!("-{}", rel.key()),
+                        to,
+                        self.nodes[&to].key
+                    ]))
+                } else {
+                    out.push(self.edge(id, rel, to))
+                }
+                if d + 1 < depth && seen.insert(to) {
+                    todo.push_back((to, d + 1))
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    fn path(&self, agent: Scope, src: Id, dst: Id) -> Vec<Value> {
+        let mut back = BTreeMap::new();
+        let mut todo = VecDeque::from([src]);
+        while let Some(id) = todo.pop_front() {
+            if id == dst {
+                let mut next = dst;
+                let mut path = vec![];
+                while next != src {
+                    let (from, rel) = back[&next];
+                    path.push(self.edge(from, rel, next));
+                    next = from;
+                }
+                path.push(self.row(agent, src));
+                path.reverse();
+                return path;
+            }
+            for &(rel, to) in &self.nodes[&id].out {
+                if to != src
+                    && let std::collections::btree_map::Entry::Vacant(v) = back.entry(to)
+                {
+                    v.insert((id, rel));
+                    todo.push_back(to)
+                }
+            }
+        }
+        vec![json!([0, "unreachable", src, dst])]
+    }
+}
+
+fn state_key(state: &str) -> bool {
+    matches!(
+        state,
+        "available"
+            | "needs_program"
+            | "needs_examples"
+            | "needs_17"
+            | "needs_14_or_15"
+            | "needs_bridge"
+            | "goal"
+            | "external"
+            | "excluded"
+            | "defined"
+    )
+}
+
+pub(in super::super) fn shorthand(agent: Scope, q: &str) -> R<Vec<Value>> {
+    if q.is_empty() {
+        return ask(agent, &[]);
+    }
+    if let Some(s) = q.strip_prefix('?') {
+        return ask(agent, &[json!(3), json!(s)]);
+    }
+    ask(agent, &[json!(0), json!(q)])
+}
+
+pub(in super::super) fn ask(agent: Scope, args: &[Value]) -> R<Vec<Value>> {
+    let g = Graph::get()?;
+    let Some((mode, tail)) = args.split_first() else {
+        return Ok(menu());
+    };
+    if mode == 8 || mode == "guard" {
+        return g.guard(agent, tail);
+    }
+    if args.len() > 4
+        || args
+            .iter()
+            .any(|v| !v.is_u64() && v.as_str().is_none_or(|s| s.len() > 96))
+    {
+        return Err((27, 0));
+    }
+    if let [Value::String(s)] = args {
+        if let Some(term) = s.strip_prefix('?') {
+            return shorthand(agent, term);
+        }
+        if !matches!(s.as_str(), "direction" | "relations") {
+            return Ok(g.results(agent, &g.search(s)?));
+        }
+    }
+    let code = mode
+        .as_u64()
+        .or_else(|| MODES.iter().position(|&s| s == mode).map(|i| i as u64))
+        .ok_or((27, 0))?;
+    fn string(v: &Value) -> R<&str> {
+        v.as_str().ok_or((27, 1))
+    }
+    match (code, tail) {
+        (6, []) => Ok(g.why(agent, g.id("zyme")?)),
+        (7, []) => Ok(Relation::ALL.iter().map(|r| json!(r.key())).collect()),
+        (4, [kind, rest @ ..]) if rest.len() <= 1 => {
+            let kind = string(kind)?;
+            let state = rest.first().map(string).transpose()?.unwrap_or("*");
+            if kind != "*" && !g.nodes.values().any(|n| n.kind.key() == kind) {
+                return Err((27, 1));
+            }
+            if state != "*" && !state_key(state) {
+                return Err((27, 2));
+            }
+            Ok(g.nodes
+                .iter()
+                .filter(|(_, n)| {
+                    (kind == "*" || kind == n.kind.key())
+                        && (state == "*" || state == n.state(agent))
+                })
+                .map(|(&id, _)| g.row(agent, id))
+                .collect())
+        }
+        (0 | 1 | 3, [_]) | (2, [_] | [_, _] | [_, _, _]) | (5, [_, _]) => {
+            let hits = g.resolve(&tail[0])?;
+            let [id] = *hits.as_slice() else {
+                return Ok(g.results(agent, &hits));
+            };
+            Ok(match code {
+                0 => g.results(agent, &hits),
+                1 => g.show(agent, id),
+                2 => g.edges(
+                    id,
+                    tail.get(1).map(string).transpose()?.unwrap_or("*"),
+                    match tail.get(2) {
+                        None => 1,
+                        Some(v) => v.as_u64().ok_or((27, 3))?,
+                    },
+                )?,
+                3 => g.why(agent, id),
+                5 => {
+                    let dest = g.resolve(&tail[1])?;
+                    let [to] = *dest.as_slice() else {
+                        return Ok(g.results(agent, &dest));
+                    };
+                    g.path(agent, id, to)
+                }
+                _ => unreachable!(),
+            })
+        }
+        _ => Err((27, 0)),
+    }
+}
