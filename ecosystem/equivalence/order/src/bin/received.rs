@@ -12,6 +12,8 @@ use wtn_zyme::{Fault, Kernel, Plan, compile};
 
 #[path = "received/bound.rs"]
 mod bound;
+#[path = "received/confirm.rs"]
+mod confirm;
 #[path = "received/earn.rs"]
 mod earn;
 #[path = "received/edge.rs"]
@@ -71,6 +73,7 @@ fn envelope(bytes: &[u8]) -> R<Frame<'_>> {
         19 => reuse::SPEC,
         20 => pages::SPEC,
         21 => purchase::SPEC,
+        22 => confirm::SPEC,
         _ => return Err((27, 0)),
     };
     if head[..4] != ((data.len() + 8) as u32).to_le_bytes()
@@ -320,9 +323,12 @@ impl Reader<'_> {
 
 fn run(input: &[u8], caller: String, bound: bool) -> R<Vec<u8>> {
     let frame = envelope(input)?;
-    if matches!(frame.version, 15..=21) {
+    if matches!(frame.version, 15..=22) {
         if !bound {
             return Err((18, 0));
+        }
+        if frame.version == 22 {
+            return confirm::run(frame, &caller);
         }
         if frame.version == 21 {
             return purchase::run(frame, &caller);
@@ -447,6 +453,7 @@ mod tests {
             (reuse::SPEC, reuse::CODE, 11, 9),
             (pages::SPEC, pages::CODE, 7, 4),
             (purchase::SPEC, purchase::CODE, 6, 8),
+            (confirm::SPEC, confirm::CODE, 12, 2),
         ] {
             let spec: Value = serde_json::from_slice(data).unwrap();
             let packet = agent.request(&json!([19, spec["dag"]])).unwrap();

@@ -42,9 +42,7 @@ impl<'a> Order<'a> {
         reader: &inspect::Policy,
         mut kernel: Kernel<'_>,
     ) -> R<Vec<u8>> {
-        let mut seen = BTreeMap::new();
-        let mut slots = Vec::with_capacity(self.ids.len());
-        let mut rows = Vec::new();
+        let mut page = Page::default();
         let mut lookup = db.claim_views();
         let mut reads = Vec::new();
         for (i, &id) in self.ids.iter().enumerate() {
@@ -69,17 +67,11 @@ impl<'a> Order<'a> {
             if admit != 1 || claim.payer != actor {
                 return Err((18, i));
             }
-            slots.push(if phase == 3 {
-                let value = [gross, fee, net, free, earned, claim.since];
-                let index = seen.entry(value).or_insert_with(|| {
-                    let k = rows.len();
-                    rows.push(value);
-                    k
-                });
-                Value::from(*index)
+            if phase == 3 {
+                page.paid([gross, fee, net, free, earned, claim.since]);
             } else {
-                Value::from(claim.phase_name())
-            });
+                page.other(claim.phase_name().into());
+            }
             if read == 1 {
                 reads.push((i, id));
             }
@@ -87,28 +79,65 @@ impl<'a> Order<'a> {
                 return Err((26, i));
             }
         }
+        let summary = page.result(db.day, version, spec);
         let mut out = Vec::new();
-        let summary = json!({"content":[],"structuredContent":{"columns":spec["receipt"],"day":db.day,
-            "revision":version,"positions":slots,"rows":rows}});
         respond(&mut out, self.first, &summary, 0)?;
-        let mut check = reader.reader(db, actor)?;
-        let meta = spec["error_meta"].as_str().ok_or((27, 0))?;
-        for (j, &(i, id)) in reads.iter().enumerate() {
-            let mut result = check.row(1, id, i)?;
-            if result["isError"] == true {
-                result["_meta"] = json!({(meta):0});
-            }
-            respond(&mut out, self.first + 1 + j as u64, &result, j + 1)?;
-        }
-        let head = json!({"content":[],"structuredContent":{"unchanged":true}});
-        respond(
+        deliver(
             &mut out,
-            self.first + 1 + reads.len() as u64,
-            &head,
-            reads.len() + 1,
+            self.first,
+            &reads,
+            reader.reader(db, actor)?,
+            spec,
         )?;
         Ok(out)
     }
+}
+
+#[derive(Default)]
+pub(super) struct Page {
+    slots: Vec<Value>,
+    seen: BTreeMap<[u64; 6], usize>,
+    rows: Vec<[u64; 6]>,
+}
+
+impl Page {
+    pub(super) fn paid(&mut self, values: [u64; 6]) -> &[u64; 6] {
+        let index = *self.seen.entry(values).or_insert_with(|| {
+            self.rows.push(values);
+            self.rows.len() - 1
+        });
+        self.slots.push(Value::from(index));
+        &self.rows[index]
+    }
+
+    pub(super) fn other(&mut self, phase: Value) {
+        self.slots.push(phase);
+    }
+
+    pub(super) fn result(self, day: u64, version: &str, spec: &Value) -> Value {
+        json!({"content":[],"structuredContent":{"columns":spec["receipt"],"day":day,
+            "revision":version,"positions":self.slots,"rows":self.rows}})
+    }
+}
+
+pub(super) fn deliver(
+    out: &mut Vec<u8>,
+    first: u64,
+    reads: &[(usize, &str)],
+    mut check: inspect::Reader<'_>,
+    spec: &Value,
+) -> R<()> {
+    let meta = spec["error_meta"].as_str().ok_or((27, 0))?;
+    for (j, &(i, id)) in reads.iter().enumerate() {
+        let mut result = check.row(1, id, i)?;
+        if result["isError"] == true {
+            result["_meta"] = json!({(meta):0});
+        }
+        respond(out, first + 1 + j as u64, &result, j + 1)?;
+    }
+    let head = json!({"content":[],"structuredContent":{"unchanged":true}});
+    respond(out, first + 1 + reads.len() as u64, &head, reads.len() + 1)?;
+    Ok(())
 }
 
 pub(super) fn run(frame: Frame<'_>, actor: &str) -> R<Vec<u8>> {
