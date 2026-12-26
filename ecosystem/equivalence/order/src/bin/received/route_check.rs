@@ -1,4 +1,6 @@
 use super::*;
+#[path = "reuse_check.rs"]
+mod delivery;
 use std::{collections::BTreeSet, fmt::Write as _};
 
 const POLICY: &[u8] = include_bytes!("../../../received.match.json");
@@ -304,7 +306,7 @@ fn rejects(market: &Market<'_>, seed: &Seed, base: Search<'_>, legacy: &str) -> 
     faults + 1
 }
 
-pub(crate) fn verify(lab: &Lab) -> Value {
+pub(crate) fn verify(lab: &Lab, mode: u8) -> Value {
     let before = lab.stamp();
     let cases: Trials = serde_json::from_slice(INPUT).unwrap();
     let config: Scenario = serde_json::from_slice(CASES).unwrap();
@@ -466,10 +468,30 @@ pub(crate) fn verify(lab: &Lab) -> Value {
     let check = json!({"groups":seen.records.len(),"pages":seen.pages,"bytes":seen.bytes,"faults":faults,
                      "sha256":deals::hash(&serde_json::to_vec(&seen.records).unwrap())});
     assert_eq!(check, cases.expected);
+    let deliveries = if mode == 19 {
+        Some(delivery::verify(
+            &market,
+            delivery::Inputs {
+                data: &cases,
+                fresh: &fresh,
+                archive: &archive,
+                bulk: &bulk,
+                legacy,
+                hits: jobs,
+                pages: &pages,
+            },
+        ))
+    } else {
+        None
+    };
     let (host, digest) = market.pinned.as_ref().unwrap();
     assert_eq!(&fingerprint(host), digest);
     assert_eq!(before, lab.stamp());
-    json!({"v":18,"source":[lab.cases["reference"],env::var("WTN_INSPECT_PIN").unwrap(),public["source"]],
+    let mut report = json!({"v":mode,"source":[lab.cases["reference"],env::var("WTN_INSPECT_PIN").unwrap(),public["source"]],
            "loaded":[before[0],before[2],digest,before[1]],"policy":deals::hash(POLICY),
-           "checks":check,"metrics":seen.metrics,"external_evidence":0})
+           "checks":check,"metrics":seen.metrics,"external_evidence":0});
+    if let Some(record) = deliveries {
+        report["delivery"] = record;
+    }
+    report
 }

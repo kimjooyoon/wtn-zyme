@@ -1,5 +1,5 @@
 set -eu
-[ "$#" -eq 0 ] || { [ "$#" -eq 1 ] && [ "$1" = 18 ]; }
+[ "$#" -eq 0 ] || { [ "$#" -eq 1 ] && { [ "$1" = 18 ] || [ "$1" = 19 ]; }; }
 umask 077
 export CARGO_ENCODED_RUSTFLAGS='' RUSTFLAGS=''
 src="$PWD/ecosystem/equivalence"
@@ -36,9 +36,9 @@ jq -e --arg src "$WTN_INSPECT_PIN" --arg hash "$WTN_CANDIDATE_SHA256" --arg pin 
 if [ "$#" -eq 1 ]; then
     "$checker" "$1" > "$stage/route"
     [ "$checker_hash" = "$(digest "$checker")" ]
-    jq -ces --slurpfile ref "$stage/1.json" --arg pin "$bound" '
+    jq -ces --slurpfile ref "$stage/1.json" --arg pin "$bound" --argjson mode "$1" '
         select(length==1) | .[0] | $ref[0] as $p
-        | select(.v==18 and .external_evidence==0
+        | select(.v==$mode and .external_evidence==0
             and .source==[$p.wtn,$p.inspection.source,$pin]
             and .loaded==[$p.loaded[0],$p.candidate,$p.inspection.repurchase.bound,$p.loaded[1]])
     ' "$stage/route"

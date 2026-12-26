@@ -9,7 +9,7 @@ struct Batch<'a> {
     rows: Vec<Row>,
 }
 
-fn packet(seed: &Seed, keys: &[(&[u8], bool)], rows: &[Row]) -> Vec<u8> {
+pub(super) fn packet(seed: &Seed, keys: &[(&[u8], bool)], rows: &[Row]) -> Vec<u8> {
     let mut bytes = [hash(FORMAT), hash(&seed[0]), hash(&seed[1])].concat();
     bytes.extend((rows.len() as u16).to_le_bytes());
     bytes.extend((keys.len() as u16).to_le_bytes());

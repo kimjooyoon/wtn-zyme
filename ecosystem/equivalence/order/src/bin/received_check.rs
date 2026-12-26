@@ -778,7 +778,8 @@ fn main() {
     assert!(selector.next().is_none());
     let report = match mode {
         None => run(&lab),
-        Some(tag) if tag == "18" => direct::reorder::route::verify(&lab),
+        Some(tag) if tag == "18" => direct::reorder::route::verify(&lab, 18),
+        Some(tag) if tag == "19" => direct::reorder::route::verify(&lab, 19),
         _ => panic!(),
     }
     .to_string();

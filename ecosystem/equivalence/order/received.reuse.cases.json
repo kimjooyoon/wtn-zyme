@@ -1,0 +1,16 @@
+{
+"v":19,
+"entry":["sh","ecosystem/equivalence/held.sh",19],
+"pins":"received.held.json",
+"discovery":"received.match.cases.json",
+"columns":["source_index","target_indices","min_total_earned","min_assigned_without_largest","paid"],
+"order":["source","jobs[0..7]","missing","legacy"],
+"trials":[[0,[2,1,3],76,20,true],[0,[1],null,null,true],[0,[2],20,0,true],[0,[3],18,null,true],[0,[1,2],58,20,true],[0,[1,2],59,20,false],[0,[1,2],58,21,false],[0,[1,2,3],77,21,false],[0,[2,1,3],77,20,false],[0,[1,1],0,null,false],[0,[8,8],0,null,false],[0,[8],0,null,false],[0,[4],0,null,false],[0,[5],0,null,false],[0,[6],null,null,false],[0,[0],null,null,false],[0,[1,7],null,null,false],[0,[7,1],null,null,false],[8,[1,2],null,null,false],[8,[1],40,null,false],[1,[2],20,null,false],[0,[3],18,1,false],[9,[7],42,0,true]],
+"batch":[64,2432,0],
+"credit":[99,5,76,18,20],
+"authority":["host_actor","approved_frame","retained_dev_ino","pinned_revisions","conditional_append","readback"],
+"scope":"temporary",
+"external_evidence":0,
+"expected":{"bytes":4926,"denied":19,"entries":73,"faults":27,"paid":7,"reads":163,"sha256":"89eb4f81c7047117a8b8e20f91bf9c2048475c0b77f3947899fca74c9769b604"},
+"payers":[4,2,1]
+}
