@@ -112,6 +112,10 @@ impl Graph {
             Bridge(69, _) => {
                 json!({"bridge":69,"modes":[0,1,3],"schema":[51,crate::book::tape::ID]})
             }
+            Bridge(host @ 70..=73, mode) => {
+                json!({"bridge":host,"mode":mode,"schema":"bridge/protocol.json#/matched",
+                    "argv":if mode == 3 {json!([host,"dir","rev_hex","scope3..."])} else {json!([host,"dir"])}})
+            }
             Bridge(host, mode) => json!({"bridge":host,"mode":mode}),
             Goal if matches!(id, 31..=33) => {
                 json!({"baseline_over_candidate_min":if id==33{100}else{1000},"gate":"12.json"})

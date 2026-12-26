@@ -117,6 +117,51 @@ fn direction_exclusions_and_unknowns_are_distinct() {
 }
 
 #[test]
+fn matched_routes_require_a_host_and_link_to_the_same_schema() {
+    let mut a = fresh();
+    let schema: Value = serde_json::from_str(include_str!("../bridge/protocol.json")).unwrap();
+    for (key, mode, op) in [
+        ("wtn_add", 72, 3),
+        ("wtn_snapshot", 73, 0),
+        ("wtn_add_native", 70, 3),
+        ("wtn_snapshot_native", 71, 0),
+    ] {
+        let res = all(&mut a, json!(["show", key]));
+        assert_eq!(res[0][2], "needs_bridge");
+        assert_eq!(res[1]["bridge"], mode);
+        assert_eq!(res[1]["mode"], op);
+        assert!(schema["argv"].as_array().unwrap().contains(&res[1]["argv"]));
+        let path = res[1]["schema"]
+            .as_str()
+            .unwrap()
+            .strip_prefix("bridge/protocol.json#")
+            .unwrap();
+        assert_eq!(
+            schema.pointer(path).unwrap()["modes"][mode.to_string()][0],
+            op
+        );
+        assert_eq!(
+            all(
+                &mut a,
+                json!([
+                    "guard",
+                    "matched_output",
+                    "uses",
+                    key,
+                    key,
+                    "requires",
+                    "host_authority",
+                    key,
+                    "checked_by",
+                    "bridge/check.sh"
+                ])
+            ),
+            vec![json!([1, 3])]
+        );
+    }
+}
+
+#[test]
 fn contracts_check_exact_keys_and_return_only_the_first_obstacle() {
     let mut a = fresh();
     let obligations = json!([
