@@ -63,6 +63,7 @@ impl Graph {
                 json!(["links|impact", "repo/path|repo#feature"]),
                 json!(["copies", "repo/path?", "review"]),
                 json!(["repos|hold|open|changed|large|file"]),
+                json!(["index", [6], "stdout", [20, "emit", "ci/order.json"]]),
                 json!([
                     "replay",
                     [5, "62.json", "sha256"],

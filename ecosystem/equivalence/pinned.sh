@@ -55,9 +55,7 @@ paired_receipts(){
         cp "$src/order/received.approved.json" "$order/"
     fi
     cp "$src/order/received.approved.cases.json" "$order/"
-    for file in received_check.rs received/anchor.rs received/approved_check.rs received/follow_check.rs received/route_check.rs received/current_check.rs; do
-        cp "$src/order/src/bin/$file" "$order/src/bin/$file"
-    done
+    sh ci/order.sh overlay "$order"
     build "$order/Cargo.toml" received_check
     bin="$target/release"
     unset WTN_CANDIDATE WTN_CANDIDATE_SHA256 WTN_BOUND_NAMES

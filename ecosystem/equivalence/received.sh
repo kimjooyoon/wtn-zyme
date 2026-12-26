@@ -61,8 +61,7 @@ sh ci/stage.sh "$root"
 cp Cargo.toml Cargo.lock "$root/"
 cp "$src/question.json" "$folder/../"
 cp "$src/order/build.rs" "$src/order/Cargo.toml" "$src/order/Cargo.lock" "$src/order/main.rs" "$src/order"/received*.json "$folder/"
-cp "$src/order"/src/bin/received*.rs "$folder/src/bin/"
-cp -R "$src/order/src/bin/received" "$folder/src/bin/"
+sh ci/order.sh review "$folder"
 cargo build --quiet --offline --locked --release --manifest-path "$folder/Cargo.toml" --target-dir "$build/review" --bin received --bin received_check
 cargo test --quiet --offline --locked --release --manifest-path "$folder/Cargo.toml" --target-dir "$build/review" --bin received --bin received_check >&2
 "$build/review/release/received_check"

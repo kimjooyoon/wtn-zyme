@@ -182,6 +182,7 @@ impl Graph {
                 self.zyme(&repo)?;
                 self.staged_inputs(&repo)?;
                 self.obligations(&repo)?;
+                self.order_inputs(&repo)?;
                 self.peers(&repo)?;
             }
         }

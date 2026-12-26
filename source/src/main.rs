@@ -1,6 +1,7 @@
 mod adapters;
 mod git;
 mod obligations;
+mod order;
 mod partition;
 mod query;
 mod relations;
@@ -125,6 +126,13 @@ impl Graph {
 fn run() -> Result<bool> {
     let mut args = env::args().skip(1);
     let mode = args.next().ok_or("mode")?;
+    if mode == "6" {
+        if args.next().is_some() {
+            return Err("args".into());
+        }
+        order::emit()?;
+        return Ok(true);
+    }
     if mode == "4" {
         partition::emit()?;
         return Ok(true);
