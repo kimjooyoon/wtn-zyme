@@ -1,5 +1,7 @@
 use super::*;
 use anchor::Anchor;
+#[path = "sequence_check.rs"]
+pub(crate) mod sequence;
 use std::{
     io::{BufRead, BufReader, Read},
     process::Child,
@@ -28,8 +30,8 @@ impl Drop for Peer {
 }
 
 impl Peer {
-    fn open(root: &Root, program: &Path, args: &[&str]) -> Self {
-        let mut process = Command::new("/bin/sh")
+    fn launch(root: &Root, program: &Path, args: &[&str]) -> Child {
+        Command::new("/bin/sh")
             .current_dir(&root.0)
             .env_clear()
             .env("PATH", env::var_os("PATH").unwrap())
@@ -48,7 +50,11 @@ impl Peer {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
-            .unwrap();
+            .unwrap()
+    }
+
+    fn open(root: &Root, program: &Path, args: &[&str]) -> Self {
+        let mut process = Self::launch(root, program, args);
         let mut output = BufReader::new(process.stdout.take().unwrap());
         let (tx, queue) = channel();
         let reader = thread::spawn(move || {
@@ -450,6 +456,7 @@ fn repeat(
     kit: &Kit,
     saved: &Approval,
     bench: &Value,
+    packed: bool,
 ) -> (Value, Value) {
     let [orders, frames, action]: [usize; 3] = serde_json::from_value(bench.clone()).unwrap();
     assert_eq!(orders, kit.ids.len());
@@ -457,15 +464,32 @@ fn repeat(
     let mut plan = Vec::new();
     let versions = pins(seed);
     let revision = deals::hash(&seed[1]);
-    let mut wire = Vec::new();
+    let mut wire = if packed {
+        anchor
+            .sequence(
+                versions,
+                1,
+                2,
+                &[],
+                [
+                    u8::try_from(frames - 1).unwrap(),
+                    action.try_into().unwrap(),
+                ],
+            )
+            .unwrap()
+    } else {
+        Vec::new()
+    };
     let mut rows = Vec::new();
     for turn in 0..frames {
         let first = plan.len() as u64 + 1;
-        let frame = if turn == 0 {
-            anchor.frame(versions, first, 2, &[]).unwrap()
-        } else {
-            anchor.follow(versions, action as u8, first, 2).unwrap()
-        };
+        if !packed {
+            wire.extend(if turn == 0 {
+                anchor.frame(versions, first, 2, &[]).unwrap()
+            } else {
+                anchor.follow(versions, action as u8, first, 2).unwrap()
+            });
+        }
         let commands = if turn == 0 || action == 1 {
             metadata(&saved.args, first, &revision, kit, orders)
         } else {
@@ -473,7 +497,6 @@ fn repeat(
         };
         rows.push((commands.len(), first));
         plan.extend(commands);
-        wire.extend(frame);
     }
     let calls = plan.len();
     let request = rpc(plan);
@@ -497,6 +520,7 @@ fn repeat(
         assert_eq!(checked(records.next().unwrap()), json!({"unchanged":true}));
     }
     assert!(records.next().is_none());
+    let channel = ["3", "2", if packed { "3" } else { "2" }];
     let setups = [
         (
             market.pinned.as_ref().unwrap().0.as_path(),
@@ -514,7 +538,7 @@ fn repeat(
         ),
         (
             market.lab.program.as_path(),
-            &["3", "2", "2"][..],
+            channel.as_slice(),
             wire.as_slice(),
         ),
     ];
@@ -533,14 +557,15 @@ fn repeat(
     let [speed, memory, rate]: [u64; 3] =
         serde_json::from_value(market.lab.cases["clock"]["goal"].clone()).unwrap();
     let input = request.len() - header().len();
+    let requests = if packed { 1 } else { frames };
     let met = [
         ns[0] / ns[1] >= speed,
         resolved && rss[0] / rss[1] >= memory,
-        calls / frames >= rate as usize,
+        calls / requests >= rate as usize,
         input / wire.len() >= rate as usize,
     ];
     let pair = identity(&request, &wire, expected, seed);
-    let size = [calls, frames, input, wire.len(), expected.len()];
+    let size = [calls, requests, input, wire.len(), expected.len()];
     let stats = json!({"ns":ns,"rss":rss,"samples":samples,"idle":idle,"above_idle":resolved,"size":size,"met":met,"pair":pair,"raw":deals::hash(&original)});
     (json!([pair, size]), stats)
 }
@@ -556,7 +581,7 @@ pub(crate) fn verify(market: &Market<'_>) -> Value {
     let faults = refusal(market, &seed, saved.anchor.as_ref().unwrap());
     let (mut comparisons, mut metrics) = (Vec::new(), Vec::new());
     for scenario in cfg["bench"].as_array().unwrap() {
-        let (pair, stats) = repeat(market, &seed, &kit, &saved, scenario);
+        let (pair, stats) = repeat(market, &seed, &kit, &saved, scenario, false);
         comparisons.push(pair);
         metrics.push(stats);
     }

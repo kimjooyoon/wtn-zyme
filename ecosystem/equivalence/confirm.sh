@@ -3,7 +3,7 @@ if [ "$#" -eq 0 ]; then set -- 22; fi
 previous=0
 for mode do
     case "$mode" in
-        22|23|24) [ "$mode" -gt "$previous" ] ;;
+        22|23|24|25) [ "$mode" -gt "$previous" ] ;;
         *) exit 1 ;;
     esac
     previous=$mode
@@ -45,12 +45,13 @@ for mode do
         22) policy=confirm ;;
         23) policy=span ;;
         24) policy=follow ;;
+        25) policy=sequence ;;
     esac
     cases="$src/order/received.$policy.cases.json"
     "$checker" "$mode" >"$stage/result"
     [ "$before" = "$(digest "$checker")" ]
     [ "$(wc -c < "$stage/result")" -le 4096 ]
-    if [ "$mode" = 24 ]; then
+    if [ "$mode" -ge 24 ]; then
         jq -ce --slurpfile host "$src/order/received.cases.json" -f "$src/order/received.follow.jq" "$stage/result" > /dev/null
         jq -cj '[.confirmation.metrics[]|[.pair,.size]]' "$stage/result" > "$stage/pairs"
         [ "$(digest "$stage/pairs")" = "$(jq -er .expected.series "$cases")" ]
@@ -67,7 +68,8 @@ for mode do
             and (.confirmation.metrics|length)==($s.bench|length)
             and ($mode==22 or $s.source=="received.confirm.cases.json#source")
             and ($mode!=23 or .confirmation.metrics[2].met[2:]==[true,true])
-            and ($mode!=24 or (.confirmation.metrics|map(.raw))==$s.raw))
+            and ($mode<24 or (.confirmation.metrics|map(.raw))==$s.raw)
+            and ($mode!=25 or ((.confirmation.metrics|all(.size[1]==1)) and .confirmation.metrics[0].met[2:]==[true,true])))
     ' "$stage/result" >>"$stage/results"
 done
 cat "$stage/results"

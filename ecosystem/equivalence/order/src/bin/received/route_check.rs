@@ -332,8 +332,10 @@ pub(crate) fn verify(lab: &Lab, mode: u8) -> Value {
         cases: config,
     };
     let public: Value = serde_json::from_slice(PUBLIC).unwrap();
-    if matches!(mode, 22..=24) {
-        let verified = if mode == 24 {
+    if matches!(mode, 22..=25) {
+        let verified = if mode == 25 {
+            purchase::confirmation::follow::sequence::verify(&market)
+        } else if mode == 24 {
             purchase::confirmation::follow::verify(&market)
         } else if mode == 23 {
             purchase::confirmation::span::verify(&market)

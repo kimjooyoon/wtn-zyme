@@ -113,6 +113,32 @@ impl Anchor {
         Ok(packet)
     }
 
+    pub fn sequence(
+        &self,
+        versions: [[u8; 32]; 2],
+        first: u64,
+        mode: u8,
+        slots: &[u8],
+        [extra, action]: [u8; 2],
+    ) -> Result<Vec<u8>, Fault> {
+        if extra == 0 {
+            return Err((4, 0));
+        }
+        if action > 1 {
+            return Err(INVALID);
+        }
+        let mut packet = self.frame(versions, first, mode, slots)?;
+        packet.splice(110..110, [extra, action]);
+        let len = packet.len() as u32;
+        packet[..4].copy_from_slice(&(len - 4).to_le_bytes());
+        packet[6] = 25;
+        packet[8..12].copy_from_slice(&(len - 12).to_be_bytes());
+        packet[12..44].copy_from_slice(&digest(&deals::hash(include_bytes!(
+            "../../../received.sequence.json"
+        )))?);
+        Ok(packet)
+    }
+
     pub fn frame(
         &self,
         versions: [[u8; 32]; 2],
