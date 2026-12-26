@@ -1,9 +1,7 @@
 mod codec;
 mod index;
 mod pages {
-    include!("../settlement/pages.rs");
-
-    pub fn retain(records: &mut Vec<Vec<Value>>, mut value: Value, bytes: &[u8]) {
+    pub fn retain(records: &mut Vec<Record>, mut value: Value, bytes: &mut Vec<u8>) {
         let rows = if let Value::Array(items) = value {
             items
         } else if let Some(held) = value.get_mut("held") {
@@ -24,17 +22,13 @@ mod pages {
         };
         if rows.iter().all(|entry| charge(entry) <= 3760) && (!rows.is_empty() || bytes == b"[]\n")
         {
-            records.push(rows)
+            records.push(rows.into())
         } else {
-            records.push(
-                bytes
-                    .chunks(1024)
-                    .enumerate()
-                    .map(|(k, x)| json!([k, lines::to_hex(x)]))
-                    .collect(),
-            )
+            records.push(Record::bytes(std::mem::take(bytes), 1))
         }
     }
+
+    include!("../settlement/chunks.rs");
 }
 mod stream;
 use wtn_zyme::Fault;
@@ -126,7 +120,7 @@ impl View<'_> {
     }
 }
 
-fn run(program: Program<'_>, live: bool, out: &mut impl Write) -> R<Vec<Vec<Value>>> {
+fn run(program: Program<'_>, live: bool, out: &mut impl Write) -> R<Vec<pages::Record>> {
     let err = |_| (27, 0);
     let mut contract: Value = serde_json::from_slice(SPEC).map_err(err)?;
     let code: Vec<u8> = serde_json::from_value(contract["code"].take()).map_err(err)?;
@@ -162,7 +156,7 @@ fn run(program: Program<'_>, live: bool, out: &mut impl Write) -> R<Vec<Vec<Valu
         bytes.push(b'\n');
         room = room.checked_sub(bytes.len()).ok_or((4, i))?;
         if live {
-            pages::retain(&mut records, v, &bytes)
+            pages::retain(&mut records, v, &mut bytes)
         } else {
             out.write_all(&bytes).map_err(|_| (21, i))?
         }

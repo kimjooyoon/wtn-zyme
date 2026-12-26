@@ -9,7 +9,7 @@ mod files {
     }
 }
 mod pages {
-    include!("../settlement/pages.rs");
+    include!("../settlement/chunks.rs");
 }
 mod walk;
 
@@ -74,13 +74,8 @@ impl Output<'_> {
                 &json!([self.count, data.len(), deals::hash(&data)]),
             )
             .map_err(|_| (4, 0))?;
-            records.push(self.pages);
-            records.push(
-                data.chunks(1024)
-                    .enumerate()
-                    .map(|(i, x)| json!([i * 1024, lines::to_hex(x)]))
-                    .collect(),
-            );
+            records.push(self.pages.into());
+            records.push(pages::Record::bytes(data, 1024));
             pages::choose(input, &mut self.writer, records).map_err(|_| (27, 0))?;
         }
         self.writer.flush().map_err(|_| (21, 0))

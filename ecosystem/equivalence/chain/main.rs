@@ -1,7 +1,7 @@
 #[path = "../settlement/engine.rs"]
 mod engine;
 mod ledger;
-#[path = "../settlement/pages.rs"]
+#[path = "../settlement/chunks.rs"]
 mod pages;
 mod wire;
 
@@ -73,7 +73,11 @@ fn close_name(
     )))
 }
 
-fn run<const TRACK: bool>(plan: Plan<'_>, out: &mut impl Write, live: bool) -> R<Vec<Vec<Value>>> {
+fn run<const TRACK: bool>(
+    plan: Plan<'_>,
+    out: &mut impl Write,
+    live: bool,
+) -> R<Vec<pages::Record>> {
     let Plan {
         mut bank,
         steps,
@@ -207,13 +211,7 @@ fn run<const TRACK: bool>(plan: Plan<'_>, out: &mut impl Write, live: bool) -> R
         remaining = remaining.checked_sub(receipt.len()).ok_or((4, i))?;
         if live {
             if pages::hold(&mut records, &value).is_err() {
-                records.push(
-                    receipt
-                        .chunks(1024)
-                        .enumerate()
-                        .map(|(k, x)| json!([k, lines::to_hex(x)]))
-                        .collect(),
-                )
+                records.push(pages::Record::bytes(std::mem::take(&mut receipt), 1))
             }
         } else {
             out.write_all(&receipt).map_err(|_| (21, i))?;

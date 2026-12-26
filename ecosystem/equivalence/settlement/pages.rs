@@ -1,6 +1,11 @@
-include!("../order/page.rs");
+#[path = "../order/page.rs"]
+mod page;
+use page::charge;
+pub use page::{choose, serve};
+use serde_json::{Value, json};
+use std::io;
 
-pub fn hold(rows: &mut Vec<Vec<Value>>, reply: &Value) -> io::Result<()> {
+pub fn hold<T: From<Vec<Value>>>(rows: &mut Vec<T>, reply: &Value) -> io::Result<()> {
     let entries = match reply {
         Value::String(text) => text.lines().map(Value::from).collect::<Vec<_>>(),
         Value::Object(fields) if fields.contains_key("found") => {
@@ -19,39 +24,6 @@ pub fn hold(rows: &mut Vec<Vec<Value>>, reply: &Value) -> io::Result<()> {
     if entries.len() > 4096 || entries.iter().any(|v| charge(v) > 3760) {
         return Err(io::ErrorKind::InvalidData.into());
     }
-    rows.push(entries);
+    rows.push(entries.into());
     Ok(())
-}
-
-pub fn choose(
-    input: &mut impl BufRead,
-    out: &mut impl Write,
-    records: Vec<Vec<Value>>,
-) -> io::Result<()> {
-    let mut state = Session {
-        records,
-        left: 4096,
-        reserve: 0,
-    };
-    let mut raw = Vec::new();
-    loop {
-        raw.clear();
-        if input
-            .by_ref()
-            .take(MAX as u64 + 1)
-            .read_until(b'\n', &mut raw)?
-            == 0
-        {
-            return Ok(());
-        }
-        if raw.len() > MAX {
-            return Err(io::ErrorKind::InvalidData.into());
-        }
-        let answer = match serde_json::from_slice::<(u8, Value)>(&raw) {
-            Ok((52, q)) => state.answer(q),
-            _ => None,
-        };
-        writeln!(out, "{}", json!([52, answer]))?;
-        out.flush()?
-    }
 }
