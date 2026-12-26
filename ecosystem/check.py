@@ -529,10 +529,37 @@ def check_packed(z):
     return [[len(before), len(descriptor)], sum(map(len, z.trace)), len(wanted), trials]
 
 
+def quote_scope(z):
+    root = TMP / "quote-scope"
+    root.mkdir()
+    h = CASES["market"]["proof"]
+    (root / "market.deals").write_bytes(text_rows(["deposit s 100", "deposit t 100", f"deposit {h} 100", "grant p 28", "deposit p 22"]))
+    (root / "market.needs").write_bytes(text_rows([
+        "product a by s gives x cost=17",
+        f"product b by t gives {h} cost=19",
+        f"product c by {h} gives y cost=19",
+        f"need mix by p wants {h} x",
+        f"need proof by p wants {h}",
+        "need maker by p wants y",
+    ]))
+    quotes = lines(TMP / "wtn", root, "quote", "-", data=text_rows(["mix", "proof", "maker"]))
+    assert [bool(q["buy"]) for q in quotes] == [False, True, False]
+    assert [q["shortfall"] for q in quotes] == [3, 0, 0]
+    outputs = []
+    for q in quotes:
+        spend = q["spend"]
+        expected = [q["cost"], q["stake"], q["balance"], q["shortfall"], 1, spend["free"], spend["earned"]]
+        actual = z.channel(52, {"call": "quote", "args": [22, 50, offers(q)]})[1]["data"][0]
+        assert actual == expected
+        outputs.append(actual)
+    assert outputs[1] == outputs[2] == [19, 0, 50, 0, 1, 19, 0]
+
+
 def verify():
     with Channel(ZYME) as channel:
         z = Checked(channel)
         results = libraries(z)
+        quote_scope(z)
         current, first = ledger(z, "wtn")
         older, second = ledger(z, "wtn-scale")
         assert first == second

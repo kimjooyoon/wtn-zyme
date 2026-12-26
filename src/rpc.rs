@@ -9,7 +9,7 @@ fn definition() -> Value {
     let number = json!({"type":"integer","minimum":0});
     json!({
         "name":"zyme",
-        "description":"WTN | {} -> calls | q -> examples | ref -> program | args={get,col?} -> reuse rows | next -> page | take=0 -> handle only | ledger=simulation | tokens=min(UTF8 byte cap,remaining-reserve,4096) | remaining resets left | 8 handles | issues -> claim_issue -> release_issue | daemon",
+        "description":"WTN | {} -> calls | q -> examples | ref -> program | args={get,col?} -> reuse rows | next -> page | take=0 -> handle only | ledger=simulation | quote=spend math only | buy requires WTN quote.buy | tokens=min(UTF8 byte cap,remaining-reserve,4096) | remaining resets left | 8 handles | issues -> claim_issue -> release_issue | daemon",
         "inputSchema":{"type":"object","additionalProperties":false,"properties":{
             "q":{"type":"string","maxLength":64},
             "call":{"type":"string","maxLength":64},

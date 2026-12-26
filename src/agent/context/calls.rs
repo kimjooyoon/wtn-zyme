@@ -62,6 +62,34 @@ fn rows(v: Vec<Value>) -> Output {
     Ok((v, Retained::Data))
 }
 
+fn quote_fields() -> R<Value> {
+    static FIELDS: std::sync::OnceLock<R<Value>> = std::sync::OnceLock::new();
+    FIELDS
+        .get_or_init(|| {
+            let schema: Value =
+                serde_json::from_str(include_str!("../../../ecosystem/protocol.json"))
+                    .map_err(|_| (27, 68))?;
+            let parts = array(&schema["rx"][4], 68)?
+                .iter()
+                .find(|p| p[0] == 68)
+                .ok_or((27, 68))?;
+            let mut columns = vec![];
+            for id in &array(parts, 68)?[1..] {
+                let k = id.as_u64().ok_or((27, 68))? as usize;
+                columns.extend_from_slice(array(&schema["numeric"][k][3], k)?);
+            }
+            for name in &mut columns {
+                if name == "spend.free" {
+                    *name = json!("free")
+                } else if name == "spend.earned" {
+                    *name = json!("earned")
+                }
+            }
+            Ok(Value::Array(columns))
+        })
+        .clone()
+}
+
 fn describe(name: &str, active: Option<(u32, &Program)>) -> R<Value> {
     let mut call = json!({"call":name});
     if let Some(id) = JOBS.iter().position(|n| *n == name) {
@@ -86,15 +114,7 @@ fn describe(name: &str, active: Option<(u32, &Program)>) -> R<Value> {
         "quote" => (
             json!(["earned", "has", "[amount,proof:bit][]"]),
             json!([22, 50, [[17, 0], [19, 1]]]),
-            json!([
-                "cost",
-                "stake",
-                "balance",
-                "shortfall",
-                "ok",
-                "free",
-                "earned"
-            ]),
+            quote_fields()?,
         ),
         "ledger" => (
             json!(["event", "account", "target", "amount"]),
