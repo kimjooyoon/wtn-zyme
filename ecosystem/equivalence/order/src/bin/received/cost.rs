@@ -72,8 +72,7 @@ impl Series {
             else {
                 return Err((26, i));
             };
-            let delta = i64::try_from(diff).map_err(|_| (26, i))?;
-            let margin = if negative == 1 { -delta } else { delta };
+            let margin = super::signed_margin(negative, diff, i)?;
             result["structuredContent"]["cost"] = cost.into();
             result["structuredContent"]["margin"] = margin.into();
             respond(&mut reply, id, &result, i)?;

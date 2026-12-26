@@ -99,6 +99,15 @@ fn decode(mut data: &[u8], n: usize) -> R<Batch<'_>> {
     Ok(Batch { keys, calls })
 }
 
+fn signed_margin(loss: u64, difference: u64, at: usize) -> R<i64> {
+    let magnitude = i64::try_from(difference).map_err(|_| (26, at))?;
+    match loss {
+        0 => Ok(magnitude),
+        1 => Ok(-magnitude),
+        _ => Err((26, at)),
+    }
+}
+
 fn phase(p: Phase) -> u64 {
     match p {
         Phase::Paid => 0,
@@ -174,8 +183,7 @@ impl Account<'_> {
             }
         }
         let [_, gross, fee, free, earned, net, loss, diff] = totals;
-        let magnitude = i64::try_from(diff).map_err(|_| (26, at))?;
-        let margin = if loss == 1 { -magnitude } else { magnitude };
+        let margin = signed_margin(loss, diff, at)?;
         let mut data = json!({"day":self.ledger.day,"who":self.actor,"gross":gross,"fee":fee,"free":free,
             "earned":earned,"net":net,"cost":call.cost,"margin":margin});
         if call.op == 3 {
