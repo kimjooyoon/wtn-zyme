@@ -1,4 +1,6 @@
 use super::*;
+#[path = "cost_check.rs"]
+mod cost_check;
 #[path = "earn_check.rs"]
 mod earn_check;
 
@@ -48,6 +50,17 @@ fn pinned(
     args: &[&str],
     input: &[u8],
 ) -> Output {
+    timed(dir, files, program, args, input, false).0
+}
+
+fn timed(
+    dir: &Root,
+    files: [Option<&Path>; 2],
+    program: &Path,
+    args: &[&str],
+    input: &[u8],
+    peak: bool,
+) -> (Output, u64) {
     let script = match files {
         [Some(_), Some(_)] => r#"exec 8<"$1" 9<"$2"; shift 2; exec "$@""#,
         [None, Some(_)] => r#"exec 8<&- 9<"$2"; shift 2; exec "$@""#,
@@ -57,7 +70,7 @@ fn pinned(
     let [a, b] = files.map(|f| f.map(|path| path.to_str().unwrap()).unwrap_or(""));
     let mut argv = vec!["-ec", script, "0", a, b, program.to_str().unwrap()];
     argv.extend_from_slice(args);
-    dir.run(Path::new("/bin/sh"), &argv, input, false).0
+    dir.run(Path::new("/bin/sh"), &argv, input, peak)
 }
 
 fn held(dir: &Root, program: &Path, args: &[&str], input: &[u8]) -> Vec<u8> {

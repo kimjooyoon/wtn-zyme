@@ -308,6 +308,7 @@ pub(super) fn check(
     for (cost, entry) in series.iter().enumerate() {
         assert_eq!(entry["structuredContent"]["margin"], 114 - cost as i64);
     }
+    let profile = cost_check::check(market, seed, &cost_profile.names);
     let measure = json!([
         cost_profile.mcp(who).len(),
         cost_profile.frame(seed).len(),
@@ -319,5 +320,5 @@ pub(super) fn check(
     let record = json!({"bytes":proof.bytes,"rows":proof.calls,"groups":proof.hashes.len(),
         "faults":faults,"sha256":deals::hash(&serde_json::to_vec(&proof.hashes).unwrap())});
     assert_eq!(record, cases["expected"]);
-    json!({"checks":record,"sha256":deals::hash(FORMAT),"measure":measure})
+    json!({"profile":profile,"checks":record,"sha256":deals::hash(FORMAT),"measure":measure})
 }

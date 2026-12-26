@@ -1,0 +1,16 @@
+{
+"v":16,
+"entry":["sh","ecosystem/equivalence/inspect.sh"],
+"method":"earnings",
+"summary":true,
+"actor":3,
+"trials":[[128,1,0,1],[1,9007199254740991,256000000000,0],[3,7,2,56],[128,9007199254740864,255999999873,1]],
+"fields":["count","first_id","first_cost","step"],
+"clock":["received.cases.json","cold","preopened_fd_pair","shell_exec","launch_to_exit","alternate"],
+"size":["rpc_calls","rpc_bytes","wire_bytes","reply_bytes"],
+"efficiency":["median_ns","median_peak_rss_bytes","calls","request_bytes"],
+"targets":[1000,1000,100,100],
+"observed":"ledger_earned",
+"external_evidence":0,
+"expected":{"bytes":62279,"rows":260,"sha256":"1bc77782606b25ddb4379852496308ab0c9d0a6fd4355a14a8ed5f237978dc0e"}
+}
