@@ -1,6 +1,10 @@
 from common import (
     ALL,
     EMPTY,
+    BRIDGE,
+    block,
+    balances,
+    compact,
     ROOT,
     WTN,
     argv,
@@ -276,12 +280,47 @@ def filesystem(root):
     assert original.read_bytes() == b"deposit a0 123\n"
 
 
+def binary(root):
+    source = program()
+    events = [[2, 0, 0, 90], [3, 0, 0, 20], [5, 0, 8, 22], [6, 0, 8, 0], [7, 0, 1, 21], [4, 0, 0, 4]]
+    data = block(events, source)
+    b = compact(root)
+    cmd = [BRIDGE, "5", root]
+
+    def reject(args, packet, expected):
+        before = ledger(root).read_bytes() if ledger(root).exists() else b""
+        proc = subprocess.run(args, input=packet, capture_output=True)
+        assert proc.returncode and not proc.stdout and json.loads(proc.stderr)[:2] == [-1, expected], proc
+        assert ledger(root).read_bytes() == before
+
+    reject(b, data[:-1], 9)
+    reject(b, data + b"x", 13)
+    reject(compact(root, (4, *ALL[1:])), data, 18)
+    reject(compact(root, (*ALL[:-3], 10, 1000, 1000)), data, 18)
+    reject(b, block([[2, 0, 0, 7], [4, 0, 0, 8]], source), 7)
+    reject(b, block([[5, 1, 2, 5], [6, 0, 2, 0]], source), 18)
+    reject(b, block([[2, 0, 0, 0]], source), 27)
+    reject(b, block([[6, 0, 2, 0]], source), 18)
+    reject(b, block(events, [10,0,48]), 26)
+    ok = subprocess.check_output(b, input=data)
+    assert len(ok) == 64 and ledger(root).read_bytes() == commands(statements(events))
+    reject(b, data, 19)
+    reads = [[0, i, 0, 0] for i in [0, 1, 65535]]
+    reject(cmd, balances(reads) + b"x", 13)
+    reply = subprocess.check_output(cmd, input=balances(reads))
+    from struct import pack
+    assert reply == ok[:32] + b"".join(pack("<2Q", *r[1:3]) for r in zyme([38, events + reads])[-3:])
+    tail = [[4, 0, 0, 7]]
+    assert subprocess.check_output(b, input=block(tail, source, ok[:32]))[:32] == sha256(commands(statements(events + tail))).digest()
+    return [11, len(events) + 1, len(reads)]
+
+
 def main():
     source = program()
     with TemporaryDirectory() as d:
         root = Path(d)
         report = compare(root, source)
-        for test in (authority, extension, race, decisions, malformed, filesystem):
+        for test in (authority, extension, race, decisions, malformed, filesystem, binary):
             directory = root / test.__name__
             directory.mkdir()
             result = test(directory, source) if test in (authority, malformed) else test(directory)

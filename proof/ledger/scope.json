@@ -41,6 +41,7 @@
   "sequence":["run_append","offer_cancel","no_replay","balance_after","claim_after","row_count"],
   "assets":{"proofs":["conservation","trace_conservation","empty_conservation","issued_bound","audit"],"domain":[0,65535],"free":"liquid.free+escrow.free+fees.free=accepted_grants","earned":"liquid.earned+escrow.earned+fees.earned+withdrawn=accepted_deposits","issued_max":65536000000000},
   "projection":{"proof":"projection_empty","ops":[2,3],"output":"audit[]","initial":"empty"},
+  "commit":{"source":"Commit.lean","mode":4,"revision":"log_identity","assumptions":["atomic_serial_append","authorization_predicate","exact_version_equality","book_subset"],"proofs":["reject_batch","invalid_batch","committed","revision_once","committed_assets","snapshot_read"]},
   "bounds":["fits_trace","claim_width","account_safe","reserve_safe","frame_safe"],
   "instances":{"proof":"certify","reduction":"decide +kernel","source":"rust_rows","rejected":"one_mutation_per_column","storage":"target/ledger.*/Instances.lean","retain":false}
  },

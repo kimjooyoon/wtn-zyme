@@ -150,3 +150,19 @@ fn tuning_is_replayable_and_isolated() {
     invalid[5][3][5] = json!([48, 0]);
     assert!(Flow::compile(&invalid).is_err());
 }
+
+#[test]
+fn portable_dependency_roundtrip() {
+    let mut agent = Agent::open(None).unwrap();
+    let mut s = spec(3);
+    s[5][2] = json!([0]);
+    s[5][3][5] = json!([12, 0, 2, 4]);
+    let pinned = agent.request(&json!([39, s])).unwrap();
+    let replay = agent
+        .request(&json!([40, pinned[1], pinned[2], 0, [[17, 11], [9, 3]]]))
+        .unwrap();
+    assert_eq!(replay[1], json!([12]));
+    let mut contaminated = pinned[2].clone();
+    contaminated[6][2][0][1][5][0][0] = json!(33);
+    assert!(Flow::restore(&pinned[1], &contaminated).is_err());
+}

@@ -30,7 +30,8 @@ def verify(c, root):
 
     raw = read(root, 8)
     assert raw["n"] == 4096 and raw["repeats"] == 5
-    for work, baseline, new in [(2, "wtn.add", "bridge.3.kernel"), (3, "wtn.snapshot", "bridge.0")]:
+    for work, baseline, new in [(2, "wtn.add", "bridge.3.kernel"), (3, "wtn.snapshot", "bridge.0"),
+                                (5, "wtn.add", "bridge.4"), (6, "wtn.snapshot", "bridge.5")]:
         for metric, key in [(1, "samples_ns"), (4, "samples_rss")]:
             assess(work, metric, *(median(raw[key][k]) for k in [baseline, new]))
     version, perf = read(root, 9)

@@ -14,7 +14,12 @@ fn workflows_are_compiled() {
     );
     assert_ne!(full[2], quick[2]);
     assert_eq!(quick[1][0][2], 45);
-    assert_eq!(full[1][2][1], json!([0]));
+    assert_eq!(quick[1][2][1], json!([0]));
+    assert_eq!(full[1][2][1], json!([]));
+    assert_eq!(
+        full[1][2][3],
+        json!([0, 1, 2, 3, 10, 11, 12, 15, 16, 17, 13])
+    );
     assert_eq!(full[3]["permissions"], json!({"contents":"read"}));
     assert_eq!(a.request(&json!([30, [128, 48], []])), Err((26, 0)));
     for steps in [

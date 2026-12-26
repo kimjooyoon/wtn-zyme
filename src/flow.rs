@@ -24,7 +24,12 @@ pub struct Outcome {
 }
 impl Flow {
     pub fn compile(spec: &Value) -> R<Self> {
-        Self::build(&Bank::standard()?, spec).map(|(f, _)| f)
+        let bank = if spec[5][2].as_array().is_some_and(Vec::is_empty) {
+            Bank::default()
+        } else {
+            Bank::standard()?
+        };
+        Self::build(&bank, spec).map(|(f, _)| f)
     }
     pub fn restore(key: &Value, package: &Value) -> R<Self> {
         let [ver, width, seed, mask, view, pin, bundle] = array(package, 0)? else {
@@ -33,7 +38,7 @@ impl Flow {
         if *key != hash(package) {
             return Err((31, 0));
         }
-        let (bank, _) = Bank::standard()?.verify(pin, bundle)?;
+        let (bank, _) = Bank::default().verify(pin, bundle)?;
         let (f, again) = Self::build(&bank, &json!([ver, width, seed, mask, view, bundle[1]]))?;
         if again != *package {
             return Err((31, 0));
@@ -137,10 +142,53 @@ impl Flow {
             1 => self.evaluate::<8, _, _, _>(rows, emit, true, false, None),
             2 => self.evaluate::<64, _, _, _>(rows, emit, true, false, None),
             3 => self.evaluate::<256, _, _, _>(rows, emit, true, false, None),
+            4 if self.direct => self.credits(rows, emit),
             4 => self.evaluate::<64, _, _, _>(rows, emit, true, true, None),
             5 => self.evaluate::<0, _, _, _>(rows, emit, true, false, None),
             _ => Err((26, 0)),
         }
+    }
+    fn credit(total: &mut u64, [_, who, arg, n]: Event) -> [u64; 8] {
+        let ok = who <= 65535 && arg == 0 && (1..=1_000_000_000).contains(&n);
+        if ok {
+            *total += n
+        }
+        [u64::from(ok), *total, *total, 0, 0, 0, 0, 1]
+    }
+    fn credits<I, F, T: AsRef<[u64]>>(&self, rows: I, mut emit: F) -> R<Outcome>
+    where
+        I: IntoIterator<Item = R<T>>,
+        F: FnMut(usize, Option<Event>, &[u64]) -> R<()>,
+    {
+        let mut consumed = 0;
+        let mut total = 0;
+        let mut last = [0; 8];
+        for (i, row) in rows.into_iter().enumerate() {
+            if i >= MAX_EVENTS {
+                return Err((4, i));
+            }
+            let event: Event = row?.as_ref().try_into().map_err(|_| (25, i))?;
+            if event[0] > 7 || self.mask & (1 << event[0]) == 0 {
+                return Err((26, i));
+            }
+            last = Self::credit(&mut total, event);
+            if self.view < 2 {
+                emit(i, Some(event), &last)?
+            }
+            consumed += 1
+        }
+        if consumed == 0 {
+            return Err((4, 0));
+        }
+        Ok(Outcome {
+            state: vec![],
+            last: last.to_vec(),
+            emitted: consumed,
+            consumed,
+            memory: 2 * std::mem::size_of_val(&last)
+                + std::mem::size_of_val(&total)
+                + std::mem::size_of::<Outcome>(),
+        })
     }
     pub fn drive(&self, rows: &Value, mut step: impl FnMut(Event) -> R<Receipt>) -> R<Outcome> {
         if self.mask == 0 || !self.view.is_multiple_of(2) {
@@ -218,16 +266,12 @@ impl Flow {
                 continue;
             } else {
                 let action: Event = tail.try_into().map_err(|_| (27, idx))?;
-                let [op, who, arg, amount] = action;
+                let [op, ..] = action;
                 if op > 7 || self.mask & (1 << op) == 0 {
                     return Err((26, idx));
                 }
                 if project {
-                    let ok = who <= 65535 && arg == 0 && (1..=1_000_000_000).contains(&amount);
-                    if ok {
-                        total += amount
-                    }
-                    last.extend([u64::from(ok), total, total, 0, 0, 0, 0, 1]);
+                    last.extend(Self::credit(&mut total, action));
                 } else {
                     let r = match step.as_mut() {
                         Some(f) => f(action)?,

@@ -1,5 +1,6 @@
 import Frame
 import Projection
+import Commit
 import Lean.Data.Json
 import Lean.Elab.Command
 import Lean.Util.CollectAxioms
@@ -11,7 +12,8 @@ run_cmd do
       ``deposit, ``grant, ``withdraw, ``offer, ``cancel_iff, ``cancel, ``pay, ``offer_cancel,
       ``free_first, ``fee_ceiling, ``failure_continue, ``trace_account, ``trace_claim,
       ``totals_local, ``run_append, ``conservation, ``trace_conservation, ``claim_width,
-      ``account_safe, ``reserve_safe, ``no_replay, ``audit, ``certify, ``projection_empty] do
+      ``account_safe, ``reserve_safe, ``no_replay, ``audit, ``certify, ``projection_empty, ``reject_batch, ``invalid_batch,
+      ``committed, ``revision_once, ``committed_assets, ``snapshot_read] do
     for ax in ← Lean.collectAxioms name do
       unless [``propext, ``Classical.choice, ``Quot.sound].contains ax do throwError "{name} {ax}"
 

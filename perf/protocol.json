@@ -6,7 +6,7 @@
  "artifacts":{"6":"ledger_proof","7":"bridge_check","8":"bridge_bench","9":"native","10":"feedback","11":"target19","12":"score","13":"extension"},
  "score":[5,"all_targets","sha256[7..11]","scores","plans"],
  "scores":["work","metric","baseline","candidate","target","achieved","zyme_trace"],
- "work":["audit_after_every_credit","mixed8_each_receipt","persistent_batch_write","persistent_snapshot","feedback256"],
+ "work":["audit_after_every_credit","mixed8_each_receipt","persistent_batch_write","persistent_snapshot","feedback256","commit_binary","balances_binary"],
  "metric":["run_ns","setup_plus_run_ns","peak_incremental_live_heap_bytes","peak_live_heap_bytes_including_plan_build","peak_process_rss_bytes","agent_requests"],
  "native":[5,["k","n","seed","sha256(every_receipt_le)","plan","search_trace","pairs","samples","meter"]],
  "pairs":["base","new","base/new","base>=1000*new"],

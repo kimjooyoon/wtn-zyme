@@ -76,3 +76,18 @@ def balance(answer):
     if earned is None:
         earned = answer["has"]
     return [answer["has"] - earned, earned]
+
+
+def block(events, code, revision=EMPTY):
+    from struct import pack
+    header = bytes(revision) + pack("<IH", len(events), len(code)) + bytes(code)
+    return header + b"".join(pack("<5Q", *r) for r in split(events))
+
+
+def compact(directory, scope=ALL):
+    return [BRIDGE, "4", directory, *map(str, scope)]
+
+
+def balances(queries):
+    from struct import pack
+    return pack("<I", len(queries)) + b"".join(pack("<H", q[1]) for q in queries)

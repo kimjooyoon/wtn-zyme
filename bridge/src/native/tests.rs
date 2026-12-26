@@ -109,3 +109,59 @@ fn overflow() {
     let r = Request::parse(json!([0, code, input]));
     assert!(matches!(r, Err((7, _))));
 }
+
+#[test]
+fn mixed_audit() {
+    let mut book = Book::<0>::default();
+    let mut ledger = Ledger::default();
+    let audit = deals::TOOL
+        .questions
+        .iter()
+        .find(|q| q.name == "audit")
+        .unwrap()
+        .answer;
+    let mut offset = 0;
+    for i in 0..512 {
+        let a = i % 23;
+        let b = (i + 1) % 23;
+        for e in [
+            [2, a, 0, 240],
+            [3, a, 0, 20],
+            [5, a, i, 76],
+            [1, b, i, 0],
+            [7, a, b, 34],
+            [6, b, i, 0],
+            [4, a, 0, 2500],
+            [6, a, i, 0],
+            [0, a, 0, 0],
+        ] {
+            let r = book.apply(e).unwrap();
+            let ok = if e[0] < 2 {
+                true
+            } else if let Some(cmd) = line(&ledger, e)
+                && ledger.add(offset, &cmd).is_ok()
+            {
+                offset += cmd.len() as u64 + 1;
+                true
+            } else {
+                false
+            };
+            assert_eq!(r[0], u64::from(ok));
+            let answer = audit(&ledger, "").unwrap();
+            let places = &answer["places"];
+            assert_eq!(
+                json!(book.audit(r[0])),
+                json!([
+                    r[0],
+                    answer["issued"],
+                    places["people"],
+                    places["held"],
+                    places["fees"],
+                    places["expired"],
+                    places["withdrawn"],
+                    u64::from(answer["adds_up"].as_bool().unwrap())
+                ])
+            );
+        }
+    }
+}

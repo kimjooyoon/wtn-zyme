@@ -59,8 +59,21 @@ fn run() -> R<()> {
     let [mode, dir, rest @ ..] = opts.as_slice() else {
         return Err((27, 0));
     };
-    let scope = Scope::parse(mode, rest)?;
+    let scope = Scope::parse(
+        match mode.as_str() {
+            "4" => "3",
+            "5" => "0",
+            s => s,
+        },
+        rest,
+    )?;
     let mut host = Host::open(Path::new(dir), scope)?;
+    if mode == "4" {
+        return host.block(io::stdin().lock(), io::BufWriter::new(io::stdout().lock()));
+    }
+    if mode == "5" {
+        return host.balances(io::stdin().lock(), io::BufWriter::new(io::stdout().lock()));
+    }
     serve(
         &mut host,
         io::stdin().lock(),

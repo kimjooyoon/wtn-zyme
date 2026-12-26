@@ -59,19 +59,22 @@ impl Scope {
     }
 
     pub fn authorize(&self, req: &Request) -> R<()> {
-        for (i, &evt @ [op, who, arg, amount]) in req.events.iter().enumerate() {
-            if !valid(evt, req.extended) {
-                continue;
+        for (i, &evt) in req.events.iter().enumerate() {
+            if valid(evt, req.extended) {
+                self.permit(evt, req.mode, i)?
             }
-            if self.mask & (1 << op) == 0
-                || !self.actors.contains(&who)
-                || (req.mode == 0 && op > 1)
-                || (matches!(op, 1 | 5 | 6 | 8) && !self.claims.contains(&arg))
-                || (op == 7 && !self.recipients.contains(&arg))
-                || amount > self.step
-            {
-                return Err((18, i));
-            }
+        }
+        Ok(())
+    }
+    pub fn permit(&self, [op, who, arg, amount]: Event, mode: u8, i: usize) -> R<()> {
+        if self.mask & (1 << op) == 0
+            || !self.actors.contains(&who)
+            || (mode == 0 && op > 1)
+            || (matches!(op, 1 | 5 | 6 | 8) && !self.claims.contains(&arg))
+            || (op == 7 && !self.recipients.contains(&arg))
+            || amount > self.step
+        {
+            return Err((18, i));
         }
         Ok(())
     }
