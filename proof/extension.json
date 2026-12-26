@@ -1,0 +1,18 @@
+{
+ "v":5,
+ "requires":["leanprover/lean4:v4.34.1","z3"],
+ "entry":[14,15],
+ "admit":[47,"reference_job","module"],
+ "synthesize":[48,"reference_job","seed_inputs","constants","ops","budget"],
+ "ok":[47,1,"module_key","sha256(evidence)","evidence","declaration","call_job"],
+ "evidence":[1,"reference_key","module_key","lean_sha256","smt_sha256","wasm_smt_sha256","wasm_sha256"],
+ "reject":[47,0,["key","smt_sha256","args","reference|null","candidate|null"]],
+ "search":[48,"accepted","[search_counts,counterexample|null][]","admission|fault"],
+ "limits":{"effects":0,"expanded_nodes":256,"inputs":"u64[0..16]","search_inputs":"u64[1..8]","search_cases":[2,16],"attempts":[1,100000],"solver_s":10,"roots":[[0],[9]]},
+ "commit":["test_cases","arity","types","QF_BV(reference!=candidate)=unsat","QF_BV(candidate!=wasm)=unsat","Lean.decide+kernel(check(reference)&&check(candidate))","registry.insert"],
+ "proofs":["Zyme.check_sound","Zyme.extension_set","Zyme.replacement"],
+ "replacement":{"precondition":"forall inputs, meaning(p)=meaning(q)","postcondition":"forall states and input lists, identical state and output list","same_failure":true,"fault_position":false},
+ "restart":"replay_47_in_dependency_order",
+ "trust":["pinned_std","rust_module_expansion","packet_generation","QF_BV_encoding","z3","lean_kernel","toolchain_path"],
+ "unproved":["unrestricted_extensions","rust_implementation","toolchain","host_io","concurrency","completeness","global_optimality"]
+}

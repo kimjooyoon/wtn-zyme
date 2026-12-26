@@ -367,3 +367,35 @@ pub(super) fn next(bank: &Bank, mask: u8, deps: &[String], body: &[Value]) -> R<
         active
     ]))
 }
+
+pub(super) fn expanded(bank: &Bank, product: &crate::library::Product) -> R<Vec<Vec<u64>>> {
+    if product.plan.effects() != 0 {
+        return Err((26, 0));
+    }
+    let mut flat = Flat::default();
+    let deps = array(&product.spec[2], 2)?
+        .iter()
+        .map(|v| v.as_str().map(String::from).ok_or((28, 0)))
+        .collect::<R<Vec<_>>>()?;
+    flat.apply(bank, &deps, array(&product.spec[3], 3)?, vec![], 0, 0)?;
+    if flat.ops.len() > 256 {
+        return Err((4, flat.ops.len()));
+    }
+    flat.ops
+        .into_iter()
+        .enumerate()
+        .map(|(i, ins)| {
+            Ok(match ins.bytes.as_slice() {
+                [x] if *x >= 128 => vec![1, (x - 128) as u64],
+                [1, data @ ..] => {
+                    vec![1, u64::from_le_bytes(data.try_into().map_err(|_| (27, i))?)]
+                }
+                [10, n] => vec![10, *n as u64],
+                [op @ (32..=46 | 48 | 54)] => std::iter::once(*op as u64)
+                    .chain(ins.edges.into_iter().map(|n| n as u64))
+                    .collect(),
+                _ => return Err((26, i)),
+            })
+        })
+        .collect()
+}

@@ -1,5 +1,4 @@
 import json
-import os
 from pathlib import Path
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
@@ -25,5 +24,4 @@ if __name__ == "__main__":
         roots = list(pool.map(fetch, rows))
     for directory in roots[:4]:
         subprocess.check_call(["cargo", "fetch", "--locked", "--target", "x86_64-unknown-linux-gnu"], cwd=directory)
-    subprocess.check_call(["cargo", "build", "--locked", "--bin", "wtn"], cwd=roots[0],
-                          env=dict(os.environ, CARGO_PROFILE_DEV_OPT_LEVEL="0", CARGO_PROFILE_DEV_DEBUG="0"))
+    subprocess.check_call(["cargo", "build", "--locked", "--release", "--bin", "wtn"], cwd=roots[0])

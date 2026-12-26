@@ -61,6 +61,7 @@ pub struct Agent {
     session: Session,
     bank: Bank,
     store: Option<Store>,
+    certified: bool,
 }
 impl Agent {
     pub fn open(dir: Option<&Path>) -> R<Self> {
@@ -81,8 +82,14 @@ impl Agent {
         Ok(Self {
             bank,
             store,
+            certified: false,
             session: Session::default(),
         })
+    }
+    pub fn certified() -> R<Self> {
+        let mut a = Self::open(None)?;
+        a.certified = true;
+        Ok(a)
     }
     fn commit(&mut self, next: Bank) -> R<()> {
         if let Some(store) = &mut self.store {
@@ -94,6 +101,13 @@ impl Agent {
     pub fn request(&mut self, frame: &Value) -> R<Value> {
         let a = frame.as_array().ok_or((12, 0))?;
         match a.as_slice() {
+            [op, ..] if self.certified && (op == 16 || op == 21) => Err((26, 0)),
+            [op, job, def] if op == 47 && self.certified => {
+                crate::extension::extend(&mut self.bank, job, def)
+            }
+            [op, job, seed, ns, ops, limit] if op == 48 && self.certified => {
+                crate::extension::evolve(&mut self.bank, job, seed, ns, ops, limit)
+            }
             [] => Ok(json!([
                 255,
                 4,
@@ -196,6 +210,18 @@ impl Agent {
             [op, seed, checks, nums, ops, budget] if op == 35 => {
                 crate::synthesis::refine(&self.bank, seed, checks, nums, ops, budget)
             }
+            [op, events] if op == 38 => crate::book::run(events),
+            [op, spec] if op == 39 => crate::flow::Flow::bind(&self.bank, spec),
+            [op, key, package, id, rows] if op == 40 => {
+                crate::flow::Flow::apply(key, package, id, rows)
+            }
+            [op, spec, rows] if op == 41 => crate::flow::Flow::call(&self.bank, spec, rows),
+            [op, spec, rows, objective] if op == 42 || op == 43 => {
+                crate::flow::Flow::tune(&self.bank, spec, rows, objective, op == 43)
+            }
+            [op] if op == 44 => Ok(json!([44, crate::target::table()])),
+            [op, src] if op == 45 => crate::target::lower(src, None),
+            [op, key, src, args] if op == 46 => crate::target::lower(src, Some((key, args))),
             _ => self.session.request(frame),
         }
     }

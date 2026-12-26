@@ -1,3 +1,4 @@
+import Closure
 import Encoding
 import Lean.Data.Json
 import Lean.Elab.Command
@@ -6,7 +7,7 @@ import Lean.Util.CollectAxioms
 open Zyme Lean
 
 run_cmd do
-  for n in [``compile_correct, ``operation_roundtrip, ``assemble_sound, ``check_sound] do
+  for n in [``compile_correct, ``operation_roundtrip, ``assemble_sound, ``check_sound, ``replacement, ``extension_set] do
     for ax in ← Lean.collectAxioms n do
       unless [``propext, ``Classical.choice, ``Quot.sound].contains ax do throwError "{n} {ax}"
 

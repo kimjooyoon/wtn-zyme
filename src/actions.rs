@@ -63,11 +63,11 @@ pub(super) fn emit(src: &Value, params: &Value) -> R<Value> {
         dag.push(json!([i, edges, minutes, actions, state, code]));
     }
     let workflow = json!({
-        "name":"z4",
+        "name":"z5",
         "on":{"push":{"branches":["main"]},"pull_request":{},"workflow_dispatch":{}},
         "permissions":{"contents":"read"},
-        "concurrency":{"group":"z4-${{ github.workflow }}-${{ github.ref }}","cancel-in-progress":true},
-        "env":{"ZYME":"target/release/wtn-zyme","WTN":"../wtn/target/debug/wtn","CARGO_TERM_COLOR":"never"},
+        "concurrency":{"group":"z5-${{ github.workflow }}-${{ github.ref }}","cancel-in-progress":true},
+        "env":{"ZYME":"target/release/wtn-zyme","WTN":"../wtn/target/release/wtn","CARGO_TERM_COLOR":"never"},
         "jobs":jobs
     });
     Ok(json!([30, dag, hash(&workflow), workflow]))

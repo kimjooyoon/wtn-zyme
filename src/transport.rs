@@ -23,11 +23,16 @@ fn ioerr(_: std::io::Error) -> Fault {
 
 pub fn serve(
     binary: bool,
+    certified: bool,
     path: Option<&String>,
     mut input: impl BufRead,
     mut out: impl Write,
 ) -> R<()> {
-    let mut agent = Agent::open(path.map(Path::new))?;
+    let mut agent = if certified {
+        Agent::certified()?
+    } else {
+        Agent::open(path.map(Path::new))?
+    };
     let mut buf = Vec::new();
     while !input.fill_buf().map_err(ioerr)?.is_empty() {
         buf.clear();
@@ -108,6 +113,78 @@ pub fn stream(path: &str, mut input: impl BufRead, mut out: impl Write) -> R<()>
         out.write_all(dst).map_err(ioerr)?;
         status.map_err(|(e, j)| (e, count + j))?;
         count += rows;
+    }
+    out.flush().map_err(ioerr)
+}
+
+pub fn flow(path: &str, mut input: impl BufRead, mut out: impl Write) -> R<()> {
+    use wtn_zyme::flow::{Flow, Row};
+    let mut data = vec![];
+    std::fs::File::open(path)
+        .map_err(ioerr)?
+        .take(MAX as u64)
+        .read_to_end(&mut data)
+        .map_err(ioerr)?;
+    if data.len() >= MAX {
+        return Err((4, MAX));
+    }
+    let frame: Value = serde_json::from_slice(&data).map_err(|_| (13, 0))?;
+    let [key, package, id] = frame.as_array().ok_or((27, 0))?.as_slice() else {
+        return Err((27, 0));
+    };
+    let flow = Flow::restore(key, package)?;
+    let id = id
+        .as_u64()
+        .and_then(|x| u8::try_from(x).ok())
+        .ok_or((26, 0))?;
+    let mut buf = [0u8; 512];
+    let width = flow.width();
+    let rows = (0..).map_while(|i| {
+        match input.fill_buf() {
+            Ok([]) => return None,
+            Ok(_) => (),
+            Err(_) => return Some(Err((11, i))),
+        }
+        let bytes = &mut buf[..8 * width];
+        if input.read_exact(bytes).is_err() {
+            return Some(Err((9, i)));
+        }
+        let mut words = bytes
+            .as_chunks::<8>()
+            .0
+            .iter()
+            .map(|b| u64::from_le_bytes(*b));
+        Some(Ok(if width == 4 {
+            Row::Event(std::array::from_fn(|_| words.next().unwrap()))
+        } else {
+            Row::Wide(words.collect())
+        }))
+    });
+    let mut write = |x: u64| out.write_all(&x.to_le_bytes()).map_err(ioerr);
+    let result = flow.execute(id, rows, |i, event, words| {
+        write(i as u64)?;
+        if let Some(e) = event {
+            for n in e {
+                write(n)?
+            }
+        }
+        for &x in words {
+            write(x)?
+        }
+        Ok(())
+    })?;
+    for x in [
+        u64::MAX,
+        result.consumed as u64,
+        result.emitted as u64,
+        result.state.len() as u64,
+        result.last.len() as u64,
+    ]
+    .into_iter()
+    .chain(result.state)
+    .chain(result.last)
+    {
+        write(x)?
     }
     out.flush().map_err(ioerr)
 }

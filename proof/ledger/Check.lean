@@ -1,0 +1,38 @@
+import Frame
+import Projection
+import Lean.Data.Json
+import Lean.Elab.Command
+import Lean.Util.CollectAxioms
+
+open Lean Book
+
+run_cmd do
+  for name in [``read_balance, ``read_claim, ``balance_after, ``claim_after, ``accepted,
+      ``deposit, ``grant, ``withdraw, ``offer, ``cancel_iff, ``cancel, ``pay, ``offer_cancel,
+      ``free_first, ``fee_ceiling, ``failure_continue, ``trace_account, ``trace_claim,
+      ``totals_local, ``run_append, ``conservation, ``trace_conservation, ``claim_width,
+      ``account_safe, ``reserve_safe, ``no_replay, ``audit, ``certify, ``projection_empty] do
+    for ax in ← Lean.collectAxioms name do
+      unless [``propext, ``Classical.choice, ``Quot.sound].contains ax do throwError "{name} {ax}"
+
+def parseEvent (row : Json) : Option Event := do
+  let [op, who, arg, n] ← (fromJson? (α := List Nat) row).toOption | none
+  return ⟨op,who,arg,n⟩
+
+def answer (j : Json) : Option Json := do
+  let #[op,body] ← j.getArr?.toOption | none
+  guard (op.getNat?.toOption = some 38)
+  let rows ← body.getArr?.toOption
+  let events := (← rows.mapM parseEvent).toList
+  guard (admissible events)
+  return toJson [op, toJson (run {} events).2]
+
+def main : IO Unit := do
+  let stdin ← IO.getStdin
+  let stdout ← IO.getStdout
+  repeat
+    let line ← stdin.getLine
+    if line.isEmpty then break
+    let some result := (Json.parse line).toOption.bind answer | throw (IO.userError "38")
+    stdout.putStrLn result.compress
+    stdout.flush

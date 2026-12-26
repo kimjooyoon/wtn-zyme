@@ -1,0 +1,19 @@
+{
+ "v":5,
+ "requires":["ci/peers.json","ZYME","WTN"],
+ "source":"ci/4.json",
+ "replay":["python3","-B","ci/score.py","z5-z2-$attempt"],
+ "artifacts":{"6":"ledger_proof","7":"bridge_check","8":"bridge_bench","9":"native","10":"feedback","11":"target19","12":"score","13":"extension"},
+ "score":[5,"all_targets","sha256[7..11]","scores","plans"],
+ "scores":["work","metric","baseline","candidate","target","achieved","zyme_trace"],
+ "work":["audit_after_every_credit","mixed8_each_receipt","persistent_batch_write","persistent_snapshot","feedback256"],
+ "metric":["run_ns","setup_plus_run_ns","peak_incremental_live_heap_bytes","peak_live_heap_bytes_including_plan_build","peak_process_rss_bytes","agent_requests"],
+ "native":[5,["k","n","seed","sha256(every_receipt_le)","plan","search_trace","pairs","samples","meter"]],
+ "pairs":["base","new","base/new","base>=1000*new"],
+ "sample":["run_ns","heap","rss","checksum","setup_ns","whole_heap","workspace_estimate"],
+ "method":{"input":"generated_numeric_stream","baseline":"deals::Ledger.add+TOOL.audit|purse/find","candidate":"Flow.execute","training_seed":43,"holdout_seed":37253,"n":16384,"equivalence":"every u64 every row plus argv13","rounds":5,"order":"alternating","clock":"Instant","aggregation":"median","build":"release","allocator":"separate_meter_build","heap":"live requested Rust allocation bytes delta","rss":["VmHWM","ru_maxrss"],"baseline_extra":["WTN event encoding","WTN audit JSON"],"excluded":["disk","process_launch","stdout","input_materialization","search"]},
+ "persistent":{"file":"market.deals","fresh":true,"launch":true,"baseline":"WTN release","candidate":"bridge release","checksum":"all_file_bytes","rss":"/usr/bin/time","different":["wire_format","WTN_name_checks","receipt_fields","host_scope"]},
+ "feedback":["steps","add+snapshot_calls","revision+program_calls","ratio","goal","request_bytes","reply_bytes","sum"],
+ "agent_metric":{"policy":"n=base+previous_earned%17","equivalence":["every_receipt","final_file"],"different":["per_step_commit","single_batch_commit"],"scope":"feedback protocol only"},
+ "pass":"equivalence_and_integrity","target":"score[1]"
+}

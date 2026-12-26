@@ -1,0 +1,23 @@
+[workspace]
+
+[package]
+name = "wtn-zyme-perf"
+version = "0.5.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+wtn-zyme = { path = ".." }
+deals = { path = "../../deals" }
+lines = { path = "../../lines" }
+serde_json = "1"
+libc = "0.2"
+
+[features]
+meter = []
+
+[patch."https://github.com/kimjooyoon/lines"]
+lines = { path = "../../lines" }
+
+[profile.release]
+overflow-checks = true

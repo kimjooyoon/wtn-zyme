@@ -1,0 +1,339 @@
+mod feedback;
+use crate::{
+    R, Revision,
+    packet::Request,
+    scope::{Scope, valid},
+};
+use deals::{Ledger, Phase, Place, Purse};
+use lines::{Document, Store, name};
+use std::{
+    cell::Cell,
+    fs::{self, File},
+    io::{BufRead, BufReader, ErrorKind},
+    os::unix::fs::{FileExt, MetadataExt, OpenOptionsExt},
+    path::{Path, PathBuf},
+};
+use wtn_zyme::book::{Event, Receipt};
+
+pub type Reply = (u8, Revision, u64, u64, u64, u64, Vec<Receipt>);
+
+fn purse(doc: &Ledger, who: u64) -> Purse {
+    doc.purse(&Place::Person(name!("a{who}")))
+}
+
+fn row(doc: &Ledger, evt @ [op, who, arg, _]: Event, extended: bool) -> Receipt {
+    if !valid(evt, extended) {
+        return [0; 11];
+    }
+    let mut phase = 0;
+    let mut reward = Purse::default();
+    if matches!(op, 1 | 5 | 6 | 8)
+        && let Some(c) = doc.find(&name!("c{arg}"))
+    {
+        phase = match c.phase {
+            Phase::Offered => 1,
+            Phase::Cancelled => 2,
+            Phase::Open if extended => 3,
+            _ => return [0; 11],
+        };
+        reward = c.reward;
+    }
+    let p = purse(doc, who);
+    let to = if op == 7 {
+        purse(doc, arg)
+    } else {
+        Purse::default()
+    };
+    let fees = doc.purse(&Place::Fees);
+    [
+        1,
+        p.free,
+        p.earned,
+        phase,
+        reward.free,
+        reward.earned,
+        to.free,
+        to.earned,
+        fees.free,
+        fees.earned,
+        doc.purse(&Place::Withdrawn).earned,
+    ]
+}
+
+fn line(doc: &Ledger, [op, who, arg, n]: Event) -> Option<String> {
+    Some(match op {
+        2 => format!("deposit a{who} {n}"),
+        3 => format!("grant a{who} {n}"),
+        4 => format!("withdraw a{who} {n}"),
+        5 => format!("offer c{arg} a{who} {n}"),
+        7 => format!("pay a{who} a{arg} {n}"),
+        6 | 8 => {
+            let c = doc.active_claim(&name!("c{arg}"))?;
+            if c.phase != Phase::Offered || !c.by.is_empty() || !c.proof.is_empty() {
+                return None;
+            }
+            match op {
+                6 if c.payer == name!("a{who}").as_str() => format!("cancel c{arg} a{who}"),
+                8 if deals::bond(c.amount) == n => format!("claim c{arg} a{who}"),
+                _ => return None,
+            }
+        }
+        _ => return None,
+    })
+}
+
+struct Batch {
+    parts: Vec<String>,
+    debit: u64,
+    count: u64,
+    preview: Vec<Receipt>,
+}
+
+impl Batch {
+    fn stage(doc: &mut Ledger, req: &Request, scope: &Scope, mut at: u64) -> R<Self> {
+        let mut batch = Self {
+            parts: Vec::with_capacity(req.events.len()),
+            debit: 0,
+            count: 0,
+            preview: vec![],
+        };
+        for (i, &evt) in req.events.iter().enumerate() {
+            let mut text = String::new();
+            if valid(evt, req.extended)
+                && let Some(entry) = line(doc, evt)
+                && doc.add(at, &entry).is_ok()
+            {
+                batch.debit += evt[3];
+                batch.count += 1;
+                if batch.debit > scope.remaining || batch.count > scope.writes {
+                    return Err((18, i));
+                }
+                at += entry.len() as u64 + 1;
+                text = entry;
+            }
+            batch.parts.push(text);
+            if req.mode == 1 {
+                let value = batch.observe(doc, req, i);
+                batch.preview.push(value);
+            }
+        }
+        doc.settle();
+        Ok(batch)
+    }
+
+    fn observe(&self, doc: &Ledger, req: &Request, i: usize) -> Receipt {
+        let evt = req.events[i];
+        if evt[0] > 1 && self.parts[i].is_empty() {
+            [0; 11]
+        } else {
+            row(doc, evt, req.extended)
+        }
+    }
+
+    fn commit(
+        &self,
+        store: &mut Store<Ledger>,
+        rev: &str,
+        req: &Request,
+    ) -> R<(String, Vec<Receipt>)> {
+        let parts: Vec<_> = self.parts.iter().map(String::as_str).collect();
+        let cursor = Cell::new(0usize);
+        store
+            .add_parts_observed(
+                &parts,
+                rev,
+                |doc| {
+                    let j = cursor.get();
+                    cursor.set(j + 1);
+                    if j == 0 {
+                        [0; 11]
+                    } else {
+                        self.observe(doc, req, j - 1)
+                    }
+                },
+                |_, samples| samples[1..].to_vec(),
+            )
+            .map_err(|e| {
+                if e.starts_with("ledger_changed:") {
+                    (19, 0)
+                } else {
+                    (21, 0)
+                }
+            })
+    }
+}
+
+pub struct Host {
+    file: PathBuf,
+    identity: (u64, u64),
+    scope: Scope,
+    store: Store<Ledger>,
+    staged: Option<(Revision, Ledger)>,
+    uncertain: bool,
+}
+
+fn store(file: &Path) -> Store<Ledger> {
+    Store::with_keys(file.to_str().unwrap(), file.to_owned()).with_sync()
+}
+
+fn identity(path: &Path) -> R<(u64, u64)> {
+    let info = fs::symlink_metadata(path).map_err(|_| (11, 0))?;
+    if !info.is_file() || info.nlink() != 1 {
+        return Err((18, 0));
+    }
+    Ok((info.dev(), info.ino()))
+}
+
+fn revision(hex: &str) -> R<Revision> {
+    let mut r = [0; 32];
+    hex::decode_to_slice(hex, &mut r).map_err(|_| (11, 0))?;
+    Ok(r)
+}
+
+impl Host {
+    pub fn open(dir: &Path, scope: Scope) -> R<Self> {
+        let file = dir
+            .canonicalize()
+            .map_err(|_| (11, 0))?
+            .join("market.deals");
+        file.to_str().ok_or((11, 0))?;
+        if scope.writable()
+            && let Err(e) = File::options()
+                .create_new(true)
+                .write(true)
+                .mode(0o600)
+                .open(&file)
+            && e.kind() != ErrorKind::AlreadyExists
+        {
+            return Err((11, 0));
+        }
+        let identity = identity(&file)?;
+        Ok(Self {
+            store: store(&file),
+            file,
+            identity,
+            scope,
+            staged: None,
+            uncertain: false,
+        })
+    }
+
+    fn lock(&self, writing: bool) -> R<(File, u64)> {
+        if identity(&self.file)? != self.identity {
+            return Err((18, 0));
+        }
+        let guard = File::open(&self.file).map_err(|_| (11, 0))?;
+        guard.lock_shared().map_err(|_| (11, 0))?;
+        let meta = guard.metadata().map_err(|_| (11, 0))?;
+        if (meta.dev(), meta.ino()) != self.identity {
+            return Err((18, 0));
+        }
+        let size = meta.len();
+        if size > 0 {
+            let mut last = [0];
+            guard
+                .read_exact_at(&mut last, size - 1)
+                .map_err(|_| (11, 0))?;
+            if last[0] != b'\n' {
+                return Err((10, 0));
+            }
+            if writing {
+                for line in BufReader::new(&guard).lines() {
+                    let line = line.map_err(|_| (10, 0))?;
+                    if let Some(word) = line
+                        .split_whitespace()
+                        .next()
+                        .filter(|w| !w.starts_with('#'))
+                    {
+                        if word == "key" {
+                            return Err((18, 0));
+                        }
+                        break;
+                    }
+                }
+            }
+        }
+        Ok((guard, size))
+    }
+
+    fn response(
+        &self,
+        mode: u8,
+        rev: Revision,
+        debit: u64,
+        count: u64,
+        rows: Vec<Receipt>,
+    ) -> Reply {
+        (
+            mode,
+            rev,
+            self.scope.remaining,
+            self.scope.writes,
+            debit,
+            count,
+            rows,
+        )
+    }
+
+    pub fn execute(&mut self, req: Request) -> R<Reply> {
+        self.scope.authorize(&req)?;
+        let mode = req.mode;
+        let writing = req
+            .events
+            .iter()
+            .any(|&e| e[0] >= 2 && valid(e, req.extended));
+        if writing && self.uncertain {
+            return Err((21, 0));
+        }
+        let (guard, at) = self.lock(writing)?;
+        let (doc, version) = self.store.read_versioned().map_err(|_| (10, 0))?;
+        let rev = revision(&version)?;
+        if req.expected.is_some_and(|r| r != rev) {
+            return Err((19, 0));
+        }
+        if !writing {
+            let rows = req
+                .events
+                .iter()
+                .map(|&e| row(doc, e, req.extended))
+                .collect();
+            return Ok(self.response(mode, rev, 0, 0, rows));
+        }
+        let mut staged = match self.staged.take() {
+            Some((r, doc)) if r == rev => doc,
+            _ if at == 0 => Ledger::default(),
+            _ => store(&self.file).suppose("", "").map_err(|_| (10, 0))?,
+        };
+        drop(guard);
+        let batch = Batch::stage(&mut staged, &req, &self.scope, at)?;
+        if mode == 1 {
+            return Ok(self.response(mode, rev, batch.debit, batch.count, batch.preview));
+        }
+        if batch.count == 0 {
+            let rows = (0..req.events.len())
+                .map(|i| batch.observe(doc, &req, i))
+                .collect();
+            return Ok(self.response(mode, rev, 0, 0, rows));
+        }
+        if identity(&self.file)? != self.identity {
+            return Err((18, 0));
+        }
+        self.uncertain = true;
+        let (new, rows) = match batch.commit(&mut self.store, &version, &req) {
+            Err((19, i)) => {
+                self.uncertain = false;
+                return Err((19, i));
+            }
+            result => result?,
+        };
+        let next = revision(&new).map_err(|_| (21, 0))?;
+        self.scope.remaining -= batch.debit;
+        self.scope.writes -= batch.count;
+        self.staged = Some((next, staged));
+        self.uncertain = false;
+        Ok(self.response(mode, next, batch.debit, batch.count, rows))
+    }
+}
+
+#[cfg(test)]
+mod tests;

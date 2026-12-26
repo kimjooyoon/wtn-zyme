@@ -59,7 +59,10 @@ pub(super) fn replay(script: &Value, expected: Option<&Value>) -> R<Value> {
         let mut edges = BTreeSet::new();
         let frame = resolve(f, &rows, &mut edges, &mut budget, 0)?;
         let args = array(&frame, id)?;
-        if matches!(args.first().and_then(Value::as_u64), Some(31 | 32)) {
+        if matches!(
+            args.first().and_then(Value::as_u64),
+            Some(31 | 32 | 42 | 43)
+        ) {
             return Err((36, id));
         }
         let reply = agent

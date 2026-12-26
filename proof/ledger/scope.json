@@ -1,0 +1,49 @@
+{
+ "v":1,
+ "protocol":5,
+ "entry":["sh","proof/ledger/check.sh"],
+ "toolchain":"leanprover/lean4:v4.34.1",
+ "requires":["sh","lean","python3"],
+ "binary":{"env":"ZYME","default":"target/release/wtn-zyme","build":["cargo","build","--quiet","--release","--locked","--bin","wtn-zyme"],"argv":["0"],"wire":"jsonl"},
+ "frame":{"request":[38,"event[]"],"response":[38,"row[]"],"events":[1,65536],"initial":"empty","reset":"each_frame","order":"input","failure":"continue"},
+ "types":{
+  "wire":"u64",
+  "model":"Nat",
+  "event":["op","who","arg","n"],
+  "row":["ok","free","earned","phase","rewardFree","rewardEarned","toFree","toEarned","feesFree","feesEarned","withdrawn"],
+  "failed":[0,0,0,0,0,0,0,0,0,0,0],
+  "id":[0,65535],
+  "account":["free","earned"],
+  "claim":["phase:u8","owner:u16","rewardFree:u32","rewardEarned:u32"],
+  "phase":["missing","offered","cancelled"],
+  "claim_visible":[1,5,6],
+  "recipient_visible":[7],
+  "cumulative":["feesFree","feesEarned","withdrawn"]
+ },
+ "ops":[
+  [0,"balance",0,[0,0]],
+  [1,"claim","id",[0,0]],
+  [2,"deposit_earned",0,[1,1000000000]],
+  [3,"grant_free",0,[1,1000000000]],
+  [4,"withdraw_earned",0,[1,1000000000]],
+  [5,"offer","missing_id",[2,1000000000]],
+  [6,"cancel","offered_id_owned_by_who",[0,0]],
+  [7,"pay","id!=who",[2,1000000000]]
+ ],
+ "debit":{"priority":["free","earned"],"pay_fee":"ceil(n/20)","fee_base":"debit","fee_priority":["free","earned"],"shortfall":"fail","cancel":"original_split"},
+ "kernel":{
+  "namespace":"Book",
+  "allowed_axioms":["propext","Classical.choice","Quot.sound"],
+  "state":["Std.TreeMap Nat Coins","Std.TreeMap Nat Claim","fees","withdrawn"],
+  "post":["read_balance","read_claim","deposit","grant","withdraw","offer","cancel_iff","cancel","pay","accepted","free_first","fee_ceiling"],
+  "failure":["failed_iff","failure_atomic","failure_continue"],
+  "noninterference":["account_local","claim_local","totals_local","trace_account","trace_claim"],
+  "sequence":["run_append","offer_cancel","no_replay","balance_after","claim_after","row_count"],
+  "assets":{"proofs":["conservation","trace_conservation","empty_conservation","issued_bound","audit"],"domain":[0,65535],"free":"liquid.free+escrow.free+fees.free=accepted_grants","earned":"liquid.earned+escrow.earned+fees.earned+withdrawn=accepted_deposits","issued_max":65536000000000},
+  "projection":{"proof":"projection_empty","ops":[2,3],"output":"audit[]","initial":"empty"},
+  "bounds":["fits_trace","claim_width","account_safe","reserve_safe","frame_safe"],
+  "instances":{"proof":"certify","reduction":"decide +kernel","source":"rust_rows","rejected":"one_mutation_per_column","storage":"target/ledger.*/Instances.lean","retain":false}
+ },
+ "differential":{"rust":"src/book.rs","lean":"proof/ledger/Book.lean","frame":38,"comparison":"all_columns_all_rows","coverage":["all_ops_both_statuses","fee_boundaries","u64_max","invalid_ranges","missing","replay","sparse_ids","mixed_traces","65536_events","frame_reset"]},
+ "unproved":["rust_source_refinement","rust_storage","cursor","cached_counters","transport","malformed_json","external_ledger","concurrency","persistence"]
+}

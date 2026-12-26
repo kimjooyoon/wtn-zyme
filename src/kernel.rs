@@ -149,3 +149,12 @@ impl Kernel<'_> {
         Ok(())
     }
 }
+
+impl Kernel<'_> {
+    pub(crate) fn memory(&self) -> usize {
+        self.code.capacity() * std::mem::size_of::<Inst>()
+            + self.params.capacity() * std::mem::size_of::<(u16, u8)>()
+            + 8 * (self.regs.capacity() + self.values.capacity())
+            + self.blocks.capacity() * std::mem::size_of::<Block>()
+    }
+}
