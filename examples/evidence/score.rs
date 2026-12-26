@@ -3,25 +3,53 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeSet, fs, path::Path};
 
-fn num(v: &Value) -> u64 {
+pub(super) fn num(v: &Value) -> u64 {
     v.as_u64().unwrap()
 }
-fn array(v: &Value, n: usize) -> &[Value] {
+pub(super) fn array(v: &Value, n: usize) -> &[Value] {
     let arr = v.as_array().unwrap();
     assert_eq!(arr.len(), n);
     arr
 }
-fn med(mut xs: [u64; 5]) -> u64 {
+pub(super) fn med<const N: usize>(mut xs: [u64; N]) -> u64 {
     xs.sort_unstable();
-    xs[2]
+    assert!(N % 2 == 1 && xs[0] > 0);
+    xs[N / 2]
 }
 pub(super) fn run(c: &mut Channel, dir: &str) -> Value {
     let path = Path::new(dir);
     let bytes = fs::read(path.join("9.json")).unwrap();
-    let data: Value = serde_json::from_slice(&bytes).unwrap();
     let schema = file("perf/protocol.json");
-    let m = &schema["method"];
     let gate = c.call(&json!([19, file("ci/4.json")]))[1].clone();
+    let (scores, plans) = verify(c, &bytes, &schema, &gate);
+    json!([
+        "native1",
+        scores.iter().all(|v| v[5] == true),
+        hex::encode(Sha256::digest(bytes)),
+        scores,
+        plans
+    ])
+}
+
+pub(super) fn verify(
+    c: &mut Channel,
+    bytes: &[u8],
+    schema: &Value,
+    gate: &Value,
+) -> (Vec<Value>, Vec<Value>) {
+    let data: Value = serde_json::from_slice(bytes).unwrap();
+    let m = &schema["method"];
+    assert_eq!(schema["native"][0], 6);
+    for list in [
+        &schema["native_witness"],
+        &m["n"],
+        &m["work"],
+        &m["streams"],
+    ] {
+        array(list, 6);
+    }
+    assert_eq!(data[1][4][3], data[1][5][3]);
+    assert_ne!(data[1][4][5][2], data[1][5][5][2]);
     let mut scores = vec![];
     let mut plans = vec![];
     let mut seen = BTreeSet::new();
@@ -76,7 +104,7 @@ pub(super) fn run(c: &mut Channel, dir: &str) -> Value {
             c.call(&json!([40, p[0], p[1], p[2], [[2, 1, 0, 10]]]))[2][0],
             1
         );
-        plans.push(&r[4]);
+        plans.push(r[4].clone());
         let samples: [[[u64; 7]; 5]; 3] = serde_json::from_value(r[7].clone()).unwrap();
         let heaps: [[u64; 7]; 3] = serde_json::from_value(r[8].clone()).unwrap();
         let hash = samples[0][0][3];
@@ -116,11 +144,5 @@ pub(super) fn run(c: &mut Channel, dir: &str) -> Value {
         }
     }
     assert_eq!(scores.len(), 60);
-    json!([
-        "native1",
-        scores.iter().all(|v| v[5] == true),
-        hex::encode(Sha256::digest(bytes)),
-        scores,
-        plans
-    ])
+    (scores, plans)
 }

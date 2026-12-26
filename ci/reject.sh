@@ -1,0 +1,55 @@
+set -eu
+src=$1
+temp=$(mktemp -d "${TMPDIR:-/tmp}/zyme-evidence.XXXXXXXX")
+trap 'rm -R "$temp"' EXIT
+for n in 7 8 9 10 11 14 16 17 18 21; do cp "$src/$n.json" "$temp/"; done
+score() {
+    "$ZYME_EVIDENCE" 97 "$temp" > "$temp/out"
+}
+verify() {
+    score
+    cmp "$temp/out" "$src/12.json"
+}
+reject() {
+    n=$1
+    if [ "$#" = 1 ]; then
+        rm "$temp/$n.json"
+    else
+        jq -c "$2" "$src/$n.json" >"$temp/$n.json"
+        if cmp -s "$src/$n.json" "$temp/$n.json"; then exit 1; fi
+    fi
+    if score 2>"$temp/err" || [ -s "$temp/out" ] || [ ! -s "$temp/err" ]; then exit 1; fi
+    cp "$src/$n.json" "$temp/"
+    total=$((total+1))
+}
+total=0
+verify
+for n in 7 8 9 10 11 14 16 17 18 21; do reject "$n"; done
+reject 7 '.tape[5]=""'
+reject 7 '.held[0]+=1'
+reject 7 '.matched[0]+=1'
+reject 8 '.holdout[3]=""'
+reject 8 '.samples_ns["bridge.72"]|=.[1:]'
+reject 8 '.samples_rss["wtn.snapshot"][0]=0'
+reject 8 '.cold_ns["bridge.5"]+=1'
+reject 8 '.route[0][0]+=2'
+reject 8 '.route[1][2]=null'
+reject 8 '.held.route[1][0]+=1'
+reject 8 '.held.holdout[2][1][0]+=1'
+reject 8 '.held.samples_ns["bridge.71"][3]=0'
+reject 8 '.matched[1][0][1]=""'
+reject 9 '.[1][5][5][3][0][3]=0'
+reject 10 '.[1]+=1'
+reject 11 '.[4].adds_up=false'
+reject 14 '.[1][1]=""'
+reject 14 '.[2][10]=256'
+reject 16 '.totals[3]-=1'
+reject 16 '.offers.metrics.static[3]=true'
+reject 16 '.offers.metrics.adaptive[0]-=1'
+reject 17 '.runs[2][4]=""'
+reject 18 '.program[0]+=1'
+reject 18 '.proof[0]=.proof[2]'
+reject 18 '.metrics.rss_samples[1][0]=0'
+reject 21 '.[6]=0'
+verify
+printf '[%d,2]\n' "$total"

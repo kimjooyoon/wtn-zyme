@@ -1,4 +1,5 @@
 mod bench;
+mod judge;
 mod ledger;
 mod score;
 
@@ -53,6 +54,7 @@ fn main() {
         "6" => ledger::run(&mut c, &args[1]),
         "9" => bench::run(&mut c, &z, &args[1]),
         "12" => score::run(&mut c, &args[1]),
+        "97" => judge::run(&mut c, &args[1]),
         "5" => {
             let mut request = vec![json!(37)];
             request.extend_from_slice(file("ci/3.json").as_array().unwrap());
