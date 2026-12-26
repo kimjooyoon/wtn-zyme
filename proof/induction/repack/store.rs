@@ -45,6 +45,31 @@ impl Store {
         from_slice(&line).unwrap()
     }
 
+    pub(super) fn reject_keys(
+        &mut self,
+        packet: &Value,
+        pins: &(Value, Value),
+        data: &[u8],
+    ) -> usize {
+        let request = adapt(packet);
+        let mut rejected = 0;
+        let (old, source_key) = pins;
+        assert_ne!(&packet[1], old);
+        assert_eq!(&packet[3][1], source_key);
+        for k in [0, 2] {
+            let mut bad = request.clone();
+            bad[k] = if k == 0 {
+                old.clone()
+            } else {
+                json!("0".repeat(64))
+            };
+            assert_eq!(self.submit(&bad), json!([-1, 31, 0]));
+            self.verify(data);
+            rejected += 1;
+        }
+        rejected
+    }
+
     pub(super) fn verify(&self, data: &[u8]) {
         assert_eq!(fs::read(&self.file).unwrap(), data);
     }

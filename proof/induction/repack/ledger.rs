@@ -2,54 +2,13 @@ mod batch;
 mod store;
 #[path = "../ordered/wire.rs"]
 mod wire;
+mod witness;
 
 use batch::{Batch, preview};
-use serde_json::{Value, json, to_vec};
+use serde_json::{json, to_vec};
 use std::{env, fmt::Write as _, fs};
 use store::{Store, adapt, verify_reads};
 use wire::{Wire, sha};
-
-fn witness(
-    live: &mut String,
-    names: &mut Vec<String>,
-    id: usize,
-    batch: &Batch,
-    n: usize,
-    reply: &Value,
-) {
-    let front = batch.map.len() - 2 * n;
-    let [node, end, _] = batch.map[front];
-    let marks = |rows: &[[usize; 3]]| {
-        rows.iter()
-            .map(|[i, p, w]| format!("({i},{p},{w})"))
-            .collect::<Vec<_>>()
-            .join(",")
-    };
-    let args = format!(
-        "(⟨{:?},[{}]⟩ : Reply) {node} [{:?},{:?}] {}",
-        &batch.data[..end],
-        marks(&batch.map[..front]),
-        b"pay alpha beta 21\n",
-        b"withdraw alpha 3\n",
-        n - 1
-    );
-    let actual: Vec<[usize; 3]> = serde_json::from_value(reply[2].clone()).unwrap();
-    writeln!(
-        live,
-        "def observed{id} : Reply := ⟨{},[{}]⟩",
-        reply[1],
-        marks(&actual)
-    )
-    .unwrap();
-    writeln!(
-        live,
-        "theorem trace{id} : repeatTail {args} = observed{id} := by decide +kernel"
-    )
-    .unwrap();
-    writeln!(live, "theorem flat{id} : expanded {args} = observed{id} := (exactReply {args}).symm.trans trace{id}").unwrap();
-    names.push(format!("``trace{id}"));
-    names.push(format!("``flat{id}"));
-}
 
 fn main() {
     let mut z = Wire::open();
@@ -83,20 +42,7 @@ fn main() {
             seen = Some((packet[1].clone(), packet[3][1].clone()));
         }
         if index > 0 {
-            let (old, source_key) = seen.as_ref().unwrap();
-            assert_ne!(&packet[1], old);
-            assert_eq!(&packet[3][1], source_key);
-            for k in [0, 2] {
-                let mut bad = request.clone();
-                bad[k] = if k == 0 {
-                    old.clone()
-                } else {
-                    json!("0".repeat(64))
-                };
-                assert_eq!(compact.submit(&bad), json!([-1, 31, 0]));
-                compact.verify(&data);
-                rejected += 1;
-            }
+            rejected += compact.reject_keys(&packet, seen.as_ref().unwrap(), &data);
         }
         let a = flat.submit(&adapt(&direct));
         let b = compact.submit(&request);
@@ -122,7 +68,7 @@ fn main() {
         verify_reads(&a[3], after, issued);
         writeln!(live,"theorem row{id} : sample {prior:?} {grant} {deposit} {n} = ({index},{after:?}) := by decide +kernel").unwrap();
         names.push(format!("``row{id}"));
-        witness(&mut live, &mut names, id, &batch, n, &a[4]);
+        witness::witness(&mut live, &mut names, id, &batch, n, &a[4], true);
         receipts.push(json!([
             id,
             packet[0],
