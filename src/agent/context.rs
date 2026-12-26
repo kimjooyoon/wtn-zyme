@@ -6,6 +6,16 @@ use std::collections::VecDeque;
 mod calls;
 mod image;
 
+impl Agent {
+    pub(super) fn project(&mut self, args: &[Value]) -> R<Value> {
+        let (reply, index) = calls::impact::project(args)?;
+        if let Some(index) = index {
+            self.context.get_or_insert_with(Default::default).impact = Some(index);
+        }
+        Ok(reply)
+    }
+}
+
 const SLOTS: usize = 8;
 const MIN: u64 = 112;
 const MAX: u64 = 4096;
@@ -37,6 +47,7 @@ pub(super) struct Context {
     serial: u32,
     cache: VecDeque<Record>,
     lookups: VecDeque<Record>,
+    impact: Option<Box<calls::impact::Index>>,
 }
 
 impl Default for Context {
@@ -47,6 +58,7 @@ impl Default for Context {
             serial: 0,
             cache: VecDeque::new(),
             lookups: VecDeque::new(),
+            impact: None,
         }
     }
 }

@@ -1,5 +1,6 @@
 {
  "pattern":{"op":58,"schema":"streams/protocol.json","tool":"pattern","dispatch":false},
+ "impact":{"op":59,"tool":"impact","schema":"context.json#/impact","project":[60,["revision","binary_sha256","cpu","run","job"],[["report_id","json"]]],"discovery":[60],"out":[60,"digest",["schema","meta","sources","comparisons","uses"]],"external":[60,"ordered_reuse","wtn_sha","rows"],"mode":"exact","authority":false},
  "capabilities":{"tx":"020000009138","request":[56],"tool":{"q":"?"},"continuation":52},
  "balance_page":{"op":57,"in":["events[2..7]","[actor,from?][]"],"actor":"u16","claim":"u16","limits":{"history":[0,65536],"queries":[1,65536],"items_total":65536,"page":50},"out":[57,"[free,earned,next|null,[claim,free,earned][]][]"],"order":"decimal_lex","from":"inclusive","history_error":"reject_whole","persistent":[71,73],"effect":0,"kernel":{"request":[57,"job","rows","queries"],"wire":19,"signature":["u64[]","u64[4]"],"inputs_max":1048576,"writes":0,"stream":true}},
  "program":{"request":[53,"ref|image","rows?"],"schema":"context.json#/program"},

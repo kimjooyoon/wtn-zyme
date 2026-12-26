@@ -271,8 +271,10 @@ impl Agent {
                 let product = self.bank.product(job)?;
                 crate::book::held::run(inputs, queries, Some(&product.plan))
             }
-            [op, rest @ ..] if op == 56 => {
-                let mut q = json!({"call":"find"});
+            [op, rest @ ..] if op == 60 => self.project(rest),
+            [op, rest @ ..] if op == 56 || op == 59 => {
+                let name = if op == 56 { "find" } else { "impact" };
+                let mut q = json!({"call":name});
                 match rest {
                     [] => {}
                     [args] | [args, _] if args.is_array() => {
@@ -286,7 +288,7 @@ impl Agent {
                     }
                     _ => return Err((27, 1)),
                 }
-                Ok(json!([56, self.tool(&q)]))
+                Ok(json!([op, self.tool(&q)]))
             }
             [op, q] if op == 52 => Ok(json!([52, self.tool(q)])),
             [op] if op == 52 => Ok(json!([52, self.tool(&json!({}))])),

@@ -10,6 +10,8 @@ pub(super) use query::{ask, shorthand};
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Kind {
     Identity,
+    Contract,
+    Consumer,
     Rule,
     Goal,
     Excluded,
@@ -31,6 +33,8 @@ impl Kind {
     fn key(self) -> &'static str {
         match self {
             Identity => "identity",
+            Contract => "contract",
+            Consumer => "consumer",
             Rule => "rule",
             Goal => "goal",
             Excluded => "excluded",
@@ -89,7 +93,7 @@ impl Node {
             Certified if !a.certified => "needs_14_or_15",
             Call | Managed | Certified | Wire(_) | Op | Event | Type => "available",
             Bridge(_, _) => "needs_bridge",
-            Identity | Rule | Check => "defined",
+            Identity | Rule | Check | Contract | Consumer => "defined",
             _ => self.kind.key(),
         }
     }
@@ -112,7 +116,7 @@ relations! {
     Prioritizes=>"prioritizes", Offers=>"offers", Targets=>"targets", Uses=>"uses",
     Requires=>"requires", Prefers=>"prefers", Fallback=>"fallback", Because=>"because",
     Alternative=>"alternative", CheckedBy=>"checked_by", Input=>"input", Output=>"output",
-    Excludes=>"excludes", Delegates=>"delegates"
+    Excludes=>"excludes", Delegates=>"delegates", MeasuredBy=>"measured_by", ConsumedBy=>"consumed_by"
 }
 
 use Relation::*;
@@ -208,6 +212,7 @@ impl Graph {
             )?;
         }
         policy::attach(&mut g)?;
+        super::impact::attach(&mut g)?;
         for key in FLOW.iter().chain(&JOBS).chain(&HOST) {
             g.link("zyme", Offers, key)?;
             if super::needs_program(key) {
@@ -316,6 +321,7 @@ impl Graph {
                 External => parent(Delegates) && checked,
                 Goal => parent(Targets) && has(Because) && has(Requires),
                 Check => n.back.iter().any(|&(rel, _)| rel == CheckedBy),
+                Contract => has(CheckedBy) && n.back.iter().any(|&(rel, _)| rel == MeasuredBy),
                 Op => has(Output),
                 _ => true,
             } {
@@ -326,6 +332,19 @@ impl Graph {
                 if !dst.back.contains(&(rel, id))
                     || !match rel {
                         CheckedBy => dst.kind == Check,
+                        ConsumedBy => dst.kind == Consumer,
+                        MeasuredBy => {
+                            dst.kind == Contract
+                                && matches!(
+                                    n.kind,
+                                    Call | Wire(_)
+                                        | Bridge(_, _)
+                                        | Op
+                                        | Event
+                                        | Managed
+                                        | Certified
+                                )
+                        }
                         Input | Output => n.kind == Op && dst.kind == Type,
                         Excludes => dst.kind == Excluded,
                         Delegates => dst.kind == External,
@@ -354,6 +373,24 @@ impl Graph {
         static GRAPH: OnceLock<R<Graph>> = OnceLock::new();
         GRAPH.get_or_init(Self::build).as_ref().map_err(|e| *e)
     }
+}
+
+pub(super) fn exact(value: &Value) -> R<Option<(Id, &'static str)>> {
+    let g = Graph::get()?;
+    let id = if let Some(key) = value.as_str() {
+        if key.len() > 96 || !key.is_ascii() {
+            return Err((27, 1));
+        }
+        g.names.get(key).copied()
+    } else {
+        Some(
+            value
+                .as_u64()
+                .and_then(|n| Id::try_from(n).ok())
+                .ok_or((27, 1))?,
+        )
+    };
+    Ok(id.and_then(|id| g.nodes.get(&id).map(|node| (id, node.key))))
 }
 
 #[cfg(test)]

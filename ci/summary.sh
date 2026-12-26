@@ -38,6 +38,7 @@ jq -r --slurpfile schema perf/protocol.json -f ci/summary.jq "$out/23.json" >"$o
 cat "$out/summary.txt" >>"$GITHUB_STEP_SUMMARY"
 cat "$out/summary.txt"
 if [ "$rc" -eq 0 ] && jq -e 'all(.[5][]; .[2]==0) and (.[3]|length)==7' "$p/now" >/dev/null; then
+    if [ -x "$ZYME" ]; then sh ci/impact.sh "$out"; fi
     cp "$p/now" "$history/last.json"
 fi
 exit "$rc"

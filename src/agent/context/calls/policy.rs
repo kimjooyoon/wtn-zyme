@@ -106,6 +106,10 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         (180,"event_pattern",Wire(58),"metaprogram compressed sequence seek segment range literal 58"),
         (181,"tests/pattern.rs",Check,"byte oracle"),
         (182,"proof/pattern/Pattern.lean",Check,"rank interval induction"),
+        (183,"measurements",Wire(59),"exact lookup observed scale samples evidence cycles cpu latency proof claims contributions"),
+        (184,"project_impact",Wire(60),"automatic contribution graph import comparisons program"),
+        (185,"src/agent/context/calls/impact.rs",Check,"comparison index"),
+        (189,"ordered_reuse",Rule,"wtn adoption renewal reorder synthetic intervals offsets receipt use evidence"),
     ] {
         g.add(id,key,kind,tags)?;
     }
@@ -113,6 +117,7 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         ("ledger","simulation simulate wtn ledger"),
         ("compile","compiler build codegen"),
         ("pattern","repeat concatenate slice graph expand metaprogram macro seek virtual events window range"),
+        ("impact","reuse downstream contribution evidence metrics cycles impact lookup provenance"),
         ("graph","ir semantic dag meaning"),
         ("learn","inference induction examples"),
         ("improve","repair counterexample refine optimize"),
@@ -159,7 +164,12 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         ("localized_aliases",Because,"english bounded_context"),
         ("localized_aliases",Alternative,"find binary"),
         ("wtn",Offers,"lower_events event_pattern"),
-        ("pattern",Uses,"event_pattern"),
+        ("pattern",Uses,"event_pattern impact"),
+        ("impact",Uses,"measurements project_impact ordered_reuse"),
+        ("ordered_reuse",CheckedBy,"src/agent/context/calls/impact.rs"),
+        ("impact",Requires,"measured_cost bounded_context"),
+        ("measurements",CheckedBy,"src/agent/context/calls/impact.rs"),
+        ("project_impact",CheckedBy,"src/agent/context/calls/impact.rs"),
         ("pattern",Because,"bounded_context typed_dag"),
         ("event_pattern",Uses,"lower_events"),
         ("event_pattern",Requires,"typed_dag english"),

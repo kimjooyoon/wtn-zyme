@@ -103,10 +103,54 @@ impl Server {
     }
 }
 
+fn managed() -> Result<Agent, Fault> {
+    let mut agent = Agent::managed()?;
+    let Some(dir) = std::env::var_os("ZYME_IMPACT") else {
+        return Ok(agent);
+    };
+    let file = |id: u64| -> Result<Value, Fault> {
+        let path = std::path::Path::new(&dir).join(format!("{id}.json"));
+        let m = path.symlink_metadata().map_err(|_| (11, 0))?;
+        if !m.is_file() || m.len() > LIMIT as u64 {
+            return Err((31, 0));
+        }
+        let mut buf = Vec::new();
+        std::fs::File::open(path)
+            .and_then(|f| f.take(LIMIT as u64 + 1).read_to_end(&mut buf))
+            .map_err(|_| (11, 0))?;
+        if buf.len() > LIMIT {
+            return Err((31, 0));
+        }
+        serde_json::from_slice(&buf).map_err(|_| (13, 0))
+    };
+    let receipt = file(35)?;
+    let schema = agent.request(&json!([60]))?;
+    let body = &receipt[2];
+    if receipt[0] != 60 || schema[1] != body[0] || body[1][2] != file(21)? {
+        return Err((31, 0));
+    }
+    let ids = schema[2].as_array().ok_or((31, 0))?;
+    let pins = body[2]
+        .as_array()
+        .filter(|r| r.len() <= ids.len())
+        .ok_or((31, 0))?;
+    let mut input = vec![];
+    for pin in pins {
+        if !ids.contains(&pin[0]) {
+            return Err((31, 0));
+        }
+        input.push(json!([pin[0], file(pin[0].as_u64().ok_or((31, 0))?)?]));
+    }
+    if agent.request(&json!([60, body[1], input]))? != receipt {
+        return Err((31, 0));
+    }
+    Ok(agent)
+}
+
 pub fn serve(mut input: impl BufRead, mut out: impl Write) -> Result<(), Fault> {
     let mut server = Server {
         state: State::New,
-        agent: Agent::managed()?,
+        agent: managed()?,
     };
     let mut line = Vec::new();
     let ioerr = |_| (11, 0);

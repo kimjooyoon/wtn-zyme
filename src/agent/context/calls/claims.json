@@ -1,0 +1,16 @@
+{
+ "v":1,
+ "limit_bp":300,
+ "offset_columns":["delivery0_end","green0_from","offer1_start","offer1_end","delivery1_end","green1_from"],
+ "sources":[[34,{"v":1,"clock":"jsonl_roundtrip","order":["flat","pattern"],"scope":["shape_vs_dag","bytes_offsets_vs_bytes","full_vs_last"],"gate":"files_snapshot_payload_offsets"}]],
+ "slots":[["tx_B",0,true],["rx_B",1,true],["ns",2,false],["cycles",4,false]],
+ "consumers":[
+  [190,"lower_events",16,"ecosystem/equivalence/replay.rs","integration",["totals",2],"events",46,["bytes","node_offsets"]],
+  [191,"lower_events",33,"proof/induction/targethistory/runner.rs","verification",["rust","transfers"],"transfers",46,["bytes","node_offsets"]]
+ ],
+ "bindings":[
+  [186,"pattern_compile",["pattern","event_pattern"],34,"compile",45,58,"src/target/pattern.rs","proof/pattern/Pattern.lean","dag_to_shape",["shape"]],
+  [187,"pattern_emit",["pattern","event_pattern"],34,"emit",46,58,"src/target/pattern.rs","tests/pattern.rs","bytes_offsets_to_bytes",["bytes"]],
+  [188,"pattern_last",["pattern","event_pattern"],34,"last",46,58,"src/target/pattern.rs","tests/pattern.rs","full_to_event",["event"]]
+ ]
+}

@@ -2,6 +2,7 @@ use super::{Agent, Context, Program, R, Value, array, json};
 use crate::{agent::Catalog, library::Bank, session::numbers};
 
 mod capabilities;
+pub(super) mod impact;
 mod policy;
 
 const JOBS: [&str; 9] = [
@@ -32,7 +33,7 @@ const OPS: [&str; 15] = [
     "mask",
     "xor",
 ];
-const FLOW: [&str; 20] = [
+const FLOW: [&str; 21] = [
     "find",
     "price",
     "quote",
@@ -53,6 +54,7 @@ const FLOW: [&str; 20] = [
     "compare",
     "cost",
     "pattern",
+    "impact",
 ];
 const HOST: [&str; 4] = ["issues", "claim_issue", "release_issue", "daemon"];
 const EVENTS: [&str; 8] = [
@@ -129,6 +131,11 @@ fn needs_program(name: &str) -> bool {
 
 fn describe(name: &str, active: Option<(u32, &Program)>) -> R<Value> {
     let mut call = json!({"call":name});
+    if name == "impact" {
+        return Ok(
+            json!({"example":{"call":"impact","args":["pattern"]},"next":["contract","scale?","metric?"],"paths":["next","source","ordered_reuse"],"exact":true,"wire":59,"project":60}),
+        );
+    }
     if name == "pattern" {
         return Ok(
             json!({"example":{"call":"pattern","args":crate::target::Pattern::example()},"nodes":[[0,"v2","args"],[1,"a","b"],[2,"a","times"],[3,"a","first","n"]],"out":["events","bytes","pin"],"read":{"call":"pattern","ref":"id","args":[0,999999]},"dispatch":false}),
@@ -663,6 +670,10 @@ impl Context {
             return packed(agent, j as u8, args);
         }
         match name {
+            "impact" => Ok((
+                impact::query(self.impact.as_deref(), args)?,
+                Retained::Lookup,
+            )),
             "find" => Ok((
                 capabilities::ask(capabilities::Scope::new(agent, self), args)?,
                 Retained::Lookup,
