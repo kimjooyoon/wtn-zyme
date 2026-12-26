@@ -209,12 +209,15 @@ mod reuse {
             &mut self,
             p: &Plan,
             layout: &Slots,
-            k: &mut Kernel<'_>,
+            pair: &mut (Kernel<'_>, kernel::Prepared),
             xs: &[Vec<u64>],
             fault: Option<usize>,
             record: bool,
         ) {
+            let (k, ready) = pair;
+            let mut bound = ready.bind(p);
             let width = k.width();
+            assert_eq!(bound.width(), width);
             let input = xs.iter().flatten().copied().collect::<Vec<_>>();
             let old = (0..xs.len() * width)
                 .map(|j| u64::MAX - j as u64)
@@ -226,6 +229,7 @@ mod reuse {
                 let expected = reference(p, row);
                 assert_eq!(evaluate(p, layout, row), expected);
                 assert_eq!(k.apply(row).map(<[u64]>::to_vec), expected);
+                assert_eq!(bound.apply(row).map(<[u64]>::to_vec), expected);
                 match expected {
                     Ok(ys) => want[j * width..(j + 1) * width].copy_from_slice(&ys),
                     Err((code, _)) => {
@@ -241,6 +245,12 @@ mod reuse {
                 fault.map_or(Ok(()), |j| Err((7, j)))
             );
             assert_eq!(actual, want);
+            let mut rebound = old.clone();
+            assert_eq!(
+                ready.bind(p).batch(&input, &mut rebound),
+                fault.map_or(Ok(()), |j| Err((7, j)))
+            );
+            assert_eq!(rebound, actual);
             if record {
                 self.sample(xs, &old, &actual, fault);
             }
@@ -294,7 +304,7 @@ mod reuse {
             .unwrap();
             fs::write(env::var_os("REUSE_CASES").unwrap(), self.text).unwrap();
             let mut report = json!({"v":1,"scope":"reuse","kernel":{"theorems":names.len(),"live":live,"layouts":self.details.len(),"samples":self.samples,"mutants":self.mutants},
-                "rust":{"batches":self.batches,"rows":self.submitted,"faults":self.faults,"retries":self.retries,"slots_saved":self.reduced,"operations":self.ops.len()}});
+                "rust":{"batches":self.batches,"bound_batches":self.batches,"rows":self.submitted,"faults":self.faults,"retries":self.retries,"slots_saved":self.reduced,"operations":self.ops.len()}});
             let select = env::args().nth(1).unwrap_or_default();
             if !select.is_empty() {
                 let id: usize = select.parse().unwrap();
@@ -362,7 +372,7 @@ mod reuse {
         let mut a = Agent::open(None).unwrap();
         for (case, n) in [31usize, 32, 33, 64, 65].into_iter().enumerate() {
             let (p, layout) = e.packet(&mut a, program(n, case), n);
-            let mut k = p.kernel().unwrap();
+            let mut k = (p.kernel().unwrap(), p.prepare().unwrap());
             for size in [0usize, 1, 3, 7, 8, 63, 64, 65, 127, 128, 129, 193] {
                 let good = (0..size as u64)
                     .map(|j| {

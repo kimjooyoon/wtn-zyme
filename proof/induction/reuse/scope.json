@@ -43,7 +43,8 @@
   "source":"src/kernel.rs",
   "snapshot":["src","Cargo.toml","Cargo.lock","include_str_inputs"],
   "instrumentation":"private_read_only_observer_appended_to_temporary_kernel_copy",
-  "api":["Agent::open(None)","Agent::request","compile","Plan::artifact","Plan::graph","layout","Plan::kernel","Plan::eval_with","Kernel::apply","Kernel::batch"],
+  "api":["Agent::open(None)","Agent::request","compile","Plan::artifact","Plan::graph","layout","Plan::kernel","Plan::prepare","Prepared::bind","Plan::eval_with","Kernel::apply","Kernel::batch"],
+  "binding":"fresh_kernel_from_same_plan_compared_with_persistent_kernel_per_batch",
   "frames":[19,12,4],
   "fields":["regs","params","code.op","code.dst","code.x","code.y","roots"],
   "nodes":[31,32,33,64,65],
@@ -59,5 +60,5 @@
   "mutants":{"1":"omit_pin_roots","2":"retire_same_operand_twice"},
   "mutant_execution":"scalar_slot_interpreter"
  },
- "excluded":["universal_rust_source_refinement","machine_instruction_lowering","unsafe_pointer_semantics","fixed_width_cast_refinement","small_identity_allocator_proof","affine_fast_path","persistent_ledger","transport_parser"]
+ "excluded":["universal_rust_source_refinement","machine_instruction_lowering","unsafe_pointer_semantics","fixed_width_cast_refinement","small_identity_allocator_proof","affine_fast_path","daemon_identity_and_lifetime","persistent_ledger","transport_parser"]
 }
