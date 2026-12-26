@@ -65,7 +65,7 @@ fn key_parts<'a>(parts: impl IntoIterator<Item = &'a [u8]>) -> String {
     hex::encode(digest.chain_update(b"]").finalize())
 }
 
-fn name(data: &[u8], legacy: bool) -> bool {
+pub(crate) fn name(data: &[u8], legacy: bool) -> bool {
     let ascii = |b: u8| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.');
     if !legacy || data.is_ascii() {
         return data.iter().copied().all(ascii);

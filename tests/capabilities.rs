@@ -919,3 +919,46 @@ fn install_search_resolves_one_pinned_example_without_approving_a_build() {
         deny(&v);
     }
 }
+
+#[test]
+fn recover_reward_has_no_write_or_attribution_edge() {
+    let mut a = fresh();
+    let page = a.tool(&json!({"call":"find","args":["show","recover_reward"],"remaining":4096}));
+    assert!(page["next"].is_null(), "{page}");
+    assert_eq!(page["data"][0][0], 569);
+    let entry = &page["data"][1];
+    assert_eq!(entry["task"][1], "recover_reward");
+    assert!(entry["attribution"].is_null());
+    assert_eq!(entry["dispatch"], false);
+    assert_eq!(entry["retry"], false);
+    let scope: Value = serde_json::from_str(include_str!("../proof/ledger/scope.json")).unwrap();
+    let spec = &scope["kernel"]["transfer"];
+    for (i, key) in spec["terms"].as_array().unwrap().iter().enumerate() {
+        assert_eq!(entry["terms"][4 + 2 * i], 1 << i);
+        assert_eq!(&entry["terms"][5 + 2 * i], key);
+    }
+    for p in spec["proofs"].as_array().unwrap() {
+        assert!(
+            include_str!("../proof/ledger/Check.lean")
+                .contains(&format!("``{},", p.as_str().unwrap()))
+        );
+    }
+    assert_eq!(
+        all(
+            &mut a,
+            json!([
+                "guard",
+                "task_graph",
+                "uses",
+                "recover_reward",
+                "recover_reward",
+                "checked_by",
+                "proof/ledger/Transfer.lean",
+                "recover_reward",
+                "excludes",
+                "retry_uncertain_write"
+            ])
+        ),
+        vec![json!([1, 3])]
+    );
+}

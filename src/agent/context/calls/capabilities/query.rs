@@ -178,6 +178,10 @@ impl Graph {
                 "arguments":["sh","ci/trial-grid.sh","binary"],"integer":"unsigned_decimal_digits","evidence":"58.json",
                 "record":["sh","ci/record.sh","run_id","trial"]}),
             Rule if n.key=="approved_pair"=>json!({"wire":[62,9,"metric","observed?"],"example":[63,["run","approved",[520]]],"head":["version","metric","route","chosen","targets","peak_resolved","fragile"],"dispatch":false,"scope":"temporary"}),
+            Rule if n.key=="recover_reward"=>json!({
+                "task":["run","recover_reward",["same_market","transfer.match|[]","claim|claims.latest"]],
+                "terms":[null,"unknown",0,"match",1,"claim",2,"phase",4,"payer",8,"by",16,"amount"],
+                "scope":"transfer","attribution":null,"retry":false,"dispatch":false}),
             Rule if n.key=="resume_read"=>json!({"tool":"task","seal":["needs","checkpoint"],"next":["needs","resume"],"host":false,"out":["inspect","retain"],"asserts":["read_plan"],"excludes":["payment","durability","consumption"]}),
             Wire(62)=>json!({"op":62,"schema":[62],"tool":{"q":"checks"},"queue":{"q":"queue"}}),
             Wire(63)=>json!({"op":63,"schema":[63,["schema"]],"tool":{"q":"task"},"graph":["edges","links","recent"]}),

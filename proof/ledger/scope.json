@@ -358,6 +358,28 @@
         "Supply.redundant",
         "Supply.limits"
       ]
+    },
+    "transfer":{
+      "assumes":["trusted_saved_terms","same_market_attested_by_host","validated_fields","ordered_complete_page"],
+      "excludes":["host_authenticity","question_identity","review_identity","rust_refinement","external_payment"],
+      "file":"Transfer.lean",
+      "peer":["wtn","29022b62a2ff3a621ac0b3e91d1552d0071be08e","recover_reward"],
+      "proofs":[
+        "Transfer.exact_terms",
+        "Transfer.matched",
+        "Transfer.unresolved",
+        "Transfer.incomplete",
+        "Transfer.aligned"
+      ],
+      "sample":[
+        [0],
+        [16],
+        [null],
+        [null],
+        [0,null,16]
+      ],
+      "task":[63,"recover_reward",569],
+      "terms":["claim","phase","payer","by","amount"]
     }
   },
   "ops":[

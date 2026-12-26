@@ -12,7 +12,7 @@ if [ -z "${ZYME_EVIDENCE:-}" ]; then
 fi
 export LEAN_PATH="$PWD/$out"
 toolchain=+leanprover/lean4:v4.34.1
-for unit in Book Transitions Assets Trace Bounds Frame Projection Commit Compact Index Incremental Pages Sparse Grouped Streaming Matched Held CommitView Supply Delivery Budget; do
+for unit in Book Transitions Assets Trace Bounds Frame Projection Commit Compact Index Incremental Pages Sparse Grouped Streaming Matched Held CommitView Supply Delivery Budget Transfer; do
     lean "$toolchain" -DwarningAsError=true -R proof/ledger -o "$out/$unit.olean" "proof/ledger/$unit.lean"
 done
 ZYME="$ZYME" "$ZYME_EVIDENCE" 6 "$out"

@@ -703,6 +703,33 @@
           }
         ]
       ]
+    ],
+    [
+      "recover_reward",
+      ["same_market","transfer.match|[]","claim|claims.latest"],
+      [
+        1,
+        3,
+        [
+          [
+            "transfer",
+            {
+              "1":[0]
+            },
+            {
+              "1":[1]
+            },
+            {
+              "1":[2]
+            }
+          ]
+        ],
+        [
+          {
+            "0":[0]
+          }
+        ]
+      ]
     ]
   ],
   "install":{
