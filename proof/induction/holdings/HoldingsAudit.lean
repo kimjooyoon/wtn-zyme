@@ -1,4 +1,4 @@
-import HoldingsRead
+import HoldingsWitness
 
 namespace Holdings
 
@@ -8,6 +8,7 @@ run_cmd Lanes.audit [
   ``nested,``first_unseen,``done,``more,
   ``exists_scan,``deterministic,``complete,``exact_count,
   ``exact_result,``aligned_reads,``verified,``snapshot,
-  ``compiled]
+  ``compiled,``same_receipts,``unique,``reject_change,
+  ``pairwise,``sorted_keys]
 
 end Holdings

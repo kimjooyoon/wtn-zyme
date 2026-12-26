@@ -1,5 +1,6 @@
 #[path = "../matched/fixture.rs"]
 pub mod fixture;
+mod live;
 mod oracle;
 #[path = "../matched/transport.rs"]
 pub mod transport;
@@ -119,7 +120,7 @@ fn main() {
     let scope: Value = serde_json::from_str(include_str!("scope.json")).unwrap();
     assert_eq!(scope["contract"]["page"], wtn_zyme::book::held::PAGE);
     let mut agent = Agent::open(None).unwrap();
-    let (plan, _, job) = program(&mut agent);
+    let (plan, src, job) = program(&mut agent);
     let (inputs, events) = compiled(&plan, &oracle::history(&scope));
     let oracle = Oracle::new(&mut agent, &events);
     let case = Case {
@@ -151,6 +152,9 @@ fn main() {
             std::process::exit(2)
         };
         report["selected"] = w.evidence(i);
+    }
+    if env::args().nth(2).as_deref() == Some("1") {
+        live::write(&case, &plan, &src, &walks);
     }
     println!("{report}");
 }
