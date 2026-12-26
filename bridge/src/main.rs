@@ -119,6 +119,8 @@ fn run() -> R<()> {
     };
     let scope = Scope::parse(
         match mode.as_str() {
+            "69" if rest.is_empty() => "0",
+            "69" => "3",
             "4" | "6" | "10" => "3",
             "5" | "7" => "0",
             s => s,
@@ -126,6 +128,9 @@ fn run() -> R<()> {
         rest,
     )?;
     let mut host = Host::open(Path::new(dir), scope)?;
+    if mode == "69" {
+        return host.tape(io::stdin().lock(), io::BufWriter::new(io::stdout().lock()));
+    }
     if matches!(mode.as_str(), "4" | "6") {
         return host.block(
             mode == "6",

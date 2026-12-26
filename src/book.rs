@@ -1,4 +1,5 @@
 mod balances;
+pub mod tape;
 use crate::R;
 use serde_json::{Value, json};
 
@@ -377,5 +378,5 @@ pub(super) fn run<const N: usize, const COMPACT: bool>(events: &Value) -> R<Valu
     for (idx, row) in rows.iter().enumerate() {
         out.push(json!(book.apply(event(row, idx)?)?));
     }
-    Ok(json!([38, out]))
+    Ok(Value::Array(vec![json!(38), Value::Array(out)]))
 }

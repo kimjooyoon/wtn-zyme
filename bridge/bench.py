@@ -11,6 +11,7 @@ import sys
 from tempfile import TemporaryDirectory
 from time import perf_counter_ns
 from selector import select
+import tape
 sys.path.insert(0, "bindings")
 from zyme import Channel
 
@@ -58,12 +59,15 @@ def run(n, repeats):
     pure = encode([38, events])
     text = commands(f"balance a{who}" for _, who, _, _ in queries)
     read = encode([0, queries])
+    payload = tape.body(events)
+    wire = bytes([3]) + bytes(EMPTY) + payload
+    lookups = bytes([0]) + tape.body(queries)
     timings = {}
     peaks = {}
     for trial in range(repeats):
         with TemporaryDirectory() as d:
             root = Path(d)
-            directories = {name: root / name for name in ("wtn", "bridge", "compiled", "block", "project")}
+            directories = {name: root / name for name in ("wtn", "bridge", "compiled", "block", "project", "packed")}
             for path in directories.values():
                 path.mkdir()
             tasks = [
@@ -73,16 +77,19 @@ def run(n, repeats):
                 ("bridge.4", compact(directories["block"]), stream),
                 ("bridge.6", compact(directories["project"], project=True), stream),
                 ("zyme.38", [ZYME, "0"], pure),
+                ("zyme.69", [ZYME], tape.simulate(payload)),
+                ("bridge.69.3", tape.command(directories["packed"]), wire),
                 ("wtn.snapshot", [WTN, directories["wtn"], "snapshot", "-"], text),
                 ("bridge.0", argv(directories["bridge"], None), read),
                 ("bridge.5", [BRIDGE,"5",directories["block"]], ids),
                 ("bridge.7", [BRIDGE, "7", directories["project"]], ids),
+                ("bridge.69.0", tape.command(directories["packed"], ()), lookups),
             ]
-            j = trial % 6
-            reads = tasks[6:]
+            j = trial % 8
+            reads = tasks[8:]
             if trial % 2:
                 reads.reverse()
-            tasks = tasks[j:6] + tasks[:j] + reads
+            tasks = tasks[j:8] + tasks[:j] + reads
             env = environment(root)
             out = {key: measure(timings, key, args, packet, env) for key, args, packet in tasks}
             assert all(ledger(path).read_bytes() == data for path in directories.values())
@@ -104,6 +111,10 @@ def run(n, repeats):
             assert out["bridge.5"] == bytes(revision) + b"".join(pack("<2Q", *r[1:3]) for r in answers[-1])
             assert out["bridge.6"] == out["bridge.4"]
             assert out["bridge.7"] == out["bridge.5"]
+            receipts = tape.output(model[1])
+            assert out["zyme.69"] == tape.simulated(receipts)
+            assert out["bridge.69.3"] == out["bridge.6"] + receipts
+            assert out["bridge.69.0"] == bytes(revision) + bytes(32) + tape.output(answers[-1])
             snapshots = out["wtn.snapshot"].splitlines()
             assert len(snapshots) == n
             for query, line, row in zip(queries, snapshots, answers[-1]):
@@ -113,6 +124,7 @@ def run(n, repeats):
         "n": n,
         "repeats": repeats,
         "bytes": len(data),
+        "tape": [69,2047,len(wire),len(lookups),len(receipts),sha256(receipts).hexdigest()],
         "wtn": WTN,
         "zyme": ZYME,
         "cold_ns": {key: int(median(v)) for key, v in timings.items()},

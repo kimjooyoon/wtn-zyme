@@ -242,6 +242,7 @@ impl Agent {
             [op, q] if op == 52 => Ok(json!([52, self.tool(q)])),
             [op] if op == 52 => Ok(json!([52, self.tool(&json!({}))])),
             [op] if op == 51 => Catalog::get()?.shape(),
+            [op, id] if op == 51 && id == crate::book::tape::ID => Ok(crate::book::tape::shape()),
             [op] if op == 28 => Ok(Catalog::get()?.index.clone()),
             [op, i] if op == 29 => {
                 let idx = crate::library::byte(i, 1)? as usize;

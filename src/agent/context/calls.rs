@@ -135,7 +135,7 @@ fn describe(name: &str, active: Option<(u32, &Program)>) -> R<Value> {
         ),
         "ledger" => (
             json!(["event", "account", "target", "amount"]),
-            json!([["grant", 1, 0, 20], ["balance", 1, 0, 0]]),
+            json!([[3, 1, 0, 20], [0, 1, 0, 0]]),
             json!([
                 "ok",
                 "free",
@@ -270,7 +270,12 @@ fn describe(name: &str, active: Option<(u32, &Program)>) -> R<Value> {
     if args != json!([]) {
         call["args"] = args
     }
-    Ok(json!({"example":call,"in":input,"out":out}))
+    let mut result = json!({"example":call,"in":input,"out":out});
+    if name == "ledger" {
+        result["packed"] = json!([51, crate::book::tape::ID]);
+        result["select"] = json!([1, [3, 1, 0, 20]]);
+    }
+    Ok(result)
 }
 
 fn operators() -> Vec<Value> {
@@ -485,15 +490,36 @@ fn packed(agent: &Agent, id: u8, args: &[Value]) -> Output {
 }
 
 fn ledger(args: &[Value]) -> Output {
+    use crate::book::tape::{ALL, columns};
+    let (mask, args) = match args {
+        [n, rest @ ..] if n.is_number() => {
+            if rest.is_empty() {
+                return Err((25, 0));
+            }
+            (columns(n.as_u64().ok_or((27, 0))?)?, rest)
+        }
+        _ => (ALL, args),
+    };
     let mut book = crate::book::Book::<64, true>::default();
     let mut out = Vec::with_capacity(args.len());
     for (i, item) in args.iter().enumerate() {
         let [op, a, b, n] = array(item, i)? else {
             return Err((25, i));
         };
-        let id = EVENTS.iter().position(|s| op == s).ok_or((0, i))?;
-        let event = crate::book::event(&json!([id, a, b, n]), i)?;
-        out.push(json!(book.apply(event)?));
+        let id = if let Some(op) = op.as_u64() {
+            op
+        } else {
+            EVENTS.iter().position(|s| op == s).ok_or((0, i))? as u64
+        };
+        let word = |v: &Value| v.as_u64().ok_or((27, i));
+        let receipt = book.apply([id, word(a)?, word(b)?, word(n)?])?;
+        let mut selected = Vec::with_capacity(mask.count_ones() as usize);
+        let mut flags = mask;
+        while flags != 0 {
+            selected.push(Value::from(receipt[flags.trailing_zeros() as usize]));
+            flags &= flags - 1;
+        }
+        out.push(Value::Array(selected));
     }
     rows(out)
 }

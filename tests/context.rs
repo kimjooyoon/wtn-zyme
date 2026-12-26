@@ -282,3 +282,28 @@ fn advertised_bootstrap_and_budgeted_dataflow() {
     assert!(size(&last) <= 128 && last["left"].as_u64().unwrap() >= 1024);
     assert_eq!(last["data"], json!([[4096, 0]]));
 }
+
+#[test]
+fn selected_numeric_ledger() {
+    let mut a = agent();
+    let spec = a.tool(&json!({"q":"ledger"}))["data"][0].clone();
+    assert_eq!(spec["packed"], json!([51, 69]));
+    let sample = a.tool(&spec["example"]);
+    assert_eq!(sample["data"][0][1], 20);
+    assert_eq!(
+        a.tool(&json!({"call":"ledger","args":spec["select"]}))["data"],
+        json!([[1]])
+    );
+    let r = a.tool(&json!({"call":"ledger","args":[7,[3,1,0,50],[7,1,2,20],[4,2,0,3],[0,2,0,0]]}));
+    assert_eq!(
+        r["data"],
+        json!([[1, 50, 0], [1, 30, 0], [0, 0, 0], [1, 19, 0]])
+    );
+    for mask in [0, 2, 2048, 2049] {
+        assert!(
+            a.tool(&json!({"call":"ledger","args":[mask,[0,0,0,0]]}))
+                .get("fault")
+                .is_some()
+        );
+    }
+}

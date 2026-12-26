@@ -210,7 +210,13 @@ impl Catalog {
                 digest
             ]));
         }
-        Ok(json!([51, 1, LIMIT, rows, [[67, 3], [68, 3, 4]]]))
+        Ok(json!([
+            51,
+            1,
+            LIMIT,
+            rows,
+            [[67, 3], [68, 3, 4], [crate::book::tape::ID, 38]]
+        ]))
     }
 
     fn groups(&self, quote: bool, mut data: &[u8]) -> R<Vec<u8>> {
@@ -268,6 +274,9 @@ impl Agent {
     pub fn packed(&self, id: u8, data: &[u8]) -> R<Vec<u8>> {
         if data.len() > LIMIT - HEADER {
             return Err((4, data.len()));
+        }
+        if id == crate::book::tape::ID {
+            return crate::book::tape::Tape::parse(data)?.run();
         }
         let catalog = Catalog::get()?;
         match id {

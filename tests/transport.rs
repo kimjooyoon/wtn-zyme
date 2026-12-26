@@ -184,3 +184,30 @@ fn numeric_catalog_and_packed_frames() {
     );
     assert_eq!(p.send(&json!([1, 1, []])), json!([1, 2, [[0, 1]]]));
 }
+
+#[test]
+fn packed_ledger_projection() {
+    let mut p = Peer::start();
+    assert!(
+        p.send(&json!([51]))[4]
+            .as_array()
+            .unwrap()
+            .contains(&json!([69, 38]))
+    );
+    let shape = p.send(&json!([51, 69]));
+    assert_eq!(shape[5][0][2], json!([1, 6, 6, 1, 4, 4, 6, 6, 6, 6, 6]));
+    let mut packet = vec![0x93, 51, 69, 0xc4, 20, 5, 0];
+    packet.extend([
+        2, 255, 255, 0, 0, 11, 0, 0, 0, 4, 255, 255, 0, 0, 12, 0, 0, 0,
+    ]);
+    let reply = p.exchange(&packet);
+    assert_eq!(&reply[..8], &[0x93, 51, 69, 0xc6, 0, 0, 0, 14]);
+    assert_eq!(&reply[8..], &[1, 11, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    packet[5] = 0;
+    assert_eq!(p.send_raw(&packet), json!([-1, 27, 0]));
+    packet[5] = 1;
+    assert_eq!(&p.exchange(&packet)[8..], &[1, 0]);
+    packet[4] -= 1;
+    packet.pop();
+    assert_eq!(p.send_raw(&packet), json!([-1, 25, 1]));
+}

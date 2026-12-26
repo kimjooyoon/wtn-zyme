@@ -4,10 +4,11 @@
  "env":{"ZYME":"target/release/wtn-zyme"},
  "transport":"u32le(len)++msgpack",
  "tx":"020000009133",
- "rx":[51,1,16777215,"jobs",[[67,3],[68,3,4]]],
+ "rx":[51,1,16777215,"jobs",[[67,3],[68,3,4],[69,38]]],
  "descriptor":["id","inputs","outputs","input_bitmask","output_bitmask","snapshot_words","sha256:u8[32]"],
  "exchange":[
   [[51],[51,1,16777215,"descriptor[]","compositions"]],
+  [[51,69],[51,69,1,[0,65536,2047],[[0,2,1],[1,9,[1,2,2,4]]],[[38,[0,1],[1,6,6,1,4,4,6,6,6,6,6]]],[[0,1,3],[0,32,32],[32,8,8,8,8]]]],
   [[51,"id","bin"],[51,"id","bin"]]
  ],
  "encoding":{"request":[147,51,"positive_fixint","bin8|bin16|bin32"],"reply":[147,51,"id",198,"u32be(n)","u8[n]"],"bin_max":16777207,"error":[-1,"code","position"],"atomic":true,"dispatch":false},

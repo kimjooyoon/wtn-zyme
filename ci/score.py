@@ -33,9 +33,12 @@ def verify(c, root):
     raw = read(root, 8)
     assert raw["n"] == 4096 and raw["repeats"] == 5
     assert raw["route"] == select(c, raw) and raw["holdout"][:2] == [1028, 66]
+    assert raw["tape"][:5] == [69,2047,35+9*4096,3+9*4096,52*4096]
+    assert read(root,7)["tape"][:5] == [17,11,3,155,884]
     for work, baseline, new in [(2, "wtn.add", "bridge.3.kernel"), (3, "wtn.snapshot", "bridge.0"),
                                 (5, "wtn.add", "bridge.4"), (6, "wtn.snapshot", "bridge.5"),
-                                (7, "wtn.add", "bridge.6"), (8, "wtn.snapshot", "bridge.7")]:
+                                (7, "wtn.add", "bridge.6"), (8, "wtn.snapshot", "bridge.7"),
+                                (19, "wtn.add", "bridge.69.3"), (20, "wtn.snapshot", "bridge.69.0")]:
         for metric, key in [(1, "samples_ns"), (4, "samples_rss")]:
             assess(work, metric, *(median(raw[key][k]) for k in [baseline, new]))
     version, perf = read(root, 9)
