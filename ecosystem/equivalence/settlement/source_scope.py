@@ -57,8 +57,9 @@ def prepare(root, pins):
 
 
 def run(mode, argv):
-    assert mode in ("0", "1") and (not argv or (mode == "1" and argv in (["10"], ["11"], ["12"])))
-    script = "integration.sh" if mode == "0" else "funding.sh"
+    scripts = {"0": "integration.sh", "1": "funding.sh", "2": "question.sh"}
+    assert mode in scripts and (not argv or (mode == "1" and argv in (["10"], ["11"], ["12"])))
+    script = scripts[mode]
     command = ["sh", "ecosystem/equivalence/" + script, *argv]
     pins = {
         key: rev
