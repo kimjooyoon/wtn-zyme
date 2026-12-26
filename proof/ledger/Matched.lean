@@ -118,4 +118,15 @@ theorem snapshot (s : Store) (ids : List Nat) (keep : Nat × Option Nat → Bool
   rw [hit_miss _ _ _ _ (by intro _ _ _ h; cases h)]
   simp only [(aligned s).balances]
 
+theorem page_fits {base page factor : Nat} (hp : 0 < page) (hf : 0 < factor) :
+    factor ≤ base / page ↔ page ≤ base / factor := by
+  rw [Nat.le_div_iff_mul_le hp, Nat.le_div_iff_mul_le hf, Nat.mul_comm factor page]
+
+theorem rss_floor {base page factor resident : Nat} (hp : 0 < page)
+    (measured : page ≤ resident) (bound : base / page < factor) :
+    base < resident * factor := by
+  have lt := (Nat.div_lt_iff_lt_mul hp).mp bound
+  rw [Nat.mul_comm factor page] at lt
+  exact Nat.lt_of_lt_of_le lt (Nat.mul_le_mul_right factor measured)
+
 end Book.Matched

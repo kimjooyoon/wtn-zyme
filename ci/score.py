@@ -18,6 +18,29 @@ def read(d, i):
     return json.loads(Path(d, f"{i}.json").read_bytes())
 
 
+def rss_floor(c, root, scores):
+    cpu = read(root, 21)
+    assert len(cpu) == 7 and cpu[0] == 1 and cpu[1] in ("aarch64-apple-darwin", "aarch64-unknown-linux-gnu")
+    page = cpu[6]
+    assert type(page) is int and page in (4096, 16384, 65536)
+    view = c(56, ["show", "rss_floor"], 512)[1]["data"]
+    assert view[0][1] == "rss_floor" and view[1]["link"] == [19, read("ci", 7)]
+    code = c(*view[1]["link"])[1]
+    rows = []
+    for work, metric, baseline, candidate, target, achieved, _ in scores:
+        if metric != 4:
+            continue
+        assert baseline >= page and candidate >= page
+        assert baseline % page == candidate % page == 0
+        result = c(34, code, [baseline, page, target], [])[3]
+        budget, upper = baseline // target, baseline // page
+        fits = budget >= page
+        assert result == [1, [[0, budget], [0, upper], [5, fits]]]
+        assert fits == (upper >= target) and (fits or not achieved)
+        rows.append([work, budget, upper, fits])
+    return [page, sha256(Path(root, "21.json").read_bytes()).hexdigest(), code, rows]
+
+
 def verify(c, root):
     gate = c(19, read("ci", 4))[1]
     scores = []
@@ -109,7 +132,8 @@ def verify(c, root):
         assess(work, 5, *metrics["adaptive"][:2], 100)
         assess(work + 1, 5, *metrics["static"][:2], 100)
     files = [sha256(Path(root, f"{i}.json").read_bytes()).hexdigest() for i in [7, 8, 9, 10, 11, 14, 16, 17, 18]]
-    return [5, all(r[5] for r in scores), files, scores, plans, raw["route"], pin]
+    return [5, all(r[5] for r in scores), files, scores, plans, raw["route"], pin,
+            rss_floor(c, root, scores)]
 
 
 with Channel(os.environ.get("ZYME", "target/release/wtn-zyme")) as channel:

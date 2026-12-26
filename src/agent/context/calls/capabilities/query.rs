@@ -97,6 +97,14 @@ impl Graph {
         let n = &self.nodes[&id];
         let mut result = vec![self.row(agent, id)];
         result.push(match n.kind {
+            Rule if n.key == "rss_floor" => {
+                let job: Value = serde_json::from_str(include_str!(concat!(
+                    env!("CARGO_MANIFEST_DIR"),
+                    "/ci/7.json"
+                ))).unwrap();
+                json!({"link":[19,job],"in":["baseline_B","page_B","factor"],
+                    "out":["budget_B","upper_x","page_fits"]})
+            }
             Managed if !agent.managed => json!({"argv":[17],"q":n.key}),
             Call | Managed => json!({"q":n.key}),
             Op => {

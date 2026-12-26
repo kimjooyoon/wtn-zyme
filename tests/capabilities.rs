@@ -117,6 +117,40 @@ fn direction_exclusions_and_unknowns_are_distinct() {
 }
 
 #[test]
+fn rss_limit_is_a_linkable_program_with_an_exact_integer_boundary() {
+    let mut a = fresh();
+    let show = all(&mut a, json!(["show", "rss_floor"]));
+    let link = &show[1]["link"];
+    assert_eq!(link[0], 19);
+    let code = &a.request(link).unwrap()[1];
+    for page in [4096u64, 16384, 65536] {
+        for factor in [1u64, 1000, u64::MAX] {
+            let limit = page.saturating_mul(factor);
+            for base in [page, limit - 1, limit, limit.saturating_add(1), u64::MAX] {
+                let trace = a
+                    .request(&json!([34, code, [base, page, factor], []]))
+                    .unwrap();
+                assert_eq!(
+                    trace[3],
+                    json!([
+                        1,
+                        [
+                            [0, base / factor],
+                            [0, base / page],
+                            [5, u128::from(base) >= u128::from(page) * u128::from(factor)]
+                        ]
+                    ])
+                );
+            }
+        }
+    }
+    for input in [[1, 0, 1000], [1, 4096, 0]] {
+        let result = a.request(&json!([34, code, input, []]));
+        assert!(result.is_err() || result.unwrap()[3][0] != 1);
+    }
+}
+
+#[test]
 fn matched_routes_require_a_host_and_link_to_the_same_schema() {
     let mut a = fresh();
     let schema: Value = serde_json::from_str(include_str!("../bridge/protocol.json")).unwrap();

@@ -25,6 +25,7 @@ run_cmd do
       ``Streaming.projection, ``Streaming.projection_aligned, ``Streaming.publish,
       ``Matched.aligned, ``Matched.decision, ``Matched.equivalent, ``Matched.atomic, ``Matched.once,
       ``Matched.lossless, ``Matched.hit_miss, ``Matched.snapshot,
+      ``Matched.page_fits, ``Matched.rss_floor,
       ``total_increment, ``held_increment, ``cached_audit, ``incremental_sound, ``incremental_empty,
       ``Book.Storage.required_fit, ``Book.Storage.minimal, ``Book.Storage.unchanged,
       ``Book.Storage.roundtrip, ``Book.Storage.read_promote, ``Book.Storage.from_empty] do
