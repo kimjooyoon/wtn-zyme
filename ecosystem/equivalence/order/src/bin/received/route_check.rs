@@ -1,6 +1,8 @@
 use super::*;
 #[path = "reuse_check.rs"]
 mod delivery;
+#[path = "pages_check.rs"]
+mod pages;
 use std::{collections::BTreeSet, fmt::Write as _};
 
 const POLICY: &[u8] = include_bytes!("../../../received.match.json");
@@ -468,7 +470,7 @@ pub(crate) fn verify(lab: &Lab, mode: u8) -> Value {
     let check = json!({"groups":seen.records.len(),"pages":seen.pages,"bytes":seen.bytes,"faults":faults,
                      "sha256":deals::hash(&serde_json::to_vec(&seen.records).unwrap())});
     assert_eq!(check, cases.expected);
-    let deliveries = if mode == 19 {
+    let deliveries = if mode >= 19 {
         Some(delivery::verify(
             &market,
             delivery::Inputs {
@@ -484,6 +486,16 @@ pub(crate) fn verify(lab: &Lab, mode: u8) -> Value {
     } else {
         None
     };
+    let reads = (mode == 20).then(|| {
+        pages::verify(
+            &market,
+            deliveries.as_ref().unwrap(),
+            &cases,
+            &pages,
+            legacy,
+            &receipt,
+        )
+    });
     let (host, digest) = market.pinned.as_ref().unwrap();
     assert_eq!(&fingerprint(host), digest);
     assert_eq!(before, lab.stamp());
@@ -491,7 +503,10 @@ pub(crate) fn verify(lab: &Lab, mode: u8) -> Value {
            "loaded":[before[0],before[2],digest,before[1]],"policy":deals::hash(POLICY),
            "checks":check,"metrics":seen.metrics,"external_evidence":0});
     if let Some(record) = deliveries {
-        report["delivery"] = record;
+        report["delivery"] = record.evidence;
+    }
+    if let Some(result) = reads {
+        report["pages"] = result;
     }
     report
 }

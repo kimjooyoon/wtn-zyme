@@ -1,5 +1,5 @@
 set -eu
-[ "$#" -eq 0 ] || { [ "$#" -eq 1 ] && { [ "$1" = 18 ] || [ "$1" = 19 ]; }; }
+[ "$#" -eq 0 ] || { [ "$#" -eq 1 ] && { [ "$1" = 18 ] || [ "$1" = 19 ] || [ "$1" = 20 ]; }; }
 umask 077
 export CARGO_ENCODED_RUSTFLAGS='' RUSTFLAGS=''
 src="$PWD/ecosystem/equivalence"

@@ -780,6 +780,7 @@ fn main() {
         None => run(&lab),
         Some(tag) if tag == "18" => direct::reorder::route::verify(&lab, 18),
         Some(tag) if tag == "19" => direct::reorder::route::verify(&lab, 19),
+        Some(tag) if tag == "20" => direct::reorder::route::verify(&lab, 20),
         _ => panic!(),
     }
     .to_string();

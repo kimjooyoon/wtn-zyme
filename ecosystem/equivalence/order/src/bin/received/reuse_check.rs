@@ -310,7 +310,7 @@ fn trial(
     permit: &Permit<'_>,
     paid: bool,
     evidence: &mut Evidence,
-) -> Value {
+) -> (Value, Seed) {
     let mut expected = seed.clone();
     if paid {
         expected[1].extend(permit.events().as_bytes());
@@ -319,7 +319,8 @@ fn trial(
     let pending = Pending::prepare(market, actor, seed, &root, permit.clone());
     let token = pending.binding.clone();
     let out = pending.commit(&root, seed, permit).unwrap();
-    assert_eq!(root.read(), expected);
+    let files = root.read();
+    assert_eq!(files, expected);
     let request = permit.rpc();
     for peer in [market.lab.wtn.as_path(), market.linked] {
         let dir = Root::new(seed);
@@ -354,7 +355,7 @@ fn trial(
         evidence.denied += 1;
         assert!(data.is_null());
     }
-    data.clone()
+    (data.clone(), files)
 }
 
 fn guards(market: &Market<'_>, seed: &Seed, actor: usize, permit: &Permit<'_>) -> usize {
@@ -481,7 +482,16 @@ pub(super) struct Inputs<'a> {
     pub(super) pages: &'a [Value],
 }
 
-pub(super) fn verify(market: &Market<'_>, input: Inputs<'_>) -> Value {
+pub(super) struct Receipts {
+    pub(super) evidence: Value,
+    pub(super) posted: Seed,
+    pub(super) archived: Seed,
+    pub(super) batch: Seed,
+}
+
+pub(super) fn verify(market: &Market<'_>, input: Inputs<'_>) -> Receipts {
+    let mut posted_files = None;
+    let mut archived = None;
     let cases: Cases = serde_json::from_slice(CASES).unwrap();
     let actor = input.data.maker;
     let who = market.lab.actor(actor);
@@ -507,7 +517,7 @@ pub(super) fn verify(market: &Market<'_>, input: Inputs<'_>) -> Value {
                 assert!(input.hits.iter().any(|row| row["id"] == *target));
             }
         }
-        let outcome = trial(market, seed, actor, &allow, *paid, &mut evidence);
+        let (outcome, files) = trial(market, seed, actor, &allow, *paid, &mut evidence);
         if i == 0 {
             for (key, value) in ["gross", "fee", "earned", "free", "assigned_without_largest"]
                 .into_iter()
@@ -516,8 +526,7 @@ pub(super) fn verify(market: &Market<'_>, input: Inputs<'_>) -> Value {
                 assert_eq!(outcome[key], value);
             }
             faults = guards(market, seed, actor, &allow);
-            let mut posted = seed.clone();
-            posted[1].extend(allow.events().as_bytes());
+            let posted = files;
             let list = allow
                 .targets
                 .iter()
@@ -559,6 +568,9 @@ pub(super) fn verify(market: &Market<'_>, input: Inputs<'_>) -> Value {
             assert_eq!(pages[0]["structuredContent"]["items"], json!([]));
             evidence.reads += after.pages;
             evidence.hashes.extend(after.records);
+            posted_files = Some(posted);
+        } else if *paid && old {
+            assert!(archived.replace(files).is_none());
         }
     }
     let [count, minimum, floor] = cases.batch;
@@ -578,7 +590,7 @@ pub(super) fn verify(market: &Market<'_>, input: Inputs<'_>) -> Value {
         floor: Some(floor as u64),
         call: call(cases.trials.len()),
     };
-    let value = trial(market, input.bulk, actor, &batch, true, &mut evidence);
+    let (value, batch_files) = trial(market, input.bulk, actor, &batch, true, &mut evidence);
     assert_eq!(value["earned"], minimum);
     assert_eq!(value["assigned_without_largest"], floor);
     batch.floor = Some(floor as u64 + 1);
@@ -586,5 +598,10 @@ pub(super) fn verify(market: &Market<'_>, input: Inputs<'_>) -> Value {
     let record = json!({"paid":evidence.paid,"denied":evidence.denied,"entries":evidence.entries,
         "reads":evidence.reads,"bytes":evidence.bytes,"faults":faults,"sha256":deals::hash(&serde_json::to_vec(&evidence.hashes).unwrap())});
     assert_eq!(record, cases.expected);
-    record
+    Receipts {
+        evidence: record,
+        posted: posted_files.unwrap(),
+        archived: archived.unwrap(),
+        batch: batch_files,
+    }
 }
