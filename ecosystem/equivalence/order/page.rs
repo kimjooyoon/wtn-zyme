@@ -100,7 +100,10 @@ fn stream() -> io::Result<()> {
         .parent()
         .and_then(|p| p.parent())
         .ok_or(io::ErrorKind::InvalidInput)?
-        .join("order-evidence.json");
+        .join(match env!("CARGO_PKG_NAME") {
+            "zyme-order" => "order-evidence.json",
+            _ => concat!(env!("CARGO_PKG_NAME"), "-evidence.json"),
+        });
     let mut raw = Vec::new();
     std::fs::File::open(path)?
         .take(MAX as u64 + 1)

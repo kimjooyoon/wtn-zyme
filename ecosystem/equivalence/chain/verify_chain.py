@@ -671,7 +671,7 @@ def verify():
     with TemporaryDirectory(dir=DEST) as tmp:
         path = Path(tmp) / "evidence"
         path.write_bytes(data)
-        path.replace(DEST / "order-evidence.json")
+        path.replace(DEST / f"{BIN.name}-evidence.json")
     before = ref.order.BIN
     try:
         ref.order.BIN = BIN
