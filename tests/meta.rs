@@ -204,6 +204,23 @@ fn main_is_composed_from_the_native_and_correctness_graphs() {
     assert_eq!(out[3]["on"]["pull_request"], json!({}));
     let jobs = &out[3]["jobs"];
     assert_eq!(jobs.as_object().unwrap().len(), 9);
+    let registry: Value = serde_json::from_str(include_str!("../checks.json")).unwrap();
+    let entry: Value = serde_json::from_str(include_str!("../AGENTS.md")).unwrap();
+    let ci = &registry["ci"];
+    assert_eq!(ci["source"], entry["integration"]["ci"]["generate"]);
+    assert_eq!(a.request(&ci["source"]).unwrap(), request);
+    assert_eq!(
+        ci["manual"]["runner"],
+        out[3]["on"]["workflow_dispatch"]["inputs"]["runner"]["options"]
+    );
+    assert_eq!(registry["tools"]["attest"], ci["record"]);
+    assert!(!registry["tools"].to_string().contains("python"));
+    for group in ["verify", "perf"] {
+        for link in registry["tools"][group].as_array().unwrap() {
+            let steps = jobs[link[0].as_str().unwrap()]["steps"].as_array().unwrap();
+            assert_eq!(steps.iter().filter(|s| s["name"] == link[1]).count(), 1);
+        }
+    }
     let native: Value = serde_json::from_str(include_str!("../.github/workflows/1.yml")).unwrap();
     let checks: Value = serde_json::from_str(include_str!("../.github/workflows/2.yml")).unwrap();
     for prefix in ["z", "l"] {

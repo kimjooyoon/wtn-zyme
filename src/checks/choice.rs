@@ -210,8 +210,11 @@ fn read(raw: &Value) -> R<Trials> {
     let cases = parse(order!("cases"))?;
     let refs = json!([cases["reference"], direct["source"], conf["source"]]);
     let machine = &b[4][0][3];
-    let session = b[2][3] == json!([24]);
-    let specs = if session {
+    let sequence = b[2][3] == json!([25]);
+    let session = sequence || b[2][3] == json!([24]);
+    let specs = if sequence {
+        vec![(parse(order!("sequence.cases"))?, order!("sequence"))]
+    } else if session {
         vec![(parse(order!("follow.cases"))?, order!("follow"))]
     } else {
         vec![(conf.clone(), order!("confirm")), (span, order!("span"))]
@@ -293,7 +296,7 @@ fn read(raw: &Value) -> R<Trials> {
             let (orders, state, count) = match mode {
                 22 => (num, label.clone(), 1),
                 23 => (positive(&label[0])?, label[1].clone(), 1),
-                24 => {
+                24 | 25 => {
                     let action = match n(&label[2])? {
                         0 => "poll",
                         1 => "reread",
@@ -333,7 +336,8 @@ fn read(raw: &Value) -> R<Trials> {
                 reached
             };
             let flags = (0..4).map(|i| reported & (1 << i) != 0).collect::<Vec<_>>();
-            if m["met"] != json!(flags) || *frames != count {
+            let expected_frames = if sequence { 1 } else { count };
+            if m["met"] != json!(flags) || *frames != expected_frames {
                 return Err((31, index));
             }
             let scope = hash(&json!([
@@ -384,17 +388,79 @@ fn read(raw: &Value) -> R<Trials> {
     })
 }
 
+fn same_work(previous: &Value, current: &Value) -> bool {
+    previous["raw"] == current["raw"]
+        && [0, 2, 3]
+            .into_iter()
+            .all(|i| previous["pair"][i] == current["pair"][i])
+        && [0, 2, 4]
+            .into_iter()
+            .all(|i| previous["size"][i] == current["size"][i])
+}
+
+fn bind_sequence(data: &[Value], groups: &mut [Trials]) -> R<()> {
+    let Some(at) = data.iter().position(|g| g["batch"][2][3] == json!([25])) else {
+        return Ok(());
+    };
+    let prior = data[..at]
+        .iter()
+        .position(|g| g["batch"][2][3] == json!([24]))
+        .ok_or((31, at))?;
+    let base = parse(order!("follow.cases"))?;
+    let plan = parse(order!("sequence.cases"))?;
+    let code = parse(order!("sequence"))?;
+    if base["bench"] != plan["bench"]
+        || code["base"]
+            != json!([
+                "received.follow.json",
+                hex::encode(Sha256::digest(order!("follow").as_bytes()))
+            ])
+    {
+        return Err((31, at));
+    }
+    let (before, after) = groups.split_at_mut(at);
+    let reference = &before[prior];
+    let current = &mut after[0];
+    let metrics = |i: usize| &data[i]["batch"][4][0][4]["metrics"];
+    for sample in &mut current.samples {
+        let index = sample.index;
+        let old = reference.samples.get(index).ok_or((31, index))?;
+        let a = &metrics(prior)[index];
+        let b = &metrics(at)[index];
+        if !same_work(a, b) || old.orders != sample.orders || old.state != sample.state {
+            return Err((31, index));
+        }
+        let edge = json!([
+            25,
+            index,
+            "same_work",
+            24,
+            old.scope,
+            a["size"][1],
+            b["size"][1]
+        ]);
+        sample.trace.push(edge.clone());
+        current.record["edges"]
+            .as_array_mut()
+            .ok_or((31, index))?
+            .push(edge);
+    }
+    Ok(())
+}
+
 fn trials() -> R<&'static Vec<Trials>> {
     static DATA: OnceLock<R<Vec<Trials>>> = OnceLock::new();
     DATA.get_or_init(|| {
         let data = parse(include_str!("confirmation.json"))?;
-        let groups = list(&data)?.iter().map(read).collect::<R<Vec<_>>>()?;
+        let data = list(&data)?;
+        let mut groups = data.iter().map(read).collect::<R<Vec<_>>>()?;
         let ids = groups
             .iter()
             .flat_map(|g| g.samples.iter().map(|s| (s.mode, s.index)));
         if groups.is_empty() || !ids.is_sorted_by(|a, b| a < b) {
             return Err((31, 0));
         }
+        bind_sequence(data, &mut groups)?;
         Ok(groups)
     })
     .as_ref()
@@ -530,6 +596,27 @@ mod tests {
         assert!(resolved_peak(&e, &mut result).is_err());
         e["above_idle"] = json!(false);
         assert!(!resolved_peak(&e, &mut result).unwrap());
+    }
+
+    #[test]
+    fn session_equivalence_preserves_inputs_results_and_ledger_across_encodings() {
+        let data = parse(include_str!("confirmation.json")).unwrap();
+        let metrics = |index: usize| &data[index]["batch"][4][0][4]["metrics"];
+        for i in 0..2 {
+            let session = &metrics(1)[i];
+            let batch = &metrics(2)[i];
+            assert!(same_work(session, batch));
+            assert_ne!(session["pair"][1], batch["pair"][1]);
+            for path in [
+                "/raw", "/pair/0", "/pair/2", "/pair/3", "/size/0", "/size/2", "/size/4",
+            ] {
+                let mut altered = batch.clone();
+                *altered.pointer_mut(path).unwrap() = Value::Null;
+                assert!(!same_work(session, &altered), "{path}");
+            }
+        }
+        let mut groups = vec![read(&data[2]).unwrap()];
+        assert!(bind_sequence(&[data[2].clone()], &mut groups).is_err());
     }
 
     #[test]

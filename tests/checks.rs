@@ -311,6 +311,17 @@ fn purchase_trials_reuse_exact_observations_and_stay_within_the_call_budget() {
     assert_eq!(detail[1][0], json!([23, 2, 128, "done", 23, [], 12]));
     assert_eq!(detail[1][4], json!([522, [130, 1], true, true]));
     assert_eq!(drive(&mut a, json!([62, 6, 521, 23, 2]))[1][0][4], 0);
+    for i in 0..2 {
+        let session = drive(&mut a, json!([62, 6, 522, 24, i]));
+        let single = drive(&mut a, json!([62, 6, 522, 25, i]));
+        assert_ne!(session[1][1][1], single[1][1][1]);
+        assert_eq!(session[1][1][2], single[1][1][2]);
+        assert_eq!(single[1][4][1], json!([session[1][4][1][0], 1]));
+        assert_eq!(
+            single[1].as_array().unwrap().last().unwrap(),
+            &json!([25, i, "same_work", 24, session[1][1][1], 16, 1])
+        );
+    }
     let observed = drive(&mut a, json!([62, 4, 520]));
     assert_eq!(observed[1][4][0][0][2], detail[1][1][1]);
     assert_eq!(observed[1][4][0][1], detail[1][2][1]);
