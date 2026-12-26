@@ -15,16 +15,22 @@ if not __debug__:
     raise SystemExit(2)
 
 ZYME = os.environ["ZYME"]
-SIZES = [16384, 16384, 32768, 65536]
-SEED = 37253
+SCHEMA = json.loads(Path("perf/protocol.json").read_bytes())
+METHOD = SCHEMA["method"]
+SIZES = METHOD["n"]
+SEED = METHOD["holdout_seed"]
 
 
 def events(k, size, seed):
     def slot(i):
-        return (i * 40503 + seed) % 65536
+        v = (i * 40503 + seed) % 65536
+        return ((v & 255) << 8) | (v >> 8) if k == 5 else v
 
     for i in range(size):
-        n = 10 + (i + seed) * 1117 % 127
+        amount = (i + seed) * 1117
+        if k >= 4:
+            amount ^= i * i + 17
+        n = 10 + amount % 127
         if k == 0:
             yield [2 + i % 2, slot(i), 0, n]
         elif k == 3:
@@ -59,6 +65,9 @@ def verify(k, execution, original, c, image):
     expected = b"".join(pack([i, *e, *r]) for i, e, r in ans[5])
     expected += pack([2**64 - 1, N, N, 0, len(ans[2]), *ans[2]])
     raw = b"".join(map(pack, rows))
+    assert measure(k, 0, dump=2) == raw
+    stamp = sha256(raw).hexdigest()
+    assert stamp == SCHEMA["native_inputs"][k]
     with TemporaryDirectory() as d:
         path = Path(d, "0")
         path.write_text(json.dumps(execution))
@@ -67,13 +76,14 @@ def verify(k, execution, original, c, image):
         assert subprocess.check_output([ZYME, "16", image], input=raw) == expected
         failure = subprocess.run(cmd, input=raw[:33], capture_output=True)
         assert failure.returncode != 0 and json.loads(failure.stderr) == [9, 1]
+    return stamp
 
 
 def bench(k, c, image):
     N = SIZES[k]
-    source = [0, 1, 5, 1][k]
+    source = METHOD["streams"][k]
     spec = json.loads(Path(f"streams/{source}.json").read_bytes())
-    _, key, package, chosen, trace, _ = c(42, spec, list(events(k, N, 43)), 0)
+    _, key, package, chosen, trace, _ = c(42, spec, list(events(k, N, METHOD["training_seed"])), 0)
     assert trace[4] == []
     execution = [key, package, chosen]
     backend = chosen + 1
@@ -83,7 +93,7 @@ def bench(k, c, image):
     assert [op, signature, mode] == [50, key, chosen]
     image.write_bytes(bytes(encoded))
     assert original == measure(k, backend, dump=True, image=image)
-    verify(k, execution, original, c, image)
+    stamp = verify(k, execution, original, c, image)
     samples = [[], [], []]
     paths = [None, None, image]
     engines = [0, backend, backend]
@@ -101,8 +111,9 @@ def bench(k, c, image):
     ]
     assert all(min(values) > 0 for values in pairs)
     ratios = [[[a, b, a / b, a >= 1000 * b] for a, *xs in pairs for b in [xs[i]]] for i in range(2)]
-    return [k, N, SEED, sha256(original).hexdigest(), execution, trace, ratios, samples, heaps, encoded]
+    return [k, N, SEED, sha256(original).hexdigest(), execution, trace, ratios, samples, heaps, encoded], stamp
 
 
 with Channel(ZYME) as chan, TemporaryDirectory() as d:
-    print(json.dumps([5, [bench(k, chan, Path(d, str(k))) for k in range(len(SIZES))]], separators=(",", ":")))
+    rows, stamps = zip(*(bench(k, chan, Path(d, str(k))) for k in range(len(SIZES))))
+    print(json.dumps([6, rows, stamps], separators=(",", ":")))

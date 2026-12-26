@@ -42,11 +42,20 @@ fn rss() -> u64 {
     }
 }
 fn event(k: u64, i: u64, salt: u64) -> Event {
-    let id = |j: u64| (j * 40503 + salt) & 65535;
+    let id = |j: u64| {
+        let v = (j * 40503 + salt) as u16;
+        u64::from(if k == 5 { v.swap_bytes() } else { v })
+    };
     let q = i >> 3;
     let a = id(q * 2);
     let b = id(q * 2 + 1);
-    let n = 10 + ((i + salt) * 1117) % 127;
+    let amount = (i + salt) * 1117;
+    let amount = if k >= 4 {
+        amount ^ (i * i + 17)
+    } else {
+        amount
+    };
+    let n = 10 + amount % 127;
     match k {
         0 => [2 + (i & 1), id(i), 0, n],
         3 => {
@@ -60,7 +69,7 @@ fn event(k: u64, i: u64, salt: u64) -> Event {
                 _ => [4, a, 0, 10],
             }
         }
-        1 | 2 => match i & 7 {
+        1 | 2 | 4 | 5 => match i & 7 {
             0 => [2, a, 0, 500 + n],
             1 => [3, a, 0, 21],
             2 => [5, a, q, 42 + n],
@@ -158,8 +167,17 @@ fn main() {
         .unwrap();
     let image = args.next();
     assert!(args.next().is_none() && (image.is_none() || backend > 0));
-    assert!(k < 4 && (1..=65536).contains(&n) && seed <= 65535 && backend <= 8);
+    assert!(k < 6 && (1..=65536).contains(&n) && seed <= 65535 && backend <= 8 && dump <= 2);
     let mut stdout = io::BufWriter::new(io::stdout().lock());
+    if dump == 2 {
+        assert_eq!(backend, 0);
+        for i in 0..n {
+            for word in event(k, i, seed) {
+                stdout.write_all(&word.to_le_bytes()).unwrap();
+            }
+        }
+        return;
+    }
     let mut digest = 0u64;
     let mut count = 0;
     let mut emit = |row: &[u64]| {
@@ -179,12 +197,11 @@ fn main() {
             assert_eq!(variant as u64 + 1, backend);
             return flow;
         }
-        let spec = [
-            include_str!("../../streams/0.json"),
-            include_str!("../../streams/1.json"),
-            include_str!("../../streams/5.json"),
-            include_str!("../../streams/1.json"),
-        ][k as usize];
+        let spec = match k {
+            0 => include_str!("../../streams/0.json"),
+            2 => include_str!("../../streams/5.json"),
+            _ => include_str!("../../streams/1.json"),
+        };
         Flow::from_slice(spec.as_bytes()).unwrap()
     });
     let setup = start.elapsed().as_nanos();

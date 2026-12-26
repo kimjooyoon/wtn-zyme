@@ -87,11 +87,16 @@ def verify(c, root):
                 assert len(values) == raw["repeats"] and all(type(i) is int and i > 0 for i in values)
                 assert median(values) == raw["cold_ns" if metric == 1 else "peak_rss_bytes"][k]
             assess(work, metric, *(median(raw[key][k]) for k in [baseline, new]))
-    version, perf = read(root, 9)
-    assert version == 5 and len(perf) == 4
+    version, perf, inputs = read(root, 9)
+    method = schema["method"]
+    assert version == schema["native"][0] == 6 and inputs == schema["native_inputs"]
+    assert len(perf) == len(method["n"]) == len(method["streams"]) == len(method["work"]) == 6
+    assert len(schema["native_witness"]) == len(set(inputs)) == len(inputs) == 6
+    assert perf[4][3] == perf[5][3] and perf[4][5][2] != perf[5][5][2]
+    assert method["training_seed"] != method["holdout_seed"]
     for index, (k, n, seed, digest, plan, trace, ratios, samples, heaps, encoded) in enumerate(perf):
-        assert index == k and n == schema["method"]["n"][k] and seed == schema["method"]["holdout_seed"]
-        spec = read("streams", [0, 1, 5, 1][k])
+        assert type(k) is int and index == k and n == method["n"][k] and seed == method["holdout_seed"]
+        spec = read("streams", method["streams"][k])
         _, key, package, graph = c(39, spec)
         assert plan[:2] == [key, package] and type(plan[2]) is int
         assert len(trace) == 6 and trace[1] == n * 3 // 4
@@ -124,7 +129,7 @@ def verify(c, root):
             for metric, (a, b, ratio, goal) in enumerate(pairs):
                 assert a == checks[metric][0] and b == checks[metric][mode+1]
                 assert a / b == ratio and goal == (a >= 1000 * b)
-                assess([0, 1, 9, 10][k] if mode == 0 else k+11, metric, a, b)
+                assess(method["work"][k][mode], metric, a, b)
     n, a, b, ratio, goal, *rest = read(root, 10)
     assert n == 256 and a / b == ratio and goal == (a >= 100 * b)
     assess(4, 5, a, b, 100)
@@ -159,6 +164,8 @@ def verify(c, root):
         assert metrics["adaptive"] == [pages, 1, 100, True] and metrics["static"] == [1, 1, 100, False]
         assess(work, 5, *metrics["adaptive"][:2], 100)
         assess(work + 1, 5, *metrics["static"][:2], 100)
+    assert len({(r[0], r[1]) for r in scores}) == len(scores)
+    assert {r[0] for r in scores} == set(range(len(schema["work"])))
     files = [sha256(Path(root, f"{i}.json").read_bytes()).hexdigest() for i in [7, 8, 9, 10, 11, 14, 16, 17, 18]]
     return [5, all(r[5] for r in scores), files, scores, plans, raw["route"], pin,
             rss_floor(c, root, scores)]
