@@ -331,3 +331,42 @@ fn packet_handles_export_without_full_context_or_authority() {
     assert_eq!(report[2].as_array().unwrap().len(), 128);
     assert_eq!(a.request(&json!([61, 4096])), Err((36, 0)));
 }
+
+#[test]
+fn candidate_admission_counts_the_complete_shape_request() {
+    let mut a = Agent::open(None).unwrap();
+    let mut body = vec![];
+    for i in 0..4 {
+        body.extend([json!([1, 3]), json!([5, 7, [2 * i]])]);
+    }
+    body.extend((0..12).map(|_| json!([5, 17, []])));
+    for (length, op) in [(1048571, 58), (1048572, 46), (1048576, 46)] {
+        let trim = 1048569 + 113 - length;
+        let mut args = vec![vec![100u8; 65535]; 4];
+        args[3].truncate(65535 - trim / 4);
+        args[3][..trim % 4].fill(99);
+        let graph = json!([
+            [0, [2, &body[..9]], args],
+            [3, 0, 4, 1],
+            [2, 1, 11],
+            [1, 0, 2]
+        ]);
+        assert_eq!(serde_json::to_vec(&graph).unwrap().len(), length);
+        let header = a.request(&json!([58, graph]));
+        if op == 46 {
+            assert_eq!(header, Err((4, 0)));
+        } else {
+            assert_eq!(header.unwrap()[1], 16);
+        }
+        let out = a
+            .request(&json!([61, [2, body], args]))
+            .map(|v| (v[1][0].as_u64(), v[2].clone()));
+        let (selected, sizes) = out.unwrap();
+        assert_eq!(selected, Some(op));
+        let base = length + 149;
+        assert_eq!(
+            sizes,
+            json!([base, if op == 46 { base } else { length + 143 }])
+        );
+    }
+}

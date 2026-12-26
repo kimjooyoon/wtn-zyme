@@ -50,13 +50,17 @@ impl Pattern {
     }
 
     pub(crate) fn compile(graph: &Value, pin: Option<&Value>) -> R<Self> {
+        Self::admit(graph, pin)?.ok_or((4, 0))
+    }
+
+    fn admit(graph: &Value, pin: Option<&Value>) -> R<Option<Self>> {
         let rows = array(graph, 0)?;
         if !(1..=64).contains(&rows.len()) {
             return Err((4, rows.len()));
         }
         let source = serde_json::to_vec(&(58u8, graph)).unwrap();
         if source.len() > MATERIAL {
-            return Err((4, 0));
+            return Ok(None);
         }
         let digest = key(&source);
         if pin.is_some_and(|p| p != &digest) {
@@ -145,7 +149,7 @@ impl Pattern {
         if let Some(i) = live[..rows.len() - 1].iter().position(|v| !*v) {
             return Err((23, i));
         }
-        Ok(plan)
+        Ok(Some(plan))
     }
 
     pub(crate) fn summary(&self) -> Value {

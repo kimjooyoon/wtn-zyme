@@ -295,9 +295,8 @@ pub(crate) fn pack(args: &[Value]) -> R<Value> {
                 output,
             };
             let candidate = if let Some(graph) = factor(src, params)
-                && size(&graph) <= MATERIAL
+                && let Some(plan) = Pattern::admit(&graph, None)?
             {
-                let plan = Pattern::compile(&graph, None)?;
                 let check = plan.exact(&graph, &flat.key)?;
                 if !same(&flat.output, &check) {
                     return Err((31, 0));
