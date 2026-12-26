@@ -332,6 +332,14 @@ pub(crate) fn verify(lab: &Lab, mode: u8) -> Value {
         cases: config,
     };
     let public: Value = serde_json::from_slice(PUBLIC).unwrap();
+    if mode == 22 {
+        let verified = purchase::confirmation::verify(&market);
+        let (host, digest) = market.pinned.as_ref().unwrap();
+        assert_eq!(&fingerprint(host), digest);
+        assert_eq!(before, lab.stamp());
+        return json!({"v":mode,"source":[lab.cases["reference"],env::var("WTN_INSPECT_PIN").unwrap(),verified["source"]],
+            "loaded":[before[0],before[2],digest,before[1]],"confirmation":verified,"external_evidence":0});
+    }
     if mode == 21 {
         let purchase = purchase::verify(&market);
         let (host, digest) = market.pinned.as_ref().unwrap();

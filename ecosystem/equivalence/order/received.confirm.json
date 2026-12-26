@@ -22,5 +22,7 @@
 "links":["verify_purchase","receipts","read","ledger_head"],
 "unsupported":["retained_ids","delegated_read","unbound_market","identity_proof","funding_proof"],
 "effects":0,
-"external_evidence":0
+"external_evidence":0,
+"response_order":["requested_ids","approved_offers","ledger_head"],
+"checkpoints":false
 }

@@ -1,0 +1,46 @@
+set -eu
+[ "$#" -eq 0 ]
+umask 077
+export CARGO_ENCODED_RUSTFLAGS='' RUSTFLAGS=''
+src="$PWD/ecosystem/equivalence"
+spec="$src/order/received.confirm.cases.json"
+source=$(jq -er '.source|select(test("^[0-9a-f]{40}$"))' "$spec")
+tree=$(git --no-optional-locks --no-replace-objects -C ../wtn rev-parse "$source^{tree}")
+[ "$tree" = "$(jq -er '.tree' "$spec")" ]
+mkdir -p "$src/target"
+stage=$(mktemp -d "$src/target/recovery.XXXXXXXX")
+trap 'rm -R "$stage"' EXIT
+trap 'exit 1' HUP INT TERM
+digest() {
+    openssl dgst -sha256 -r "$1" | awk '{print $1}'
+}
+git --no-optional-locks --no-replace-objects -C ../wtn archive --format=tar --output="$stage/source.tar" "$source"
+mkdir "$stage/wtn"
+tar -xf "$stage/source.tar" -C "$stage/wtn"
+[ "$(digest "$stage/wtn/Cargo.lock")" = "$(jq -er '.lock' "$spec")" ]
+target="$src/target/received-confirm-$source"
+cargo build --quiet --locked --offline --release --manifest-path "$stage/wtn/Cargo.toml" --target-dir "$target" --bin wtn
+unset WTN_BOUND WTN_BOUND_SHA256 WTN_BOUND_NAMES
+sh "$src/inspect.sh" >"$stage/inspect"
+WTN_INSPECT_PIN=$(jq -er '.source' "$src/order/received.direct.json")
+WTN_CANDIDATE="$src/target/received-public-$WTN_INSPECT_PIN/release/wtn"
+WTN_CANDIDATE_SHA256=$(digest "$WTN_CANDIDATE")
+origin=$(jq -er '.wtn[0]' "$src/settlement/sources.json")
+if [ -z "${WTN:-}" ]; then WTN="$src/target/received-origin-$origin/release/wtn"; fi
+WTN_BOUND="$target/release/wtn"
+WTN_BOUND_SHA256=$(digest "$WTN_BOUND")
+export WTN WTN_CANDIDATE WTN_CANDIDATE_SHA256 WTN_INSPECT_PIN WTN_BOUND WTN_BOUND_SHA256
+checker="$src/target/review/release/received_check"
+before=$(digest "$checker")
+"$checker" 22 >"$stage/result"
+[ "$before" = "$(digest "$checker")" ]
+[ "$(wc -c < "$stage/result")" -le 4096 ]
+jq -ces --slurpfile cfg "$spec" --slurpfile prior "$stage/inspect" --arg old "$origin" --arg pair "$WTN_INSPECT_PIN" \
+    --arg a "$(digest "$WTN")" --arg b "$WTN_CANDIDATE_SHA256" --arg c "$WTN_BOUND_SHA256" \
+    --arg d "$(digest "$src/target/review/release/received")" --arg code "$(digest "$src/order/received.confirm.json")" '
+    select(length==1 and ($prior|length)==1) | .[0] | $prior[0] as $p | $cfg[0] as $s
+    | select(.v==22 and .external_evidence==0 and $p.wtn==$old and $p.inspection.source==$pair
+        and $p.loaded==[$a,$d] and $p.candidate==$b and .loaded==[$a,$b,$c,$d]
+        and .source==[$old,$pair,$s.source] and .confirmation.policy==$code
+        and .confirmation.source==$s.source and .confirmation.checks==$s.expected)
+' "$stage/result"

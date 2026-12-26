@@ -1,4 +1,6 @@
 use super::*;
+#[path = "confirm_check.rs"]
+pub(super) mod confirmation;
 
 const SPEC: &[u8] = include_bytes!("../../../received.purchase.json");
 const CASES: &[u8] = include_bytes!("../../../received.purchase.cases.json");
@@ -58,6 +60,10 @@ fn single(
 
 impl Cases {
     fn prepare(&self, market: &Market<'_>) -> Kit {
+        self.purchase(market, None)
+    }
+
+    fn purchase(&self, market: &Market<'_>, mut saved: Option<&mut confirmation::Approval>) -> Kit {
         let wt = &market.pinned.as_ref().unwrap().0;
         let [pool, buyer, maker] = self.roles.map(|i| market.lab.actor(i));
         let [need, prefix, judge] = &self.market;
@@ -131,14 +137,18 @@ impl Cases {
         assert_eq!(retry["result"]["isError"], true);
         let status = checked(room.mcp(wt, "--as", buyer, "reward_status", json!({"id":question})));
         assert_eq!(status["net"], *balance);
-        let quote = single(
-            market,
-            &room,
-            *balance,
-            buyer,
-            "quote",
-            json!({"need":need}),
-        );
+        let quote = if let Some(record) = &mut saved {
+            record.quote(market, &room, *balance, buyer, need)
+        } else {
+            single(
+                market,
+                &room,
+                *balance,
+                buyer,
+                "quote",
+                json!({"need":need}),
+            )
+        };
         assert_eq!(room.read(), paid);
         assert_eq!(quote["payer"], buyer);
         assert_eq!(quote["cost"], limit);
@@ -153,15 +163,13 @@ impl Cases {
             paid[1].push(b'\n');
         }
         assert!(offers.is_empty());
-        let sent = single(
-            market,
-            &room,
-            *balance,
-            buyer,
-            "buy",
-            json!({"need":need,"quote_id":quote["quote_id"]}),
-        );
-        assert!(sent["receipt"].is_string());
+        let buy = json!({"need":need,"quote_id":quote["quote_id"]});
+        if let Some(record) = saved {
+            record.submit(market, &room, *balance, buyer, buy);
+        } else {
+            let sent = single(market, &room, *balance, buyer, "buy", buy);
+            assert!(sent["receipt"].is_string());
+        }
         let seed = room.read();
         assert_eq!(seed, paid);
         Kit {

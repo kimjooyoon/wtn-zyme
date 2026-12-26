@@ -18,6 +18,7 @@ struct Request<'a> {
 }
 
 struct Term<'a> {
+    rank: usize,
     maker: &'a str,
     amount: u64,
     proof: &'a str,
@@ -75,7 +76,12 @@ impl<'a> Request<'a> {
                     let text = str::from_utf8(take(&mut data, size)?).map_err(|_| (26, i))?;
                     if text.is_empty()
                         || text.contains(['\0', '\r', '\n'])
-                        || (!text.is_ascii() && !text.starts_with('#'))
+                        || (!text.is_ascii()
+                            && !text.starts_with('#')
+                            && !text
+                                .strip_prefix("offer ")
+                                .and_then(|s| s.split_once(' '))
+                                .is_some_and(|(key, tail)| names.contains(&key) && tail.is_ascii()))
                     {
                         return Err((26, i));
                     }
@@ -157,10 +163,12 @@ impl<'a> Request<'a> {
             let Ok(amount) = quantity.parse::<u64>() else {
                 return Ok(4);
             };
+            let rank = terms.len();
             if terms
                 .insert(
                     key,
                     Term {
+                        rank,
                         maker,
                         amount,
                         proof,
@@ -204,7 +212,7 @@ impl<'a> Request<'a> {
                 inputs[3] = (claim.payer == rules.actor).into();
                 inputs[5] = claim.amount;
                 inputs[11] = matches!(claim.phase, Phase::Offered | Phase::Cancelled).into();
-                if let Some(approved) = term {
+                if let Some(approved) = &term {
                     inputs[4] = approved.amount;
                     inputs[7] = (approved.maker == claim.by).into();
                     inputs[8] = (approved.proof == claim.proof).into();
@@ -240,7 +248,7 @@ impl<'a> Request<'a> {
                 if inputs[3] != 1 {
                     return Err((18, i));
                 }
-                reads.push((i, key));
+                reads.push((term.ok_or((26, i))?.rank, key));
             }
         }
         let mut result = page.result(db.day, version, rules.prior);
@@ -255,6 +263,7 @@ impl<'a> Request<'a> {
         let mut out = Vec::new();
         respond(&mut out, self.first, &result, 0)?;
         if self.mode != 0 && status < 2 {
+            reads.sort_unstable_by_key(|entry| entry.0);
             purchase::deliver(
                 &mut out,
                 self.first,
