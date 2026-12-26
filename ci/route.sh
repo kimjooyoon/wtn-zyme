@@ -10,14 +10,18 @@ case "${ZYME_HOST:-auto}" in
     *) exit 2 ;;
 esac
 base="repos/$GITHUB_REPOSITORY/actions"
-if [ "${GITHUB_REF:-}" = refs/heads/native/check ]; then
-    prior=$(gh api "$base/runs?branch=native%2Fcheck&event=push&status=success&per_page=10" --jq '[.workflow_runs[] | select(.path==".github/workflows/2.yml" and .conclusion=="success")][0].head_sha // ""') || prior=''
-    if printf '%s\n' "$prior" | jq -Res 'rtrimstr("\n")|test("^[0-9a-f]{40}$")' >/dev/null; then
-        printf 'verified=%s\n' "$prior" >>"$GITHUB_OUTPUT"
-    fi
-fi
 if [ "${GITHUB_REF:-}" = refs/heads/native/arm64 ] || [ "${GITHUB_REF:-}" = refs/heads/native/check ]; then
-    runs=$(gh api "$base/runs?branch=native%2Farm64&event=push&per_page=10" --jq '.workflow_runs|map(select(.path==".github/workflows/1.yml")|{id,created_at,conclusion})') || choose ubuntu-24.04-arm history_unavailable
+    runs=$(gh api "$base/runs?event=push&per_page=30" --jq '
+        .workflow_runs | map(select(.event=="push" and
+            ((.head_branch=="native/check" and .path==".github/workflows/2.yml") or
+             (.head_branch=="native/arm64" and .path==".github/workflows/1.yml"))) |
+            {id,created_at,head_branch,head_sha,conclusion})') || choose ubuntu-24.04-arm history_unavailable
+    if [ "$GITHUB_REF" = refs/heads/native/check ]; then
+        prior=$(printf '%s' "$runs" | jq -er --arg id "$GITHUB_RUN_ID" '
+            first(.[] | select((.id|tostring)!=$id and .head_branch=="native/check" and .conclusion=="success")) |
+            .head_sha | strings | select(length==40 and test("^[0-9a-f]{40}$"))') || prior=''
+        if [ -n "$prior" ]; then printf 'verified=%s\n' "$prior" >>"$GITHUB_OUTPUT"; fi
+    fi
 else
     runs=$(gh api "$base/workflows/0.yml/runs?branch=main&event=push&per_page=10" --jq '.workflow_runs|map({id,created_at,conclusion})') || choose ubuntu-24.04-arm history_unavailable
 fi
