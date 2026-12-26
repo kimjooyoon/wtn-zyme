@@ -4,6 +4,7 @@ out=target/evidence
 mkdir -p "$out"
 cargo build --locked --bin wtn-zyme
 z=target/debug/wtn-zyme
+sh ci/author.sh "$z" "$out/45.json"
 rev=$(git rev-parse HEAD)
 pin=$(shasum -a 256 Cargo.lock | cut -d' ' -f1)
 host=$(sh ci/arm.sh target)

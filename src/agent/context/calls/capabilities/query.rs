@@ -136,6 +136,7 @@ impl Graph {
             Contract if n.key=="purchase_lowering"=>json!({"call":"checks","args":["lower"],"wire":[62,8],"dispatch":false}),
             Contract|Consumer=>json!({"call":"impact","args":[id]}),
             Rule if n.key=="ordered_reuse"=>json!({"call":"impact","args":[id]}),
+            Rule if n.key=="json_writer"=>crate::author::schema(),
             Wire(62)=>json!({"op":62,"schema":[62],"tool":{"q":"checks"},"queue":{"q":"queue"}}),
             Wire(63)=>json!({"op":63,"schema":[63,["schema"]],"tool":{"q":"task"},"graph":["edges","links","recent"]}),
             Metric=>crate::checks::schema()["metrics"].as_array().unwrap().iter().find(|r|r[0]==id).unwrap().clone(),

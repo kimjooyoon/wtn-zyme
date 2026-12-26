@@ -29,13 +29,7 @@ printf '\n[[bin]]\nname="reuse"\npath="probe.rs"\n' >> "$out/Cargo.toml"
 mkdir "$out/frozen" "$out/ci" "$out/streams"
 cp ci/7.json "$out/ci/"
 cp streams/1.json "$out/streams/"
-cp -R src "$out/frozen/"
-for resource in abi.json std.json protocol.json streams/target.json ci/ops.json ci/6.json \
-    proof/Machine.lean proof/Validation.lean proof/Wire.lean proof/Closure.lean \
-    ecosystem/modules.json ecosystem/protocol.json ecosystem/jobs.json; do
-    mkdir -p "$out/frozen/$(dirname "$resource")"
-    cp "$resource" "$out/frozen/$resource"
-done
+sh ci/stage.sh "$out/frozen"
 kernel="$out/frozen/src/kernel.rs"
 sed -n '/^fn layout(p: &Plan)/,/^}/p' "$kernel" > "$out/layout.rs"
 test -s "$out/layout.rs"

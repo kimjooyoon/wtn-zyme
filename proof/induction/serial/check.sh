@@ -19,12 +19,7 @@ compile() {
     rustc --edition 2024 -Dwarnings -Coverflow-checks=yes -L "dependency=$(dirname "$serde_json")" \
         --extern "serde_json=$serde_json" --extern "rmp_serde=$rmp" "$@"
 }
-cp -R src "$out/"
-sources="abi.json protocol.json std.json ci/6.json ci/ops.json ecosystem/modules.json ecosystem/jobs.json ecosystem/protocol.json streams/target.json proof/Machine.lean proof/Validation.lean proof/Wire.lean proof/Closure.lean"
-for source in $sources; do
-    mkdir -p "$out/$(dirname "$source")"
-    cp "$source" "$out/$source"
-done
+sh ci/stage.sh "$out"
 context=src/agent/context.rs
 test "$(grep -c '^            serial: 0,$' "$context")" = 1
 test ! -L "$out/$context"

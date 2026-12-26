@@ -125,6 +125,8 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         (518,"src/checks/choice/purchase.rs",Check,"buyer sequence exact input and reply"),
         (519,"task_graph",Wire(63),"call graph operation task recipe workflow reuse history"),
         (524,"src/agent/context/tasks.rs",Check,"bounded task DAG"),
+        (525,"json_writer",Rule,"json diff author edit hash input recipe replay codegen"),
+        (526,"src/author.rs",Check,"replay JSON production"),
         (198,"ci/relations.sh",Check,"forecast source CI observation"),
         (189,"ordered_reuse",Rule,"wtn adoption renewal reorder synthetic intervals offsets receipt use evidence"),
     ] {
@@ -261,6 +263,9 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         ("task_graph",Uses,"purchase_lowering check_plan"),
         ("task_graph",Requires,"bounded_context typed_dag"),
         ("task_graph",CheckedBy,"src/agent/context/tasks.rs"),
+        ("task_graph",Uses,"json_writer"),
+        ("json_writer",Requires,"host_authority verify_before_commit"),
+        ("json_writer",CheckedBy,"src/author.rs"),
         ("checks",MeasuredBy,"purchase_selection purchase_lowering"),
         ("purchase_selection",Requires,"exact_ledger measured_cost"),
         ("purchase_selection",Uses,"purchase_elapsed purchase_peak purchase_calls purchase_request"),

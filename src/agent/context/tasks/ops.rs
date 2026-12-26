@@ -154,6 +154,7 @@ pub(super) fn run(frame: Value) -> R<Value> {
             }
         }
         [op, x] if op == "digest" => Ok(json!(hash(x))),
+        [op, a, b] if op == "diff" => Ok(Value::Array(crate::author::diff(a, b)?)),
         [op, a, b, c] if op == "changes" => changes(a, b, c),
         [op, job, mode, sample] if op == "selector" => selector(job, mode, sample),
         [op, rest @ ..] if op == 62 && !rest.is_empty() => crate::checks::run(rest),

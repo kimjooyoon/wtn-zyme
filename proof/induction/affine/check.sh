@@ -26,17 +26,12 @@ cp Cargo.lock "$out/Cargo.lock"
 cat Cargo.toml > "$out/Cargo.toml"
 printf '\n[[bin]]\nname="affine"\npath="probe.rs"\n' >> "$out/Cargo.toml"
 mkdir -p "$out/frozen"
-cp -R src "$out/frozen/"
+sh ci/stage.sh "$out/frozen"
 for dir in proof proof/induction/lanes "$here"; do
     mkdir -p "$out/frozen/$dir"
     cp "$dir"/*.lean "$out/frozen/$dir/"
 done
 cp "$here/runner.rs" "$here/scope.json" "$out/frozen/$here/"
-for file in abi.json std.json protocol.json streams/target.json ci/ops.json ci/6.json \
-    ecosystem/modules.json ecosystem/protocol.json ecosystem/jobs.json; do
-    mkdir -p "$out/frozen/$(dirname "$file")"
-    cp "$file" "$out/frozen/$file"
-done
 printf '\npub(crate) fn affine_probe(k: &Kernel) -> Option<(u64,u64)> { k.linear }\n' >> "$out/frozen/src/kernel.rs"
 printf '%s\n' 'include!(env!("AFFINE_LIB"));' 'include!(env!("AFFINE_RUNNER"));' > "$out/probe.rs"
 cd "$out/frozen"
