@@ -1,0 +1,41 @@
+{
+ "v":1,
+ "entry":["sh","proof/induction/scan/check.sh"],
+ "requires":["leanprover/lean4:v4.34.1","cargo","rustc","python3"],
+ "warningAsError":true,
+ "axioms":["propext","Classical.choice","Quot.sound"],
+ "namespace":"Adaptive.Scan",
+ "imports":["proof/induction/direct/Evidence.lean","proof/induction/compare.py"],
+ "rust":{"build":["cargo","build","--quiet","--locked","--lib"],"profile":"dev","harness":"proof/induction/scan/runner.rs","api":["Flow::compile","Flow::strategies","Flow::execute","Agent::open(None)","Agent::request"]},
+ "contract":{
+  "packet":"Zyme.check q = some ()",
+  "selector":"Adaptive.Direct.detects q 4 [] mask = true",
+  "scope":"stream_iterator",
+  "reference":["Adaptive.job","Zyme.invoke","Zyme.meaning"],
+  "fast":"Adaptive.Scan.loop",
+  "input":{"item":["fault","list<u64>"],"width":4,"max_events":65536,"nodes":5,"max_work":16777216},
+  "sink":{"type":"Entry -> Option Fault","visible":[0,1],"hidden":[2,3],"attempt_includes_rejected":true},
+  "priority":["limit","iterator_fault","width","mask","ledger_transition","visible_callback"],
+  "ledger_rejection":"receipt",
+  "observed":["pulls","callback_attempts","error_code","error_position","user","last","consumed","emitted"],
+  "engines":{"receipt":["Book.step","Adaptive.compact"],"audit":["Adaptive.audited","Adaptive.cacheEngine"],"credits":["Adaptive.audited","Adaptive.cacheEngine","Adaptive.Direct.creditCell"]},
+  "credit_masks":[4,8,12]
+ },
+ "kernel":{
+  "row":["size","work","shape","decoded","routed","instruction"],
+  "prefix":["fusion","compiled","unique","credit_scope","receipt","mixed","credits"],
+  "observability":["hidden","accounting","sink_effect"],
+  "boundary":["exact_limit","accept","overflow","capped","saturated","increment","full"]
+ },
+ "differential":{
+  "fixtures":["streams/1.json","streams/5.json","streams/0.json"],
+  "views":[0,1,2,3],
+  "variants":[0,1,2,3,4,5,6,7],
+  "frames":[39,19,4,12],
+  "coverage":["empty","invalid_length","iterator_fault","mask_fault","rejected_event","rejected_callback","hidden_callback","partial_prefix","u64_max","mixed_operations"],
+  "boundary":{"repeat":[2,0,0,1],"count":65536,"next_fault":[88,72],"expected_fault":[4,65536],"pulls":65537},
+  "counterexample":{"theorem":"sink_effect","visible":{"pulls":1,"fault":[91,53]},"hidden":{"pulls":2,"fault":[88,72]}},
+  "temporary":["oleans","cargo_target","runner","ScanCases.lean"]
+ },
+ "unproved":["rust_source_refinement","non_direct_streams","stateful_external_callbacks","json_prevalidation","memory_footprint","external_ledger","transport"]
+}
