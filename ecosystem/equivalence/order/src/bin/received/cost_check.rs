@@ -52,11 +52,35 @@ pub(super) fn measure(
     frame: &[u8],
     expected: &[u8],
 ) -> [[u64; 2]; 2] {
+    measure_channel(market, seed, actor, request, frame, expected, false)
+}
+
+pub(super) fn measure_channel(
+    market: &Market<'_>,
+    seed: &Seed,
+    actor: usize,
+    request: &[u8],
+    frame: &[u8],
+    expected: &[u8],
+    buyer: bool,
+) -> [[u64; 2]; 2] {
     let who = market.lab.actor(actor);
     let index = actor.to_string();
     let ordinary = [".", "mcp", "--as", who];
     let guarded = [".", "mcp", "--market-fds", "8", "9", "--as", who];
+    let limited = [
+        ".",
+        "mcp",
+        "--market-fds",
+        "8",
+        "9",
+        "--ledger-buyer",
+        who,
+        "0",
+    ];
     let (wt, args) = match &market.pinned {
+        Some((peer, _)) if buyer => (peer.as_path(), limited.as_slice()),
+        None if buyer => panic!(),
         Some((peer, _)) => (peer.as_path(), guarded.as_slice()),
         None => (market.linked, ordinary.as_slice()),
     };

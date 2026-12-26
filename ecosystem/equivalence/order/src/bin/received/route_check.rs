@@ -3,6 +3,8 @@ use super::*;
 mod delivery;
 #[path = "pages_check.rs"]
 mod pages;
+#[path = "purchase_check.rs"]
+mod purchase;
 use std::{collections::BTreeSet, fmt::Write as _};
 
 const POLICY: &[u8] = include_bytes!("../../../received.match.json");
@@ -174,6 +176,15 @@ struct Evidence {
 }
 
 fn add(market: &Market<'_>, seed: &Seed, events: &str) -> Seed {
+    add_checked(market, seed, events, |_| json!({"added":1}))
+}
+
+fn add_checked(
+    market: &Market<'_>,
+    seed: &Seed,
+    events: &str,
+    answer: impl Fn(usize) -> Value,
+) -> Seed {
     let mut input = String::new();
     for line in events.lines() {
         writeln!(input, "add {line}").unwrap();
@@ -188,7 +199,7 @@ fn add(market: &Market<'_>, seed: &Seed, events: &str) -> Seed {
         let dir = Root::new(seed);
         let replies = dir.batch(wt, &input);
         for (i, entry) in replies.iter().enumerate() {
-            assert_eq!(entry, &json!({"added":1}), "{i}");
+            assert_eq!(entry, &answer(i), "{i}");
         }
         assert_eq!(dir.read(), expected);
     }
@@ -321,6 +332,14 @@ pub(crate) fn verify(lab: &Lab, mode: u8) -> Value {
         cases: config,
     };
     let public: Value = serde_json::from_slice(PUBLIC).unwrap();
+    if mode == 21 {
+        let purchase = purchase::verify(&market);
+        let (host, digest) = market.pinned.as_ref().unwrap();
+        assert_eq!(&fingerprint(host), digest);
+        assert_eq!(before, lab.stamp());
+        return json!({"v":mode,"source":[lab.cases["reference"],env::var("WTN_INSPECT_PIN").unwrap(),public["source"]],
+         "loaded":[before[0],before[2],digest,before[1]],"purchase":purchase,"external_evidence":0});
+    }
     let seed = lab.setup(lab.host["deposit"][1].as_u64().unwrap());
     let (paid, receipt) = lab.pay(&seed, 0, lab.host["review"][0].as_u64().unwrap());
     let (offered, first) = lab.first(&paid);
