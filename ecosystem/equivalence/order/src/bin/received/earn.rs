@@ -23,13 +23,13 @@ struct Batch<'a> {
     calls: Vec<Call<'a>>,
 }
 
-fn word(data: &mut &[u8], at: usize) -> R<u64> {
+pub(super) fn word(data: &mut &[u8], at: usize) -> R<u64> {
     Ok(u64::from_le_bytes(
         take(data, 8)?.try_into().map_err(|_| (27, at))?,
     ))
 }
 
-fn dictionary<'a>(data: &mut &'a [u8]) -> R<Vec<&'a str>> {
+pub(super) fn dictionary<'a>(data: &mut &'a [u8]) -> R<Vec<&'a str>> {
     let count = length(data)?;
     if !(1..=256).contains(&count) {
         return Err((4, 0));
@@ -237,6 +237,21 @@ impl Account<'_> {
     }
 }
 
+pub(super) fn verify() -> R<()> {
+    for (doc, field, src) in [
+        (SPEC, "scope", BOUND),
+        (BOUND, "wire", inspect::SPEC),
+        (inspect::SPEC, "base", super::SPEC),
+        (super::SPEC, "host", HOST),
+    ] {
+        let entry: Value = serde_json::from_slice(doc).map_err(|_| (27, 0))?;
+        if entry[field][1] != deals::hash(src) {
+            return Err((31, 2));
+        }
+    }
+    Ok(())
+}
+
 pub(super) fn run(frame: Frame<'_>, actor: &str) -> R<Vec<u8>> {
     let indices;
     let (batch, series) = if matches!(frame.version, 16 | 17) {
@@ -255,17 +270,7 @@ pub(super) fn run(frame: Frame<'_>, actor: &str) -> R<Vec<u8>> {
         (decode(frame.data, frame.n)?, None)
     };
     let mut spec: Value = serde_json::from_slice(SPEC).map_err(|_| (27, 0))?;
-    for (doc, field, src) in [
-        (SPEC, "scope", BOUND),
-        (BOUND, "wire", inspect::SPEC),
-        (inspect::SPEC, "base", super::SPEC),
-        (super::SPEC, "host", HOST),
-    ] {
-        let entry: Value = serde_json::from_slice(doc).map_err(|_| (27, 0))?;
-        if entry[field][1] != deals::hash(src) {
-            return Err((31, 2));
-        }
-    }
+    verify()?;
     let plan = policy(&spec, CODE, 10, 8)?;
     let labels = serde_json::from_value(spec["labels"].take()).map_err(|_| (27, 0))?;
     let raw = serde_json::from_value(spec["duplicate"].take()).map_err(|_| (27, 0))?;
