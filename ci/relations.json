@@ -6,5 +6,8 @@
   ["plan_reads","reads","wtn#balance"],
   ["recover_intake","reads","wtn#outside"],
   ["source_graph","indexes","wtn#handoff"],
-  ["commit_view","models","lines#document"]
+  ["commit_view","models","lines#document"],
+  ["fit_reuse","reads","wtn#match_paid"],
+  ["fit_reuse","compares","wtn#reuse_exact"],
+  ["check_reuse","reads","wtn#reuse_exact"]
 ]

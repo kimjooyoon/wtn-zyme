@@ -55,6 +55,7 @@
   "src/agent/context/tasks/execution.rs",
   "src/agent/context/tasks/ops.rs",
   "src/agent/context/tasks/ops/custody.rs",
+  "src/agent/context/tasks/ops/reuse.rs",
   "src/agent/packed.rs",
   "src/agent/store.rs",
   "src/agent/work.rs",

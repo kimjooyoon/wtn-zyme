@@ -310,3 +310,5 @@ include!("capabilities/trial.rs");
 include!("capabilities/recovery.rs");
 #[path = "capabilities/program_scope.rs"]
 mod program_scope;
+#[path = "capabilities/reuse.rs"]
+mod reuse;

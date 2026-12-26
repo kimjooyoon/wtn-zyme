@@ -70,6 +70,18 @@ impl Graph {
                 "control":[40,575],"row":["work","0|78","B","grades","masks"],"dispatch":false,"retry":false}),
             Contract|Consumer=>json!({"call":"impact","args":[id]}),
             Rule if n.key=="ordered_reuse"=>json!({"call":"impact","args":[id]}),
+            Rule if n.key=="fit_reuse"=>json!({
+                "task":["run","fit_reuse",[["who","source","latest|rev"],"ids[1..8]",["unit","min","limit","event_B"],"pages"]],
+                "pages":[["match_paid.args","structuredContent"]],"start":[],"next":611,
+                "spec":614,"grant":false,"dispatch":false,"retry":false}),
+            Check if n.key=="examples/evidence/reuse.rs"=>json!({
+                "pick":["mask_lsb0","margin","event_B"],"order":["max:1","min:2","min:0"],
+                "pages":[16,64],"rounds":1,"proof":613,"evidence":"63.json",
+                "record":["sh","ci/record.sh","run_id","reuse"]}),
+            Rule if n.key=="check_reuse"=>json!({
+                "task":["run","check_reuse",["scope","ids","terms","pages","reuse_exact.structuredContent-ticket"]],
+                "from":610,"required":["if_revision","source","actor","totals","ids"],
+                "match":"review_only","grant":false,"dispatch":false,"retry":false}),
             Rule if n.key=="source_graph"=>json!({
                 "build":["cargo","build","--locked","--target-dir","target","--manifest-path","source/Cargo.toml"],
                 "bin":"target/debug/wtn-zyme-source","argv":[0,".","../wtn"],

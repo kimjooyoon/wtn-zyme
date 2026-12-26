@@ -1,7 +1,7 @@
 set -eu
 umask 077
 case "$1" in ''|*[!0-9]*) exit 2 ;; esac
-case "${2-}" in ''|author|approved|builds|view|supply|delivery|trial|sources) ;; *) exit 2 ;; esac
+case "${2-}" in ''|author|approved|builds|view|reuse|supply|delivery|trial|sources) ;; *) exit 2 ;; esac
 test "$#" -le 2
 api=repos/kimjooyoon/wtn-zyme/actions
 d=$(mktemp -d "${TMPDIR:-/tmp}/zyme-receipt.XXXXXXXX")
@@ -17,7 +17,7 @@ gh api "$api/runs/$1/artifacts" | jq -ce --arg mode "${2-}" --slurpfile run "$d/
   [.artifacts[]|select(.expired==false and .size_in_bytes<1048576 and
       (if $mode=="approved" or $mode=="builds" then $run[0][3]=="main" and (.name=="z5-z3-\($run[0][2])" or .name=="z5-l3-\($run[0][2])")
        elif $mode=="supply" or $mode=="delivery" then $run[0][3]=="main" and (.name=="z5-z1-\($run[0][2])" or .name=="z5-l1-\($run[0][2])")
-       elif $mode=="view" then $run[0][3]=="main" and (.name=="z5-z2-\($run[0][2])" or .name=="z5-l2-\($run[0][2])")
+       elif $mode=="view" or $mode=="reuse" then $run[0][3]=="main" and (.name=="z5-z2-\($run[0][2])" or .name=="z5-l2-\($run[0][2])")
        elif $run[0][3]=="native/held" then .name=="z5-held-\($run[0][2])"
        elif $run[0][3]=="native/confirm" then .name=="z5-confirm-\($run[0][2])"
        elif $run[0][3]=="native/codec" then .name=="z5-codec-\($run[0][2])"
@@ -44,6 +44,10 @@ id=$(jq -er '.[0]|numbers' "$d/art")
     fi
     if [ "${2-}" = supply ]; then
         for name in 55.json 21.json 22.jsonl; do unzip -p "$d/a.zip" "$name" >"$d/$name"; done
+        exit 0
+    fi
+    if [ "${2-}" = reuse ]; then
+        for name in 63.json 22.jsonl; do unzip -p "$d/a.zip" "$name" >"$d/$name"; done
         exit 0
     fi
     if [ "${2-}" = view ]; then
@@ -79,6 +83,28 @@ id=$(jq -er '.[0]|numbers' "$d/art")
     esac
     for name do unzip -p "$d/a.zip" "$name" >"$d/$name"; done
 )
+if [ "${2-}" = reuse ]; then
+    rev=$(jq -er '.[0]' "$d/run")
+    git --no-replace-objects show "$rev:ci/peers.json" >"$d/pins"
+    jq -nce --slurpfile run "$d/run" --slurpfile art "$d/art" --slurpfile trace "$d/22.jsonl" \
+        --slurpfile obs "$d/63.json" --slurpfile pins "$d/pins" '
+        def timing($n): (length==3 and .[0]==$n and all(.[]; type=="number" and .>0) and .[1]<=.[2]);
+        ($trace|map(select(.[0]==1166 or .[1]=="reuse.fit"))) as $phase |
+        $obs[0] as $o | $o.measurement as $m |
+        select(($phase|length)==1 and $phase[0][:3]==[1166,"reuse.fit",0] and
+            ($phase[0]|length)==5 and ($phase[0][3:]|all(.[];type=="number" and .>0)) and
+            ($obs|length)==1 and $o.v==1 and $o.id==610 and $o.peer==$pins[0][0] and
+            $o.writes==0 and $o.grant==false and $o.dispatch==false and $o.retry==false and
+            $o.batches==1 and $o.ledgers==73 and $o.fixture==[93,148,24,6] and
+            $o.columns==["cases","higher_margin","prefix_eligible","fit_eligible"] and
+            $o.shapes==[[576,0,414,414],[576,227,259,322],[576,420,180,378]] and
+            $o.cases==1728 and $o.subsets==442368 and $o.previews==1664 and $o.reviews==1114 and
+            $m.unit==["n","p50_ns","p95_ns"] and $m.paired=="eligible_same_page_select_and_wtn_prepare" and
+            ($m.exhaustive|timing($o.reviews)) and ($m.fit|timing($o.reviews)) and
+            ($m.review|timing($o.reviews)) and ($m.unpaired_prefix|timing($o.cases))) |
+        {source:$run[0][:3],artifact:$art[0],phase:$phase[0],observed:$o}'
+    exit
+fi
 if [ "${2-}" = sources ]; then
     rev=$(jq -er '.[0]' "$d/run")
     git --no-replace-objects show "$rev:ci/source.json" >"$d/pins"

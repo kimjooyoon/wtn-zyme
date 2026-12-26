@@ -144,9 +144,16 @@ fn changes(old: &Value, new: &Value, expected: &Value) -> R<Value> {
 }
 
 include!("ops/custody.rs");
+mod reuse;
 pub(super) fn run(frame: Value) -> R<Value> {
     let args = array(&frame, 0)?;
     match args {
+        [op, scope, ids, terms, pages] if op == "fit_reuse" => {
+            reuse::fit(scope, ids, terms, pages).map(reuse::compact)
+        }
+        [op, scope, ids, terms, pages, preview] if op == "check_reuse" => {
+            reuse::review(&reuse::fit(scope, ids, terms, pages)?, preview)
+        }
         [op, x, y] if op == "same" => {
             if x == y {
                 Ok(json!(true))

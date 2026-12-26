@@ -98,6 +98,11 @@ fn isolated(mut cmd: Command, root: &Path) -> Command {
         .env("LINES_CACHE", root.join("cache"));
     cmd
 }
+pub fn maker(root: &Path) -> Command {
+    let mut c = Command::new(executable("WTN", "../wtn/target/release/wtn"));
+    c.arg(root).args(["mcp", "--as", "m"]);
+    isolated(c, root)
+}
 pub fn wtn(root: &Path, op: &str) -> Command {
     let mut c = Command::new(executable("WTN", "../wtn/target/release/wtn"));
     c.arg(root).args([op, "-"]);

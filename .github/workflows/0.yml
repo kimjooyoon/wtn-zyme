@@ -550,6 +550,13 @@
           "run":"sh ci/observe.sh 1165 pattern"
         },
         {
+          "env":{
+            "ZYME_PHASE":"sh proof/ledger/reuse.sh >target/evidence/63.json"
+          },
+          "name":"reuse.fit",
+          "run":"sh ci/observe.sh 1166 reuse.fit"
+        },
+        {
           "if":"always()",
           "name":"cost",
           "run":"sh ci/summary.sh"
@@ -1241,6 +1248,13 @@
           },
           "name":"pattern",
           "run":"sh ci/observe.sh 1165 pattern"
+        },
+        {
+          "env":{
+            "ZYME_PHASE":"sh proof/ledger/reuse.sh >target/evidence/63.json"
+          },
+          "name":"reuse.fit",
+          "run":"sh ci/observe.sh 1166 reuse.fit"
         },
         {
           "if":"always()",

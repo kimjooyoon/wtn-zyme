@@ -713,6 +713,34 @@
       "output":"audit[]",
       "proof":"projection_empty"
     },
+    "reuse":{
+      "actions":[610,611],
+      "check":"proof/ledger/Check.lean",
+      "conditions":[
+        "trusted_match_paid_chain",
+        "one_revision",
+        "one_maker",
+        "one_source",
+        "one_batch",
+        "positive_earned_minus_unit",
+        "unsigned_event_utf8"
+      ],
+      "crosscheck":["sh","proof/ledger/reuse.sh"],
+      "evidence":[1166,"63.json"],
+      "excludes":["rust_refinement","authenticity","future_orders","execution","payments"],
+      "file":"proof/ledger/Reuse.lean",
+      "limits":{
+        "candidate_ids":8,
+        "event_bytes":1048576,
+        "page_items":64,
+        "pages":16
+      },
+      "module":"Book.Reuse",
+      "oracle":"proof/ledger/ReuseCheck.lean",
+      "order":["max_margin","min_bytes","min_mask_lsb0"],
+      "peer":"ci/peers.json#/0",
+      "proofs":["choices","trans","lift","optimal","budget","threshold","tie","word_bounds","bounded"]
+    },
     "rss":{
       "assumes":"resident>=page",
       "metric":4,
