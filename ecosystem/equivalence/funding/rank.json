@@ -1,0 +1,16 @@
+{
+"v":11,
+"base":["maturity.json","f19e487b23161df504107d21ab23fbde56ed1358d858b5ed54e621de9df54214"],
+"wire":["u32le(len)","msgpack([3,11,bin32])"],
+"argv":[3,52],
+"payload":["sha256(rank.json)",["base","payload",1],"numerator:u16le","denominator:u16le"],
+"bounds":[[0,"numerator","denominator"],[1,"denominator",65535]],
+"readonly":1,
+"limits":{"frame":2048,"pages":4096,"response":67108864,"selected":4194304,"chunk":1792},
+"inputs":["pages","numerator","denominator"],
+"outputs":["index"],
+"policy":[1,0,[],[[10,0],[10,1],[10,2],[1,1],[33,0,3],[34,0,1],[38,5,2],[36,4,6],[48,7]]],
+"code":[10,0,129,11,1,0,11,1,0,33,10,1,11,3,0,11,1,0,34,10,2,38,11,2,0,11,1,0,36,48,6,6,6,6,6],
+"live":{"wire":["frame","[52,query]..."],"refs":["summary","bytes"],"summary":["pages","length","sha256","page"],"page":["index","op","offset","length","sha256"],"chunk":["offset","hex:1792"]},
+"fault":[[26,"ratio"],[26,"argv"],[31,"source"],[31,"replay"],[4,"bounds"]]
+}

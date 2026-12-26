@@ -1,9 +1,11 @@
-use crate::{MATURITY, R, SPEC};
+use crate::{MATURITY, R, SPEC, rank};
 
 pub const MAX: usize = 1 << 26;
 pub const LIMIT: usize = 2048;
 
+#[derive(Clone)]
 pub struct Program<'a> {
+    pub rank: Option<[u16; 2]>,
     pub extended: bool,
     pub mode: u8,
     pub needs: String,
@@ -42,6 +44,7 @@ pub fn decode(input: &[u8]) -> R<Program<'_>> {
     let contract = match v.word()? {
         [147, 3, 9, 198] => SPEC,
         [147, 3, 10, 198] => MATURITY,
+        [147, 3, 11, 198] => rank::SPEC,
         _ => return Err((27, 0)),
     };
     if u32::from_be_bytes(v.word()?) as usize != v.0.len() {
@@ -69,11 +72,22 @@ pub fn decode(input: &[u8]) -> R<Program<'_>> {
     for _ in 0..count {
         calls.push(v.name()?)
     }
+    let rank = if contract == rank::SPEC {
+        let a = u16::from_le_bytes(v.word()?);
+        let b = u16::from_le_bytes(v.word()?);
+        if b == 0 || a > b {
+            return Err((26, 0));
+        }
+        Some([a, b])
+    } else {
+        None
+    };
     if !v.0.is_empty() {
         return Err((27, 0));
     }
     Ok(Program {
-        extended: contract == MATURITY,
+        rank,
+        extended: contract != SPEC,
         mode,
         needs,
         deals,

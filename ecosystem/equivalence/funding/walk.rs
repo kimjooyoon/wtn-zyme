@@ -1,5 +1,5 @@
 use crate::{
-    Output, PAGE, R,
+    Cursor, Output, PAGE, R,
     codec::Program,
     stream::{Entry, State},
 };
@@ -157,14 +157,14 @@ impl View<'_> {
     }
 }
 
-pub struct Scan<'a, 'b> {
+pub struct Scan<'a, 'b, 'w> {
     pub q: &'a Program<'a>,
     pub book: &'a mut Kernel<'b>,
     pub steer: &'a mut Kernel<'b>,
-    pub output: &'a mut Output<'b>,
+    pub output: &'a mut Output<'w>,
 }
 
-impl Scan<'_, '_> {
+impl Scan<'_, '_, '_> {
     fn decide(&mut self, more: bool, terms: Option<&Terms>) -> R<(bool, bool)> {
         let (counted, target, ends, state) = terms.map_or((0, 0, 0, 0), |t| {
             (
@@ -212,13 +212,19 @@ impl Scan<'_, '_> {
                 None => None,
             };
             let advance = more.is_some();
-            self.output.send(1, &t.header(more, Some(&records)))?;
+            self.output
+                .send_at(1, &t.header(more, Some(&records)), || {
+                    Cursor::Orders(
+                        t.name.clone(),
+                        records.first().map(|o| o.offer.clone()).unwrap_or_default(),
+                    )
+                })?;
             if !self.decide(advance, None)?.0 {
                 return Ok(());
             }
         }
     }
-    pub fn run(&mut self, view: View<'_>) -> R<()> {
+    pub fn run(&mut self, view: &View<'_>) -> R<()> {
         let Some(&key) = self.q.calls.first() else {
             let name = ["funds", "fund"][self.q.op as usize];
             return self
@@ -232,13 +238,17 @@ impl Scan<'_, '_> {
                     &lines::fault(&format!("fund_unknown: there is no fund {key}")),
                 );
             };
-            return self.details(&view, &t, self.q.calls.get(1).copied().unwrap_or_default());
+            return self.details(view, &t, self.q.calls.get(1).copied().unwrap_or_default());
         }
         let start = self.q.calls.join(" ");
         let mut items = view.live(&start).peekable();
         loop {
             let mut terms = Vec::with_capacity(PAGE);
-            for (_, name) in items.by_ref().take(PAGE) {
+            let mut first = Name::default();
+            for (place, name) in items.by_ref().take(PAGE) {
+                if terms.is_empty() {
+                    first = place;
+                }
                 terms.push(view.terms(name).ok_or((31, 0))?);
             }
             let mut rows = terms
@@ -250,10 +260,10 @@ impl Scan<'_, '_> {
                     more: format!("funds {place}"),
                 });
             }
-            self.output.send(0, &rows)?;
+            self.output.send_at(0, &rows, || Cursor::Funds(first))?;
             for t in &terms {
                 if self.decide(false, Some(t))?.1 {
-                    self.details(&view, t, "")?;
+                    self.details(view, t, "")?;
                 }
             }
             if !self.decide(items.peek().is_some(), None)?.0 {
