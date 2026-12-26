@@ -26,14 +26,9 @@ if test "$level" = 2; then
     . "$here/adapters.sh"
     target=$adapter_target
 fi
-cargo build --quiet --locked --offline -p serde_json -p sha2 -p rmp-serde -p hex --target-dir "$target"
-set -- --edition 2024 -Dwarnings -L "dependency=$target/debug/deps"
-for lib in serde_json rmp_serde sha2 hex; do
-    set -- "$@" --extern "$lib=$target/debug/lib$lib.rlib"
-done
-rustc "$@" "$here/decoder.rs" -o "$out/decoder"
+cargo rustc --quiet --locked --offline --target-dir "$target" --example zyme-decoder -- -Dwarnings
 if test "$level" != 0; then export DECODE_TRACE="$out/Linked.lean"; fi
-ZYME="$ZYME" TMPDIR="$out" "$out/decoder" "$pick" > "$out/report"
+ZYME="$ZYME" TMPDIR="$out" "$target/debug/examples/zyme-decoder" "$pick" > "$out/report"
 jq -e --arg pick "$pick" --argjson level "$level" --slurpfile s "$spec" '
     del(.settled,.evidence)==$s[0].expected and
     .settled==(if $level==2 then $s[0].settled else null end) and
