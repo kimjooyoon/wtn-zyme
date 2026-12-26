@@ -26,8 +26,6 @@ struct Offer {
     payer: Name,
     amount: u64,
     by: Name,
-    proof: Name,
-    raw: Name,
 }
 
 pub struct Group {
@@ -47,6 +45,8 @@ pub struct State {
     current: Name,
     last: Name,
     pending: Option<Offer>,
+    proof: Name,
+    pair: Vec<u8>,
     pub day: u64,
     suffix: u64,
     mixed: u64,
@@ -56,10 +56,17 @@ pub struct State {
 }
 
 fn number(s: &str) -> Option<u64> {
-    if !s.bytes().all(|b| b.is_ascii_digit()) {
-        return None;
+    let mut value = 0u64;
+    for digit in s.bytes() {
+        if !digit.is_ascii_digit() {
+            return None;
+        }
+        value = 10 * value + u64::from(digit - b'0');
+        if value > 1_000_000_000 {
+            return None;
+        }
     }
-    s.parse().ok().filter(|v| (1..=1_000_000_000).contains(v))
+    (value > 0).then_some(value)
 }
 
 fn parse<const N: usize>(text: &str) -> Option<[&str; N]> {
@@ -112,6 +119,8 @@ impl State {
         }
         self.seal()?;
         self.accounts.clear();
+        self.pair = Vec::new();
+        self.proof = Name::default();
         Some(self)
     }
     pub fn event(&mut self, kernel: &mut Kernel<'_>, line: &str) -> Option<()> {
@@ -137,14 +146,6 @@ impl State {
                 return None;
             };
             *purse = Purse { free, earned: left };
-            let fund = Fund {
-                target,
-                closes,
-                due,
-                proof: offer.proof,
-                by: offer.by,
-                right: None,
-            };
             if key != self.current {
                 if self.groups.len() >= 8192 || self.groups.contains_key(key) {
                     return None;
@@ -156,7 +157,14 @@ impl State {
                 self.groups.insert(
                     self.current.clone(),
                     Group {
-                        fund: fund.clone(),
+                        fund: Fund {
+                            target,
+                            closes,
+                            due,
+                            proof: self.proof.clone(),
+                            by: offer.by.clone(),
+                            right: None,
+                        },
                         orders: 0,
                         counted: 0,
                         mixed_counted: 0,
@@ -166,7 +174,14 @@ impl State {
                 );
             }
             let group = self.groups.get_mut(key)?;
-            if group.fund != fund {
+            let f = &group.fund;
+            if f.target != target
+                || f.closes != closes
+                || f.due != due
+                || f.by != offer.by
+                || f.proof != self.proof
+                || f.right.is_some()
+            {
                 return None;
             }
             if offer.amount != earned {
@@ -176,11 +191,10 @@ impl State {
             group.counted += counted;
             group.orders += 1;
             self.last = offer.id;
-            for part in [offer.raw.as_str(), line] {
-                self.hash.update(part.as_bytes());
-                self.hash.update(b"\n");
-                self.end += part.len() as u64 + 1;
-            }
+            self.pair.extend_from_slice(line.as_bytes());
+            self.pair.push(b'\n');
+            self.hash.update(&self.pair);
+            self.end += self.pair.len() as u64;
             if group.orders.is_multiple_of(PAGE as u64) {
                 self.seal()?;
             }
@@ -199,33 +213,38 @@ impl State {
             self.suffix += line.len() as u64 + 1;
             self.hash.update(line.as_bytes());
             self.hash.update(b"\n");
-        } else if line.starts_with("offer ") {
-            let (id, who, n, by, proof) =
-                if let Some(["offer", id, who, n, by, proof]) = parse(line) {
-                    (id, who, n, known(by, 100)?, proof)
-                } else {
-                    let ["offer", id, who, n, proof] = parse(line)? else {
-                        return None;
-                    };
-                    (id, who, n, "", proof)
-                };
-            let sha = proof.strip_prefix("sha256-")?;
-            if sha.len() != 64
-                || !sha
-                    .bytes()
-                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-                || id <= self.last.as_str()
-                || by == who
-            {
+        } else if let Some(fields) = line.strip_prefix("offer ") {
+            let mut fields = fields.splitn(4, ' ');
+            let id = known(fields.next()?, 500)?;
+            let who = known(fields.next()?, 100)?;
+            let amount = number(fields.next()?)?;
+            let tail = fields.next()?;
+            let (by, proof) = match tail.split_once(' ') {
+                Some((by, proof)) => (known(by, 100)?, proof),
+                None => ("", tail),
+            };
+            if id <= self.last.as_str() || by == who {
                 return None;
             }
+            if self.proof.is_empty() || self.proof != proof {
+                let sha = proof.strip_prefix("sha256-")?;
+                if sha.len() != 64
+                    || !sha
+                        .bytes()
+                        .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+                {
+                    return None;
+                }
+                self.proof = proof.into();
+            }
+            self.pair.clear();
+            self.pair.extend_from_slice(line.as_bytes());
+            self.pair.push(b'\n');
             self.pending = Some(Offer {
-                id: known(id, 500)?.into(),
-                payer: known(who, 100)?.into(),
-                amount: number(n)?,
+                id: id.into(),
+                payer: who.into(),
+                amount,
                 by: by.into(),
-                proof: proof.into(),
-                raw: line.into(),
             });
         } else {
             if !self.current.is_empty() {
@@ -371,6 +390,75 @@ mod tests {
     }
 
     #[test]
+    fn decimal_amounts() {
+        for (word, expected) in [
+            ("", None),
+            ("0", None),
+            ("000", None),
+            ("1", Some(1)),
+            ("0000020", Some(20)),
+            ("1000000000", Some(1_000_000_000)),
+            ("1000000001", None),
+            ("18446744073709551616", None),
+            ("+1", None),
+            ("-1", None),
+            (" 1", None),
+            ("1 ", None),
+            ("1\t", None),
+            ("１", None),
+        ] {
+            assert_eq!(number(word), expected);
+            assert_eq!(number(&format!("{}{word}", "0".repeat(8193))), expected);
+        }
+    }
+
+    #[test]
+    fn offer_proof_and_terms() {
+        let spec: serde_json::Value = serde_json::from_slice(crate::SPEC).unwrap();
+        let code: Vec<u8> = serde_json::from_value(spec["code"][0].clone()).unwrap();
+        let program = wtn_zyme::compile(&code).unwrap();
+        let hash = format!("sha256-{}", deals::hash(b"x"));
+        let other = format!("sha256-{}", deals::hash(b"y"));
+        let attempt = |fields: &str, terms: &str| {
+            let mut kernel = program.kernel().unwrap();
+            let mut state = State::default();
+            state.event(&mut kernel, "deposit 가 100")?;
+            state.event(&mut kernel, &format!("offer a 가 21 m {hash}"))?;
+            state.event(&mut kernel, "join a 가 f 10 8 9 21")?;
+            state.event(&mut kernel, &format!("offer {fields}"))?;
+            state.event(&mut kernel, &format!("join b 가 {terms} 21"))?;
+            state.finish()
+        };
+        let fields = format!("b 가 21 m {hash}");
+        for terms in ["f 9 8 9", "f 10 7 9", "f 10 8 10"] {
+            assert!(attempt(&fields, terms).is_none());
+        }
+        let terms = "f 10 8 9";
+        for bad in [
+            format!("b 가 21 m {other}"),
+            format!("b 가 21 {hash}"),
+            format!("b 가 21  {hash}"),
+            format!("b 가 21 가 {hash}"),
+            format!("b 가 21 n {hash}"),
+            format!("b 가 21 m n {hash}"),
+            format!("b 가 +21 m {hash}"),
+            format!("b 가\t21 m {hash}"),
+            format!("{fields} "),
+            format!("{fields}x"),
+            format!("b 가 21 m {}Z", &hash[..hash.len() - 1]),
+            "b 가 21 m ".into(),
+        ] {
+            assert!(attempt(&bad, terms).is_none());
+        }
+        let same = attempt(&fields, terms).unwrap();
+        assert_eq!(same.groups["f"].orders, 2);
+        let changed = attempt(&format!("b 가 21 {other}"), "g 20 7 10").unwrap();
+        assert_eq!(changed.groups["f"].fund.proof, hash.as_str());
+        assert_eq!(changed.groups["g"].fund.proof, other.as_str());
+        assert!(changed.groups["g"].fund.by.is_empty());
+    }
+
+    #[test]
     fn bounds() {
         for count in [1, 49, 50, 51, 99, 100, 101, 8192] {
             run(count, |state, raw| {
@@ -381,6 +469,13 @@ mod tests {
                 assert_eq!(state.end as usize, raw.len());
                 assert!(state.accounts.is_empty());
                 assert!(state.pending.is_none());
+                assert!(state.proof.is_empty() && state.pair.capacity() == 0);
+                for (index, block) in group.blocks.iter().enumerate() {
+                    let start = block.offset as usize;
+                    let input = &raw[start..start + block.length];
+                    assert_eq!(block.digest, <[u8; 32]>::from(Sha256::digest(input)));
+                    assert_eq!(decode(input).unwrap().len(), PAGE.min(count - index * PAGE));
+                }
             })
         }
     }

@@ -24,46 +24,87 @@ impl Hit {
     }
 }
 
+struct Loaded {
+    key: Name,
+    page: usize,
+    offset: u64,
+    entries: Vec<Entry>,
+    last: usize,
+}
+
+impl Loaded {
+    fn contains(&self, id: &str) -> bool {
+        let (Some(first), Some(last)) = (self.entries.first(), self.entries.last()) else {
+            return false;
+        };
+        first.id.as_str() <= id && id <= last.id.as_str()
+    }
+
+    fn lookup(&mut self, id: &str, who: &str) -> Option<Hit> {
+        let i = if self.entries.get(self.last)?.id == id {
+            self.last
+        } else if self.entries.get(self.last + 1).is_some_and(|e| e.id == id) {
+            self.last + 1
+        } else {
+            self.entries
+                .binary_search_by(|e| e.id.as_str().cmp(id))
+                .ok()?
+        };
+        self.last = i;
+        let entry = &self.entries[i];
+        Some(Hit {
+            key: self.key.clone(),
+            page: self.page,
+            mask: 1u64 << i,
+            owner: entry.payer == who,
+            earned: entry.earned,
+        })
+    }
+}
+
 struct Pages<'a> {
     file: &'a File,
     ends: Vec<(Name, Name)>,
-    ready: VecDeque<(u64, Vec<Entry>)>,
+    ready: VecDeque<Loaded>,
     raw: Vec<u8>,
 }
 
 impl Pages<'_> {
-    fn read(&mut self, b: &Block) -> Option<&[Entry]> {
-        if let Some(index) = self.ready.iter().position(|(at, _)| *at == b.offset) {
-            self.ready.swap(0, index);
+    fn read(&mut self, key: &str, page: usize, b: &Block) -> Option<&mut Loaded> {
+        if let Some(i) = self.ready.iter().position(|p| p.offset == b.offset) {
+            self.ready.swap(0, i);
         } else {
             if self.ready.len() == 2 {
                 self.ready.pop_back();
             }
-            self.ready
-                .push_front((b.offset, b.load(self.file, &mut self.raw).ok()?));
+            self.ready.push_front(Loaded {
+                key: key.into(),
+                page,
+                offset: b.offset,
+                entries: b.load(self.file, &mut self.raw).ok()?,
+                last: 0,
+            });
         }
-        Some(&self.ready.front()?.1)
+        self.ready.front_mut()
     }
+
     fn find(&mut self, state: &State, id: &str, who: &str) -> Option<Hit> {
+        if let Some(i) = self.ready.iter().position(|p| p.contains(id)) {
+            self.ready.swap(0, i);
+            return self.ready.front_mut()?.lookup(id, who);
+        }
         let n = self.ends.partition_point(|(end, _)| end.as_str() < id);
         let key = self.ends.get(n)?.1.clone();
         let blocks = &state.groups.get(&key)?.blocks;
         let page = blocks.partition_point(|b| b.last.as_str() < id);
-        let entries = self.read(blocks.get(page)?)?;
-        let i = entries.binary_search_by(|e| e.id.as_str().cmp(id)).ok()?;
-        let e = &entries[i];
-        Some(Hit {
-            key,
-            page,
-            mask: 1u64 << i,
-            owner: e.payer == who,
-            earned: e.earned,
-        })
+        self.read(&key, page, blocks.get(page)?)?.lookup(id, who)
     }
-    fn independent(&mut self, g: &Group, who: &str) -> Option<bool> {
-        for b in &g.blocks {
+
+    fn independent(&mut self, key: &str, g: &Group, who: &str) -> Option<bool> {
+        for (page, b) in g.blocks.iter().enumerate() {
             if self
-                .read(b)?
+                .read(key, page, b)?
+                .entries
                 .iter()
                 .enumerate()
                 .any(|(i, e)| e.payer == who && b.cancelled & (1u64 << i) == 0)
@@ -210,7 +251,8 @@ impl Post<'_> {
             }
             let g = s.groups.get_mut(key)?;
             let maker = g.fund.by.is_empty() || g.fund.by == who;
-            let independent = !s.accounts.contains_key(&who) || self.pages.independent(g, &who)?;
+            let independent =
+                !s.accounts.contains_key(&who) || self.pages.independent(key, g, &who)?;
             if g.decide(rights, s.day, [maker, independent, false, false, false])?[2] != 1 {
                 return None;
             }
@@ -335,6 +377,42 @@ impl State {
 mod tests {
     use super::*;
     use std::{fs, io::Write, os::unix::fs::OpenOptionsExt};
+
+    #[test]
+    fn exact_hit_and_current_owner() {
+        let mut loaded = Loaded {
+            key: "f".into(),
+            page: 2,
+            offset: 600,
+            entries: (0..crate::PAGE)
+                .map(|i| Entry {
+                    id: format!("a{:03}", 2 * i).into(),
+                    payer: if i % 2 == 0 { "p" } else { "q" }.into(),
+                    amount: i as u64 + 2,
+                    earned: i as u64 + 2,
+                    free: 0,
+                    phase: "funding",
+                })
+                .collect(),
+            last: 0,
+        };
+        assert!(!loaded.contains("a"));
+        assert!(!loaded.contains("b"));
+        let ids = 0..crate::PAGE;
+        for i in ids.clone().chain(ids.rev()) {
+            let id = format!("a{:03}", 2 * i);
+            assert!(loaded.contains(&id));
+            for who in ["p", "q", "m"] {
+                let hit = loaded.lookup(&id, who).unwrap();
+                assert_eq!(hit.key, "f");
+                assert_eq!((hit.page, hit.mask, hit.earned), (2, 1 << i, i as u64 + 2));
+                assert_eq!(hit.owner, who == if i % 2 == 0 { "p" } else { "q" });
+            }
+            let gap = format!("a{:03}", 2 * i + 1);
+            assert_eq!(loaded.contains(&gap), i + 1 < crate::PAGE);
+            assert!(loaded.lookup(&gap, "p").is_none());
+        }
+    }
 
     #[test]
     fn every_argument_participates_in_the_decision() {
