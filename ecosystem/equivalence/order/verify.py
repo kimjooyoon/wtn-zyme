@@ -10,7 +10,8 @@ from tempfile import TemporaryDirectory
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
-from check import Channel, environment, pins, wtn
+from check import Channel, environment, wtn
+from settlement.pinned import release_pins as pins
 from model import BASE, OPS, digest, packed, reference, types
 from offers import sample, score
 import then

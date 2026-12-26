@@ -9,7 +9,8 @@ import subprocess
 from tempfile import TemporaryDirectory
 
 import then
-from check import Channel, environment, pins, wtn
+from check import Channel, environment, wtn
+from settlement.pinned import release_pins as pins
 from model import BASE, CASES, digest, packed, schema, types
 from offers import sample, score
 

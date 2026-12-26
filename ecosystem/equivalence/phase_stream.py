@@ -12,7 +12,8 @@ from time import perf_counter_ns
 from phase_codec import encode_frame, frame, header, text, weighted
 
 from boundaries import CONFIG
-from check import Channel, environment, pins, wtn
+from check import Channel, environment, wtn
+from settlement.pinned import release_pins as pins
 from phase_stream_proof import prove
 from model import BASE, digest, lower, packed, reference, schema
 from offers import sample, score

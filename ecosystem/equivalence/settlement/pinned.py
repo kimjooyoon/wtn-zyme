@@ -14,8 +14,9 @@ def pins():
     wanted = {key: rev for key, _, rev in json.loads((ROOT / "ci/peers.json").read_bytes()) if key in names}
     assert names == wanted.keys()
     for name, rev in wanted.items():
-        args = ["git", "--no-optional-locks", "-C", ROOT.parent / name]
-        assert subprocess.check_output([*args, "rev-parse", "HEAD"]).decode().strip() == rev
+        args = ["git", "--no-optional-locks", "--no-replace-objects", "-C", ROOT.parent / name]
+        target = rev + "^{commit}" if name == "wtn" else "HEAD"
+        assert subprocess.check_output([*args, "rev-parse", "--verify", target]).decode().strip() == rev
         if name != "wtn":
             assert not subprocess.check_output(
                 [
@@ -30,6 +31,17 @@ def pins():
                 ]
             )
     return wanted
+
+
+def release_pins():
+    versions = pins()
+    args = ["git", "--no-optional-locks", "--no-replace-objects", "-C", ROOT.parent / "wtn"]
+    head = subprocess.check_output([*args, "rev-parse", "HEAD"]).decode().strip()
+    if head != versions["wtn"]:
+        supplied = Path(os.environ["WTN"]).resolve()
+        expected = build()
+        assert supplied.samefile(expected) or supplied.read_bytes() == expected.read_bytes()
+    return {name: versions[name] for name in ("wtn", "deals", "lines")}
 
 
 def options(binpath):
@@ -74,6 +86,7 @@ def build():
             [
                 "git",
                 "--no-optional-locks",
+                "--no-replace-objects",
                 "-C",
                 ROOT.parent / "wtn",
                 "archive",

@@ -7,7 +7,8 @@ from statistics import median
 import subprocess
 from tempfile import TemporaryDirectory
 
-from check import Channel, environment, pins, wtn
+from check import Channel, environment, wtn
+from settlement.pinned import release_pins as pins
 from holdings_proof import solve
 from model import BASE, OPS, digest, lower, packed, reference, schema
 from offers import sample, score
