@@ -86,6 +86,7 @@ pub struct Agent {
     bank: Bank,
     store: Option<Store>,
     certified: bool,
+    delivery: Option<Box<crate::checks::delivery::Stream>>,
 }
 impl Agent {
     pub fn open(dir: Option<&Path>) -> R<Self> {
@@ -109,6 +110,7 @@ impl Agent {
             work: None,
             context: None,
             certified: false,
+            delivery: None,
             session: Session::default(),
         })
     }
@@ -269,6 +271,10 @@ impl Agent {
                 Ok(json!([27, a.arity(), a.comparison(&b)?]))
             }
             [op, current, baseline] if op == 55 => crate::actions::cost::rank(current, baseline),
+            [op, args @ ..] if op == 69 => {
+                crate::checks::delivery::Stream::step(&mut self.delivery, args)
+            }
+            [op, data] if op == 68 => crate::checks::delivery::profile(data),
             [op] if op == 67 => Ok(json!([19, crate::checks::delivery::job()])),
             [op, size, rows] if op == 67 => crate::checks::delivery::route(size, rows),
             [op, req, page] if op == 66 => crate::checks::delivery::check(req, page),

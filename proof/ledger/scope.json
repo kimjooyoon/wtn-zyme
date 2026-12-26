@@ -89,8 +89,25 @@
       "source":"Compact.lean"
     },
     "delivery":{
-      "assumes":["per_id_expected_digest","trusted_ordered_reply","visible_literal","complete_page"],
-      "excludes":["issuer","encoding","access_decision","digest","consumption","implementation_refinement"],
+      "assumes":[
+        "per_id_expected_digest",
+        "trusted_ordered_reply",
+        "visible_literal",
+        "positive_checked_prefix",
+        "page_local_refs",
+        "host_profile_pin"
+      ],
+      "excludes":[
+        "issuer",
+        "encoding",
+        "access_decision",
+        "digest",
+        "consumption",
+        "implementation_refinement",
+        "provenance",
+        "performance_prediction",
+        "snapshot_across_pages"
+      ],
       "file":"Delivery.lean",
       "proofs":[
         "Delivery.reference",
@@ -101,7 +118,14 @@
         "Delivery.aligned",
         "Delivery.distinct",
         "Delivery.gains",
-        "Delivery.overhead"
+        "Delivery.overhead",
+        "Delivery.literals",
+        "Delivery.advances",
+        "Delivery.ordered",
+        "Delivery.bounded",
+        "Delivery.empty_page",
+        "Delivery.no_cross_page",
+        "Delivery.two_passes"
       ]
     },
     "failure":["failed_iff","failure_atomic","failure_continue"],

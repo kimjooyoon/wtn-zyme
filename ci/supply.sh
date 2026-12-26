@@ -63,7 +63,11 @@ mkdir -p "$out"
 cp "$spec" "$d/binding"
 sh ci/arm.sh >"$d/21.json"
 jq -ce --slurpfile peer "$spec" --slurpfile pair "$d/raw" '
-    select(.binary[0]==$pair[0].binary[1] and (.rows|length)==20)|.peer=$peer[0].delivery' "$d/reads" >"$d/56.json"
+    select(.v==2 and .binary[0]==$pair[0].binary[1] and (.rows|length)==20)|.peer=$peer[0].delivery' "$d/reads" >"$d/56.json"
 ZYME="$z" sh ci/delivery.sh "$d" >"$out/57.json"
 cp "$d/56.json" "$out/56.json"
+for mutate in '.rows[0].holdout.input=.rows[0].input' '.rows[1].run.checked=1' '.rows[2].selection[1]=.rows[0].selection[1]' '.rows[3].run.faster|=not'; do
+    jq -ce "$mutate" "$out/56.json" >"$d/56.json"
+    if ZYME="$z" sh ci/delivery.sh "$d" >"$d/reject"; then exit 1; fi
+done
 jq -ce --slurpfile peer "$spec" 'select((.rows|length)==9)|.peer=$peer[0]' "$d/raw"

@@ -1301,3 +1301,194 @@ fn delivery_route_checks_all_baselines_and_exact_thresholds() {
         assert!(a.request(&json!([67, 256, v])).is_err());
     }
 }
+
+fn reading(bodies: &[&str], repeat: bool, budget: usize, modern: bool) -> Value {
+    use sha2::{Digest, Sha256};
+    let exe = "a".repeat(64);
+    let metrics = json!([
+        [100, 120, 100, 100],
+        [100, 120, 100, 100],
+        [100, 120, 100, 100],
+        [70, 90, 99, 50]
+    ]);
+    let profile = json!([
+        [
+            exe,
+            "--buyer",
+            modern,
+            bodies.len(),
+            bodies[0].len(),
+            repeat
+        ],
+        metrics,
+        metrics
+    ]);
+    let p = drive(&mut Agent::open(None).unwrap(), json!([68, profile]));
+    let wanted = bodies
+        .iter()
+        .enumerate()
+        .map(|(i, text)| {
+            json!([
+                format!("k{i}"),
+                hex::encode(Sha256::digest(text.as_bytes())),
+                text.len()
+            ])
+        })
+        .collect::<Vec<_>>();
+    json!([69, [exe, "--buyer", modern, p[1], budget], profile, wanted])
+}
+
+fn response(id: usize, page: Value) -> Value {
+    json!({"jsonrpc":"2.0","id":id,"result":{"structuredContent":page,"content":[],"resultType":"complete"}})
+}
+
+#[test]
+fn delivery_holdout_veto_only_permits_serial_reads() {
+    let mut a = Agent::open(None).unwrap();
+    let mut start = reading(&["foo", "bar"], false, 0, false);
+    for sample in 1..=2 {
+        let mut data = start[2].clone();
+        data[sample][3][2] = 104.into();
+        let decision = drive(&mut a, json!([68, data]));
+        assert_eq!(decision[2], 1);
+        assert_eq!(decision[3][sample - 1], 7);
+        assert_eq!(
+            task(&mut a, json!(["run", "delivery_profile", [data]]))["data"],
+            json!([decision])
+        );
+    }
+    start[2][2][3][0] = 89.into();
+    start[2][2][3][1] = 124.into();
+    assert!(a.request(&start).is_err());
+    start[1][3] = drive(&mut a, json!([68, start[2]]))[1].clone();
+    let mut step = drive(&mut a, start);
+    let token = step[1].clone();
+    for (i, text) in ["foo", "bar"].iter().enumerate() {
+        assert_eq!(step[3]["params"]["name"], "read");
+        assert_eq!(
+            step[3]["params"]["arguments"],
+            json!({"id":format!("k{i}")})
+        );
+        let mut reply = response(i + 1, json!({"value":text}));
+        reply["result"]
+            .as_object_mut()
+            .unwrap()
+            .remove("resultType");
+        step = drive(&mut a, json!([69, token, reply]));
+    }
+    assert_eq!(step, json!([69, token, 2, null]));
+}
+
+#[test]
+fn delivery_cursor_uses_only_the_verifiable_prefix_and_resets_references() {
+    let mut a = Agent::open(None).unwrap();
+    let start = reading(&["zzz"; 5], true, 9, true);
+    let first = drive(&mut a, start.clone());
+    let token = &first[1];
+    assert_eq!(first[3]["params"]["name"], "reads");
+    assert_eq!(
+        first[3]["params"]["arguments"],
+        json!({"ids":["k0","k1"],"max_bytes":9,"same_text":true})
+    );
+    let page = |id, next, items| {
+        json!([
+            69,
+            token,
+            response(id, json!({"items":items,"next_index":next}))
+        ])
+    };
+    let next = drive(&mut a, page(1, json!(1), json!(["zzz"])));
+    assert_eq!(next[2], 1);
+    assert_eq!(next[3]["params"]["arguments"]["ids"], json!(["k1", "k2"]));
+    assert_eq!(next[3]["id"], 2);
+    let ok = drive(&mut a, page(2, Value::Null, json!(["zzz", 0])));
+    assert_eq!(ok[2], 3);
+    assert_eq!(ok[3]["params"]["arguments"]["ids"], json!(["k3", "k4"]));
+    let last = page(4, Value::Null, json!(["zzz", 0]));
+    assert_eq!(drive(&mut a, last.clone()), json!([69, token, 5, null]));
+    assert!(a.request(&last).is_err());
+    drive(&mut a, start);
+    drive(&mut a, page(1, json!(1), json!(["zzz"])));
+    assert!(a.request(&page(2, Value::Null, json!([0, 0]))).is_err());
+    assert!(a.request(&page(2, Value::Null, json!(["zzz", 0]))).is_err());
+}
+
+#[test]
+fn delivery_stream_rejects_skips_unknown_untrusted_or_crossed_reads_and_drops_state() {
+    let mut a = Agent::open(None).unwrap();
+    let start = reading(&["foo", "bar"], false, 13, true);
+    for (idx, value) in [
+        (0, json!("b".repeat(64))),
+        (1, json!("--ledger-buyer")),
+        (2, json!(false)),
+        (3, Value::Null),
+        (4, json!(6)),
+        (4, json!(1048577)),
+    ] {
+        let mut bad = start.clone();
+        bad[1][idx] = value;
+        assert!(a.request(&bad).is_err());
+    }
+    for (idx, value) in [
+        (0, json!("k0")),
+        (1, start[3][0][1].clone()),
+        (1, Value::Null),
+        (2, json!(4)),
+    ] {
+        let mut bad = start.clone();
+        bad[3][1][idx] = value;
+        assert!(a.request(&bad).is_err());
+    }
+    let mut other = start[2].clone();
+    other[2][3][3] = 49.into();
+    assert!(a.request(&json!([68, other])).is_err());
+    let ok = response(1, json!({"items":["foo","bar"],"next_index":null}));
+    let mut bad = vec![];
+    for (key, value) in [
+        ("jsonrpc", json!("1.0")),
+        ("id", json!(2)),
+        ("error", Value::Null),
+    ] {
+        let mut r = ok.clone();
+        r[key] = value;
+        bad.push(r);
+    }
+    for (key, value) in [
+        ("isError", json!(true)),
+        ("resultType", json!("incomplete")),
+        ("content", json!(["foo"])),
+    ] {
+        let mut r = ok.clone();
+        r["result"][key] = value;
+        bad.push(r);
+    }
+    for page in [
+        json!({"items":[],"next_index":0}),
+        json!({"items":["foo"],"next_index":2}),
+        json!({"items":["foo","bar"],"next_index":2}),
+        json!({"items":["foo","bar"]}),
+        json!({"items":["bar","foo"],"next_index":null}),
+        json!({"items":["foo",0],"next_index":null}),
+        json!({"items":["foo","bar","baz"],"next_index":null}),
+        json!({"items":["foo","bar"],"revision":"shifted","next_index":null}),
+        json!({"items":[{"withheld":"not_paid"}],"next_index":1}),
+        json!({"items":[{"id":"k0","error":"absent"}],"next_index":1}),
+    ] {
+        bad.push(response(1, page));
+    }
+    for reply in bad {
+        let first = drive(&mut a, start.clone());
+        assert!(a.request(&json!([69, first[1], reply])).is_err());
+        assert!(a.request(&json!([69, first[1], ok])).is_err());
+    }
+    let first = drive(&mut a, start.clone());
+    assert!(a.request(&json!([69, "wrong", ok])).is_err());
+    assert!(a.request(&json!([69, first[1], ok])).is_err());
+    drive(&mut a, start.clone());
+    assert!(a.request(&start).is_err());
+    drive(&mut a, start);
+    assert_eq!(
+        drive(&mut a, json!([69, first[1], ok])),
+        json!([69, first[1], 2, null])
+    );
+}

@@ -693,3 +693,40 @@ fn delivery_checks_have_no_consumption_or_payment_effect() {
         vec![json!([1, 2])]
     );
 }
+
+#[test]
+fn delivery_stream_links_a_host_pin_to_a_checked_prefix() {
+    let mut a = fresh();
+    let spec = all(&mut a, json!(["show", "delivery_stream"]));
+    assert_eq!(spec[1]["op"], 69);
+    let input = all(&mut a, json!(["show", spec[1]["profile"]]));
+    assert_eq!(input[1]["task"], "delivery_profile");
+    let out = all(&mut a, json!(["show", spec[1]["out"]]));
+    assert_eq!(out[1]["consumed"], false);
+    assert_eq!(out[1]["retry"], false);
+    assert_eq!(
+        all(
+            &mut a,
+            json!([
+                "guard",
+                "delivery_stream",
+                "requires",
+                "delivery_profile",
+                "delivery_cursor",
+                "checked_by",
+                "proof/ledger/Delivery.lean",
+                "delivery_stream",
+                "excludes",
+                "implicit_write"
+            ])
+        ),
+        vec![json!([1, 3])]
+    );
+    let s: Value = serde_json::from_str(include_str!("../proof/ledger/scope.json")).unwrap();
+    for p in s["kernel"]["delivery"]["proofs"].as_array().unwrap() {
+        assert!(
+            include_str!("../proof/ledger/Check.lean")
+                .contains(&format!("``{},", p.as_str().unwrap()))
+        );
+    }
+}

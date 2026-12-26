@@ -51,6 +51,8 @@ run_cmd do
       ``Supply.unique, ``Supply.redundant, ``Supply.limits,
       ``Delivery.reference, ``Delivery.earlier, ``Delivery.reset, ``Delivery.withheld, ``Delivery.indirect,
       ``Delivery.aligned, ``Delivery.distinct, ``Delivery.gains, ``Delivery.overhead,
+      ``Delivery.literals, ``Delivery.advances, ``Delivery.ordered, ``Delivery.bounded,
+      ``Delivery.empty_page, ``Delivery.no_cross_page, ``Delivery.two_passes,
       ``total_increment, ``held_increment, ``cached_audit, ``incremental_sound, ``incremental_empty,
       ``Book.Storage.required_fit, ``Book.Storage.minimal, ``Book.Storage.unchanged,
       ``Book.Storage.roundtrip, ``Book.Storage.read_promote, ``Book.Storage.from_empty] do
