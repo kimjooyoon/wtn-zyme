@@ -324,15 +324,7 @@ def malformed():
 
 
 def versions():
-    result = pins()
-    expected = next(v for name, _, v in json.loads(Path("ci/peers.json").read_bytes()) if name == "needs")
-    head = (
-        subprocess.check_output(["git", "--no-optional-locks", "-C", "../needs", "rev-parse", "HEAD"])
-        .decode()
-        .strip()
-    )
-    assert head == expected
-    return {**result, "needs": head}
+    return pins(include_needs=True)
 
 
 def evidence():

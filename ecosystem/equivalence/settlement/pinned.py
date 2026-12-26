@@ -5,6 +5,11 @@ from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
 
+if __package__:
+    from . import source_tree
+else:
+    import source_tree
+
 ROOT = Path(__file__).resolve().parents[3]
 BUILD = Path(__file__).resolve().parent.parent / "target/settlement"
 
@@ -14,7 +19,11 @@ def pins():
     wanted = {key: rev for key, _, rev in json.loads((ROOT / "ci/peers.json").read_bytes()) if key in names}
     assert names == wanted.keys()
     for name, rev in wanted.items():
-        args = ["git", "--no-optional-locks", "--no-replace-objects", "-C", ROOT.parent / name]
+        root = ROOT.parent / name
+        if not source_tree.checkout(root):
+            source_tree.verify(name, root, rev)
+            continue
+        args = ["git", "--no-optional-locks", "--no-replace-objects", "-C", root]
         target = rev + "^{commit}" if name == "wtn" else "HEAD"
         assert subprocess.check_output([*args, "rev-parse", "--verify", target]).decode().strip() == rev
         if name != "wtn":
@@ -23,8 +32,10 @@ def pins():
                     *args,
                     "status",
                     "--porcelain",
-                    "--untracked-files=no",
+                    "--untracked-files=normal",
                     "--",
+                    ".cargo",
+                    "build.rs",
                     "src",
                     "Cargo.toml",
                     "Cargo.lock",
@@ -33,14 +44,18 @@ def pins():
     return wanted
 
 
-def release_pins():
+def release_pins(include_needs=False):
     versions = pins()
-    args = ["git", "--no-optional-locks", "--no-replace-objects", "-C", ROOT.parent / "wtn"]
-    head = subprocess.check_output([*args, "rev-parse", "HEAD"]).decode().strip()
-    if head != versions["wtn"]:
-        supplied = Path(os.environ["WTN"]).resolve()
-        expected = build()
-        assert supplied.samefile(expected) or supplied.read_bytes() == expected.read_bytes()
+    root = ROOT.parent / "wtn"
+    if source_tree.checkout(root):
+        args = ["git", "--no-optional-locks", "--no-replace-objects", "-C", root]
+        head = subprocess.check_output([*args, "rev-parse", "HEAD"]).decode().strip()
+        if head != versions["wtn"]:
+            supplied = Path(os.environ["WTN"]).resolve()
+            expected = build()
+            assert supplied.samefile(expected) or supplied.read_bytes() == expected.read_bytes()
+    if include_needs:
+        return versions
     return {name: versions[name] for name in ("wtn", "deals", "lines")}
 
 
@@ -81,23 +96,7 @@ def build():
     BUILD.mkdir(exist_ok=True, parents=True)
     with TemporaryDirectory(dir=BUILD) as directory:
         folder = Path(directory)
-        source = folder / "wtn.tar"
-        subprocess.run(
-            [
-                "git",
-                "--no-optional-locks",
-                "--no-replace-objects",
-                "-C",
-                ROOT.parent / "wtn",
-                "archive",
-                "--format=tar",
-                "--output",
-                source,
-                commit,
-            ],
-            check=True,
-        )
-        subprocess.run(["tar", "-xf", source, "-C", folder], check=True)
+        source_tree.materialize("wtn", ROOT.parent / "wtn", commit, folder)
         subprocess.run(
             [
                 "cargo",
