@@ -82,14 +82,33 @@ pub(super) fn write(sources: &[String], captures: &[String], samples: &[Sample])
         observations.join(",\n  ")
     )
     .unwrap();
+    let mut groups = vec![];
+    let mut proofs = String::new();
+    let mut audited = String::new();
+    for (i, part) in captures.chunks(60).enumerate() {
+        groups.push(format!("group{i}"));
+        write!(proofs, ",part{i}").unwrap();
+        write!(audited, "\x60\x60part{i},").unwrap();
+        writeln!(
+            text,
+            "def group{i} : List Capture := [\n  {}]",
+            part.join(",\n  ")
+        )
+        .unwrap();
+        writeln!(
+            text,
+            "theorem part{i} : group{i}.all Capture.checked = true := by decide +kernel"
+        )
+        .unwrap();
+    }
     writeln!(
         text,
-        "def captures : List Capture := [\n  {}]",
-        captures.join(",\n  ")
+        "def captures : List Capture := {}",
+        groups.join(" ++ ")
     )
     .unwrap();
     writeln!(text,"theorem recorded : observations.length = {} ∧ observations.all Example.checked = true := by decide +kernel",observations.len()).unwrap();
-    writeln!(text,"theorem decoded : captures.length = {} ∧ captures.all Capture.checked = true := by decide +kernel",captures.len()).unwrap();
+    writeln!(text,"theorem decoded : captures.length = {} ∧ captures.all Capture.checked = true :=\n  ⟨by decide +kernel,by simp only [captures,List.all_append{proofs},Bool.and_true]⟩",captures.len()).unwrap();
     text.push_str(
         "theorem unique_records : (captures.map (fun c => narrow c.layout)).Nodup :=
   different_bytes decoded.2 (by decide +kernel)
@@ -102,10 +121,8 @@ theorem checked_streams : ∀ c ∈ captures, Certified c ∧
     ∀ x ∈ observations, x.agrees (expand c.target (narrow c.layout)) := by
   intro c present
   have proof := certified (List.all_eq_true.mp decoded.2 c present)
-  exact ⟨proof,fun x hx => proof.trace x (List.all_eq_true.mp recorded.2 x hx)⟩
-run_cmd Adaptive.Direct.inspectProofs [\x60\x60recorded,\x60\x60decoded,\x60\x60unique_records,
-  \x60\x60distinct_tests,\x60\x60rejected,\x60\x60checked_streams]
-end PassGraph\n",
+  exact ⟨proof,fun x hx => proof.trace x (List.all_eq_true.mp recorded.2 x hx)⟩\n",
     );
+    writeln!(text,"run_cmd Adaptive.Direct.inspectProofs [{audited}\x60\x60recorded,\x60\x60decoded,\x60\x60unique_records,\n  \x60\x60distinct_tests,\x60\x60rejected,\x60\x60checked_streams]\nend PassGraph").unwrap();
     fs::write(env::var_os("PASS_CASES").unwrap(), text).unwrap();
 }
