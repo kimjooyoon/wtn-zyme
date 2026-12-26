@@ -115,6 +115,10 @@ impl Graph {
             Event => json!({"q":"ledger","event":id-300}),
             Type => json!({"type":id-400}),
             Wire(_) if n.key == "packed_ledger" => json!({"schema":[51,crate::book::tape::ID]}),
+            Wire(57) => json!({"op":57,"in":["events[2..7]","[actor,from?][]"],
+                "kernel":[57,"job","inputs","queries"],
+                "out":["free","earned","next?","[claim,free,earned][]"],
+                "page":crate::book::held::PAGE,"order":"decimal_lex","from":"inclusive"}),
             Wire(op) => json!({"op":op}),
             Certified => json!({"argv":[14,15],"op":id}),
             Bridge(69, _) => {

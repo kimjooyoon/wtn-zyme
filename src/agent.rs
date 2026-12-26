@@ -239,6 +239,11 @@ impl Agent {
                 Ok(json!([27, a.arity(), a.comparison(&b)?]))
             }
             [op, current, baseline] if op == 55 => crate::actions::cost::rank(current, baseline),
+            [op, events, queries] if op == 57 => crate::book::held::run(events, queries, None),
+            [op, job, inputs, queries] if op == 57 => {
+                let product = self.bank.product(job)?;
+                crate::book::held::run(inputs, queries, Some(&product.plan))
+            }
             [op, rest @ ..] if op == 56 => {
                 let mut q = json!({"call":"find"});
                 match rest {

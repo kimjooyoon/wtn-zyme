@@ -1,0 +1,141 @@
+use super::*;
+
+pub const PAGE: usize = 50;
+
+fn key(actor: u16, id: u16) -> u64 {
+    let (scale, width) = match id {
+        0..=9 => (10000, 1),
+        10..=99 => (1000, 2),
+        100..=999 => (100, 3),
+        1000..=9999 => (10, 4),
+        _ => (1, 5),
+    };
+    let rank = u64::from(id) * scale * 8 + width;
+    (u64::from(actor) << 48) | (rank << 16) | u64::from(id)
+}
+
+pub struct Held<'a> {
+    book: &'a Book<64, true>,
+    keys: Vec<u64>,
+}
+
+impl Book<64, true> {
+    pub fn holdings(&self) -> Held<'_> {
+        let mut keys = Vec::new();
+        if self.held != 0 {
+            let mut insert = |id: usize, c: Claim| {
+                if c.phase == 1 && !self.retired.contains(id) {
+                    keys.push(key(c.owner, id as u16))
+                }
+            };
+            for (i, page) in self.claims.0.iter().enumerate() {
+                if let Some(block) = page {
+                    for (j, &c) in block.iter().enumerate() {
+                        insert(i * 64 + j, c)
+                    }
+                }
+            }
+            if let Some((id, c)) = self.retired.pending {
+                insert(id, c)
+            }
+            keys.sort_unstable();
+        }
+        Held { book: self, keys }
+    }
+}
+
+impl Held<'_> {
+    pub fn page(
+        &self,
+        actor: u16,
+        from: u16,
+    ) -> (impl ExactSizeIterator<Item = [u32; 3]> + '_, Option<u16>) {
+        let start = key(actor, from);
+        let at = self.keys.partition_point(|k| *k < start);
+        let slice = &self.keys[at..self.keys.len().min(at + PAGE + 1)];
+        let n = slice.partition_point(|k| (*k >> 48) == u64::from(actor));
+        let more = (n > PAGE).then(|| slice[PAGE] as u16);
+        let items = slice[..n.min(PAGE)].iter().map(|&k| {
+            let id = k as u16;
+            let c = self.book.claim(usize::from(id));
+            [u32::from(id), c.free, c.earned]
+        });
+        (items, more)
+    }
+}
+
+pub(crate) fn run(events: &Value, queries: &Value, plan: Option<&crate::Plan>) -> R<Value> {
+    let events = events.as_array().ok_or((27, 1))?;
+    let queries = queries.as_array().ok_or((27, 2))?;
+    if events.len() > MAX_EVENTS {
+        return Err((4, events.len()));
+    }
+    if !(1..=MAX_EVENTS).contains(&queries.len()) {
+        return Err((4, queries.len()));
+    }
+    let mut kernel = plan.map(crate::Plan::kernel).transpose()?;
+    let width = plan.map_or(0, crate::Plan::arity);
+    if let Some(k) = &kernel {
+        k.check_events(events.len().max(1))?;
+        if width > 256 || width * events.len() > 1 << 20 {
+            return Err((4, events.len()));
+        }
+    }
+    let mut words = vec![0; width];
+    let mut book = Book::<64, true>::default();
+    for (i, row) in events.iter().enumerate() {
+        let e = if let Some(k) = kernel.as_mut() {
+            let inputs = row.as_array().filter(|v| v.len() == width).ok_or((25, i))?;
+            for (v, input) in words.iter_mut().zip(inputs) {
+                *v = input.as_u64().ok_or((25, i))?;
+            }
+            k.apply(&words)
+                .map_err(|(code, _)| (code, i))?
+                .try_into()
+                .map_err(|_| (26, i))?
+        } else {
+            event(row, i)?
+        };
+        if !(2..=7).contains(&e[0]) {
+            return Err((27, i));
+        }
+        if book.apply(e)?[0] != 1 {
+            return Err((7, i));
+        }
+    }
+    let view = book.holdings();
+    let mut budget = MAX_EVENTS;
+    let mut out = Vec::with_capacity(queries.len());
+    for (i, row) in queries.iter().enumerate() {
+        let number = |v: &Value| {
+            v.as_u64()
+                .and_then(|n| u16::try_from(n).ok())
+                .ok_or((27, i))
+        };
+        let (who, from) = match row.as_array().map(Vec::as_slice) {
+            Some([who]) => (number(who)?, 0),
+            Some([who, from]) => (number(who)?, number(from)?),
+            _ => return Err((27, i)),
+        };
+        let [free, earned] = book.balance(who);
+        let (items, more) = view.page(who, from);
+        budget = budget.checked_sub(items.len()).ok_or((4, i))?;
+        out.push(Value::Array(vec![
+            json!(free),
+            json!(earned),
+            json!(more),
+            Value::Array(items.map(|v| json!(v)).collect()),
+        ]));
+    }
+    Ok(Value::Array(vec![json!(57), Value::Array(out)]))
+}
+
+#[test]
+fn decimal_claim_order_is_total_and_equal_to_wtn_bytes() {
+    let mut ordered: Vec<_> = (0..=u16::MAX).collect();
+    ordered.sort_unstable_by_key(|&i| key(0, i));
+    let mut reference: Vec<_> = (0..=u16::MAX).collect();
+    reference.sort_by_cached_key(|id| format!("c{id}"));
+    assert_eq!(ordered, reference);
+    assert!(key(0, ordered[ordered.len() - 1]) < key(1, ordered[0]));
+}
