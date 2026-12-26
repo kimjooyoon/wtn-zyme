@@ -10,7 +10,7 @@ case "${ZYME_HOST:-auto}" in
     *) exit 2 ;;
 esac
 base="repos/$GITHUB_REPOSITORY/actions"
-if [ "${GITHUB_REF:-}" = refs/heads/native/arm64 ]; then
+if [ "${GITHUB_REF:-}" = refs/heads/native/arm64 ] || [ "${GITHUB_REF:-}" = refs/heads/native/check ]; then
     runs=$(gh api "$base/runs?branch=native%2Farm64&event=push&per_page=10" --jq '.workflow_runs|map(select(.path==".github/workflows/1.yml")|{id,created_at,conclusion})') || choose ubuntu-24.04-arm history_unavailable
 else
     runs=$(gh api "$base/workflows/0.yml/runs?branch=main&event=push&per_page=10" --jq '.workflow_runs|map({id,created_at,conclusion})') || choose ubuntu-24.04-arm history_unavailable

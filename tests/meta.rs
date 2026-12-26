@@ -215,3 +215,47 @@ fn native_job_is_closed_and_reproducible() {
     let wrong = a.request(&json!([19, spec])).unwrap();
     assert_eq!(a.request(&json!([30, wrong[1], []])), Err((35, 0)));
 }
+
+#[test]
+fn correctness_lane_is_compiled_and_cannot_import_cost_stages() {
+    let mut a = Agent::open(None).unwrap();
+    let mut src = a.request(&json!([30, 2])).unwrap();
+    let product = a.request(&src).unwrap();
+    let workflow = &product[3];
+    assert_eq!(
+        *workflow,
+        serde_json::from_str::<Value>(include_str!("../.github/workflows/2.yml")).unwrap()
+    );
+    assert_eq!(
+        workflow["on"],
+        json!({"push":{"branches":["native/check"]}})
+    );
+    assert_eq!(product[1].as_array().unwrap().len(), 1);
+    assert_eq!(product[1][0][3], json!([0, 1, 2, 4, 5]));
+    let j = &workflow["jobs"];
+    assert_eq!(j["z0"]["steps"], j["l0"]["steps"]);
+    let steps = j["z0"]["steps"].as_array().unwrap();
+    assert_eq!(steps.last().unwrap()["run"], "cargo test --locked");
+    assert_eq!(steps[7]["name"], "clippy");
+    for command in [
+        "observe.sh",
+        "summary.sh",
+        "python",
+        "bench",
+        "--release",
+        "ZYME_PHASE",
+    ] {
+        assert!(!workflow.to_string().contains(command))
+    }
+    let k = src[1]
+        .as_array()
+        .unwrap()
+        .iter()
+        .position(|n| n == 133)
+        .unwrap();
+    src[1][k] = json!(135);
+    assert_eq!(a.request(&src), Err((35, 0)));
+    let mut wide = a.request(&json!([30, 1])).unwrap();
+    wide.as_array_mut().unwrap().push(json!(2));
+    assert_eq!(a.request(&wide), Err((26, 0)));
+}

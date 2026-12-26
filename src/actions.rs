@@ -12,11 +12,12 @@ pub(super) fn ops() -> &'static Value {
     TABLE.get_or_init(|| serde_json::from_str(include_str!("../ci/ops.json")).unwrap())
 }
 
-pub(super) fn emit(src: &Value, params: &Value) -> R<Value> {
+pub(super) fn emit(src: &Value, params: &Value, checks: bool) -> R<Value> {
     let src = crate::session::bytes(src)?;
     let p = compile(&src)?;
     if p.effects() != 2
         || p.graph.roots.len() > 8
+        || (checks && p.graph.roots.len() != 1)
         || p.graph.roots.iter().any(|r| !matches!(r[0], 1 | 3))
     {
         return Err((26, 0));
@@ -40,6 +41,7 @@ pub(super) fn emit(src: &Value, params: &Value) -> R<Value> {
             || mask >= 1 << i
             || actions.first() != Some(&0)
             || actions.len() > 32
+            || (checks && actions != [0, 1, 2, 4, 5])
         {
             return Err((35, i));
         }
@@ -89,7 +91,11 @@ pub(super) fn emit(src: &Value, params: &Value) -> R<Value> {
                         cmd
                     };
                     let key = id * 32 + j as u64;
-                    let mut step = json!({"name":tag,"env":{"ZYME_PHASE":cmd},"run":format!("sh ci/observe.sh {key} {tag}")});
+                    let mut step = if checks {
+                        json!({"name":tag,"run":cmd})
+                    } else {
+                        json!({"name":tag,"env":{"ZYME_PHASE":cmd},"run":format!("sh ci/observe.sh {key} {tag}")})
+                    };
                     if spec[3]["extended"] == true {
                         step["if"] =
                             json!("github.event_name == 'workflow_dispatch' && inputs.extended");
@@ -153,7 +159,11 @@ pub(super) fn emit(src: &Value, params: &Value) -> R<Value> {
         "env":{"ZYME":"target/release/wtn-zyme","WTN":"../wtn/target/release/wtn","CARGO_TERM_COLOR":"never","RUSTFLAGS":"-Ctarget-cpu=native","HOMEBREW_NO_INSTALL_CLEANUP":"1","CARGO_PROFILE_DEV_DEBUG":"0","CARGO_PROFILE_TEST_DEBUG":"0","CARGO_INCREMENTAL":"0"},
         "jobs":jobs
     });
-    if profile == Some(true) {
+    if checks {
+        workflow["name"] = json!("z7");
+        workflow["on"] = json!({"push":{"branches":["native/check"]}});
+        workflow["concurrency"]["group"] = json!("z7-${{ github.ref }}");
+    } else if profile == Some(true) {
         workflow["name"] = json!("z6");
         workflow["on"] = json!({"push":{"branches":["native/arm64"]}});
         workflow["env"]["ZYME_EVIDENCE"] = json!("target/release/examples/evidence");
