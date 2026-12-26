@@ -20,6 +20,8 @@ mod edge;
 mod inspect;
 #[path = "received/matching.rs"]
 mod matching;
+#[path = "received/reuse.rs"]
+mod reuse;
 
 const SPEC: &[u8] = include_bytes!("../../received.json");
 const CODE: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/13"));
@@ -62,6 +64,7 @@ fn envelope(bytes: &[u8]) -> R<Frame<'_>> {
         16 => earn::cost::SPEC,
         17 => edge::SPEC,
         18 => matching::SPEC,
+        19 => reuse::SPEC,
         _ => return Err((27, 0)),
     };
     if head[..4] != ((data.len() + 8) as u32).to_le_bytes()
@@ -311,9 +314,12 @@ impl Reader<'_> {
 
 fn run(input: &[u8], caller: String, bound: bool) -> R<Vec<u8>> {
     let frame = envelope(input)?;
-    if matches!(frame.version, 15..=18) {
+    if matches!(frame.version, 15..=19) {
         if !bound {
             return Err((18, 0));
+        }
+        if frame.version == 19 {
+            return reuse::run(frame, &caller, input);
         }
         if frame.version == 18 {
             return matching::run(frame, &caller);
@@ -426,6 +432,7 @@ mod tests {
             (earn::cost::SPEC, earn::cost::CODE, 5, 4),
             (edge::SPEC, edge::CODE, 4, 5),
             (matching::SPEC, matching::CODE, 9, 6),
+            (reuse::SPEC, reuse::CODE, 11, 9),
         ] {
             let spec: Value = serde_json::from_slice(data).unwrap();
             let packet = agent.request(&json!([19, spec["dag"]])).unwrap();
