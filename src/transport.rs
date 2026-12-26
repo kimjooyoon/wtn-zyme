@@ -117,7 +117,7 @@ pub fn stream(path: &str, mut input: impl BufRead, mut out: impl Write) -> R<()>
     out.flush().map_err(ioerr)
 }
 
-pub fn flow(path: &str, mut input: impl BufRead, mut out: impl Write) -> R<()> {
+pub fn flow(path: &str, image: bool, mut input: impl BufRead, mut out: impl Write) -> R<()> {
     use wtn_zyme::flow::{Flow, Row};
     let mut data = vec![];
     std::fs::File::open(path)
@@ -128,15 +128,21 @@ pub fn flow(path: &str, mut input: impl BufRead, mut out: impl Write) -> R<()> {
     if data.len() >= MAX {
         return Err((4, MAX));
     }
-    let frame: Value = serde_json::from_slice(&data).map_err(|_| (13, 0))?;
-    let [key, package, id] = frame.as_array().ok_or((27, 0))?.as_slice() else {
-        return Err((27, 0));
+    let (flow, id) = if image {
+        Flow::load(&data)?
+    } else {
+        let frame: Value = serde_json::from_slice(&data).map_err(|_| (13, 0))?;
+        let [key, package, id] = frame.as_array().ok_or((27, 0))?.as_slice() else {
+            return Err((27, 0));
+        };
+        let flow = Flow::restore(key, package)?;
+        let id = id
+            .as_u64()
+            .and_then(|x| u8::try_from(x).ok())
+            .ok_or((26, 0))?;
+        (flow, id)
     };
-    let flow = Flow::restore(key, package)?;
-    let id = id
-        .as_u64()
-        .and_then(|x| u8::try_from(x).ok())
-        .ok_or((26, 0))?;
+    drop(data);
     let mut buf = [0u8; 512];
     let width = flow.width();
     let rows = (0..).map_while(|i| {

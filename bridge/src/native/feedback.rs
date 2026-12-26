@@ -4,8 +4,8 @@ use serde_json::{Value, json};
 use wtn_zyme::flow::Flow;
 
 impl Host {
-    pub fn feedback(&mut self, frame: &Value) -> R<Value> {
-        let [_, mode, rev, spec, inputs] = frame.as_array().ok_or((27, 0))?.as_slice() else {
+    pub fn feedback(&mut self, frame: &Value, pinned: Option<&Flow>) -> R<Value> {
+        let [op, mode, rev, spec, inputs] = frame.as_array().ok_or((27, 0))?.as_slice() else {
             return Err((27, 0));
         };
         let mode = match mode.as_u64() {
@@ -13,7 +13,15 @@ impl Host {
             _ => return Err((27, 1)),
         };
         let expected = Revision::deserialize(rev).map_err(|_| (27, 2))?;
-        let flow = Flow::compile(spec)?;
+        let compiled;
+        let flow = match pinned {
+            None if op == 41 => {
+                compiled = Flow::compile(spec)?;
+                &compiled
+            }
+            Some(flow) if op == 40 => flow,
+            _ => return Err((18, 0)),
+        };
         if self.uncertain {
             return Err((21, 0));
         }
@@ -22,53 +30,37 @@ impl Host {
         if revision(&current)? != expected {
             return Err((19, 0));
         }
-        let mut doc = if at == 0 {
-            Ledger::default()
-        } else {
-            store(&self.file).suppose("", "").map_err(|_| (10, 0))?
+        let mut doc = match self.staged.take() {
+            Some((r, doc)) if r == expected => doc,
+            _ if at == 0 => Ledger::default(),
+            _ => store(&self.file).suppose("", "").map_err(|_| (10, 0))?,
         };
         drop(guard);
-        let mut single = Request {
+        let mut req = Request {
             mode,
             expected: Some(expected),
             extended: false,
-            events: vec![[0; 4]],
+            events: vec![],
         };
-        let mut events = vec![];
-        let mut receipts = vec![];
-        let mut debit = 0;
-        let mut count = 0;
+        let mut batch = Batch::default();
         let result = flow.drive(inputs, |evt| {
-            let i = events.len();
-            single.events[0] = evt;
-            self.scope.authorize(&single).map_err(|(c, _)| (c, i))?;
-            let r = if evt[0] <= 1 {
-                row(&doc, evt, false)
-            } else if valid(evt, false)
-                && let Some(entry) = line(&doc, evt)
-                && doc.add(at, &entry).is_ok()
-            {
-                count += 1;
-                debit += evt[3];
-                if debit > self.scope.remaining || count > self.scope.writes {
-                    return Err((18, i));
-                }
-                at += entry.len() as u64 + 1;
-                row(&doc, evt, false)
-            } else {
-                [0; 11]
-            };
-            events.push(evt);
-            receipts.push(r);
+            let i = req.events.len();
+            if valid(evt, false) {
+                self.scope.permit(evt, mode, i)?;
+            }
+            req.events.push(evt);
+            batch.push(&mut doc, evt, false, &self.scope, &mut at)?;
+            let r = batch.observe(&doc, &req, i);
+            batch.preview.push(r);
             Ok(r)
         })?;
-        single.events = events;
-        let mut reply = self.execute(single)?;
-        if reply.6 != receipts || reply.4 != debit || reply.5 != count {
-            self.uncertain = true;
-            return Err((21, 0));
-        }
-        if spec[4] == 2 {
+        doc.settle();
+        let mut reply = if mode == 1 || batch.count == 0 {
+            self.response(mode, expected, batch.debit, batch.count, batch.preview)
+        } else {
+            self.finish(&req, batch, doc, &current)?
+        };
+        if flow.view() == 2 {
             reply.6.clear()
         }
         Ok(json!([

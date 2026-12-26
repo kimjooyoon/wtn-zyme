@@ -165,3 +165,56 @@ fn mixed_audit() {
         }
     }
 }
+
+#[test]
+fn projected_history() {
+    use lines::Text;
+    use projection::{Projection, decode};
+    for line in [
+        "",
+        "season",
+        "deposit a000 1",
+        "grant a1 0",
+        "deposit a65536 1",
+        "pay a1 a1 2",
+        "cancel c01 a1",
+        "offer c1 a3 2 x",
+        "deposit  a1 2",
+        "deposit a0 1000000001",
+        "deposit a0 +1",
+        "pay a1 a2 3 ",
+    ] {
+        assert!(decode(line).is_none(), "{line}");
+    }
+    let mut doc = Ledger::default();
+    let mut projection = Projection::new(Text::Memory(String::new()));
+    let mut offset = 0;
+    for i in 0..512u64 {
+        let a = i * 40503 % 65536;
+        let b = 65535 - a;
+        let c = i * 5391 % 65536;
+        for cmd in [
+            format!("deposit a{a} 100"),
+            format!("grant a{a} 20"),
+            format!("offer c{c} a{a} 40"),
+            format!("cancel c{c} a{b}"),
+            format!("withdraw a{a} 100"),
+            format!("pay a{a} a{b} 50"),
+            format!("cancel c{c} a{a}"),
+            format!("cancel c{c} a{a}"),
+            format!("withdraw a{b} 20"),
+        ] {
+            let ok = projection.check(&cmd).is_ok();
+            let expected = doc.add(offset, &cmd).is_ok();
+            assert_eq!(expected, ok, "{cmd}");
+            assert_eq!(expected, projection.add(offset, &cmd).is_ok());
+            if ok {
+                offset += cmd.len() as u64 + 1
+            }
+            for id in [a, b] {
+                let p = purse(&doc, id);
+                assert_eq!(projection.book.balance(id as u16), [p.free, p.earned]);
+            }
+        }
+    }
+}

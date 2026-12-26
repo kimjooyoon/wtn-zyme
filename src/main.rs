@@ -47,7 +47,9 @@ fn run() -> Result<(), Fault> {
         [mode] if matches!(mode.as_str(), "14" | "15") => {
             return transport::serve(mode == "15", true, None, stdin, out);
         }
-        [mode, path] if mode == "13" => return transport::flow(path, stdin, out),
+        [mode, path] if mode == "13" || mode == "16" => {
+            return transport::flow(path, mode == "16", stdin, out);
+        }
         [mode] if mode == "11" => {
             let p = compile(&input(stdin)?)?;
             out.write_all(p.obligation(&p.wasm()?)?.as_bytes())

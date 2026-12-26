@@ -1,3 +1,4 @@
+mod image;
 use crate::{
     Op, Plan, R,
     book::{Book, Event, MAX_EVENTS, Receipt},
@@ -32,14 +33,23 @@ impl Flow {
         Self::build(&bank, spec).map(|(f, _)| f)
     }
     pub fn restore(key: &Value, package: &Value) -> R<Self> {
-        let [ver, width, seed, mask, view, pin, bundle] = array(package, 0)? else {
+        let [_, _, _, _, _, pin, bundle] = array(package, 0)? else {
             return Err((27, 0));
         };
         if *key != hash(package) {
             return Err((31, 0));
         }
         let (bank, _) = Bank::default().verify(pin, bundle)?;
-        let (f, again) = Self::build(&bank, &json!([ver, width, seed, mask, view, bundle[1]]))?;
+        Self::registered(&bank, key, package)
+    }
+    pub(super) fn registered(bank: &Bank, key: &Value, package: &Value) -> R<Self> {
+        let [ver, width, seed, mask, view, _, bundle] = array(package, 0)? else {
+            return Err((27, 0));
+        };
+        if *key != hash(package) {
+            return Err((31, 0));
+        }
+        let (f, again) = Self::build(bank, &json!([ver, width, seed, mask, view, bundle[1]]))?;
         if again != *package {
             return Err((31, 0));
         }
@@ -62,8 +72,13 @@ impl Flow {
             return Err((27, 0));
         }
         let seed = numbers(seed, count)?;
-        let p = bank.product(job)?;
-        let plan = p.plan;
+        let plan = bank.product(job)?.plan;
+        let bundle = bank.pack(job)?;
+        let packet = json!([1, width, seed, mask, view, bundle[1], bundle[2]]);
+        Ok((Self::lower(width, seed, mask, view, plan)?, packet))
+    }
+    fn lower(width: usize, seed: Vec<u64>, mask: u8, view: u8, plan: Plan) -> R<Self> {
+        let count = seed.len();
         let roots = &plan.graph.roots;
         let prefix = width + count;
         let feedback = if mask == 0 {
@@ -92,19 +107,17 @@ impl Flow {
                 .iter()
                 .enumerate()
                 .all(|(i, r)| code[r[1]] == Op(10, i as u64, 0));
-        let bundle = bank.pack(job)?;
-        let packet = json!([1, width, seed, mask, view, bundle[1], bundle[2]]);
-        Ok((
-            Self {
-                width,
-                seed,
-                mask,
-                view,
-                plan,
-                direct,
-            },
-            packet,
-        ))
+        Ok(Self {
+            width,
+            seed,
+            mask,
+            view,
+            plan,
+            direct,
+        })
+    }
+    pub fn view(&self) -> u8 {
+        self.view
     }
     pub fn width(&self) -> usize {
         self.width
@@ -117,7 +130,7 @@ impl Flow {
         if self.view % 2 == 1 && self.mask & !12 == 0 {
             ids.push(4)
         }
-        ids.push(5);
+        ids.extend([5, 6, 7]);
         ids
     }
     pub fn select(&self) -> u8 {
@@ -138,13 +151,15 @@ impl Flow {
             return Err((26, variant as usize));
         }
         match variant {
-            0 => self.evaluate::<64, _, _, _>(rows, emit, false, false, None),
-            1 => self.evaluate::<8, _, _, _>(rows, emit, true, false, None),
-            2 => self.evaluate::<64, _, _, _>(rows, emit, true, false, None),
-            3 => self.evaluate::<256, _, _, _>(rows, emit, true, false, None),
+            0 => self.evaluate::<64, false, _, _, _>(rows, emit, false, false, None),
+            1 => self.evaluate::<8, false, _, _, _>(rows, emit, true, false, None),
+            2 => self.evaluate::<64, false, _, _, _>(rows, emit, true, false, None),
+            3 => self.evaluate::<256, false, _, _, _>(rows, emit, true, false, None),
             4 if self.direct => self.credits(rows, emit),
-            4 => self.evaluate::<64, _, _, _>(rows, emit, true, true, None),
-            5 => self.evaluate::<0, _, _, _>(rows, emit, true, false, None),
+            4 => self.evaluate::<64, false, _, _, _>(rows, emit, true, true, None),
+            5 => self.evaluate::<0, false, _, _, _>(rows, emit, true, false, None),
+            6 => self.evaluate::<64, true, _, _, _>(rows, emit, true, false, None),
+            7 => self.evaluate::<0, true, _, _, _>(rows, emit, true, false, None),
             _ => Err((26, 0)),
         }
     }
@@ -194,7 +209,7 @@ impl Flow {
         if self.mask == 0 || !self.view.is_multiple_of(2) {
             return Err((26, 4));
         }
-        self.evaluate::<64, _, _, _>(
+        self.evaluate::<64, false, _, _, _>(
             self.input(rows)?.iter().map(Ok),
             |_, _, _| Ok(()),
             true,
@@ -202,7 +217,7 @@ impl Flow {
             Some(&mut step),
         )
     }
-    fn evaluate<const N: usize, I, F, T: AsRef<[u64]>>(
+    fn evaluate<const N: usize, const COMPACT: bool, I, F, T: AsRef<[u64]>>(
         &self,
         rows: I,
         mut emit: F,
@@ -220,7 +235,7 @@ impl Flow {
         } else {
             Some(self.plan.kernel()?)
         };
-        let mut book = Book::<N>::default();
+        let mut book = Book::<N, COMPACT>::default();
         let mut total = 0;
         let mut state = self.seed.clone();
         let mut last = vec![];
@@ -381,8 +396,18 @@ impl Flow {
         let (f, _) = Self::build(bank, spec)?;
         f.output(f.select(), rows)
     }
-    pub(super) fn apply(key: &Value, package: &Value, id: &Value, rows: &Value) -> R<Value> {
-        Self::restore(key, package)?.output(byte(id, 3)?, rows)
+    pub(super) fn apply(
+        bank: Option<&Bank>,
+        key: &Value,
+        package: &Value,
+        id: &Value,
+        rows: &Value,
+    ) -> R<Value> {
+        let flow = match bank {
+            Some(b) => Self::registered(b, key, package)?,
+            None => Self::restore(key, package)?,
+        };
+        flow.output(byte(id, 3)?, rows)
     }
 }
 

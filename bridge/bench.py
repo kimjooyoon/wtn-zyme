@@ -10,6 +10,9 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 from time import perf_counter_ns
+from selector import select
+sys.path.insert(0, "bindings")
+from zyme import Channel
 
 
 def workload(n):
@@ -60,7 +63,7 @@ def run(n, repeats):
     for trial in range(repeats):
         with TemporaryDirectory() as d:
             root = Path(d)
-            directories = {name: root / name for name in ("wtn", "bridge", "compiled", "block")}
+            directories = {name: root / name for name in ("wtn", "bridge", "compiled", "block", "project")}
             for path in directories.values():
                 path.mkdir()
             tasks = [
@@ -68,16 +71,18 @@ def run(n, repeats):
                 ("bridge.3", argv(directories["bridge"]), add),
                 ("bridge.3.kernel", argv(directories["compiled"]), compiled),
                 ("bridge.4", compact(directories["block"]), stream),
+                ("bridge.6", compact(directories["project"], project=True), stream),
                 ("zyme.38", [ZYME, "0"], pure),
                 ("wtn.snapshot", [WTN, directories["wtn"], "snapshot", "-"], text),
                 ("bridge.0", argv(directories["bridge"], None), read),
                 ("bridge.5", [BRIDGE,"5",directories["block"]], ids),
+                ("bridge.7", [BRIDGE, "7", directories["project"]], ids),
             ]
-            j = trial % 5
-            reads = tasks[5:]
+            j = trial % 6
+            reads = tasks[6:]
             if trial % 2:
                 reads.reverse()
-            tasks = tasks[j:5] + tasks[:j] + reads
+            tasks = tasks[j:6] + tasks[:j] + reads
             env = environment(root)
             out = {key: measure(timings, key, args, packet, env) for key, args, packet in tasks}
             assert all(ledger(path).read_bytes() == data for path in directories.values())
@@ -97,12 +102,14 @@ def run(n, repeats):
             assert out["bridge.4"][:32] == bytes(revision)
             assert list(unpack("<4Q", out["bridge.4"][32:])) == native[2:6]
             assert out["bridge.5"] == bytes(revision) + b"".join(pack("<2Q", *r[1:3]) for r in answers[-1])
+            assert out["bridge.6"] == out["bridge.4"]
+            assert out["bridge.7"] == out["bridge.5"]
             snapshots = out["wtn.snapshot"].splitlines()
             assert len(snapshots) == n
             for query, line, row in zip(queries, snapshots, answers[-1]):
                 result = json.loads(line)
                 assert result["who"] == f"a{query[1]}" and row[0:3] == [1, *balance(result)]
-    return {
+    report = {
         "n": n,
         "repeats": repeats,
         "bytes": len(data),
@@ -113,6 +120,29 @@ def run(n, repeats):
         "peak_rss_bytes": {key: int(median(v)) for key, v in peaks.items()},
         "samples_rss": peaks,
     }
+
+    with Channel(ZYME) as c:
+        report["route"] = select(c, report)
+    write, read = (r[0] for r in report["route"])
+    with TemporaryDirectory() as d:
+        root = Path(d)
+        reference, winner = root / "reference", root / "winner"
+        reference.mkdir()
+        winner.mkdir()
+        check = [[2, 65535, 0, 17], [3, 65535, 0, 33], [7, 65535, 0, 40], *workload(1025)]
+        expected = commands(statements(check))
+        assert json.loads(subprocess.check_output([WTN, reference, "add", "-"], input=expected,
+                           env=environment(root))) == {"added": len(check)}
+        response = subprocess.check_output(compact(winner, project=write == 6), input=block(check, code))
+        assert ledger(winner).read_bytes() == ledger(reference).read_bytes() == expected
+        assert sha256(expected).digest() == response[:32]
+        actors = [65535, 65534, *range(64)]
+        asks = commands(f"balance a{a}" for a in actors)
+        snap = subprocess.check_output([WTN, reference, "snapshot", "-"], input=asks, env=environment(root))
+        reply = subprocess.check_output([BRIDGE, str(read), winner], input=balances([[0, i] for i in actors]))
+        assert reply == response[:32] + b"".join(pack("<2Q", *balance(json.loads(r))) for r in snap.splitlines())
+        report["holdout"] = [len(check), len(actors), sha256(expected).hexdigest(), sha256(reply).hexdigest()]
+    return report
 
 
 if __name__ == "__main__":

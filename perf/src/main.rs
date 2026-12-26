@@ -49,7 +49,18 @@ fn event(k: u64, i: u64, salt: u64) -> Event {
     let n = 10 + ((i + salt) * 1117) % 127;
     match k {
         0 => [2 + (i & 1), id(i), 0, n],
-        1 => match i & 7 {
+        3 => {
+            let a = (i / 6 + salt) % 64;
+            match i % 6 {
+                0 => [2, a, 0, 100],
+                1 => [3, a, 0, 3],
+                2 => [5, a, i / 6, 50],
+                3 => [6, a, i / 6, 0],
+                4 => [7, a, (a + 1) % 64, 21],
+                _ => [4, a, 0, 10],
+            }
+        }
+        1 | 2 => match i & 7 {
             0 => [2, a, 0, 500 + n],
             1 => [3, a, 0, 21],
             2 => [5, a, q, 42 + n],
@@ -86,7 +97,7 @@ fn original(k: u64, rows: impl Iterator<Item = Event>, mut emit: impl FnMut(&[u6
             doc.add(offset, &line).unwrap();
             offset += line.len() as u64 + 1;
         }
-        if k == 0 {
+        if matches!(k, 0 | 2) {
             let v = audit(&doc, "").unwrap();
             let p = &v["places"];
             emit(&[
@@ -137,13 +148,17 @@ fn original(k: u64, rows: impl Iterator<Item = Event>, mut emit: impl FnMut(&[u6
     }
 }
 fn main() {
-    let [k, backend, n, seed, dump]: [u64; 5] = std::env::args()
-        .skip(1)
+    let mut args = std::env::args().skip(1);
+    let [k, backend, n, seed, dump]: [u64; 5] = args
+        .by_ref()
+        .take(5)
         .map(|s| s.parse().unwrap())
         .collect::<Vec<_>>()
         .try_into()
         .unwrap();
-    assert!(k < 2 && (1..=65536).contains(&n) && seed <= 65535 && backend <= 6);
+    let image = args.next();
+    assert!(args.next().is_none() && (image.is_none() || backend > 0));
+    assert!(k < 4 && (1..=65536).contains(&n) && seed <= 65535 && backend <= 8);
     let mut stdout = io::BufWriter::new(io::stdout().lock());
     let mut digest = 0u64;
     let mut count = 0;
@@ -159,8 +174,15 @@ fn main() {
     let base = meter::reset();
     let start = Instant::now();
     let plan = (backend > 0).then(|| {
+        if let Some(path) = &image {
+            let (flow, variant) = Flow::load(&std::fs::read(path).unwrap()).unwrap();
+            assert_eq!(variant as u64 + 1, backend);
+            return flow;
+        }
         let spec = [
             include_str!("../../streams/0.json"),
+            include_str!("../../streams/1.json"),
+            include_str!("../../streams/5.json"),
             include_str!("../../streams/1.json"),
         ][k as usize];
         Flow::compile(&serde_json::from_str(spec).unwrap()).unwrap()

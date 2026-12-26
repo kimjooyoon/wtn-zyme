@@ -17,6 +17,32 @@ impl Claim {
         [self.free as u64, self.earned as u64]
     }
 }
+struct Delta {
+    actor: Purse,
+    target: Purse,
+    claim: Claim,
+    fees: Purse,
+    withdrawn: u64,
+    held: u64,
+    issued: u64,
+}
+impl Delta {
+    fn receipt(&self) -> Receipt {
+        [
+            1,
+            self.actor[0],
+            self.actor[1],
+            self.claim.phase as u64,
+            self.claim.free as u64,
+            self.claim.earned as u64,
+            self.target[0],
+            self.target[1],
+            self.fees[0],
+            self.fees[1],
+            self.withdrawn,
+        ]
+    }
+}
 struct Pages<T, const N: usize>(Vec<Option<Box<[T; N]>>>, Vec<u16>, Vec<T>);
 impl<T: Copy + Default, const N: usize> Pages<T, N> {
     fn empty() -> Self {
@@ -72,8 +98,41 @@ impl<T: Copy + Default, const N: usize> Pages<T, N> {
     }
 }
 
-pub struct Book<const N: usize = 64> {
+#[derive(Default)]
+struct Retired {
+    prefix: usize,
+    bits: Vec<u64>,
+    pending: Option<(usize, Claim)>,
+}
+impl Retired {
+    fn contains(&self, id: usize) -> bool {
+        id < self.prefix
+            || self
+                .bits
+                .get(id / 64)
+                .is_some_and(|x| x & (1 << (id % 64)) != 0)
+    }
+    fn insert(&mut self, id: usize) {
+        if self.pending.is_some_and(|(key, _)| key == id) {
+            self.pending = None
+        }
+        if id == self.prefix {
+            self.prefix += 1;
+            while self.contains(self.prefix) {
+                self.prefix += 1
+            }
+        } else {
+            if self.bits.len() <= id / 64 {
+                self.bits.resize(id / 64 + 1, 0)
+            }
+            self.bits[id / 64] |= 1 << (id % 64)
+        }
+    }
+}
+pub struct Book<const N: usize = 64, const COMPACT: bool = false> {
+    retired: Retired,
     accounts: Pages<Purse, N>,
+    narrow: Pages<[u32; 2], N>,
     claims: Pages<Claim, N>,
     fees: Purse,
     withdrawn: u64,
@@ -81,11 +140,13 @@ pub struct Book<const N: usize = 64> {
     held: u64,
     cursor: usize,
 }
-impl<const N: usize> Default for Book<N> {
+impl<const N: usize, const COMPACT: bool> Default for Book<N, COMPACT> {
     fn default() -> Self {
         const { assert!(N <= 1024) }
         Self {
+            retired: Retired::default(),
             accounts: Pages::empty(),
+            narrow: Pages::empty(),
             claims: Pages::empty(),
             fees: [0, 0],
             withdrawn: 0,
@@ -108,7 +169,58 @@ fn add(to: &mut Purse, p: Purse) {
     to[1] += p[1]
 }
 
-impl<const N: usize> Book<N> {
+impl<const N: usize, const COMPACT: bool> Book<N, COMPACT> {
+    pub fn len(&self) -> usize {
+        self.cursor
+    }
+    pub fn is_empty(&self) -> bool {
+        self.cursor == 0
+    }
+    pub fn balance(&self, who: u16) -> [u64; 2] {
+        if COMPACT {
+            let small = self.narrow.get(who as usize);
+            if small != [u32::MAX; 2] {
+                return small.map(u64::from);
+            }
+        }
+        self.accounts.get(who as usize)
+    }
+    fn put_balance(&mut self, who: usize, p: Purse) {
+        if COMPACT {
+            if p[0] < u32::MAX as u64 && p[1] < u32::MAX as u64 {
+                self.narrow.put(who, p.map(|x| x as u32));
+                return;
+            }
+            self.narrow.put(who, [u32::MAX; 2]);
+        }
+        self.accounts.put(who, p)
+    }
+    fn claim(&self, id: usize) -> Claim {
+        if COMPACT {
+            if self.retired.contains(id) {
+                return Claim {
+                    phase: 2,
+                    ..Claim::default()
+                };
+            }
+            if let Some((key, c)) = self.retired.pending
+                && key == id
+            {
+                return c;
+            }
+        }
+        self.claims.get(id)
+    }
+    fn save(&mut self, id: usize, value: Claim) {
+        if !COMPACT {
+            self.claims.put(id, value)
+        } else if value.phase == 2 {
+            self.retired.insert(id)
+        } else if let Some((old, c)) = self.retired.pending.replace((id, value)) {
+            self.claims.put(old, c)
+        }
+    }
+
     pub fn audit(&self, ok: u64) -> [u64; 8] {
         let fees = self.fees[0] + self.fees[1];
         let people = self.issued - self.withdrawn - fees - self.held;
@@ -124,85 +236,100 @@ impl<const N: usize> Book<N> {
         ]
     }
     pub fn memory(&self) -> usize {
-        std::mem::size_of::<Self>() + self.accounts.footprint() + self.claims.footprint()
+        std::mem::size_of::<Self>()
+            + self.accounts.footprint()
+            + self.narrow.footprint()
+            + self.claims.footprint()
+            + 8 * self.retired.bits.capacity()
     }
     pub fn apply(&mut self, event: Event) -> R<Receipt> {
         if self.cursor >= MAX_EVENTS {
             return Err((4, self.cursor));
         }
         self.cursor += 1;
-        Ok(self.transact(event).unwrap_or_default())
+        let Some(d) = self.prepare(event) else {
+            return Ok([0; 11]);
+        };
+        let [op, who, arg, _] = event;
+        if op >= 2 {
+            self.put_balance(who as usize, d.actor);
+            match op {
+                5 | 6 => self.save(arg as usize, d.claim),
+                7 => self.put_balance(arg as usize, d.target),
+                _ => (),
+            }
+            self.fees = d.fees;
+            self.issued = d.issued;
+            self.held = d.held;
+            self.withdrawn = d.withdrawn;
+        }
+        Ok(d.receipt())
     }
-    fn transact(&mut self, [op, who, arg, n]: Event) -> Option<Receipt> {
+    pub fn accepts(&self, event: Event) -> bool {
+        self.cursor < MAX_EVENTS && self.prepare(event).is_some()
+    }
+    fn prepare(&self, [op, who, arg, n]: Event) -> Option<Delta> {
+        let (mut fees, mut held, mut issued, mut withdrawn) =
+            (self.fees, self.held, self.issued, self.withdrawn);
         if who > 65535 || arg > 65535 || n > 1_000_000_000 {
             return None;
         }
-        let (a, b) = (who as usize, arg as usize);
-        let mut p = self.accounts.get(a);
+        let b = arg as usize;
+        let mut p = self.balance(who as u16);
         let mut q = [0, 0];
         let mut claim = Claim::default();
         match op {
             0 if arg == 0 && n == 0 => (),
-            1 if n == 0 => claim = self.claims.get(b),
+            1 if n == 0 => claim = self.claim(b),
             2 | 3 if arg == 0 && n > 0 => {
                 p[usize::from(op == 2)] += n;
-                self.issued += n
+                issued += n
             }
             4 if arg == 0 && n > 0 => {
                 p[1] = p[1].checked_sub(n)?;
-                self.withdrawn += n;
+                withdrawn += n;
             }
-            5 if n >= 2 && self.claims.get(b).phase == 0 => {
+            5 if n >= 2 && self.claim(b).phase == 0 => {
                 let [free, earned] = take(&mut p, n)?;
-                self.held += n;
+                held += n;
                 claim = Claim {
                     owner: who as u16,
                     phase: 1,
                     free: free as u32,
                     earned: earned as u32,
                 };
-                self.claims.put(b, claim);
             }
             6 if n == 0 => {
-                let old = self.claims.get(b);
+                let old = self.claim(b);
                 if old.phase != 1 || old.owner as u64 != who {
                     return None;
                 }
                 add(&mut p, old.reward());
-                self.held -= old.free as u64 + old.earned as u64;
+                held -= old.free as u64 + old.earned as u64;
                 claim = Claim {
                     phase: 2,
                     owner: old.owner,
                     ..Claim::default()
                 };
-                self.claims.put(b, claim);
             }
             7 if n >= 2 && who != arg => {
                 let mut paid = take(&mut p, n)?;
                 let fee = take(&mut paid, n.div_ceil(20))?;
-                q = self.accounts.get(b);
+                q = self.balance(arg as u16);
                 add(&mut q, paid);
-                add(&mut self.fees, fee);
-                self.accounts.put(b, q);
+                add(&mut fees, fee);
             }
             _ => return None,
         }
-        if op >= 2 {
-            self.accounts.put(a, p)
-        }
-        Some([
-            1,
-            p[0],
-            p[1],
-            claim.phase as u64,
-            claim.free as u64,
-            claim.earned as u64,
-            q[0],
-            q[1],
-            self.fees[0],
-            self.fees[1],
-            self.withdrawn,
-        ])
+        Some(Delta {
+            actor: p,
+            target: q,
+            claim,
+            fees,
+            held,
+            issued,
+            withdrawn,
+        })
     }
 }
 
@@ -214,12 +341,12 @@ pub(crate) fn event(row: &Value, index: usize) -> R<Event> {
     }
     Ok(evt)
 }
-pub(super) fn run(events: &Value) -> R<Value> {
+pub(super) fn run<const N: usize, const COMPACT: bool>(events: &Value) -> R<Value> {
     let rows = events.as_array().ok_or((27, 1))?;
     if !(1..=MAX_EVENTS).contains(&rows.len()) {
         return Err((4, rows.len()));
     }
-    let mut book = Book::<64>::default();
+    let mut book = Book::<N, COMPACT>::default();
     let mut out = Vec::with_capacity(rows.len());
     for (idx, row) in rows.iter().enumerate() {
         out.push(json!(book.apply(event(row, idx)?)?));

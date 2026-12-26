@@ -42,9 +42,11 @@
   "assets":{"proofs":["conservation","trace_conservation","empty_conservation","issued_bound","audit"],"domain":[0,65535],"free":"liquid.free+escrow.free+fees.free=accepted_grants","earned":"liquid.earned+escrow.earned+fees.earned+withdrawn=accepted_deposits","issued_max":65536000000000},
   "projection":{"proof":"projection_empty","ops":[2,3],"output":"audit[]","initial":"empty"},
   "commit":{"source":"Commit.lean","mode":4,"revision":"log_identity","assumptions":["atomic_serial_append","authorization_predicate","exact_version_equality","book_subset"],"proofs":["reject_batch","invalid_batch","committed","revision_once","committed_assets","snapshot_read"]},
+  "compact":{"source":"Compact.lean","model":["observation_equivalence_after_retirement","narrow_balance_sentinel_roundtrip","prefix_bitmap_membership"],"proofs":["retirement_sound","compact_empty","unpack_pack","mark_prefix","mark_gap"]},
+  "incremental":{"source":"Incremental.lean","ops":[0,1,2,3,4,5,6,7],"initial":"empty","output":"audit[]","proofs":["total_increment","held_increment","cached_audit","incremental_sound","incremental_empty"]},
   "bounds":["fits_trace","claim_width","account_safe","reserve_safe","frame_safe"],
   "instances":{"proof":"certify","reduction":"decide +kernel","source":"rust_rows","rejected":"one_mutation_per_column","storage":"target/ledger.*/Instances.lean","retain":false}
  },
- "differential":{"rust":"src/book.rs","lean":"proof/ledger/Book.lean","frame":38,"comparison":"all_columns_all_rows","coverage":["all_ops_both_statuses","fee_boundaries","u64_max","invalid_ranges","missing","replay","sparse_ids","mixed_traces","65536_events","frame_reset"]},
- "unproved":["rust_source_refinement","rust_storage","cursor","cached_counters","transport","malformed_json","external_ledger","concurrency","persistence"]
+ "differential":{"rust":"src/book.rs","lean":"proof/ledger/Book.lean","frame":38,"additional":[[38,6,"events"],[38,7,"events"]],"comparison":"all_columns_all_rows","coverage":["all_ops_both_statuses","fee_boundaries","u64_max","invalid_ranges","missing","replay","sparse_ids","mixed_traces","65536_events","frame_reset"]},
+ "unproved":["rust_source_refinement","rust_storage","cursor","rust_counter_implementation","transport","malformed_json","external_ledger","concurrency","persistence"]
 }

@@ -280,12 +280,12 @@ def filesystem(root):
     assert original.read_bytes() == b"deposit a0 123\n"
 
 
-def binary(root):
+def binary(root, projected=False):
     source = program()
     events = [[2, 0, 0, 90], [3, 0, 0, 20], [5, 0, 8, 22], [6, 0, 8, 0], [7, 0, 1, 21], [4, 0, 0, 4]]
     data = block(events, source)
-    b = compact(root)
-    cmd = [BRIDGE, "5", root]
+    b = compact(root, project=projected)
+    cmd = [BRIDGE, "7" if projected else "5", root]
 
     def reject(args, packet, expected):
         before = ledger(root).read_bytes() if ledger(root).exists() else b""
@@ -295,8 +295,8 @@ def binary(root):
 
     reject(b, data[:-1], 9)
     reject(b, data + b"x", 13)
-    reject(compact(root, (4, *ALL[1:])), data, 18)
-    reject(compact(root, (*ALL[:-3], 10, 1000, 1000)), data, 18)
+    reject(compact(root, (4, *ALL[1:]), projected), data, 18)
+    reject(compact(root, (*ALL[:-3], 10, 1000, 1000), projected), data, 18)
     reject(b, block([[2, 0, 0, 7], [4, 0, 0, 8]], source), 7)
     reject(b, block([[5, 1, 2, 5], [6, 0, 2, 0]], source), 18)
     reject(b, block([[2, 0, 0, 0]], source), 27)
@@ -315,12 +315,27 @@ def binary(root):
     return [11, len(events) + 1, len(reads)]
 
 
+def projected(root):
+    result = binary(root, True)
+    assert json.loads(wtn(root, "add", ["season", "deposit alias 11", "pay alias a0 9"])) == {"added": 3}
+    ids = balances([[0, i, 0, 0] for i in [0, 1, 7, 65535]])
+    read = lambda mode: subprocess.check_output([BRIDGE, mode, root], input=ids)
+    before = read("5")
+    assert before == read("7")
+    cmd = compact(root, project=True)
+    batch = block([[2, 7, 0, 41]], program(), before[:32])
+    rev = subprocess.check_output(cmd, input=batch)[:32]
+    assert read("5") == read("7") and rev == sha256(ledger(root).read_bytes()).digest()
+    assert snapshot(root, ["balance a7"])[0]["has"] == 41
+    return result
+
+
 def main():
     source = program()
     with TemporaryDirectory() as d:
         root = Path(d)
         report = compare(root, source)
-        for test in (authority, extension, race, decisions, malformed, filesystem, binary):
+        for test in (authority, extension, race, decisions, malformed, filesystem, binary, projected):
             directory = root / test.__name__
             directory.mkdir()
             result = test(directory, source) if test in (authority, malformed) else test(directory)

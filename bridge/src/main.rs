@@ -18,7 +18,13 @@ type R<T> = Result<T, wtn_zyme::Fault>;
 const PROTOCOL: &str = include_str!("../protocol.json");
 const LIMIT: u64 = 1 << 24;
 
-fn serve(host: &mut Host, mut input: impl BufRead, mut out: impl Write) -> io::Result<()> {
+fn serve(
+    host: &mut Host,
+    pin: Option<&str>,
+    mut input: impl BufRead,
+    mut out: impl Write,
+) -> io::Result<()> {
+    let mut active = None;
     let mut buf = vec![];
     loop {
         buf.clear();
@@ -36,15 +42,36 @@ fn serve(host: &mut Host, mut input: impl BufRead, mut out: impl Write) -> io::R
                 &mut out,
                 &(255, 5, serde_json::from_str::<Value>(PROTOCOL)?),
             )?;
-        } else if let Ok(v) = &frame
-            && v[0] == 41
-        {
-            match host.feedback(v) {
+        } else if pin.is_none() && !matches!(&frame,Ok(v) if v[0]==41) {
+            match frame.and_then(Request::parse).and_then(|r| host.execute(r)) {
                 Ok(v) => serde_json::to_writer(&mut out, &v)?,
                 Err((code, i)) => serde_json::to_writer(&mut out, &(-1, code, i))?,
             }
         } else {
-            match frame.and_then(Request::parse).and_then(|r| host.execute(r)) {
+            let answer = frame.and_then(|v| {
+                if let Some(pin) = pin {
+                    if v[0] == 49 && active.is_none() {
+                        let flow = wtn_zyme::Agent::pinned_flow(pin, &v)?;
+                        let key = v[1].clone();
+                        active = Some((key.clone(), flow));
+                        return Ok(serde_json::json!([49, key, pin]));
+                    }
+                    if v[0] == 40
+                        && let Some((key, flow)) = &active
+                        && *key == v[3]
+                    {
+                        return host.feedback(&v, Some(flow));
+                    }
+                    if v != serde_json::json!([0]) {
+                        return Err((18, 0));
+                    }
+                } else if v[0] == 41 {
+                    return host.feedback(&v, None);
+                }
+                let reply = host.execute(Request::parse(v)?)?;
+                Ok(serde_json::json!(reply))
+            });
+            match answer {
                 Ok(v) => serde_json::to_writer(&mut out, &v)?,
                 Err((code, i)) => serde_json::to_writer(&mut out, &(-1, code, i))?,
             }
@@ -59,23 +86,41 @@ fn run() -> R<()> {
     let [mode, dir, rest @ ..] = opts.as_slice() else {
         return Err((27, 0));
     };
+    let (pin, rest) = match (mode.as_str(), rest) {
+        ("10", [key, scope @ ..])
+            if key.len() == 64 && key.bytes().all(|b| b.is_ascii_hexdigit()) =>
+        {
+            (Some(key.as_str()), scope)
+        }
+        ("10", _) => return Err((27, 2)),
+        _ => (None, rest),
+    };
     let scope = Scope::parse(
         match mode.as_str() {
-            "4" => "3",
-            "5" => "0",
+            "4" | "6" | "10" => "3",
+            "5" | "7" => "0",
             s => s,
         },
         rest,
     )?;
     let mut host = Host::open(Path::new(dir), scope)?;
-    if mode == "4" {
-        return host.block(io::stdin().lock(), io::BufWriter::new(io::stdout().lock()));
+    if matches!(mode.as_str(), "4" | "6") {
+        return host.block(
+            mode == "6",
+            io::stdin().lock(),
+            io::BufWriter::new(io::stdout().lock()),
+        );
     }
-    if mode == "5" {
-        return host.balances(io::stdin().lock(), io::BufWriter::new(io::stdout().lock()));
+    if matches!(mode.as_str(), "5" | "7") {
+        return host.balances(
+            mode == "7",
+            io::stdin().lock(),
+            io::BufWriter::new(io::stdout().lock()),
+        );
     }
     serve(
         &mut host,
+        pin,
         io::stdin().lock(),
         io::BufWriter::new(io::stdout().lock()),
     )

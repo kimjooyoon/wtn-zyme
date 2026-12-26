@@ -84,8 +84,8 @@ def block(events, code, revision=EMPTY):
     return header + b"".join(pack("<5Q", *r) for r in split(events))
 
 
-def compact(directory, scope=ALL):
-    return [BRIDGE, "4", directory, *map(str, scope)]
+def compact(directory, scope=ALL, project=False):
+    return [BRIDGE, "6" if project else "4", directory, *map(str, scope)]
 
 
 def balances(queries):

@@ -14,10 +14,10 @@ def encode(x):
 
 
 @contextmanager
-def channel(*args):
+def channel(*args, variant=None):
     with subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as p:
         def ask(events):
-            p.stdin.write(encode([38, events]) + "\n")
+            p.stdin.write(encode([38, events] if variant is None else [38, variant, events]) + "\n")
             p.stdin.flush()
             return json.loads(p.stdout.readline())
 
@@ -89,8 +89,10 @@ def declarations(f, i, events, rows):
 def compare(binary, lean, log):
     stats = dict(frames=0, events=0, ok=0, failed=0, kernel_frames=0, kernel_events=0, rejected=0)
     covered = set()
-    with channel(binary, "0") as rust, channel(*lean, "-R", "proof/ledger", "--run",
-            "proof/ledger/Check.lean") as model, log.open("w", encoding="utf-8") as f:
+    with (channel(binary, "0") as rust, channel(binary, "0", variant=6) as small,
+          channel(binary, "0", variant=7) as indexed,
+          channel(*lean, "-R", "proof/ledger", "--run", "proof/ledger/Check.lean") as model,
+          log.open("w", encoding="utf-8") as f):
         f.write("import Frame\nopen Book\n")
         for kernel, traces in [(True, examples()), (False, extended())]:
             for events in traces:
@@ -99,6 +101,9 @@ def compare(binary, lean, log):
                 expected = model(events)
                 if actual[0] != 38 or expected[0] != 38 or len(actual) != 2 or len(expected) != 2:
                     raise AssertionError(encode([i, actual[0], expected[0]]))
+                for variant, ask in [(6, small), (7, indexed)]:
+                    if ask(events) != expected:
+                        raise AssertionError(encode([i, variant]))
                 rows = actual[1]
                 if len(rows) != len(events) or len(expected[1]) != len(events):
                     raise AssertionError(encode([i, len(events), len(rows), len(expected[1])]))
@@ -118,8 +123,9 @@ def compare(binary, lean, log):
             raise AssertionError(encode(sorted(covered)))
         for events, fault in [([], [-1, 4, 0]), ([[0, 0, 0, 0]] * (LIMIT + 1), [-1, 4, LIMIT + 1]),
                               ([[0, 0, 0, 0], [1, 2, 3]], [-1, 27, 1]), ([[2, -1, 0, 1]], [-1, 27, 0])]:
-            if rust(events) != fault:
+            if any(ask(events) != fault for ask in (rust, small, indexed)):
                 raise AssertionError(encode(fault))
+    stats["compact"] = [6, 7]
     return stats
 
 

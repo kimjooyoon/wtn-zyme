@@ -1,0 +1,36 @@
+{
+ "v":2,
+ "entry":["sh","proof/induction/check.sh"],
+ "lean":"leanprover/lean4:v4.34.1",
+ "axioms":["propext","Classical.choice","Quot.sound"],
+ "imports":["proof/ledger/Frame.lean","proof/ledger/Commit.lean","proof/ledger/Compact.lean","proof/ledger/Projection.lean","proof/Closure.lean"],
+ "namespace":"Adaptive",
+ "input":["user","last_receipt","row"],
+ "output":["skip","event+proposed_user","fault"],
+ "feedback":{"initial":[],"skip":"retain","failure":"failed[11]","success":"receipt[11]","audit":"audit[8]","rollback":"last[0]==0","frame_fault":["code","input_index"]},
+ "kernel":{
+  "order":["append","counts","skip","advance","recorded"],
+  "per_event_failure":["rollback","discarded"],
+  "replay":["project","replay","clean","write_ops","bounded","certified","no_writes"],
+  "batch":["eligibility","publish"],
+  "instances":["Witness.trace","Witness.accept","Witness.reject"],
+  "counterexamples":["Witness.reads_change_control","Witness.failure_changes_feedback","mask_required"],
+  "optimization":["simulation","compact_sim","retirement","compact_replay","credit_sim","projection","audit_failure"],
+  "guarded":["complete","drive_replay","observed","compact_observed","projection_observed"],
+  "compiler":["job_meaning","compiled","authorized","credit_mask","compiler_replay","receipt_case","audit_case"]
+ },
+ "projection":{"domain":"already_generated_log","keep":"2<=op<=7&&receipt[0]==1","preserve":["final_ledger","selected_receipts"],"exclude":["regeneration","user_from_writes_only"]},
+ "optimizations":{"compact":{"relation":"Book.Aligned","preserve":["control","log","fault"]},"audit":{"masks":[4,8,12],"relation":"Reduced","preserve":["control","log","fault"]}},
+ "differential":{
+  "entry":["sh","proof/induction/check.sh",1],
+  "requires":["python3","ZYME|target/release/wtn-zyme"],
+  "frames":[39,19,12,4,41,40],
+  "variants":[0,1,2,3,4,5,6,7],
+  "observation":["state","last","consumed","emitted","log","fault"],
+  "kernel":"decide +kernel",
+  "inputs":["receipt_feedback","audit_feedback","skip_all","op_denied","overflow_before_guard","streams/0.json"],
+  "ephemeral":["oleans","Flows.lean"]
+ },
+ "assumptions":["pure_producer","compiled_valid_flow_shape","within_resource_limits","exact_revision","serial_snapshot","authority_from_host"],
+ "unproved":["rust_source_refinement","planner_selection","binding","json_transport","physical_storage","io","external_ledger","concurrency","crash_recovery"]
+}

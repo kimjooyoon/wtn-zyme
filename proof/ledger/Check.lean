@@ -1,6 +1,8 @@
 import Frame
 import Projection
 import Commit
+import Compact
+import Incremental
 import Lean.Data.Json
 import Lean.Elab.Command
 import Lean.Util.CollectAxioms
@@ -13,7 +15,9 @@ run_cmd do
       ``free_first, ``fee_ceiling, ``failure_continue, ``trace_account, ``trace_claim,
       ``totals_local, ``run_append, ``conservation, ``trace_conservation, ``claim_width,
       ``account_safe, ``reserve_safe, ``no_replay, ``audit, ``certify, ``projection_empty, ``reject_batch, ``invalid_batch,
-      ``committed, ``revision_once, ``committed_assets, ``snapshot_read] do
+      ``committed, ``revision_once, ``committed_assets, ``snapshot_read,
+      ``compact_empty, ``retirement_sound, ``unpack_pack, ``mark_prefix, ``mark_gap,
+      ``total_increment, ``held_increment, ``cached_audit, ``incremental_sound, ``incremental_empty] do
     for ax in ← Lean.collectAxioms name do
       unless [``propext, ``Classical.choice, ``Quot.sound].contains ax do throwError "{name} {ax}"
 

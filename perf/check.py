@@ -15,7 +15,7 @@ if not __debug__:
     raise SystemExit(2)
 
 ZYME = os.environ["ZYME"]
-N = 16384
+SIZES = [16384, 16384, 32768, 65536]
 SEED = 37253
 
 
@@ -27,6 +27,11 @@ def events(k, size, seed):
         n = 10 + (i + seed) * 1117 % 127
         if k == 0:
             yield [2 + i % 2, slot(i), 0, n]
+        elif k == 3:
+            q = i // 6
+            a = (q + seed) % 64
+            yield [[2, a, 0, 100], [3, a, 0, 3], [5, a, q, 50], [6, a, q, 0],
+                   [7, a, (a + 1) % 64, 21], [4, a, 0, 10]][i % 6]
         else:
             q = i // 8
             a, b = slot(q * 2), slot(q * 2 + 1)
@@ -34,9 +39,9 @@ def events(k, size, seed):
                    [6, a, q, 0], [7, a, b, n + 2], [4, a, 0, n], [0, b, 0, 0]][i % 8]
 
 
-def measure(k, backend, kind="time", dump=False):
-    data = subprocess.check_output([f"target/zyme-{kind}", str(k), str(backend), str(N),
-                                    str(SEED), str(int(dump))])
+def measure(k, backend, kind="time", dump=False, image=None):
+    command = [f"target/zyme-{kind}", str(k), str(backend), str(SIZES[k]), str(SEED), str(int(dump))]
+    data = subprocess.check_output(command + ([str(image)] if image else []))
     return data if dump else json.loads(data)
 
 
@@ -44,7 +49,8 @@ def pack(row):
     return struct.pack(f"<{len(row)}Q", *row)
 
 
-def verify(k, execution, original, c):
+def verify(k, execution, original, c, image):
+    N = SIZES[k]
     rows = list(events(k, N, SEED))
     ans = c(40, *execution, rows)
     data = b"".join(pack(r) for _, _, r in ans[5])
@@ -58,26 +64,34 @@ def verify(k, execution, original, c):
         path.write_text(json.dumps(execution))
         cmd = [ZYME, "13", path]
         assert subprocess.check_output(cmd, input=raw) == expected
+        assert subprocess.check_output([ZYME, "16", image], input=raw) == expected
         failure = subprocess.run(cmd, input=raw[:33], capture_output=True)
         assert failure.returncode != 0 and json.loads(failure.stderr) == [9, 1]
 
 
-def bench(k, c):
-    spec = json.loads(Path(f"streams/{k}.json").read_bytes())
+def bench(k, c, image):
+    N = SIZES[k]
+    source = [0, 1, 5, 1][k]
+    spec = json.loads(Path(f"streams/{source}.json").read_bytes())
     _, key, package, chosen, trace, _ = c(42, spec, list(events(k, N, 43)), 0)
     assert trace[4] == []
     execution = [key, package, chosen]
     backend = chosen + 1
     original = measure(k, 0, dump=True)
     assert original == measure(k, backend, dump=True)
-    verify(k, execution, original, c)
-    samples = [[], []]
+    op, signature, mode, encoded = c(50, spec, chosen)
+    assert [op, signature, mode] == [50, key, chosen]
+    image.write_bytes(bytes(encoded))
+    assert original == measure(k, backend, dump=True, image=image)
+    verify(k, execution, original, c, image)
+    samples = [[], [], []]
+    paths = [None, None, image]
+    engines = [0, backend, backend]
     for j in range(5):
-        for i in (j % 2, 1 - j % 2):
-            sample = measure(k, i * backend)
-            samples[i].append(sample)
-    heaps = [measure(k, b, "meter") for b in [0, backend]]
-    assert len({r[3] for r in samples[0] + samples[1] + heaps}) == 1
+        for i in [j % 3, (j+1) % 3, (j+2) % 3]:
+            samples[i].append(measure(k, engines[i], image=paths[i]))
+    heaps = [measure(k, b, "meter", image=path) for b, path in zip(engines, paths)]
+    assert len({r[3] for r in sum(samples, []) + heaps}) == 1
     pairs = [
         [median(r[0] for r in rows) for rows in samples],
         [median(r[0] + r[4] for r in rows) for rows in samples],
@@ -86,9 +100,9 @@ def bench(k, c):
         [median(r[2] for r in rows) for rows in samples],
     ]
     assert all(min(values) > 0 for values in pairs)
-    ratios = [[a, b, a / b, a >= 1000 * b] for a, b in pairs]
-    return [k, N, SEED, sha256(original).hexdigest(), execution, trace, ratios, samples, heaps]
+    ratios = [[[a, b, a / b, a >= 1000 * b] for a, *xs in pairs for b in [xs[i]]] for i in range(2)]
+    return [k, N, SEED, sha256(original).hexdigest(), execution, trace, ratios, samples, heaps, encoded]
 
 
-with Channel(ZYME) as chan:
-    print(json.dumps([5, [bench(k, chan) for k in range(2)]], separators=(",", ":")))
+with Channel(ZYME) as chan, TemporaryDirectory() as d:
+    print(json.dumps([5, [bench(k, chan, Path(d, str(k))) for k in range(len(SIZES))]], separators=(",", ":")))

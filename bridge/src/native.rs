@@ -1,5 +1,6 @@
 mod compact;
 mod feedback;
+mod projection;
 use crate::{
     R, Revision,
     packet::Request,
@@ -83,6 +84,7 @@ fn line(doc: &Ledger, [op, who, arg, n]: Event) -> Option<String> {
     })
 }
 
+#[derive(Default)]
 struct Batch {
     parts: Vec<String>,
     debit: u64,
@@ -92,27 +94,10 @@ struct Batch {
 
 impl Batch {
     fn stage(doc: &mut Ledger, req: &Request, scope: &Scope, mut at: u64) -> R<Self> {
-        let mut batch = Self {
-            parts: Vec::with_capacity(req.events.len()),
-            debit: 0,
-            count: 0,
-            preview: vec![],
-        };
-        for (i, &evt) in req.events.iter().enumerate() {
-            let mut text = String::new();
-            if valid(evt, req.extended)
-                && let Some(entry) = line(doc, evt)
-                && doc.add(at, &entry).is_ok()
-            {
-                batch.debit += evt[3];
-                batch.count += 1;
-                if batch.debit > scope.remaining || batch.count > scope.writes {
-                    return Err((18, i));
-                }
-                at += entry.len() as u64 + 1;
-                text = entry;
-            }
-            batch.parts.push(text);
+        let mut batch = Self::default();
+        batch.parts.reserve_exact(req.events.len());
+        for i in 0..req.events.len() {
+            batch.push(doc, req.events[i], req.extended, scope, &mut at)?;
             if req.mode == 1 {
                 let value = batch.observe(doc, req, i);
                 batch.preview.push(value);
@@ -120,6 +105,31 @@ impl Batch {
         }
         doc.settle();
         Ok(batch)
+    }
+
+    fn push(
+        &mut self,
+        doc: &mut Ledger,
+        evt: Event,
+        extended: bool,
+        scope: &Scope,
+        at: &mut u64,
+    ) -> R<()> {
+        let mut text = String::new();
+        if valid(evt, extended)
+            && let Some(entry) = line(doc, evt)
+            && doc.add(*at, &entry).is_ok()
+        {
+            self.debit += evt[3];
+            self.count += 1;
+            if self.debit > scope.remaining || self.count > scope.writes {
+                return Err((18, self.parts.len()));
+            }
+            *at += entry.len() as u64 + 1;
+            text = entry;
+        }
+        self.parts.push(text);
+        Ok(())
     }
 
     fn observe(&self, doc: &Ledger, req: &Request, i: usize) -> Receipt {
@@ -316,23 +326,30 @@ impl Host {
                 .collect();
             return Ok(self.response(mode, rev, 0, 0, rows));
         }
+        self.finish(&req, batch, staged, &version)
+    }
+
+    fn finish(&mut self, req: &Request, batch: Batch, staged: Ledger, version: &str) -> R<Reply> {
         if identity(&self.file)? != self.identity {
             return Err((18, 0));
         }
         self.uncertain = true;
-        let (new, rows) = match batch.commit(&mut self.store, &version, &req) {
+        let (new, rows) = match batch.commit(&mut self.store, version, req) {
             Err((19, i)) => {
                 self.uncertain = false;
                 return Err((19, i));
             }
             result => result?,
         };
+        if !batch.preview.is_empty() && batch.preview != rows {
+            return Err((21, 0));
+        }
         let next = revision(&new).map_err(|_| (21, 0))?;
         self.scope.remaining -= batch.debit;
         self.scope.writes -= batch.count;
         self.staged = Some((next, staged));
         self.uncertain = false;
-        Ok(self.response(mode, next, batch.debit, batch.count, rows))
+        Ok(self.response(req.mode, next, batch.debit, batch.count, rows))
     }
 }
 

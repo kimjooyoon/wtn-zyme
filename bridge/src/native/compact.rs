@@ -25,25 +25,37 @@ fn count(input: &mut impl Read) -> R<usize> {
     Ok(n)
 }
 impl Host {
-    pub fn balances(&mut self, mut input: impl BufRead, mut out: impl Write) -> R<()> {
+    pub fn balances(
+        &mut self,
+        project: bool,
+        mut input: impl BufRead,
+        mut out: impl Write,
+    ) -> R<()> {
         let n = count(&mut input)?;
         let mut ids = vec![0; n * 2];
         input.read_exact(&mut ids).map_err(|_| (9, 0))?;
         end(&mut input)?;
         let (guard, _) = self.lock(false)?;
-        let (doc, version) = self.store.read_versioned().map_err(|_| (10, 0))?;
-        let rev = revision(&version)?;
-        drop(guard);
-        out.write_all(&rev).map_err(|_| (11, 0))?;
-        for (i, id) in ids.as_chunks::<2>().0.iter().enumerate() {
-            let p = purse(doc, u16::from_le_bytes(*id) as u64);
-            for word in [p.free, p.earned] {
-                out.write_all(&word.to_le_bytes()).map_err(|_| (11, i))?
+        let send = |rev: &str, lookup: &dyn Fn(u16) -> [u64; 2]| -> R<()> {
+            drop(guard);
+            out.write_all(&revision(rev)?).map_err(|_| (11, 0))?;
+            for (i, id) in ids.as_chunks::<2>().0.iter().enumerate() {
+                for x in lookup(u16::from_le_bytes(*id)) {
+                    out.write_all(&x.to_le_bytes()).map_err(|_| (11, i))?
+                }
             }
+            out.flush().map_err(|_| (11, n))
+        };
+        if project && let Ok((doc, rev)) = projection::store(&self.file).read_versioned() {
+            return send(&rev, &|id| doc.book.balance(id));
         }
-        out.flush().map_err(|_| (11, n))
+        let (doc, version) = self.store.read_versioned().map_err(|_| (10, 0))?;
+        send(&version, &|id| {
+            let p = purse(doc, id as u64);
+            [p.free, p.earned]
+        })
     }
-    pub fn block(&mut self, mut input: impl BufRead, mut out: impl Write) -> R<()> {
+    pub fn block(&mut self, project: bool, mut input: impl BufRead, mut out: impl Write) -> R<()> {
         let expected: Revision = read(&mut input, 0)?;
         let n = count(&mut input)?;
         if n as u64 > self.scope.writes {
@@ -110,7 +122,15 @@ impl Host {
         }
         end(&mut input)?;
         let (guard, _) = self.lock(true)?;
-        let (_, current) = self.store.read_versioned().map_err(|_| (10, 0))?;
+        let mut projected = if project {
+            projection::load(&self.file, n)
+        } else {
+            None
+        };
+        let current = match &projected {
+            Some((_, version)) => version.clone(),
+            None => self.store.read_versioned().map_err(|_| (10, 0))?.1,
+        };
         if revision(&current)? != expected {
             return Err((19, 0));
         }
@@ -118,7 +138,11 @@ impl Host {
         if identity(&self.file)? != self.identity {
             return Err((18, 0));
         }
-        let committed = self.store.add_at(&statements, &current).map_err(|msg| {
+        let committed = match &mut projected {
+            Some((store, _)) => store.add_at(&statements, &current),
+            None => self.store.add_at(&statements, &current),
+        }
+        .map_err(|msg| {
             if msg.starts_with("ledger_changed:") {
                 (19, 0)
             } else if msg.starts_with("statement ") && msg.ends_with("; nothing was added") {

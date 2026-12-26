@@ -12,7 +12,8 @@
  "commit":["test_cases","arity","types","QF_BV(reference!=candidate)=unsat","QF_BV(candidate!=wasm)=unsat","Lean.decide+kernel(check(reference)&&check(candidate))","registry.insert"],
  "proofs":["Zyme.check_sound","Zyme.extension_set","Zyme.replacement"],
  "replacement":{"precondition":"forall inputs, meaning(p)=meaning(q)","postcondition":"forall states and input lists, identical state and output list","same_failure":true,"fault_position":false},
- "restart":"replay_47_in_dependency_order",
+ "restart":"replay_47_or_49",
  "trust":["pinned_std","rust_module_expansion","packet_generation","QF_BV_encoding","z3","lean_kernel","toolchain_path"],
- "unproved":["unrestricted_extensions","rust_implementation","toolchain","host_io","concurrency","completeness","global_optimality"]
+ "unproved":["unrestricted_extensions","rust_implementation","toolchain","host_io","concurrency","completeness","global_optimality"],
+ "activate":{"frame":[49,"key","package","chain"],"reply":[49,"key","sha256(json(frame))"],"chain":"[reference_job,reply47][0..8]","order":"topological","require":["rerun47","evidence_equality","package_rebuild","all_imports_registered"],"rollback":"whole_chain","host":"bridge/protocol.json#/activation","host_initial":"std.json","scope":"equivalence_to_supplied_reference","trust":"host_pinned_frame"}
 }

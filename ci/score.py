@@ -7,6 +7,8 @@ import sys
 
 sys.path.insert(0, "bindings")
 from zyme import Channel
+sys.path.insert(0, "bridge")
+from selector import select
 
 if not __debug__:
     raise SystemExit(2)
@@ -30,34 +32,58 @@ def verify(c, root):
 
     raw = read(root, 8)
     assert raw["n"] == 4096 and raw["repeats"] == 5
+    assert raw["route"] == select(c, raw) and raw["holdout"][:2] == [1028, 66]
     for work, baseline, new in [(2, "wtn.add", "bridge.3.kernel"), (3, "wtn.snapshot", "bridge.0"),
-                                (5, "wtn.add", "bridge.4"), (6, "wtn.snapshot", "bridge.5")]:
+                                (5, "wtn.add", "bridge.4"), (6, "wtn.snapshot", "bridge.5"),
+                                (7, "wtn.add", "bridge.6"), (8, "wtn.snapshot", "bridge.7")]:
         for metric, key in [(1, "samples_ns"), (4, "samples_rss")]:
             assess(work, metric, *(median(raw[key][k]) for k in [baseline, new]))
     version, perf = read(root, 9)
-    assert version == 5 and len(perf) == 2
-    for index, (k, n, seed, digest, plan, trace, pairs, samples, heaps) in enumerate(perf):
-        assert index == k and n == 16384 and seed == 37253 and len(digest) == 64
-        assert len(pairs) == 5 and trace[4] == [] and trace[0] == 0
+    assert version == 5 and len(perf) == 4
+    for index, (k, n, seed, digest, plan, trace, ratios, samples, heaps, encoded) in enumerate(perf):
+        assert index == k and n == [16384, 16384, 32768, 65536][k] and seed == 37253 and len(digest) == 64
+        assert len(samples) == len(heaps) == 3 and list(map(len, ratios)) == [5, 5] and trace[4] == [] and trace[0] == 0
         assert min((ns * mem, ns, mem, i) for i, mem, _, ns in trace[3])[-1] == plan[2]
         assert all(median(xs) == ns for _, _, xs, ns in trace[3])
         assert all(len(x) == 5 for x in samples)
-        assert len({r[3] for r in samples[0] + samples[1] + heaps}) == 1
+        assert len({r[3] for r in sum(samples, []) + heaps}) == 1
         assert c(40, *plan, [[2, 1, 0, 10]])[2][0] == 1
         plans.append(plan)
         checks = [[median(r[0] for r in xs) for xs in samples],
                   [median(r[0] + r[4] for r in xs) for xs in samples],
                   [x[1] for x in heaps], [x[5] for x in heaps],
                   [median(r[2] for r in xs) for xs in samples]]
-        for metric, (a, b, ratio, goal) in enumerate(pairs):
-            assert [a, b] == checks[metric] and a / b == ratio and goal == (a >= 1000 * b)
-            assess(k, metric, a, b)
+        spec = read("streams", [0, 1, 5, 1][k])
+        assert c(50, spec, plan[2]) == [50, plan[0], plan[2], encoded]
+        for mode, pairs in enumerate(ratios):
+            for metric, (a, b, ratio, goal) in enumerate(pairs):
+                assert a == checks[metric][0] and b == checks[metric][mode+1]
+                assert a / b == ratio and goal == (a >= 1000 * b)
+                assess([0, 1, 9, 10][k] if mode == 0 else k+11, metric, a, b)
     n, a, b, ratio, goal, *rest = read(root, 10)
     assert n == 256 and a / b == ratio and goal == (a >= 100 * b)
     assess(4, 5, a, b, 100)
     assert read(root, 11)[1] == 19
-    files = [sha256(Path(root, f"{i}.json").read_bytes()).hexdigest() for i in range(7, 12)]
-    return [5, all(r[5] for r in scores), files, scores, plans]
+    pin, activation, revision, steps, issued, audit = read(root, 14)
+    assert pin == sha256(json.dumps(activation, separators=(",", ":")).encode()).hexdigest()
+    assert steps == 1024 and len(revision) == 32 and audit["adds_up"] and issued == audit["issued"] == 24864
+    equivalence = read(root, 16)
+    assert equivalence["events"] == 19 and equivalence["forms"][1] == 28
+    assert len(equivalence["totals"]) >= 4
+    assert all(x >= y for x, y in zip(equivalence["totals"], [41, 32, 82, 1253]))
+    scan = equivalence["offers"]
+    spec = json.loads(Path("ecosystem/equivalence/offers.json").read_bytes())
+    assert scan["cases"] == spec["expected"] and c(19, spec["job"])[1] == scan["program"]
+    metrics = scan["metrics"]
+    for metric, key in [(1, "ns"), (4, "rss")]:
+        a, b = map(median, metrics[key + "_samples"])
+        assert metrics[key] == [a, b, 1000, a >= b * 1000]
+        assess(15, metric, a, b)
+    assert metrics["adaptive"] == [105, 1, 100, True] and metrics["static"] == [1, 1, 100, False]
+    assess(15, 5, *metrics["adaptive"][:2], 100)
+    assess(16, 5, *metrics["static"][:2], 100)
+    files = [sha256(Path(root, f"{i}.json").read_bytes()).hexdigest() for i in [7,8,9,10,11,14,16]]
+    return [5, all(r[5] for r in scores), files, scores, plans, raw["route"], pin]
 
 
 with Channel(os.environ.get("ZYME", "target/release/wtn-zyme")) as channel:

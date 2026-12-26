@@ -24,7 +24,7 @@ fn replay_pins_inputs_and_strategy() {
     let info = a.request(&json!([39, spec(0)])).unwrap();
     let expected = a.request(&json!([41, spec(0), rows])).unwrap();
     assert_eq!(expected[2], json!([0, 32, 32, 0, 0, 0, 0, 1]));
-    for n in 0..=5 {
+    for n in 0..=7 {
         let result = a.request(&json!([40, info[1], info[2], n, rows])).unwrap();
         assert_eq!(result[5], expected[5])
     }
@@ -119,7 +119,7 @@ fn every_store_agrees() {
         out
     };
     let result = check(0);
-    for n in [1, 2, 3, 5] {
+    for n in [1, 2, 3, 5, 6, 7] {
         assert_eq!(check(n), result)
     }
     let mut packed = Book::<0>::default();
@@ -165,4 +165,156 @@ fn portable_dependency_roundtrip() {
     let mut contaminated = pinned[2].clone();
     contaminated[6][2][0][1][5][0][0] = json!(33);
     assert!(Flow::restore(&pinned[1], &contaminated).is_err());
+}
+#[test]
+fn retired_claims_do_not_resurface() {
+    let mut control = Book::<64>::default();
+    let mut compact = Book::<64, true>::default();
+    let mut apply = |event| {
+        assert_eq!(
+            control.apply(event).unwrap(),
+            compact.apply(event).unwrap(),
+            "{event:?}"
+        )
+    };
+    for owner in 0..8 {
+        apply([2, owner, 0, 999_999]);
+    }
+    for id in (0..4096).chain([65535, 65534, 61234]) {
+        apply([5, id % 8, id, id + 2])
+    }
+    for id in (1..4096).rev().chain([65535, 61234, 0, 65534]) {
+        apply([1, 1, id, 0]);
+        apply([6, 99, id, 0]);
+        apply([6, id % 8, id, 0]);
+        apply([1, 0, id, 0]);
+        apply([5, id % 8, id, 10]);
+        apply([6, id % 8, id, 0]);
+    }
+    assert_eq!(control.audit(1), compact.audit(1));
+    let mut a = Book::<64, true>::default();
+    a.apply([2, 0, 0, 100]).unwrap();
+    for id in 0..32000 {
+        a.apply([5, 0, id, 10]).unwrap();
+        a.apply([6, 0, id, 0]).unwrap();
+    }
+    assert!(a.memory() < 2048);
+}
+#[test]
+fn packed_account_promotion() {
+    let mut control = Book::<8>::default();
+    let mut fast = Book::<64, true>::default();
+    let mut indexed = Book::<0, true>::default();
+    let mut operations = vec![];
+    for who in [0, 6, 65535] {
+        for op in [2, 3] {
+            for amount in [
+                1_000_000_000,
+                1_000_000_000,
+                1_000_000_000,
+                1_000_000_000,
+                294_967_294,
+                1,
+                1,
+            ] {
+                operations.push([op, who, 0, amount]);
+            }
+        }
+    }
+    operations.extend([
+        [7, 0, 65535, 77],
+        [4, 0, 0, 2],
+        [2, 0, 0, 2],
+        [5, 6, 4, 700],
+        [4, 6, 0, 4],
+        [6, 6, 4, 0],
+        [7, 65535, 0, 81],
+    ]);
+    for action in operations {
+        let expected = control.apply(action).unwrap();
+        assert_eq!(fast.accepts(action), expected[0] == 1);
+        assert_eq!(expected, fast.apply(action).unwrap());
+        assert_eq!(expected, indexed.apply(action).unwrap());
+        for i in [0, 6, 65535] {
+            assert_eq!(control.balance(i), fast.balance(i));
+            assert_eq!(control.balance(i), indexed.balance(i));
+        }
+    }
+}
+
+#[test]
+fn image_checks_full_graph_and_roundtrip() {
+    use sha2::{Digest, Sha256};
+    for k in 0..4 {
+        let f = Flow::compile(&spec(k)).unwrap();
+        for id in f.strategies() {
+            let bytes = f.image(id).unwrap();
+            let (reloaded, variant) = Flow::load(&bytes).unwrap();
+            assert_eq!(variant, id);
+            assert_eq!(reloaded.image(id).unwrap(), bytes);
+            let input = match k {
+                0 | 1 => vec![vec![2, 0, 0, 11], vec![3, 1, 0, 44]],
+                _ => vec![vec![3, 5], vec![7, 2]],
+            };
+            let eval = |program: &Flow| {
+                let mut log = vec![];
+                let outcome = program
+                    .execute(id, input.iter().map(Ok), |i, e, r| {
+                        log.push((i, e, r.to_vec()));
+                        Ok(())
+                    })
+                    .unwrap();
+                (outcome, log)
+            };
+            assert_eq!(eval(&reloaded), eval(&f));
+            for i in 0..bytes.len() {
+                assert!(Flow::load(&bytes[..i]).is_err());
+                let mut changed = bytes.clone();
+                changed[i] ^= 1;
+                assert!(Flow::load(&changed).is_err());
+            }
+            let mut longer = bytes.clone();
+            longer.push(0);
+            assert!(Flow::load(&longer).is_err());
+        }
+    }
+    let f = Flow::compile(&spec(1)).unwrap();
+    for (i, x) in [
+        (0, 2),
+        (1, 0),
+        (1, 65),
+        (3, 4),
+        (4, 4),
+        (4, 255),
+        (9, 16),
+        (9, 32),
+        (10, 255),
+        (94, 48),
+        (95, 0),
+        (98, 54),
+        (99, 255),
+    ] {
+        let mut bytes = f.image(6).unwrap();
+        bytes[i] = x;
+        let n = bytes.len() - 32;
+        let signature = Sha256::digest(&bytes[..n]);
+        bytes[n..].copy_from_slice(&signature);
+        assert!(Flow::load(&bytes).is_err(), "{i} {x}");
+    }
+}
+
+#[test]
+fn pinned_activation_is_atomic() {
+    let mut a = Agent::certified().unwrap();
+    let info = a.request(&json!([39, spec(1)])).unwrap();
+    let mut frame = json!([49, info[1], info[2], []]);
+    let pin = a.request(&frame).unwrap();
+    assert!(Agent::pinned_flow(pin[2].as_str().unwrap(), &frame).is_ok());
+    frame[3] = json!(vec![json!([]); 9]);
+    assert_eq!(a.request(&frame), Err((4, 3)));
+    assert!(Agent::pinned_flow(pin[2].as_str().unwrap(), &frame).is_err());
+    assert_eq!(a.request(&json!([25])), Ok(json!([25, 16])));
+    for id in [0, 5, 8, 255] {
+        assert_eq!(a.request(&json!([38, id, [[2, 0, 0, 1]]])), Err((27, 1)));
+    }
 }

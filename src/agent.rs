@@ -91,6 +91,41 @@ impl Agent {
         a.certified = true;
         Ok(a)
     }
+    fn activate(&mut self, frame: &Value) -> R<crate::flow::Flow> {
+        let [op, key, package, chain] = crate::library::array(frame, 0)? else {
+            return Err((27, 0));
+        };
+        if op != 49 || !self.certified || *key != hash(package) {
+            return Err((31, 0));
+        }
+        let entries = crate::library::array(chain, 3)?;
+        if entries.len() > 8 {
+            return Err((4, 3));
+        }
+        let mut next = Bank::standard()?;
+        for (i, step) in entries.iter().enumerate() {
+            let [reference, proof] = crate::library::array(step, i)? else {
+                return Err((27, i));
+            };
+            if proof[0] != 47
+                || proof[1] != 1
+                || crate::extension::extend(&mut next, reference, &proof[5])? != *proof
+            {
+                return Err((31, i));
+            }
+        }
+        let f = crate::flow::Flow::registered(&next, key, package)?;
+        let mut merged = self.bank.clone();
+        merged.restore(&next.snapshot())?;
+        self.commit(merged)?;
+        Ok(f)
+    }
+    pub fn pinned_flow(pin: &str, frame: &Value) -> R<crate::flow::Flow> {
+        if hash(frame) != pin {
+            return Err((31, 0));
+        }
+        Self::certified()?.activate(frame)
+    }
     fn commit(&mut self, next: Bank) -> R<()> {
         if let Some(store) = &mut self.store {
             store.save(&next)?
@@ -107,6 +142,10 @@ impl Agent {
             }
             [op, job, seed, ns, ops, limit] if op == 48 && self.certified => {
                 crate::extension::evolve(&mut self.bank, job, seed, ns, ops, limit)
+            }
+            [op, key, _, _] if op == 49 && self.certified => {
+                self.activate(frame)?;
+                Ok(json!([49, key, hash(frame)]))
             }
             [] => Ok(json!([
                 255,
@@ -210,11 +249,21 @@ impl Agent {
             [op, seed, checks, nums, ops, budget] if op == 35 => {
                 crate::synthesis::refine(&self.bank, seed, checks, nums, ops, budget)
             }
-            [op, events] if op == 38 => crate::book::run(events),
+            [op, events] if op == 38 => crate::book::run::<64, false>(events),
+            [op, id, events] if op == 38 => match crate::library::byte(id, 1)? {
+                6 => crate::book::run::<64, true>(events),
+                7 => crate::book::run::<0, true>(events),
+                _ => Err((27, 1)),
+            },
+            [op, spec, id] if op == 50 => crate::flow::Flow::emit_image(&self.bank, spec, id),
             [op, spec] if op == 39 => crate::flow::Flow::bind(&self.bank, spec),
-            [op, key, package, id, rows] if op == 40 => {
-                crate::flow::Flow::apply(key, package, id, rows)
-            }
+            [op, key, package, id, rows] if op == 40 => crate::flow::Flow::apply(
+                self.certified.then_some(&self.bank),
+                key,
+                package,
+                id,
+                rows,
+            ),
             [op, spec, rows] if op == 41 => crate::flow::Flow::call(&self.bank, spec, rows),
             [op, spec, rows, objective] if op == 42 || op == 43 => {
                 crate::flow::Flow::tune(&self.bank, spec, rows, objective, op == 43)

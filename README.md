@@ -6,7 +6,7 @@
  "rx":[255,4,"protocol.json"],
  "abi":[8],
  "build":["cargo","build","--release","--locked","--bins","--examples"],
- "verify":[["cargo","test","--locked"],["sh","tests/wtn.sh","$WTN"],["sh","tests/write.sh","$WTN"],["python3","-B","tests/transfer.py","$ZYME","$WTN"],["sh","proof/check.sh"],["sh","verification/check.sh"],["sh","ecosystem/check.sh"],["python3","-B","ci/check.py",1],["sh","proof/ledger/check.sh"],["python3","-B","proof/extension.py"],["sh","bridge/check.sh"],["python3","-B","streams/check.py"]],
+ "verify":[["cargo","test","--locked"],["sh","tests/wtn.sh","$WTN"],["sh","tests/write.sh","$WTN"],["python3","-B","tests/transfer.py","$ZYME","$WTN"],["sh","proof/check.sh"],["sh","verification/check.sh"],["sh","ecosystem/check.sh"],["python3","-B","ci/check.py",1],["sh","proof/ledger/check.sh"],["python3","-B","proof/extension.py"],["sh","bridge/check.sh"],["python3","-B","streams/check.py"],["sh","proof/induction/check.sh",1],["sh","ecosystem/equivalence/check.sh"],["python3","-B","bridge/activate.py"]],
  "std":"std.json",
  "evidence":"checks.json",
  "perf":[["python3","-B","ci/check.py",2],["sh","perf/check.sh"],["python3","-B","bridge/bench.py",4096,5],["python3","-B","perf/feedback.py"]],
@@ -19,6 +19,6 @@
  "replay":[31,"ci/2.json"],
  "compatibility":{"v":4,"legacy_argv":false},
  "revision":5,
- "schema5":["streams/protocol.json","proof/extension.json","proof/ledger/scope.json","bridge/protocol.json","perf/protocol.json"],
+ "schema5":["streams/protocol.json","proof/extension.json","proof/ledger/scope.json","bridge/protocol.json","perf/protocol.json","proof/induction/scope.json","ecosystem/equivalence/protocol.json"],
  "certified":["target/release/wtn-zyme",15]
 }
