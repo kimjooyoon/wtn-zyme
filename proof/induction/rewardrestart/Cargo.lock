@@ -222,6 +222,7 @@ name = "zyme-reward-restart"
 version = "0.1.0"
 dependencies = [
  "hex",
+ "libc",
  "rmp-serde",
  "serde_json",
  "sha2",
