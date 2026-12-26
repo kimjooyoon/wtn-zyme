@@ -5,7 +5,15 @@ use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, fs::File, os::unix::fs::FileExt};
 use wtn_zyme::Kernel;
 
+const _: () = assert!(PAGE > 0 && PAGE <= u64::BITS as usize);
+
+#[path = "maturity.rs"]
+mod maturity;
+
 struct Block {
+    cancelled: u64,
+    paid: u64,
+    reduced: u64,
     offset: u64,
     length: usize,
     last: Name,
@@ -26,6 +34,7 @@ pub struct Group {
     pub counted: u64,
     pub orders: u64,
     blocks: Vec<Block>,
+    phase: &'static str,
 }
 
 #[derive(Default)]
@@ -36,6 +45,8 @@ pub struct State {
     current: Name,
     last: Name,
     pending: Option<Offer>,
+    pub day: u64,
+    suffix: u64,
     end: u64,
     offset: u64,
     hash: Sha256,
@@ -80,6 +91,9 @@ impl State {
             return None;
         }
         self.groups.get_mut(&self.current)?.blocks.push(Block {
+            cancelled: 0,
+            paid: 0,
+            reduced: 0,
             offset: self.offset,
             length,
             last: self.last.clone(),
@@ -89,7 +103,7 @@ impl State {
         Some(())
     }
     pub fn finish(mut self) -> Option<Self> {
-        if self.pending.is_some() {
+        if self.pending.is_some() || self.suffix != 0 {
             return None;
         }
         self.seal()?;
@@ -142,6 +156,7 @@ impl State {
                         orders: 0,
                         counted: 0,
                         blocks: Vec::new(),
+                        phase: "funding",
                     },
                 );
             }
@@ -160,6 +175,21 @@ impl State {
             if group.orders.is_multiple_of(PAGE as u64) {
                 self.seal()?;
             }
+        } else if self.suffix != 0 || (!self.current.is_empty() && !line.starts_with("offer ")) {
+            if line.len() > deals::LINE_BYTES
+                || !matches!(
+                    line.split(' ').next()?,
+                    "cancel" | "reserve" | "prove" | "reuse" | "day" | "season"
+                )
+            {
+                return None;
+            }
+            if self.suffix == 0 {
+                self.seal()?;
+            }
+            self.suffix += line.len() as u64 + 1;
+            self.hash.update(line.as_bytes());
+            self.hash.update(b"\n");
         } else if line.starts_with("offer ") {
             let (id, who, n, by, proof) =
                 if let Some(["offer", id, who, n, by, proof]) = parse(line) {
@@ -219,7 +249,7 @@ pub struct Entry {
     pub phase: &'static str,
 }
 
-fn decode(bytes: &[u8], from: &str) -> R<Vec<Entry>> {
+fn decode(bytes: &[u8]) -> R<Vec<Entry>> {
     let mut lines = std::str::from_utf8(bytes).map_err(|_| (31, 0))?.lines();
     let mut items = Vec::with_capacity(PAGE);
     while let Some(offer) = lines.next() {
@@ -232,18 +262,45 @@ fn decode(bytes: &[u8], from: &str) -> R<Vec<Entry>> {
             .and_then(|s| s.rsplit(' ').next())
             .and_then(number)
             .ok_or((31, 0))?;
-        if id >= from {
-            items.push(Entry {
-                id: id.into(),
-                payer: payer.into(),
-                amount,
-                earned,
-                free: amount.checked_sub(earned).ok_or((31, 0))?,
-                phase: "funding",
-            });
-        }
+        items.push(Entry {
+            id: id.into(),
+            payer: payer.into(),
+            amount,
+            earned,
+            free: amount.checked_sub(earned).ok_or((31, 0))?,
+            phase: "funding",
+        });
     }
     Ok(items)
+}
+
+impl Block {
+    fn load(&self, file: &File, raw: &mut Vec<u8>) -> R<Vec<Entry>> {
+        raw.resize(self.length, 0);
+        file.read_exact_at(raw, self.offset).map_err(|_| (31, 0))?;
+        if <[u8; 32]>::from(Sha256::digest(&*raw)) != self.digest {
+            return Err((31, 0));
+        }
+        decode(raw)
+    }
+    fn show(&self, entry: &mut Entry, i: usize, phase: &'static str) {
+        let mask = 1u64 << i;
+        if self.reduced & mask != 0 {
+            entry.amount = entry.earned;
+            entry.free = 0;
+        }
+        entry.phase = if self.paid & mask != 0 {
+            "paid"
+        } else if self.cancelled & mask != 0 {
+            "cancelled"
+        } else {
+            phase
+        };
+        if matches!(entry.phase, "paid" | "cancelled" | "ignored") {
+            entry.free = 0;
+            entry.earned = 0;
+        }
+    }
 }
 
 impl Group {
@@ -255,21 +312,21 @@ impl Group {
         let start = self.blocks.partition_point(|b| b.last.as_str() < from);
         let mut raw = Vec::new();
         self.blocks[start..].iter().flat_map(move |block| {
-            raw.resize(block.length, 0);
-            let rows = file
-                .read_exact_at(&mut raw, block.offset)
-                .map_err(|_| (31, 0))
-                .and_then(|()| {
-                    if <[u8; 32]>::from(Sha256::digest(&raw)) != block.digest {
-                        return Err((31, 0));
-                    }
-                    decode(&raw, from)
-                });
+            let rows = block.load(file, &mut raw).map(|mut entries| {
+                for (i, entry) in entries.iter_mut().enumerate() {
+                    block.show(entry, i, self.phase);
+                }
+                entries
+            });
             let (entries, error) = match rows {
                 Ok(entries) => (entries, None),
                 Err(e) => (Vec::new(), Some(e)),
             };
-            entries.into_iter().map(Ok).chain(error.map(Err))
+            entries
+                .into_iter()
+                .filter(move |e| e.id.as_str() >= from)
+                .map(Ok)
+                .chain(error.map(Err))
         })
     }
 }

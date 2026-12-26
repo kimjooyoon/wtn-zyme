@@ -114,7 +114,7 @@ impl View<'_> {
                     fund: g.fund.clone(),
                     orders: g.orders,
                     counted: g.counted,
-                    today: 0,
+                    today: state.day,
                 })
             }
             Self::Full(ledger) => {

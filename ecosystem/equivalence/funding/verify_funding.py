@@ -149,7 +149,7 @@ def trace(pair, query):
     return b"".join(asks), b"".join(answers), observed
 
 
-def compare(ident, pair, query, sparse):
+def compare(ident, pair, query, sparse, encode=frame):
     asks, answer, rows = trace(pair, query)
     if ref.WTN != ref.ORIGIN:
         with temporary(pair) as root:
@@ -158,7 +158,7 @@ def compare(ident, pair, query, sparse):
             untouched(root, pair)
     for mode in [0, 1, 2]:
         with temporary(pair) as root:
-            proc = ref.run(root, [BIN, "3"], frame(pair, query, mode))
+            proc = ref.run(root, [BIN, "3"], encode(pair, query, mode))
             untouched(root, pair)
             if not sparse and mode == 1:
                 assert proc.returncode == 1 and not proc.stdout and proc.stderr == b"[-1,26,0]\n"
@@ -189,7 +189,7 @@ def compare(ident, pair, query, sparse):
         digest(answer),
         digest(pair[1]),
     ]
-    return row, rows, (asks, frame(pair, query), answer)
+    return row, rows, (asks, encode(pair, query), answer)
 
 
 def groups(sizes):
@@ -484,7 +484,7 @@ def malformed(pair):
     return faults
 
 
-def pagination(pair, query):
+def pagination(pair, query, encode=frame):
     _, answer, observed = trace(pair, query)
     pages = []
     pos = 0
@@ -526,7 +526,7 @@ def pagination(pair, query):
             return out
 
         try:
-            proc.stdin.write(frame(pair, query))
+            proc.stdin.write(encode(pair, query))
             for rid, expected_rows in enumerate(expected, 1):
                 meta = page({"get": rid, "take": 0, "tokens": 256})
                 assert meta["n"] == len(expected_rows) and meta["ref"] == rid and "data" not in meta

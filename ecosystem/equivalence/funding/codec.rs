@@ -1,9 +1,10 @@
-use crate::{R, SPEC};
+use crate::{MATURITY, R, SPEC};
 
 pub const MAX: usize = 1 << 26;
 pub const LIMIT: usize = 2048;
 
 pub struct Program<'a> {
+    pub extended: bool,
     pub mode: u8,
     pub needs: String,
     pub deals: String,
@@ -38,10 +39,15 @@ impl<'a> View<'a> {
 
 pub fn decode(input: &[u8]) -> R<Program<'_>> {
     let mut v = View(input);
-    if v.bytes(4)? != [147, 3, 9, 198] || u32::from_be_bytes(v.word()?) as usize != v.0.len() {
+    let contract = match v.word()? {
+        [147, 3, 9, 198] => SPEC,
+        [147, 3, 10, 198] => MATURITY,
+        _ => return Err((27, 0)),
+    };
+    if u32::from_be_bytes(v.word()?) as usize != v.0.len() {
         return Err((27, 0));
     }
-    if lines::to_hex(v.bytes(32)?) != deals::hash(SPEC) {
+    if lines::to_hex(v.bytes(32)?) != deals::hash(contract) {
         return Err((31, 0));
     }
     let [mode] = v.word()?;
@@ -67,6 +73,7 @@ pub fn decode(input: &[u8]) -> R<Program<'_>> {
         return Err((27, 0));
     }
     Ok(Program {
+        extended: contract == MATURITY,
         mode,
         needs,
         deals,

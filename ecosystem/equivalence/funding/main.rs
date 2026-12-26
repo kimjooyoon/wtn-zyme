@@ -23,6 +23,7 @@ use wtn_zyme::{Fault, compile};
 
 const PAGE: usize = 50;
 const SPEC: &[u8] = include_bytes!("protocol.json");
+const MATURITY: &[u8] = include_bytes!("maturity.json");
 type R<T> = Result<T, Fault>;
 
 struct Output<'a> {
@@ -115,9 +116,25 @@ fn execute(input: &mut impl BufRead, out: &mut impl Write, live: bool) -> R<Exit
     };
     {
         let mut scope = files::Scope::load()?;
-        let state = scope
-            .project(&q, &mut book)?
-            .and_then(stream::State::finish);
+        let mut state = scope.project(&q, &mut book)?;
+        if let Some(s) = state.as_mut().filter(|s| s.has_post()) {
+            if q.extended || q.mode == 0 {
+                let mut schedule: Value = serde_json::from_slice(MATURITY).map_err(|_| (27, 0))?;
+                if schedule["base"][1] != deals::hash(SPEC) {
+                    return Err((31, 0));
+                }
+                let code: Vec<u8> =
+                    serde_json::from_value(schedule["code"].take()).map_err(|_| (27, 0))?;
+                let policy = compile(&code)?;
+                let mut rights = policy.kernel()?;
+                if s.post(scope.source(), &mut book, &mut rights).is_none() {
+                    state = None;
+                }
+            } else {
+                state = None;
+            }
+        }
+        let state = state.and_then(stream::State::finish);
         let mut store;
         let view = match &state {
             Some(s) => walk::View::Sparse(s, scope.source()),

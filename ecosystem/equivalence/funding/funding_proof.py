@@ -10,9 +10,13 @@ def formula(ch, code, index):
     assert version == 4 and not reads and not pool and graph[:2] == [1, 0]
     nodes, roots = graph[2:]
     assert roots == list(range(len(body), len(nodes)))
-    assert [tag for tag, _, _ in outputs] == [[9, 0, 0, 0], [0, 9, 9]][index]
+    assert [tag for tag, _, _ in outputs] == [[9, 0, 0, 0], [0, 9, 9], [9] * 6][index]
     constraints = ["(set-logic QF_LIA)"]
-    bounds = [[MAX, MAX, 10**9, 10**9], [4096, 4097, 1, MAX, MAX, MAX, MAX, MAX, 2, 3]][index]
+    bounds = [
+        [MAX, MAX, 10**9, 10**9],
+        [4096, 4097, 1, MAX, MAX, MAX, MAX, MAX, 2, 3],
+        [MAX] * 3 + [1, MAX, MAX] + [1] * 5,
+    ][index]
     for k, top in enumerate(bounds):
         constraints.extend([f"(declare-const x{k} Int)", f"(assert (<= 0 x{k} {top}))"])
     failed = []
@@ -53,6 +57,21 @@ def formula(ch, code, index):
             "(ite (>= x0 x2) (- x0 x2) 0)",
             "(ite (>= x1 use) (- x1 use) 0)",
             "after",
+        ]
+    elif index == 2:
+        constraints.extend(
+            [
+                "(define-fun open_now () Bool (and (= x3 0) (< x0 x1)))",
+                "(define-fun reserved_now () Bool (and (= x3 1) (< x0 x2)))",
+            ]
+        )
+        wanted = [
+            "open_now",
+            "reserved_now",
+            "(and open_now (>= x4 x5) (= x6 1) (= x7 1))",
+            "(and open_now (= x8 1) (= x9 1))",
+            "(and reserved_now (= x6 1) (= x8 1) (= x10 1))",
+            "(or open_now reserved_now)",
         ]
     else:
         constraints.append("(define-fun deficit () Int (ite (> x4 x3) (- x4 x3) 0))")
