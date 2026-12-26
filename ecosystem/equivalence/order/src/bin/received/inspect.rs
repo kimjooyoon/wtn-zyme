@@ -1,5 +1,6 @@
-use super::{Agent, Kernel, Ledger, Phase, Plan, R, Value, compile, json};
+use super::{Kernel, Ledger, Phase, Plan, R, Value, json, policy};
 
+pub(super) const CODE: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/14"));
 pub(super) const SPEC: &[u8] = include_bytes!("../../../received.inspect.json");
 
 pub(super) struct Policy {
@@ -14,15 +15,7 @@ impl Policy {
         if spec["base"][1] != deals::hash(super::SPEC) {
             return Err((31, 2));
         }
-        let mut compiled = Agent::certified()?.request(&json!([19, spec["dag"]]))?;
-        let bytes: Vec<u8> = serde_json::from_value(compiled[1].take()).map_err(|_| (27, 0))?;
-        if deals::hash(&bytes) != spec["code"] {
-            return Err((31, 2));
-        }
-        let plan = compile(&bytes)?;
-        if plan.arity() != 7 || plan.effects() != 0 || plan.kernel()?.width() != 7 {
-            return Err((26, 0));
-        }
+        let plan = policy(&spec, CODE, 7, 7)?;
         let raw: [Vec<u8>; 9] =
             serde_json::from_value(spec["messages"].take()).map_err(|_| (27, 0))?;
         let mut messages = std::array::from_fn(|_| String::new());

@@ -8,12 +8,13 @@ use std::{
     os::unix::fs::MetadataExt,
     process::ExitCode,
 };
-use wtn_zyme::{Agent, Fault, Kernel, Plan, compile};
+use wtn_zyme::{Fault, Kernel, Plan, compile};
 
 #[path = "received/inspect.rs"]
 mod inspect;
 
 const SPEC: &[u8] = include_bytes!("../../received.json");
+const CODE: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/13"));
 const HOST: &[u8] = include_bytes!("../../../question.json");
 const FRAME: usize = 65536;
 type R<T> = Result<T, Fault>;
@@ -148,14 +149,16 @@ impl Scope {
     }
 }
 
-fn policy(spec: &Value) -> R<Plan> {
-    let mut compiled = Agent::certified()?.request(&json!([19, spec["dag"]]))?;
-    let bytes: Vec<u8> = serde_json::from_value(compiled[1].take()).map_err(|_| (27, 0))?;
-    if deals::hash(&bytes) != spec["code"] {
+fn policy(spec: &Value, bytes: &[u8], inputs: usize, outputs: usize) -> R<Plan> {
+    if deals::hash(bytes) != spec["code"] {
         return Err((31, 2));
     }
-    let plan = compile(&bytes)?;
-    if plan.arity() != 10 || plan.effects() != 0 || plan.kernel()?.width() != 4 {
+    let plan = compile(bytes)?;
+    if plan.arity() != inputs
+        || !plan.reads().is_empty()
+        || plan.effects() != 0
+        || plan.kernel()?.width() != outputs
+    {
         return Err((26, 0));
     }
     Ok(plan)
@@ -267,7 +270,7 @@ fn run(input: &[u8], caller: String) -> R<Vec<u8>> {
         .ids
         .iter()
         .any(|(_, op, _)| *op == 0)
-        .then(|| policy(&spec))
+        .then(|| policy(&spec, CODE, 10, 4))
         .transpose()?;
     let inspect = (input[6] == 14).then(inspect::Policy::load).transpose()?;
     let mut scope = Scope::open()?;
@@ -337,6 +340,44 @@ mod tests {
     use super::*;
 
     #[test]
+    fn generated_bytes() {
+        let mut agent = wtn_zyme::Agent::certified().unwrap();
+        for (data, code, inputs, outputs) in
+            [(SPEC, CODE, 10, 4), (inspect::SPEC, inspect::CODE, 7, 7)]
+        {
+            let spec: Value = serde_json::from_slice(data).unwrap();
+            let packet = agent.request(&json!([19, spec["dag"]])).unwrap();
+            assert_eq!(packet, json!([19, code, inputs, [], 0, []]));
+            let plan = policy(&spec, code, inputs, outputs).unwrap();
+            assert_eq!(
+                agent.request(&json!([4, code])).unwrap(),
+                json!([4, plan.graph()])
+            );
+            assert_eq!(
+                agent.request(&json!([12, code])).unwrap(),
+                json!([12, plan.artifact()])
+            );
+            let mut corrupt = code.to_vec();
+            for i in 0..corrupt.len() {
+                corrupt[i] ^= 1;
+                assert_eq!(
+                    policy(&spec, &corrupt, inputs, outputs).err(),
+                    Some((31, 2))
+                );
+                corrupt[i] ^= 1;
+            }
+            assert_eq!(
+                policy(&spec, code, inputs + 1, outputs).err(),
+                Some((26, 0))
+            );
+            assert_eq!(
+                policy(&spec, code, inputs, outputs + 1).err(),
+                Some((26, 0))
+            );
+        }
+    }
+
+    #[test]
     fn stale_before_publish() {
         use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
         let tmp = env::temp_dir().join(format!("zyme-received-test-{}", std::process::id()));
@@ -378,7 +419,7 @@ mod tests {
 
     #[test]
     fn projection() {
-        let plan = policy(&serde_json::from_slice(SPEC).unwrap()).unwrap();
+        let plan = policy(&serde_json::from_slice(SPEC).unwrap(), CODE, 10, 4).unwrap();
         let mut kernel = plan.kernel().unwrap();
         for mask in 0u64..512 {
             let mut inputs = [0; 10];
