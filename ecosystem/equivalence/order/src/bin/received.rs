@@ -1,0 +1,381 @@
+use deals::{Ledger, Phase};
+use lines::Store;
+use needs::Document;
+use serde_json::{Value, json};
+use std::{
+    env, fs,
+    io::{self, Read, Write},
+    os::unix::fs::MetadataExt,
+    process::ExitCode,
+};
+use wtn_zyme::{Agent, Fault, Kernel, Plan, compile};
+
+const SPEC: &[u8] = include_bytes!("../../received.json");
+const HOST: &[u8] = include_bytes!("../../../question.json");
+const FRAME: usize = 65536;
+type R<T> = Result<T, Fault>;
+
+struct Query<'a> {
+    versions: [String; 2],
+    ids: Vec<(u64, &'a str)>,
+}
+
+fn take<'a>(data: &mut &'a [u8], size: usize) -> R<&'a [u8]> {
+    let (part, rest) = data.split_at_checked(size).ok_or((27, 0))?;
+    *data = rest;
+    Ok(part)
+}
+
+fn length(data: &mut &[u8]) -> R<usize> {
+    let bytes = take(data, 2)?;
+    Ok(u16::from_le_bytes([bytes[0], bytes[1]]) as usize)
+}
+
+fn decode(bytes: &[u8]) -> R<Query<'_>> {
+    if bytes.len() > FRAME {
+        return Err((4, 0));
+    }
+    let (head, mut data) = bytes.split_first_chunk::<12>().ok_or((27, 0))?;
+    if head[..4] != ((data.len() + 8) as u32).to_le_bytes()
+        || head[4..8] != [0x93, 3, 13, 0xc6]
+        || head[8..] != (data.len() as u32).to_be_bytes()
+    {
+        return Err((27, 0));
+    }
+    if lines::to_hex(take(&mut data, 32)?) != deals::hash(SPEC) {
+        return Err((31, 2));
+    }
+    let versions = [
+        lines::to_hex(take(&mut data, 32)?),
+        lines::to_hex(take(&mut data, 32)?),
+    ];
+    let n = length(&mut data)?;
+    if !(1..=128).contains(&n) {
+        return Err((4, 0));
+    }
+    let mut ids = Vec::with_capacity(n);
+    for i in 0..n {
+        let call = u64::from_le_bytes(take(&mut data, 8)?.try_into().map_err(|_| (27, i))?);
+        if !(1..1 << 53).contains(&call) || ids.iter().any(|(seen, _)| *seen == call) {
+            return Err((26, i));
+        }
+        let len = length(&mut data)?;
+        if !(1..=500).contains(&len) {
+            return Err((26, i));
+        }
+        let id = str::from_utf8(take(&mut data, len)?).map_err(|_| (26, i))?;
+        lines::events::name(id, 500).map_err(|_| (26, i))?;
+        ids.push((call, id));
+    }
+    if !data.is_empty() {
+        return Err((27, n));
+    }
+    Ok(Query { versions, ids })
+}
+
+struct Scope {
+    needs: Store<Document>,
+    deals: Store<Ledger>,
+}
+
+impl Scope {
+    fn open() -> R<Self> {
+        let err = |_| (18, 0);
+        let root = env::current_dir().map_err(err)?;
+        let tmp = env::temp_dir().canonicalize().map_err(err)?;
+        if root.parent() != Some(&tmp)
+            || !root
+                .file_name()
+                .is_some_and(|n| n.as_encoded_bytes().starts_with(b"zyme-received-"))
+            || root.metadata().map_err(err)?.mode() & 0o077 != 0
+            || fs::read_dir(&root).map_err(err)?.count() != 2
+        {
+            return Err((18, 0));
+        }
+        for name in ["market.needs", "market.deals"] {
+            let meta = root.join(name).symlink_metadata().map_err(err)?;
+            if !meta.is_file()
+                || meta.mode() & 0o077 != 0
+                || meta.nlink() != 1
+                || meta.len() > 1 << 24
+            {
+                return Err((18, 0));
+            }
+        }
+        Ok(Self {
+            needs: Store::with_keys("market.needs", root.join("keys")),
+            deals: Store::with_keys("market.deals", root.join("keys")),
+        })
+    }
+
+    fn snapshot(&mut self, versions: &[String; 2]) -> R<(&Document, &Ledger)> {
+        let (needs, a) = self.needs.read_versioned().map_err(|_| (11, 0))?;
+        if versions[0] != a {
+            return Err((31, 0));
+        }
+        let (deals, b) = self.deals.read_versioned().map_err(|_| (11, 1))?;
+        if versions[1] != b {
+            return Err((31, 1));
+        }
+        Ok((needs, deals))
+    }
+
+    fn paired<T>(
+        &mut self,
+        pins: &[String; 2],
+        read: impl FnOnce(&Document, &Ledger) -> R<T>,
+    ) -> R<T> {
+        let (needs, deals) = self.snapshot(pins)?;
+        let result = read(needs, deals)?;
+        self.snapshot(pins)?;
+        Ok(result)
+    }
+}
+
+fn policy(spec: &Value) -> R<Plan> {
+    let mut compiled = Agent::certified()?.request(&json!([19, spec["dag"]]))?;
+    let bytes: Vec<u8> = serde_json::from_value(compiled[1].take()).map_err(|_| (27, 0))?;
+    if deals::hash(&bytes) != spec["code"] || spec["host"][1] != deals::hash(HOST) {
+        return Err((31, 2));
+    }
+    let plan = compile(&bytes)?;
+    if plan.arity() != 10 || plan.effects() != 0 || plan.kernel()?.width() != 4 {
+        return Err((26, 0));
+    }
+    Ok(plan)
+}
+
+fn actor() -> R<String> {
+    let args = env::args_os().skip(1).collect::<Vec<_>>();
+    let [channel, index] = args.as_slice() else {
+        return Err((18, 0));
+    };
+    let index = index
+        .to_str()
+        .and_then(|n| n.parse::<u16>().ok())
+        .ok_or((18, 0))?;
+    if channel != "3" || !(1..=4).contains(&index) {
+        return Err((18, 0));
+    }
+    let host: Value = serde_json::from_slice(HOST).map_err(|_| (27, 0))?;
+    host["actors"][usize::from(index)]
+        .as_str()
+        .map(str::to_owned)
+        .ok_or((18, 0))
+}
+
+struct Reader<'a> {
+    needs: &'a Document,
+    deals: &'a Ledger,
+    actor: String,
+    kernel: Kernel<'a>,
+    labels: [String; 7],
+    errors: [String; 2],
+}
+
+fn receipt(text: &str) -> String {
+    let mut plain = String::with_capacity(text.len());
+    for word in text.split_whitespace() {
+        if !plain.is_empty() {
+            plain.push(' ');
+        }
+        plain.push_str(word);
+    }
+    format!("demand-{}", deals::hash(plain.to_lowercase().as_bytes()))
+}
+
+impl Reader<'_> {
+    fn row(&mut self, id: &str) -> R<Value> {
+        let mut inputs = [0u64; 10];
+        let mut key = String::new();
+        let mut payer = String::new();
+        self.needs.get(id, |s, _| {
+            if !matches!(s.kind, "complaint" | "need")
+                || s.text.trim().is_empty()
+                || s.text.starts_with('~')
+            {
+                return;
+            }
+            inputs[0] = 1;
+            if s.by != self.actor {
+                return;
+            }
+            inputs[1] = 1;
+            inputs[2] = s.retracted.into();
+            key = receipt(s.text);
+            if let Some(c) = self.deals.find(&key) {
+                inputs[3..].copy_from_slice(&[
+                    1,
+                    u64::from(c.phase == Phase::Given),
+                    u64::from(!c.payer.is_empty()),
+                    u64::from(!c.by.is_empty()),
+                    u64::from(c.payer != c.by),
+                    u64::from(c.by.as_str() == s.by),
+                    c.amount,
+                ]);
+                payer = c.payer.to_string();
+            }
+        });
+        let &[status, gross, fee, net] = self.kernel.apply(&inputs)? else {
+            return Err((26, 0));
+        };
+        if status < 2 {
+            return Ok(json!({
+                "isError":true,"content":[{"type":"text","text":self.errors[status as usize]}]
+            }));
+        }
+        if inputs[1] == 0 || status > 6 {
+            return Err((18, 0));
+        }
+        let mut data = json!({
+            "author":self.actor,"id":id,"scope":"text","receipt":key,
+            "retracted":inputs[2]!=0,"status":self.labels[status as usize]
+        });
+        if status == 6 {
+            data["sponsor"] = payer.into();
+            data["gross"] = gross.into();
+            data["fee"] = fee.into();
+            data["net"] = net.into();
+        }
+        Ok(json!({"content":[],"structuredContent":data}))
+    }
+}
+
+fn run(input: &[u8], caller: String) -> R<Vec<u8>> {
+    let request = decode(input)?;
+    let mut spec: Value = serde_json::from_slice(SPEC).map_err(|_| (27, 0))?;
+    let plan = policy(&spec)?;
+    let mut scope = Scope::open()?;
+    scope.paired(&request.versions, |needs, deals| {
+        let raw: [Vec<u8>; 2] =
+            serde_json::from_value(spec["errors"].take()).map_err(|_| (27, 0))?;
+        let [a, b] = raw.map(String::from_utf8);
+        let mut reader = Reader {
+            needs,
+            deals,
+            actor: caller,
+            kernel: plan.kernel()?,
+            labels: serde_json::from_value(spec["status"].take()).map_err(|_| (27, 0))?,
+            errors: [a.map_err(|_| (27, 0))?, b.map_err(|_| (27, 0))?],
+        };
+        let mut reply = Vec::new();
+        for (i, (call, id)) in request.ids.into_iter().enumerate() {
+            let data = json!({"id":call,"jsonrpc":"2.0","result":reader.row(id)?});
+            serde_json::to_writer(&mut reply, &data).map_err(|_| (27, i))?;
+            reply.push(b'\n');
+            if reply.len() > 1 << 18 {
+                return Err((4, i));
+            }
+        }
+        Ok(reply)
+    })
+}
+
+fn execute() -> R<()> {
+    let caller = actor()?;
+    let mut bytes = Vec::new();
+    io::stdin()
+        .lock()
+        .take(FRAME as u64 + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|_| (27, 0))?;
+    let output = run(&bytes, caller)?;
+    io::stdout().lock().write_all(&output).map_err(|_| (21, 0))
+}
+
+fn main() -> ExitCode {
+    match execute() {
+        Ok(()) => ExitCode::SUCCESS,
+        Err((code, at)) => {
+            eprintln!("[-1,{code},{at}]");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stale_before_publish() {
+        use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+        let tmp = env::temp_dir().join(format!("zyme-received-test-{}", std::process::id()));
+        fs::DirBuilder::new().mode(0o700).create(&tmp).unwrap();
+        let paths = [tmp.join("market.needs"), tmp.join("market.deals")];
+        let keys = tmp.join("keys");
+        let mut files = paths.each_ref().map(|p| {
+            fs::OpenOptions::new()
+                .create_new(true)
+                .append(true)
+                .mode(0o600)
+                .open(p)
+                .unwrap()
+        });
+        let mut scope = Scope {
+            needs: Store::with_keys(paths[0].to_str().unwrap(), keys.clone()),
+            deals: Store::with_keys(paths[1].to_str().unwrap(), keys),
+        };
+        let mut pins = [deals::hash(b""), deals::hash(b"")];
+        for (index, line) in [
+            b"complaint ocr1 by mina \"Read Tax\"\n".as_slice(),
+            b"deposit pool 1000\n",
+        ]
+        .iter()
+        .enumerate()
+        {
+            let rejected = scope.paired(&pins, |_, _| {
+                files[index].write_all(line).unwrap();
+                Ok(vec![0u8; 64])
+            });
+            assert_eq!(rejected, Err((31, index)));
+            pins[index] = deals::hash(line);
+            scope.paired(&pins, |_, _| Ok(())).unwrap();
+        }
+        drop(scope);
+        drop(files);
+        fs::remove_dir_all(tmp).unwrap();
+    }
+
+    #[test]
+    fn projection() {
+        let plan = policy(&serde_json::from_slice(SPEC).unwrap()).unwrap();
+        let mut kernel = plan.kernel().unwrap();
+        for mask in 0u64..512 {
+            let mut inputs = [0; 10];
+            for (i, value) in inputs[..9].iter_mut().enumerate() {
+                *value = mask >> i & 1;
+            }
+            for n in [
+                0,
+                1,
+                2,
+                19,
+                20,
+                21,
+                39,
+                40,
+                41,
+                999_999_999,
+                1_000_000_000,
+                u64::MAX,
+            ] {
+                inputs[9] = n;
+                let fee = n.div_ceil(20);
+                let expected = match inputs {
+                    [0, ..] => 0,
+                    [_, 0, ..] => 1,
+                    [_, _, r, 0, ..] => 2 + r,
+                    [_, _, _, 1, 1, 1, 1, 1, by, _] if n > fee => 5 + by,
+                    _ => 4,
+                };
+                let answer = if expected == 6 {
+                    [6, n, fee, n - fee]
+                } else {
+                    [expected, 0, 0, 0]
+                };
+                assert_eq!(kernel.apply(&inputs).unwrap(), answer);
+            }
+        }
+    }
+}
