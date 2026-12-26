@@ -1,5 +1,12 @@
 set -eu
-[ "$#" -eq 0 ] || { [ "$#" -eq 1 ] && { [ "$1" = 18 ] || [ "$1" = 19 ] || [ "$1" = 20 ] || [ "$1" = 21 ]; }; }
+previous=0
+for mode do
+    case "$mode" in
+        18|19|20|21) [ "$mode" -gt "$previous" ] ;;
+        *) exit 1 ;;
+    esac
+    previous=$mode
+done
 umask 077
 export CARGO_ENCODED_RUSTFLAGS='' RUSTFLAGS=''
 src="$PWD/ecosystem/equivalence"
@@ -33,15 +40,18 @@ export WTN WTN_CANDIDATE WTN_CANDIDATE_SHA256 WTN_INSPECT_PIN
 checker="$src/target/review/release/received_check"
 checker_hash=$(digest "$checker")
 jq -e --arg src "$WTN_INSPECT_PIN" --arg hash "$WTN_CANDIDATE_SHA256" --arg pin "$WTN_BOUND_SHA256" --arg old "$origin" --arg a "$(digest "$WTN")" --arg b "$(digest "$src/target/review/release/received")" '.wtn==$old and .inspection.source==$src and .candidate==$hash and .loaded==[$a,$b] and .inspection.repurchase.bound==$pin' "$stage/1.json" >/dev/null
-if [ "$#" -eq 1 ]; then
-    "$checker" "$1" > "$stage/route"
-    [ "$checker_hash" = "$(digest "$checker")" ]
-    jq -ces --slurpfile ref "$stage/1.json" --arg pin "$bound" --argjson mode "$1" '
-        select(length==1) | .[0] | $ref[0] as $p
-        | select(.v==$mode and .external_evidence==0
-            and .source==[$p.wtn,$p.inspection.source,$pin]
-            and .loaded==[$p.loaded[0],$p.candidate,$p.inspection.repurchase.bound,$p.loaded[1]])
-    ' "$stage/route"
+if [ "$#" -gt 0 ]; then
+    for mode do
+        "$checker" "$mode" > "$stage/route"
+        [ "$checker_hash" = "$(digest "$checker")" ]
+        jq -ces --slurpfile ref "$stage/1.json" --arg pin "$bound" --argjson mode "$mode" '
+            select(length==1 and ($ref|length)==1) | .[0] | $ref[0] as $p
+            | select(.v==$mode and .external_evidence==0
+                and .source==[$p.wtn,$p.inspection.source,$pin]
+                and .loaded==[$p.loaded[0],$p.candidate,$p.inspection.repurchase.bound,$p.loaded[1]])
+        ' "$stage/route" >> "$stage/routes"
+    done
+    cat "$stage/routes"
     exit
 fi
 count=$(jq -er '.trials|select(.==3)' "$spec")
