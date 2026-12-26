@@ -2,6 +2,7 @@ import Frame
 import Projection
 import Commit
 import Compact
+import Index
 import Streaming
 import Matched
 import Held
@@ -21,6 +22,9 @@ run_cmd do
       ``account_safe, ``reserve_safe, ``no_replay, ``audit, ``certify, ``projection_empty, ``reject_batch, ``invalid_batch,
       ``committed, ``revision_once, ``committed_assets, ``snapshot_read,
       ``compact_empty, ``retirement_sound, ``unpack_pack, ``mark_prefix, ``mark_gap,
+      ``Book.Index.lossless, ``Book.Index.sealed_word, ``Book.Index.replace, ``Book.Index.append,
+      ``Book.Index.first, ``Book.Index.checked_append, ``Book.Index.unique, ``Book.Index.lookup,
+      ``Book.Index.update, ``Book.Index.grow, ``Book.Index.expanded, ``Book.Index.fallback,
       ``Streaming.replay_aligned, ``Streaming.lookup, ``Streaming.stream,
       ``Streaming.snapshot, ``Streaming.receipts, ``Streaming.committed_view,
       ``Streaming.projection, ``Streaming.projection_aligned, ``Streaming.publish,

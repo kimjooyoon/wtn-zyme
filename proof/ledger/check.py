@@ -54,6 +54,19 @@ def examples():
 
 
 def extended():
+    for start, step, length, period in [(65535, 1, 1051, 1), (5, 96, 2048, 11), (99, 5687, 3172, 83)]:
+        keys = [(start + step * i) % LIMIT for i in range(length)]
+        rows = []
+        for i, who in enumerate(keys):
+            high = i % period + 1 if i != length // 2 else 1023
+            rows.extend([[2 + (i & 1), who, 0, high], [3 - (i & 1), who, 0, 29]])
+            if i % 3 == 1:
+                rows.append([0, keys[i // 3], 0, 0])
+        rows.extend([[4, start, 0, CAP], [7, start, keys[-1], 2], [2, keys[2], 0, CAP]] +
+                    [[3, keys[2], 0, CAP]] * 5 + [[5, keys[2], 7, CAP], [6, keys[2], 7, 0]])
+        yield rows + [[0, who, 0, 0] for who in reversed(keys)]
+    yield [[3, 1, 0, 32], [2, 1, 0, 32], [2, 2, 0, 1024], [2, 3, 0, 9],
+           [7, 1, 2, 64], [0, 1, 0, 0], [0, 2, 0, 0], [0, 3, 0, 0]]
     yield [[op, w, a, n] for op in [*range(9), MAX] for w in [0, 65535, 65536, MAX]
            for a in [0, 1, 65535, 65536, MAX] for n in [0, 1, 2, CAP, CAP + 1, MAX]]
     seed = 9653

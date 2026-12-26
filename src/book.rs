@@ -1,5 +1,6 @@
 mod balances;
 pub mod held;
+mod index;
 pub mod tape;
 use crate::R;
 use serde_json::{Value, json};
@@ -137,7 +138,7 @@ impl Retired {
 pub struct Book<const N: usize = 64, const COMPACT: bool = false> {
     retired: Retired,
     accounts: Pages<Purse, N>,
-    narrow: Pages<[u32; 2], N>,
+    narrow: index::Index,
     packed: balances::Balances<N>,
     claims: Pages<Claim, N>,
     fees: Purse,
@@ -152,7 +153,7 @@ impl<const N: usize, const COMPACT: bool> Default for Book<N, COMPACT> {
         Self {
             retired: Retired::default(),
             accounts: Pages::empty(),
-            narrow: Pages::empty(),
+            narrow: index::Index::default(),
             packed: balances::Balances::default(),
             claims: Pages::empty(),
             fees: [0, 0],
@@ -188,10 +189,7 @@ impl<const N: usize, const COMPACT: bool> Book<N, COMPACT> {
             if N > 0 {
                 return self.packed.get(who as usize);
             }
-            let small = self.narrow.get(who as usize);
-            if small != [u32::MAX; 2] {
-                return small.map(u64::from);
-            }
+            return self.narrow.get(who, &self.accounts);
         }
         self.accounts.get(who as usize)
     }
@@ -200,11 +198,7 @@ impl<const N: usize, const COMPACT: bool> Book<N, COMPACT> {
             if N > 0 {
                 return self.packed.put(who, p);
             }
-            if p[0] < u32::MAX as u64 && p[1] < u32::MAX as u64 {
-                self.narrow.put(who, p.map(|x| x as u32));
-                return;
-            }
-            self.narrow.put(who, [u32::MAX; 2]);
+            return self.narrow.put(who as u16, p, &mut self.accounts);
         }
         self.accounts.put(who, p)
     }
