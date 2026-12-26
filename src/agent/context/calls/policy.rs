@@ -111,9 +111,22 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         (185,"src/agent/context/calls/impact.rs",Check,"comparison index"),
         (193,"event_packet",Wire(61),"exact event replay choose compact request validate source node offsets"),
         (194,"src/target/pattern/replay.rs",Check,"expansion and request selection"),
+        (195,"check_plan",Wire(62),"scheduler predictions priority observations graph relation metric threshold"),
+        (196,"proof/Checks.lean",Check,"coverage priority isolation no offset"),
+        (197,"src/checks/queue.rs",Check,"merge tickets locked serial host"),
+        (510,"ecosystem/equivalence/order/build.rs",Check,"policy emitter"),
+        (511,"ci/observe.sh",Check,"time and resident set"),
+        (512,"proof/induction/repack/runner.rs",Check,"reply equivalence"),
+        (198,"ci/relations.sh",Check,"forecast source CI observation"),
         (189,"ordered_reuse",Rule,"wtn adoption renewal reorder synthetic intervals offsets receipt use evidence"),
     ] {
         g.add(id,key,kind,tags)?;
+    }
+    for row in crate::checks::schema()["metrics"].as_array().unwrap() {
+        let key=row[1].as_str().unwrap();
+        g.add(row[0].as_u64().unwrap() as u16,key,Metric,row[2].as_str().unwrap())?;
+        g.link("check_plan",MeasuredBy,key)?;
+        g.link(key,CheckedBy,row[3].as_str().unwrap())?;
     }
     for (key,tags) in [
         ("ledger","simulation simulate wtn ledger"),
@@ -126,6 +139,8 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         ("check","validate test verification"),
         ("prove","smt z3 equivalence formal verification"),
         ("focus","subgraph slice partial"),
+        ("checks","predict forecast metrics tradeoff change graph merge prioritize"),
+        ("queue","ticket priority merge coalesce daemon feedback scheduler"),
         ("issues","search github issue work task"),
         ("claim_issue","reserve issue task lock"),
         ("daemon","cache expire idle ttl"),
@@ -228,7 +243,13 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         ("global_claim",Because,"local_lease"),
         ("global_claim",Alternative,"claim_issue"),
         ("claim_issue",Requires,"local_lease"),
-        ("daemon",Uses,"build_cache local_lease"),
+        ("daemon",Uses,"build_cache local_lease queue"),
+        ("queue",Requires,"host_authority local_lease"),
+        ("queue",Uses,"check_plan"),
+        ("queue",CheckedBy,"src/checks/queue.rs"),
+        ("checks",Uses,"check_plan"),
+        ("check_plan",CheckedBy,"proof/Checks.lean ci/relations.sh"),
+        ("actions",Uses,"check_plan"),
         ("build_cache",Because,"measured_cost"),
         ("context",Uses,"find"),
         ("find",Uses,"capabilities"),

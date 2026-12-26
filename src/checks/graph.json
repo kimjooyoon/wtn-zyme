@@ -1,0 +1,26 @@
+{
+ "v":1,
+ "wire":62,
+ "edge":["metric","subject","context_sha256"],
+ "metrics":[
+  [500,"policy_width","B","ecosystem/equivalence/order/build.rs",19,0],
+  [501,"policy_inputs","ports","ecosystem/equivalence/order/build.rs",19,0],
+  [502,"policy_outputs","ports","ecosystem/equivalence/order/build.rs",19,0],
+  [503,"policy_terms","nodes","ecosystem/equivalence/order/build.rs",19,0],
+  [504,"phase_wall","ms","ci/observe.sh",55,300],
+  [505,"phase_peak","B","ci/observe.sh",55,300],
+  [506,"selected_frame","B","src/target/pattern/replay.rs",61,0],
+  [507,"admission_faults","cases","proof/induction/repack/runner.rs",61,0],
+  [508,"batch_invocations","processes","src/checks/queue.rs",62,0],
+  [509,"batch_coverage","targets","src/checks/queue.rs",62,0]
+ ],
+ "gate":[1,["edge","baseline","direction","limit_abs","tolerance_bp"],["edge","observed"]],
+ "direction":["within","increase","decrease"],
+ "verdict":["accepted","unexpected","over_limit","missing","undeclared"],
+ "delta":[2,["from","relation","to"],["from","relation","to"]],
+ "relation":["equal","subset","superset","incomparable"],
+ "plan":[3,["ticket","priority","class","revision","ordered_input_pins","targets"]],
+ "classes":[[1,"cargo_test",["batch","capabilities","codegen","context","contract","discovery","ecosystem","effects","flows","graph","held","impact","meta","pattern","program_image","session","transport","checks"]],[2,"held",[18,19,20,21]]],
+ "queue":["list","put","priority","cancel","next","feedback","history"],
+ "feedback":["blocked_by","harder_than","duplicates","reused_by","simpler_than"]
+}

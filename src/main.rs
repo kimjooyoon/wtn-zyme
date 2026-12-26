@@ -41,6 +41,25 @@ fn run() -> Result<(), Fault> {
     match args.as_slice() {
         [mode, rest @ ..] if mode == "3" => return ledger::run(rest, input(stdin)?),
         [mode] if mode == "17" => return rpc::serve(stdin, out),
+        [mode] if mode == "18" => {
+            let data = input(stdin)?;
+            if data.len() > LIMIT {
+                return Err((4, LIMIT));
+            }
+            let args: Vec<serde_json::Value> =
+                serde_json::from_slice(&data).map_err(|_| (13, 0))?;
+            let rows = wtn_zyme::checks::queue::call(&args)?;
+            serde_json::to_writer(&mut out, &rows).map_err(|_| (11, 0))?;
+            writeln!(out).map_err(ioerr)?;
+        }
+        [mode, expected] if mode == "18" => {
+            let row = wtn_zyme::checks::queue::worker(expected)?;
+            writeln!(out, "{row}").map_err(ioerr)?;
+            if row[3] != "passed" {
+                out.flush().map_err(ioerr)?;
+                return Err((31, 0));
+            }
+        }
         [] => return transport::serve(true, false, None, stdin, out),
         [mode, rest @ ..] if matches!(mode.as_str(), "0" | "1") && rest.len() <= 1 => {
             return transport::serve(mode == "1", false, rest.first(), stdin, out);

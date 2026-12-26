@@ -15,7 +15,7 @@ const PAGE: u64 = 25;
 
 type Page = (u64, Instant, Vec<(u32, String)>);
 pub(super) struct Work {
-    root: Option<PathBuf>,
+    pub(super) root: Option<PathBuf>,
     recent: Mutex<Option<Page>>,
     fetch: fn(&str) -> R<Value>,
 }
@@ -231,6 +231,7 @@ impl Work {
     pub(super) fn invoke(&self, agent: &super::Agent, name: &str, args: &[Value]) -> R<Vec<Value>> {
         let d = &agent.session.daemon;
         match (name, args) {
+            ("queue", _) => crate::checks::queue::call(args),
             ("daemon", []) => Ok(vec![json!(agent.build_stats()), json!([d.mine()])]),
             ("issues", _) => self.find(args),
             ("claim_issue", [id]) => {

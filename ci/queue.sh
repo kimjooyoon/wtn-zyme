@@ -1,0 +1,28 @@
+set -eu
+umask 077
+out=target/evidence
+mkdir -p "$out"
+cargo build --locked --bin wtn-zyme
+z=target/debug/wtn-zyme
+rev=$(git rev-parse HEAD)
+pin=$(shasum -a 256 Cargo.lock | cut -d' ' -f1)
+host=$(sh ci/arm.sh target)
+test "$host" = "$(rustc -vV | awk '/^host:/ {print $2}')"
+env_pin=$(printf '%s\n' "$host" "$(rustc -V)" "${RUSTFLAGS:-}" | shasum -a 256 | cut -d' ' -f1)
+root=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/zyme-queue.XXXXXXXX")
+trap 'rm -r "$root"' EXIT
+export ZYME_QUEUE_ROOT="$root/state"
+printf '[62]\n' | "$z" 0 | jq -ce '.[1].classes[0][2]' >"$root/targets"
+printf '%s\n' tests/*.rs | sed 's|^tests/||;s/\.rs$//' | LC_ALL=C sort >"$root/suites"
+jq -r 'sort[]' "$root/targets" | cmp - "$root/suites"
+jq -c --arg head "$rev" --arg l "$pin" --arg e "$env_pin" '
+    to_entries[] | ["put", (if .value=="checks" then 2 else 1 end),1,$head,[$l,$e],[.key]]' "$root/targets" >"$root/tickets"
+while IFS= read -r ticket; do
+    printf '%s\n' "$ticket" | "$z" 18 > /dev/null
+done <"$root/tickets"
+ZYME_TICKET=$(printf '["next"]\n' | "$z" 18 | jq -er --slurpfile targets "$root/targets" '
+    .[0] | select(.[2][3]==[range($targets[0]|length)] and (.[2][4]|length)==($targets[0]|length)) | .[1]')
+export ZYME_TICKET
+ZYME_PHASE='target/debug/wtn-zyme 18 "$ZYME_TICKET" > target/evidence/37.json' sh ci/observe.sh 160 test
+jq -e --arg hash "$ZYME_TICKET" --arg sha "$rev" '.[1]==$hash and .[2][1]==$sha and .[3]=="passed"' "$out/37.json" >/dev/null
+printf '[]\n' | "$z" 18 | jq -ce 'select(.[0]==[0,null,1,0])'

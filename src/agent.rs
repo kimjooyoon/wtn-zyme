@@ -75,6 +75,9 @@ impl Store {
 }
 mod context;
 mod work;
+pub(crate) fn queue_path() -> Option<std::path::PathBuf> {
+    work::Work::local().root.map(|dir| dir.join("queue-v1"))
+}
 
 pub struct Agent {
     work: Option<Box<work::Work>>,
@@ -271,6 +274,7 @@ impl Agent {
                 let product = self.bank.product(job)?;
                 crate::book::held::run(inputs, queries, Some(&product.plan))
             }
+            [op, rest @ ..] if op == 62 => crate::checks::run(rest),
             [op, rest @ ..] if op == 60 => self.project(rest),
             [op, rest @ ..] if op == 56 || op == 59 => {
                 let name = if op == 56 { "find" } else { "impact" };

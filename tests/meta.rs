@@ -235,8 +235,9 @@ fn correctness_lane_is_compiled_and_cannot_import_cost_stages() {
     let j = &workflow["jobs"];
     assert_eq!(j["z0"]["steps"], j["l0"]["steps"]);
     let steps = j["z0"]["steps"].as_array().unwrap();
-    assert_eq!(steps[8]["run"], "cargo test --locked");
-    assert_eq!(steps[9]["run"], "sh ci/replay.sh");
+    assert_eq!(steps[8]["run"], "sh ci/queue.sh");
+    assert_eq!(steps[9]["run"], "sh ci/relations.sh");
+    assert_eq!(steps[10]["run"], "sh ci/replay.sh");
     assert_eq!(
         j["host"]["outputs"]["verified"],
         "${{ steps.route.outputs.verified }}"
@@ -248,7 +249,7 @@ fn correctness_lane_is_compiled_and_cannot_import_cost_stages() {
         )
     }
     assert!(
-        steps[10]["uses"]
+        steps[11]["uses"]
             .as_str()
             .unwrap()
             .starts_with("actions/upload-artifact@")

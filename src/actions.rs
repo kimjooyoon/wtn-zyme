@@ -84,7 +84,9 @@ pub(super) fn emit(src: &Value, params: &Value, checks: bool) -> R<Value> {
                         })
                         .ok_or((35, i))?;
                     let cmd = command.as_str().ok_or((35, i))?;
-                    let cmd = if id == 3 && tag == "release" && native {
+                    let cmd = if checks && id == 5 && tag == "test" {
+                        "sh ci/queue.sh"
+                    } else if id == 3 && tag == "release" && native {
                         "cargo build --release --locked --bin wtn-zyme --example evidence"
                     } else if id == 3 && tag == "release" && !actions.contains(&7) {
                         "cargo build --release --locked --bin wtn-zyme"

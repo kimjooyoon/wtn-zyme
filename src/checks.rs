@@ -1,0 +1,136 @@
+use crate::{R, library::hash};
+use serde_json::{Value, json};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::OnceLock,
+};
+
+pub mod queue;
+
+pub(crate) fn schema() -> &'static Value {
+    static DATA: OnceLock<Value> = OnceLock::new();
+    DATA.get_or_init(|| serde_json::from_str(include_str!("checks/graph.json")).unwrap())
+}
+
+fn list(v: &Value) -> R<&[Value]> {
+    v.as_array()
+        .filter(|a| a.len() <= 256)
+        .map(Vec::as_slice)
+        .ok_or((27, 0))
+}
+
+fn n(v: &Value) -> R<u64> {
+    v.as_u64().ok_or((27, 0))
+}
+
+fn pin(v: &Value, len: usize) -> bool {
+    v.as_str().is_some_and(|s| {
+        s.len() == len
+            && s.bytes()
+                .all(|b| b.is_ascii_digit() || matches!(b, b'a'..=b'f'))
+    })
+}
+
+fn index(v: &Value, forecast: bool) -> R<BTreeMap<(u64, u64, String), &Value>> {
+    let mut out = BTreeMap::new();
+    for (i, row) in list(v)?.iter().enumerate() {
+        if list(row)?.len() != if forecast { 5 } else { 2 } {
+            return Err((27, i));
+        }
+        let [metric, subject, scope] = list(&row[0])? else {
+            return Err((27, i));
+        };
+        let metric = n(metric)?;
+        let spec = schema()["metrics"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r[0] == metric)
+            .ok_or((27, i))?;
+        n(&row[1])?;
+        if !pin(scope, 64)
+            || (forecast && (n(&row[2])? > 2 || !row[3].is_u64() || n(&row[4])? > n(&spec[5])?))
+        {
+            return Err((27, i));
+        }
+        let key = (metric, n(subject)?, scope.as_str().unwrap().to_owned());
+        if out.insert(key, row).is_some() {
+            return Err((27, i));
+        }
+    }
+    Ok(out)
+}
+
+fn gate(predicted: &Value, observed: &Value) -> R<Value> {
+    let expected = index(predicted, true)?;
+    if expected.is_empty() {
+        return Err((27, 1));
+    }
+    let mut actual = index(observed, false)?;
+    let mut rows = vec![];
+    for (key, f) in expected {
+        let Some(row) = actual.remove(&key) else {
+            rows.push(json!([f[0], 3, f[1], null, f[2], null]));
+            continue;
+        };
+        let a = n(&f[1])?;
+        let b = n(&row[1])?;
+        let diff = a.abs_diff(b);
+        let direction = if u128::from(diff) * 10000 <= u128::from(n(&f[4])?) * u128::from(a) {
+            0
+        } else if b > a {
+            1
+        } else {
+            2
+        };
+        let code = if f[2] != direction {
+            1
+        } else if diff > n(&f[3])? {
+            2
+        } else {
+            0
+        };
+        rows.push(json!([f[0], code, a, b, f[2], direction]));
+    }
+    for extra in actual.values() {
+        rows.push(json!([extra[0], 4, null, extra[1], null, null]))
+    }
+    Ok(json!([
+        62,
+        rows.iter().all(|r| r[1] == 0),
+        hash(&json!([schema(), predicted])),
+        rows
+    ]))
+}
+
+fn edges(v: &Value) -> R<BTreeSet<[u64; 3]>> {
+    let mut out = BTreeSet::new();
+    for (i, e) in list(v)?.iter().enumerate() {
+        let [u, r, v] = list(e)? else {
+            return Err((27, i));
+        };
+        if !out.insert([n(u)?, n(r)?, n(v)?]) {
+            return Err((27, i));
+        }
+    }
+    Ok(out)
+}
+
+fn delta(a: &Value, b: &Value) -> R<Value> {
+    let a = edges(a)?;
+    let b = edges(b)?;
+    let removed: Vec<_> = a.difference(&b).collect();
+    let added: Vec<_> = b.difference(&a).collect();
+    let relation = 2 * u8::from(!added.is_empty()) + u8::from(!removed.is_empty());
+    Ok(json!([62, relation, removed, added]))
+}
+
+pub(crate) fn run(args: &[Value]) -> R<Value> {
+    match args {
+        [] => Ok(json!([62, schema()])),
+        [op, a, b] if op == 1 => gate(a, b),
+        [op, a, b] if op == 2 => delta(a, b),
+        [op, tickets] if op == 3 => queue::plan(list(tickets)?),
+        _ => Err((27, 0)),
+    }
+}

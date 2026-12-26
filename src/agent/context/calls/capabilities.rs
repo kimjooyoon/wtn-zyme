@@ -11,6 +11,7 @@ pub(super) use query::{ask, shorthand};
 pub(super) enum Kind {
     Identity,
     Contract,
+    Metric,
     Consumer,
     Rule,
     Goal,
@@ -34,6 +35,7 @@ impl Kind {
         match self {
             Identity => "identity",
             Contract => "contract",
+            Metric => "metric",
             Consumer => "consumer",
             Rule => "rule",
             Goal => "goal",
@@ -93,7 +95,7 @@ impl Node {
             Certified if !a.certified => "needs_14_or_15",
             Call | Managed | Certified | Wire(_) | Op | Event | Type => "available",
             Bridge(_, _) => "needs_bridge",
-            Identity | Rule | Check | Contract | Consumer => "defined",
+            Identity | Rule | Check | Contract | Consumer | Metric => "defined",
             _ => self.kind.key(),
         }
     }
@@ -321,7 +323,9 @@ impl Graph {
                 External => parent(Delegates) && checked,
                 Goal => parent(Targets) && has(Because) && has(Requires),
                 Check => n.back.iter().any(|&(rel, _)| rel == CheckedBy),
-                Contract => has(CheckedBy) && n.back.iter().any(|&(rel, _)| rel == MeasuredBy),
+                Contract | Metric => {
+                    has(CheckedBy) && n.back.iter().any(|&(rel, _)| rel == MeasuredBy)
+                }
                 Op => has(Output),
                 _ => true,
             } {
@@ -335,7 +339,7 @@ impl Graph {
                         ConsumedBy => dst.kind == Consumer,
                         ComparedAt => n.kind == Contract && dst.kind == Consumer,
                         MeasuredBy => {
-                            dst.kind == Contract
+                            matches!(dst.kind, Contract | Metric)
                                 && matches!(
                                     n.kind,
                                     Call | Wire(_)

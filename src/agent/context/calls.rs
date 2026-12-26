@@ -33,7 +33,7 @@ const OPS: [&str; 15] = [
     "mask",
     "xor",
 ];
-const FLOW: [&str; 22] = [
+const FLOW: [&str; 23] = [
     "find",
     "price",
     "quote",
@@ -56,8 +56,9 @@ const FLOW: [&str; 22] = [
     "pattern",
     "impact",
     "repack",
+    "checks",
 ];
-const HOST: [&str; 4] = ["issues", "claim_issue", "release_issue", "daemon"];
+const HOST: [&str; 5] = ["issues", "claim_issue", "release_issue", "daemon", "queue"];
 const EVENTS: [&str; 8] = [
     "balance", "claim", "deposit", "grant", "withdraw", "offer", "cancel", "pay",
 ];
@@ -145,6 +146,16 @@ fn describe(name: &str, active: Option<(u32, &Program)>) -> R<Value> {
     if name == "pattern" {
         return Ok(
             json!({"example":{"call":"pattern","args":crate::target::Pattern::example()},"nodes":[[0,"v2","args"],[1,"a","b"],[2,"a","times"],[3,"a","first","n"]],"out":["events","bytes","pin"],"read":{"call":"pattern","ref":"id","args":[0,999999]},"dispatch":false}),
+        );
+    }
+    if name == "queue" {
+        return Ok(
+            json!({"example":{"call":"queue","args":["next"]},"in":crate::checks::schema()["queue"],"put":["priority","class","revision","ordered_input_pins","targets"],"host":[18,"pin"],"dispatch":false}),
+        );
+    }
+    if name == "checks" {
+        return Ok(
+            json!({"example":{"call":"checks","args":[2,[[1,2,3]],[[1,2,3],[3,2,4]]]},"schema":[62],"select":["metrics","gate","delta","plan","classes","feedback"]}),
         );
     }
     if name == "find" {
@@ -711,6 +722,13 @@ impl Context {
             return packed(agent, j as u8, args);
         }
         match name {
+            "checks" => {
+                if let [Value::String(k)] = args {
+                    let v = crate::checks::schema().get(k).ok_or((27, 0))?;
+                    return rows(v.as_array().cloned().unwrap_or_else(|| vec![v.clone()]));
+                }
+                rows(vec![crate::checks::run(args)?])
+            }
             "impact" => Ok((
                 impact::query(self.impact.as_deref(), args)?,
                 Retained::Lookup,

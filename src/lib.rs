@@ -621,6 +621,7 @@ mod synthesis;
 mod wasm;
 
 mod actions;
+pub mod checks;
 mod equivalence;
 
 pub mod book;
