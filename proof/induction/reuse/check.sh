@@ -26,7 +26,9 @@ build "$here" Pool Assign FirstPass Registers BankProof PackedPlan
 cp Cargo.lock "$out/Cargo.lock"
 cat Cargo.toml > "$out/Cargo.toml"
 printf '\n[[bin]]\nname="reuse"\npath="probe.rs"\n' >> "$out/Cargo.toml"
-mkdir "$out/frozen"
+mkdir "$out/frozen" "$out/ci" "$out/streams"
+cp ci/7.json "$out/ci/"
+cp streams/1.json "$out/streams/"
 cp -R src "$out/frozen/"
 for resource in abi.json std.json protocol.json streams/target.json ci/ops.json ci/6.json \
     proof/Machine.lean proof/Validation.lean proof/Wire.lean proof/Closure.lean \
