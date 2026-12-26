@@ -6,7 +6,11 @@ if [ "$#" -eq 1 ] && [ "$1" = 52 ]; then
     exec "$build/release/zyme-funding" 52
 fi
 if [ "$#" -ne 0 ]; then
-    [ "$#" -eq 1 ] && { [ "$1" = 10 ] || [ "$1" = 11 ]; } || exit 1
+    [ "$#" -eq 1 ] || exit 1
+    case "$1" in
+        10|11|12) ;;
+        *) exit 1 ;;
+    esac
 fi
 if [ "${ZYME_PIN_SCOPE:-}" != 1 ] && { [ -e ../needs/.git ] || [ -e ../deals/.git ] || [ -e ../lines/.git ]; }; then
     PYTHONOPTIMIZE=0 exec python3 -B "$dir/settlement/source_scope.py" 1 "$@"
@@ -22,6 +26,9 @@ result="$(cargo test --quiet --offline --locked --release --manifest-path "$src/
     printf '%s\n' "$result" >&2
     exit 1
 }
+if [ "${1:-}" = 12 ]; then
+    exec python3 -B "$src/verify_indexed.py"
+fi
 if [ "${1:-}" = 11 ]; then
     exec python3 -B "$src/verify_rank.py"
 fi
