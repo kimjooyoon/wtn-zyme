@@ -184,16 +184,7 @@ pub(super) fn question(text: &mut String, (id, from): (u16, Option<u16>)) -> std
     }
 }
 
-pub(crate) fn lower(
-    mode: &Value,
-    rev: &Value,
-    events: &Value,
-    queries: &Value,
-    plan: Option<&crate::Plan>,
-) -> R<Value> {
-    let Some(m @ (74 | 76 | 78)) = mode.as_u64() else {
-        return Err((27, 1));
-    };
+fn revision(rev: &Value) -> R<[u8; 32]> {
     let mut pin = [0; 32];
     let hex = rev
         .as_str()
@@ -204,11 +195,29 @@ pub(crate) fn lower(
         })
         .ok_or((27, 2))?;
     hex::decode_to_slice(hex, &mut pin).map_err(|_| (27, 2))?;
+    Ok(pin)
+}
+
+pub(crate) fn preview(rev: &Value, events: &Value, queries: &Value, grant: &Value) -> R<Value> {
+    super::program::lower(rev, &revision(rev)?, events, queries, Some(grant))
+}
+
+pub(crate) fn lower(
+    mode: &Value,
+    rev: &Value,
+    events: &Value,
+    queries: &Value,
+    plan: Option<&crate::Plan>,
+) -> R<Value> {
+    let Some(m @ (74 | 76 | 78)) = mode.as_u64() else {
+        return Err((27, 1));
+    };
+    let pin = revision(rev)?;
     if m == 78 {
         if plan.is_some() {
             return Err((27, 1));
         }
-        return super::program::lower(rev, &pin, events, queries);
+        return super::program::lower(rev, &pin, events, queries, None);
     }
     let rows = events.as_array().ok_or((27, 3))?;
     let raw = queries.as_array().ok_or((27, 4))?;

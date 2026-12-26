@@ -174,7 +174,7 @@ impl Graph {
                 "evidence":"proof/ledger/scope.json#/kernel/commit_view/overlap",
                 "next":563,"dispatch":false}),
             Contract if n.key=="program_route"=>json!({
-                "in":[62,10,"7.json","8.json",5],"scores":"12.json#/13","work":[37,38,39],
+                "in":[62,10,"7.json","8.json",6],"prior":"prior.78","scores":"12.json#/13","work":[37,38,39],
                 "control":[40,575],"row":["work","0|78","B","grades","masks"],"dispatch":false,"retry":false}),
             Contract|Consumer=>json!({"call":"impact","args":[id]}),
             Rule if n.key=="ordered_reuse"=>json!({"call":"impact","args":[id]}),
@@ -264,10 +264,22 @@ impl Graph {
             Wire(65) => json!({"op":65,"job":[65],"task":"supply_review","host":"verified_current_payer_need",
                 "in":["rev64","have,want,cap,balance,reserve,max_cost,max_stake,sellers","[id,paid01,cost,takes,gives][]","[rev64,quote64,[id,seller,cost,stake,takes,gives][]][]"],
                 "masks":"u64","rows":64,"quotes":16,"out":545,"dispatch":false,"retry":false}),
+            Wire(64) if n.key=="program_scope"=>json!({
+                "task":["run","program_scope",["rev","writes","reads","grant|null"]],
+                "wire":[64,79],"out":[64,"binding78","counts","need","missing|null"],
+                "words":603,"grant":false,"next":601,
+                "dispatch":false,"retry":false}),
+            Rule if n.key=="program_limits"=>json!({
+                "words":["op_mask","actor.lo","actor.hi","claim.lo","claim.hi","recipient.lo","recipient.hi","debit","max","writes"],
+                "missing":"1<<word","unused":"[0,0] ignored","read":"actor","grant":false,"dispatch":false,"retry":false}),
+            Rule if n.key=="checked_program"=>json!({
+                "task":["run","checked_program",["review","rev","writes","reads","grant"]],
+                "review":{"2":["600.ref",0]},"missing":0,
+                "out":[595,"same","covered","binding","counts"],"grant":false,"dispatch":false,"retry":false}),
             Wire(64) if n.key=="program_commit"=>json!({
                 "in":[64,78,"rev",582,[2,"total","pattern"]],"task":["plan_commit",78],
                 "out":[64,"binding","counts","frame"],"max_B":65536,"host":596,
-                "cost":594,"dispatch":false,"retry":false}),
+                "cost":594,"preview":600,"dispatch":false,"retry":false}),
             Wire(64) if n.key=="plan_reads"=>json!({
                 "plan":["plan_reads",[64,"kind","rows"],["op",["total","period","literal_B","selected_B"],"queries"]],
                 "queries":["[actor,cursor?][]",["1=stdin|2=header","total<=65536","period[1..total]"]],
@@ -286,7 +298,7 @@ impl Graph {
             Rule if n.key=="plan_commit"=>json!({
                 "task":["run","plan_commit",["mode","revision","events","queries"]],
                 "out":["header","write_cost","read_cost","writes","reads"],
-                "reuse":583,"proof":536,"dispatch":false,"retry":false}),
+                "reuse":583,"preview":[79,600],"proof":536,"dispatch":false,"retry":false}),
             Rule if n.key=="reuse_commit"=>json!({
                 "task":["scoped","commit_view",["mode","revision",{"2":["id",3]},{"2":["id",4]}],[[2,["id",3]],[3,["id",4]]]],
                 "id":"plan_commit.ref","out":564,"dispatch":false,"retry":false}),
@@ -304,7 +316,7 @@ impl Graph {
             }
             Bridge(78,mode)=>json!({"bridge":78,"mode":mode,"bin":"wtn-zyme-program",
                 "argv":[78,"dir","rev_hex","seal","scope3..."],"stdin":"frame","fault21":"reconcile",
-                "schema":"bridge/protocol.json#/matched/program","retry":false,"dispatch":false}),
+                "schema":"bridge/protocol.json#/matched/program","preview":600,"retry":false,"dispatch":false}),
             Bridge(host @ (74|76),mode)=>json!({"bridge":host,"mode":mode,"op":64,"schema":"bridge/protocol.json#/matched",
                 "argv":[host,"dir","rev_hex","seal","scope3..."],"fault21":"reconcile","retry":false}),
             Bridge(host @ 70..=73, mode) => {

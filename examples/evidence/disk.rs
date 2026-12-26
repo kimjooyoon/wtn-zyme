@@ -188,9 +188,14 @@ fn holdout(c: &mut Channel, v: &mut Value, code: &[u8]) {
     let output = run(&mut plan.view(&dedicated), &plan.bytes);
     v["view_bin"][1] = plan.receipt(&output, &ack, &snap);
     let output = run(&mut plan.program.host(&program), &plan.program.bytes);
+    let prior = stage.dir("prior");
+    check_bytes(
+        &run(&mut plan.program.prior(&prior), &plan.program.bytes),
+        &output,
+    );
     v["program"][1] = json!([plan.program.witness(), plan.receipt(&output, &ack, &snap)]);
     for path in [
-        &winner, &matched, &reference, &isolated, &dedicated, &program,
+        &winner, &matched, &reference, &isolated, &dedicated, &program, &prior,
     ] {
         check_bytes(&history(path), &body);
     }
@@ -216,9 +221,10 @@ fn trial(
     let compact = stage.dir("joined_index");
     let dedicated = stage.dir("view");
     let program = stage.dir("program");
+    let prior = stage.dir("prior");
     let folders = [
         &db, &raw, &compiled, &binary, &project, &tape, &base, &index, &retained, &compact,
-        &dedicated, &program,
+        &dedicated, &program, &prior,
     ];
     let mut jobs = vec![
         Job("wtn.add", wtn(&db, "add"), data),
@@ -247,6 +253,7 @@ fn trial(
             plan.program.host(&program),
             &plan.program.bytes,
         ),
+        Job("prior.78", plan.program.prior(&prior), &plan.program.bytes),
     ];
     let mut reads = [
         Job("wtn.snapshot", wtn(&db, "snapshot"), &queries[0]),
@@ -262,6 +269,11 @@ fn trial(
     }
     let width = jobs.len();
     jobs.rotate_left(i * 5 % width);
+    super::joined::program::alternate(&mut jobs, i, |job| match job.0 {
+        "prior.78" => 1,
+        "program.78" => 78,
+        _ => 0,
+    });
     reads.rotate_left(i * 3 % 7);
     jobs.extend(reads);
     let mut output = Output::new();
@@ -384,6 +396,7 @@ pub(super) fn bench(c: &mut Channel) -> Value {
         assert_eq!(train[0], train[1]);
         let view_bin = plan.receipt(get("view.76"), ack, answer);
         assert_eq!(view_bin, train[0]);
+        check_bytes(get("program.78"), get("prior.78"));
         let program = plan.receipt(get("program.78"), ack, answer);
         assert_eq!(program, train[0]);
         let observed = json!({"program":[[plan.program.witness(),program],null],"view_bin":[view_bin,null],"commit_view":{"train":train,"plans":[plan.reads,null],"writes":[plan.writes,null]},"n":rows.len(),"bytes":data.len(),"tape":[69,2047,packets[5].len(),queries[3].len(),all.len(),sha(&all)],"matched":[digest(&[&data,ack,&queries[0],answer]),null],"wtn":"wtn","zyme":"wtn-zyme"});
@@ -403,6 +416,7 @@ pub(super) fn bench(c: &mut Channel) -> Value {
     record["append"] = super::append::bench(c);
     record["series"] = series(c);
     record["program_full"] = super::joined::program::full(c);
+    record["program_prior"] = super::joined::program::identities();
     record
 }
 

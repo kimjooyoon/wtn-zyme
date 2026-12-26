@@ -162,38 +162,35 @@ fn native(
     })
 }
 
-struct Writes<'a> {
-    rows: &'a str,
+struct Writes {
+    rows: String,
     n: usize,
     names: Vec<u64>,
 }
-fn validate<'a>(rows: &'a str, scope: &Scope) -> R<Writes<'a>> {
+fn validate(rows: String, scope: &Scope) -> R<Writes> {
     let body = rows.strip_suffix('\n').ok_or((13, 0))?;
-    let mut names = Vec::new();
+    let mut names = wtn_zyme::book::program::Targets::default();
     let mut debit = 0;
     let mut n = 0;
     for (i, line) in body.split('\n').enumerate() {
         if i >= MAX_EVENTS {
             return Err((4, i));
         }
-        let e @ [op, actor, recipient, amount] = projection::decode(line).ok_or((27, i))?;
+        let e @ [_, _, _, amount] = projection::decode(line).ok_or((27, i))?;
         scope.permit(e, 3, i)?;
         debit += amount;
         if debit > scope.remaining || i as u64 >= scope.writes {
             return Err((18, i));
         }
         n += 1;
-        if matches!(op, 2 | 3 | 7) {
-            let id = if op == 7 { recipient } else { actor } as usize;
-            let chunk = id / 64;
-            if chunk >= names.len() {
-                names.resize((chunk + 1).next_power_of_two(), 0u64);
-            }
-            names[chunk] |= 1 << (id % 64);
-        }
+        names.include(e, i)?;
     }
 
-    Ok(Writes { rows, n, names })
+    Ok(Writes {
+        rows,
+        n,
+        names: names.into_words(),
+    })
 }
 fn targets(names: &[u64]) -> impl Iterator<Item = u16> + '_ {
     names.iter().enumerate().flat_map(|(chunk, &word)| {
@@ -243,7 +240,7 @@ impl Host {
             return Err((4, 0));
         }
 
-        let batch = validate(&rows, &self.scope)?;
+        let batch = validate(rows, &self.scope)?;
         let n = batch.n;
         self.commit_matched(project, expected, batch)?;
         writeln!(out, "{{\"added\":{n}}}")
@@ -254,7 +251,7 @@ impl Host {
         &mut self,
         project: bool,
         expected: Revision,
-        batch: Writes<'_>,
+        batch: Writes,
     ) -> R<(String, Store<projection::Projection>)> {
         let Writes { rows, n, names } = batch;
         let (guard, size) = self.lock(true)?;
@@ -283,7 +280,7 @@ impl Host {
         }
         drop(guard);
 
-        let rev = self.commit_at(rows, &current, project.then_some(&mut store))?;
+        let rev = self.commit_at(&rows, &current, project.then_some(&mut store))?;
         Ok((hex::encode(rev), store))
     }
     pub fn commit_view(
@@ -321,7 +318,8 @@ impl Host {
         if hash.finish() != tag {
             return Err((31, 0));
         }
-        Self::commit_read(dir, scope, mode, expected, rows, ids, out)
+        let batch = validate(rows, &scope)?;
+        Self::commit_read(dir, scope, mode, expected, batch, ids, out)
     }
     pub fn commit_program(
         dir: &Path,
@@ -339,26 +337,36 @@ impl Host {
             .map_err(|_| (13, 0))?;
         let program = Program::open(&expected, &tag, &frame)?;
         drop(frame);
-        for (i, &(who, _)) in program.pattern().iter().enumerate() {
-            scope.permit([0, who.into(), 0, 0], 0, i)?;
+        if !program.covers(&scope.words()) {
+            for (i, &(who, _)) in program.pattern().iter().enumerate() {
+                scope.permit([0, who.into(), 0, 0], 0, i)?;
+            }
+            validate(program.into_parts().0, &scope)?;
+            return Err((18, 0));
         }
-        let (rows, ids) = program.into_parts();
-        Self::commit_read(dir, scope, 76, expected, rows, ids, out)
+        let (rows, n, names, ids) = program.into_batch();
+        Self::commit_read(
+            dir,
+            scope,
+            76,
+            expected,
+            Writes { rows, n, names },
+            ids,
+            out,
+        )
     }
     fn commit_read(
         dir: &Path,
         scope: Scope,
         mode: u8,
         expected: Revision,
-        rows: String,
+        batch: Writes,
         ids: impl ExactSizeIterator<Item = Query>,
         mut out: impl Write,
     ) -> R<()> {
-        let batch = validate(&rows, &scope)?;
         let n = batch.n;
         let mut host = Self::open(dir, scope)?;
         let (rev, mut store) = host.commit_matched(mode == 76, expected, batch)?;
-        drop(rows);
         let mut ack = || writeln!(out, "{{\"added\":{n}}}").map_err(|_| (21, 0));
         if mode == 76 {
             let doc = store.retained(&rev).map_err(|_| (21, 0))?.ok_or((21, 0))?;
@@ -377,43 +385,5 @@ impl Host {
     }
 }
 
-#[test]
-fn funded_targets_are_checked_before_the_first_write() {
-    let scope = Scope::parse(
-        "3",
-        &[
-            511,
-            0,
-            65535,
-            0,
-            65535,
-            0,
-            65535,
-            1 << 56,
-            4000000000,
-            65536,
-        ]
-        .map(|v: u64| v.to_string()),
-    )
-    .unwrap();
-    let names = |s| validate(s, &scope).unwrap().names;
-    let mut book = wtn_zyme::book::Book::<64, true>::default();
-    let ids =
-        names("deposit a0 1\ngrant a63 1\npay a12 a64 2\npay a13 a65535 3\ndeposit a65535 3\n");
-    assert!(targets(&ids).eq([0, 63, 64, 65535]));
-    assert!(funded(
-        &book,
-        &names("offer c5 a2 4\ncancel c5 a2\nwithdraw a2 2\n")
-    ));
-    for id in [0, 63, 64, 65535] {
-        assert!(!funded(&book, &ids));
-        assert_eq!(book.apply([2 + (id & 1), id, 0, 5]).unwrap()[0], 1);
-    }
-    assert!(funded(&book, &ids));
-    assert_eq!(book.apply([4, 64, 0, 5]).unwrap()[0], 1);
-    assert!(!funded(&book, &ids));
-    assert!(!funded(&book, &names("deposit a64 5\npay a63 a64 3\n")));
-    assert!(funded(&book, &names("pay a64 a63 3\n")));
-    let bits = vec![u64::MAX; 1024];
-    assert!(targets(&bits).eq(0..=u16::MAX));
-}
+#[cfg(test)]
+mod check;

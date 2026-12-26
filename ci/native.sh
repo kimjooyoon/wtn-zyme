@@ -29,7 +29,25 @@ case "$1" in
         cargo build --quiet --locked --manifest-path ../wtn/Cargo.toml --release --bin wtn
         sh ci/arm.sh bin "$WTN"
         ;;
+    prior)
+        rev=$(jq -er '.program.compare.source|select(test("^[a-f0-9]{40}$"))' perf/protocol.json)
+        if ! git --no-replace-objects cat-file -e "$rev^{commit}" 2>/dev/null; then
+            git fetch -q --no-tags --no-write-fetch-head --depth=1 https://github.com/kimjooyoon/wtn-zyme.git "$rev"
+        fi
+        test "$(git --no-replace-objects rev-parse --verify "$rev^{commit}")" = "$rev"
+        stage=$(mktemp -d "$PWD/../.zyme-control.XXXXXXXX")
+        trap 'rm -r "$stage"' EXIT
+        git -C "$(git rev-parse --show-toplevel)" --no-replace-objects archive --format=tar --output="$stage/input.tar" "$rev"
+        tar -xf "$stage/input.tar" -C "$stage"
+        export CARGO_TARGET_DIR="$PWD/bridge/target"
+        cargo build --quiet --release --locked --manifest-path "$stage/bridge/Cargo.toml" --bin wtn-zyme-program
+        bin="$CARGO_TARGET_DIR/release/wtn-zyme-prior"
+        cp "$CARGO_TARGET_DIR/release/wtn-zyme-program" "$bin"
+        printf '%s\n' "$rev" >"$bin.rev"
+        sh ci/arm.sh bin "$bin"
+        ;;
     adapters)
+        sh ci/native.sh prior
         export CARGO_TARGET_DIR="$PWD/bridge/target"
         cargo build --quiet --release --locked --manifest-path bridge/Cargo.toml --bin wtn-zyme-bridge --bin wtn-zyme-view --bin wtn-zyme-program
         cargo build --quiet --release --locked --manifest-path ecosystem/equivalence/Cargo.toml \

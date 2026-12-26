@@ -6,7 +6,7 @@ import Index
 import Streaming
 import Matched
 import Held
-import CommitView
+import ProgramScope
 import Supply
 import Delivery
 import Budget
@@ -59,6 +59,10 @@ run_cmd do
       ``CommitView.cycle_members, ``CommitView.cycle_permit, ``CommitView.unbound,
       ``CommitView.program_view, ``CommitView.program_exact, ``CommitView.program_reject,
       ``CommitView.program_stale,
+      ``CommitView.interval_exact, ``CommitView.bits_exact, ``CommitView.bits_add,
+      ``CommitView.write_fits, ``CommitView.write_fold, ``CommitView.read_fold,
+      ``CommitView.initial_fits, ``CommitView.scope_exact, ``CommitView.scope_refusal,
+      ``CommitView.guarded_program,
       ``Supply.retains, ``Supply.contains, ``Supply.fixed, ``Supply.bounded, ``Supply.least,
       ``Supply.unique, ``Supply.redundant, ``Supply.limits,
       ``Delivery.reference, ``Delivery.earlier, ``Delivery.reset, ``Delivery.withheld, ``Delivery.indirect,

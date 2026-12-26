@@ -341,8 +341,30 @@
     "argv":78,
     "bin":"wtn-zyme-program",
     "checks":[7,16,5,6,1,1],
+    "compare":{
+      "key":"prior.78",
+      "scope":[
+        [
+          64,
+          [
+            78,
+            3,
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "d64f3d80a01bdfff43d503c9b1606b518911e07608da9d9fbe143cd7144cf532"
+          ],
+          [7,328,7,106,195],
+          [237,2,17,21,24,30,32,328,200,7],
+          0
+        ],
+        1023,
+        "1b06b1dd2222e7dc31cc497f767c7e98575cbe88b02e6097a6be40cf54ab5b54",
+        "01ab6198059f7130d6d48145e738345960d3253f12faa4360d42f85039c18151"
+      ],
+      "source":"495bc5b45da3aab6820253a50dce07f54164ef72",
+      "stamp":"8.json#/program_prior"
+    },
     "control":40,
-    "controls":["WTN","view.76","split?","bridge.76?"],
+    "controls":["WTN","view.76","split?","bridge.76?","prior.78"],
     "decision":[
       "work",
       "mode_or_0",
@@ -359,7 +381,7 @@
       "every pair <=103% for both metrics"
     ],
     "id":594,
-    "input":[62,10,"7.json","8.json",5],
+    "input":[62,10,"7.json","8.json",6],
     "output":["id","fresh","append","full"],
     "paired":[
       ["matched.witness","append.witness"],

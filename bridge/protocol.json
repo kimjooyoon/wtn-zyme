@@ -200,6 +200,31 @@
         ["writes","debit","reads","split_B","expanded_B"],
         "stdin"
       ],
+      "preview":{
+        "dispatch":false,
+        "grant":false,
+        "id":600,
+        "in":[64,79,"rev","write_program","read_program","grant?|null"],
+        "missing":"bit i = unsatisfied word i, unused pairs ignored, null = no grant supplied",
+        "need":"least bounding intervals for used fields, unused pairs [0,0]",
+        "out":[64,"binding78","counts","need","missing|null"],
+        "reads":"actor only, cursor is a seek offset",
+        "retry":false,
+        "task":["program_scope","checked_program"],
+        "trusted":"host",
+        "words":[
+          "op_mask",
+          "actor.lo",
+          "actor.hi",
+          "claim.lo",
+          "claim.hi",
+          "recipient.lo",
+          "recipient.hi",
+          "debit",
+          "max",
+          "writes"
+        ]
+      },
       "projection":76,
       "proof":"proof/ledger/scope.json#/kernel/commit_view",
       "retry":false,

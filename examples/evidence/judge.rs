@@ -302,7 +302,7 @@ pub(super) fn run(c: &mut Channel, dir: &str) -> Value {
             assert_eq!(chosen[3][0][j][4] == 1, before / after >= 1000);
         }
     }
-    let program = book.c.call(&json!([62, 10, check, raw, 5]));
+    let program = book.c.call(&json!([62, 10, check, raw, 6]));
     assert_eq!(program[0], 62);
     assert_eq!(program[1][0], 594);
     for (i, case) in [&raw, &raw["append"], &raw["program_full"]]
@@ -317,6 +317,10 @@ pub(super) fn run(c: &mut Channel, dir: &str) -> Value {
         for (j, metric) in [1, 4].into_iter().enumerate() {
             let before = num(&reference[2][j]);
             let after = sample(case, "program.78", metric);
+            assert_eq!(
+                decision[3].as_array().unwrap().last().unwrap()[j][0],
+                sample(case, "prior.78", metric)
+            );
             book.assess(work, metric, before, after);
             assert_eq!(decision[3][0][j][0], before);
             assert_eq!(decision[3][0][j][1], after);

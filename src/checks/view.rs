@@ -314,13 +314,31 @@ fn program_choice(
     ])
 }
 
-pub(super) fn program(guards: &Value, raw: &Value) -> R<Value> {
+pub(super) fn program(guards: &Value, raw: &Value, paired: bool) -> R<Value> {
     let prior = isolated(guards, raw)?;
     let spec: Value =
         serde_json::from_str(include_str!("../../perf/protocol.json")).map_err(|_| (31, 0))?;
     let proof = &spec["program"];
     if guards["program"] != proof["checks"] || raw["program_full"]["program"] != proof["witness"][2]
     {
+        return Err((31, 8));
+    }
+    if paired {
+        let [rev, old, new] = list(&raw["program_prior"])? else {
+            return Err((31, 8));
+        };
+        let contract = &proof["compare"];
+        if !guards["scope"].is_array()
+            || guards["scope"] != contract["scope"]
+            || rev != &contract["source"]
+            || !super::pin(rev, 40)
+            || !super::pin(old, 64)
+            || !super::pin(new, 64)
+            || old == new
+        {
+            return Err((31, 8));
+        }
+    } else if guards.get("scope").is_some() || raw.get("program_prior").is_some() {
         return Err((31, 8));
     }
     let mut out = vec![json!(594)];
@@ -347,6 +365,14 @@ pub(super) fn program(guards: &Value, raw: &Value) -> R<Value> {
             controls.push(both("bridge.76")?);
         } else if r["repeats"] != 5
             || r["baseline"] != json!([baseline[0], baseline[1], baseline.map(median)])
+        {
+            return Err((31, 8));
+        }
+        if paired {
+            controls.push(both("prior.78")?);
+        } else if ["samples_ns", "samples_rss", "cold_ns", "peak_rss_bytes"]
+            .iter()
+            .any(|key| r[key].get("prior.78").is_some())
         {
             return Err((31, 8));
         }

@@ -56,6 +56,21 @@ impl Scope {
         self.mask & !3 != 0 && self.writes > 0
     }
 
+    pub fn words(&self) -> wtn_zyme::book::program::Grant {
+        [
+            self.mask,
+            *self.actors.start(),
+            *self.actors.end(),
+            *self.claims.start(),
+            *self.claims.end(),
+            *self.recipients.start(),
+            *self.recipients.end(),
+            self.remaining,
+            self.step,
+            self.writes,
+        ]
+    }
+
     pub fn authorize(&self, req: &Request) -> R<()> {
         for (i, &evt) in req.events.iter().enumerate() {
             if valid(evt, req.extended) {

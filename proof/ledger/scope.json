@@ -86,6 +86,15 @@
         "planner_minimality"
       ],
       "file":"CommitView.lean",
+      "grant":{
+        "controls":"7.json#/scope",
+        "failure":"unchanged",
+        "file":"proof/ledger/ProgramScope.lean",
+        "host":78,
+        "limits":10,
+        "requires":["validated_program","host_authority","current_revision"],
+        "wire":79
+      },
       "overlap":{
         "bytes":"queries",
         "check":"tests/checks.rs#repeated_prefix_is_bound_to_every_query_and_last_divergence",
@@ -140,7 +149,17 @@
         "CommitView.program_view",
         "CommitView.program_exact",
         "CommitView.program_reject",
-        "CommitView.program_stale"
+        "CommitView.program_stale",
+        "CommitView.interval_exact",
+        "CommitView.bits_exact",
+        "CommitView.bits_add",
+        "CommitView.write_fits",
+        "CommitView.write_fold",
+        "CommitView.read_fold",
+        "CommitView.initial_fits",
+        "CommitView.scope_exact",
+        "CommitView.scope_refusal",
+        "CommitView.guarded_program"
       ],
       "series":{
         "admission":"all_emitted_events_equal_in_order",

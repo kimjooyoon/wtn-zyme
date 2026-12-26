@@ -1,13 +1,97 @@
-use super::{MAX_EVENTS, R, Value, held, json, post, series::Series};
+use super::{Event, MAX_EVENTS, R, Value, held, json, post, series::Series};
 
 pub const MAX_FRAME: usize = 65536;
 type Query = (u16, Option<u16>);
+pub type Grant = [u64; 10];
+
+struct Need(Grant);
+
+impl Need {
+    fn new() -> Self {
+        Self([1, 65536, 0, 65536, 0, 65536, 0, 0, 0, 0])
+    }
+
+    fn cover(&mut self, low: usize, id: u64) {
+        self.0[low] = self.0[low].min(id);
+        self.0[low + 1] = self.0[low + 1].max(id);
+    }
+
+    fn write(&mut self, [op, who, arg, n]: Event) {
+        self.0[0] |= 1 << op;
+        self.cover(1, who);
+        match op {
+            5 | 6 => self.cover(3, arg),
+            7 => self.cover(5, arg),
+            _ => (),
+        }
+        self.0[7] += n;
+        self.0[8] = self.0[8].max(n);
+        self.0[9] += 1;
+    }
+
+    fn words(&self) -> Grant {
+        let mut words = self.0;
+        for i in [3, 5] {
+            if words[i] == 65536 {
+                words[i] = 0;
+            }
+        }
+        words
+    }
+
+    fn missing(&self, grant: &Grant) -> R<u16> {
+        if grant[0] > 511
+            || [1, 3, 5]
+                .into_iter()
+                .any(|i| grant[i] > grant[i + 1] || grant[i + 1] > 65535)
+        {
+            return Err((18, 5));
+        }
+        let mut bits = u16::from(self.0[0] & !grant[0] != 0);
+        for i in [1, 3, 5] {
+            if self.0[i] != 65536 {
+                bits |= u16::from(grant[i] > self.0[i]) << i;
+                bits |= u16::from(grant[i + 1] < self.0[i + 1]) << (i + 1);
+            }
+        }
+        for i in [7, 8, 9] {
+            bits |= u16::from(grant[i] < self.0[i]) << i;
+        }
+        Ok(bits)
+    }
+}
+
+#[derive(Default)]
+pub struct Targets(Vec<u64>);
+
+impl Targets {
+    pub fn include(&mut self, [op, actor, recipient, _]: Event, i: usize) -> R<()> {
+        let id = u16::try_from(match op {
+            2 | 3 => actor,
+            7 => recipient,
+            _ => return Ok(()),
+        })
+        .map_err(|_| (27, i))? as usize;
+        let chunk = id / 64;
+        if chunk >= self.0.len() {
+            self.0.resize((chunk + 1).next_power_of_two(), 0);
+        }
+        self.0[chunk] |= 1 << (id % 64);
+        Ok(())
+    }
+
+    pub fn into_words(self) -> Vec<u64> {
+        self.0
+    }
+}
 
 pub struct Program {
     rows: String,
     pattern: Vec<Query>,
     sizes: [u64; 5],
     digest: [u8; 32],
+    need: Need,
+    targets: Targets,
 }
 
 impl Program {
@@ -30,10 +114,31 @@ impl Program {
         &self.pattern
     }
 
-    pub fn into_parts(self) -> (String, impl ExactSizeIterator<Item = Query>) {
+    pub fn covers(&self, grant: &Grant) -> bool {
+        self.need.missing(grant) == Ok(0)
+    }
+
+    pub fn into_batch(
+        self,
+    ) -> (
+        String,
+        usize,
+        Vec<u64>,
+        impl ExactSizeIterator<Item = Query>,
+    ) {
         let pattern = self.pattern;
         let ids = (0..self.sizes[2] as usize).map(move |i| pattern[i % pattern.len()]);
-        (self.rows, ids)
+        (
+            self.rows,
+            self.sizes[0] as usize,
+            self.targets.into_words(),
+            ids,
+        )
+    }
+
+    pub fn into_parts(self) -> (String, impl ExactSizeIterator<Item = Query>) {
+        let (rows, _, _, ids) = self.into_batch();
+        (rows, ids)
     }
 
     fn build(pin: &[u8; 32], frame: &[u8], events: &Value, queries: &Value, keep: bool) -> R<Self> {
@@ -55,12 +160,16 @@ impl Program {
         let mut h = post::Binding::new(78, pin, &(frame.len() as u32).to_le_bytes());
         h.extend(frame);
         let mut rows = String::with_capacity(if keep { 16 * writes.count } else { 4096 });
-        let mut debit = 0;
+        let mut need = Need::new();
+        let mut targets = Targets::default();
         let mut cut = 0;
         writes.emit(|i, event| {
             post::statement(&mut rows, event).ok_or((27, i))?;
             rows.push('\n');
-            debit += event[3];
+            need.write(event);
+            if keep {
+                targets.include(event, i)?;
+            }
             if !keep && rows.len() >= 4032 {
                 h.extend(rows.as_bytes());
                 cut += rows.len();
@@ -70,13 +179,16 @@ impl Program {
         })?;
         h.extend(rows.as_bytes());
         cut += rows.len();
-        let mut pattern = Vec::with_capacity(cycle.len());
+        let mut pattern = Vec::with_capacity(if keep { cycle.len() } else { 0 });
         let mut block = String::with_capacity(14 * cycle.len());
         let mut tail = 0;
         for (i, row) in cycle.iter().enumerate() {
             let q = held::query(row, i)?;
             post::question(&mut block, q).map_err(|_| (11, i))?;
-            pattern.push(q);
+            need.cover(1, q.0.into());
+            if keep {
+                pattern.push(q);
+            }
             if i + 1 == count % cycle.len() {
                 tail = block.len();
             }
@@ -91,27 +203,40 @@ impl Program {
             rows,
             pattern,
             digest: h.finish(),
-            sizes: [
-                writes.count as u64,
-                debit,
-                count as u64,
-                cut as u64,
-                bytes as u64,
-            ],
+            sizes: [need.0[9], need.0[7], count as u64, cut as u64, bytes as u64],
+            need,
+            targets,
         })
     }
 }
 
-pub(super) fn lower(rev: &Value, pin: &[u8; 32], events: &Value, queries: &Value) -> R<Value> {
+pub(super) fn lower(
+    rev: &Value,
+    pin: &[u8; 32],
+    events: &Value,
+    queries: &Value,
+    preview: Option<&Value>,
+) -> R<Value> {
     let frame = serde_json::to_string(&[events, queries]).map_err(|_| (13, 0))?;
     if frame.len() > MAX_FRAME {
         return Err((4, 0));
     }
     let p = Program::build(pin, frame.as_bytes(), events, queries, false)?;
-    Ok(Value::Array(vec![
+    let mut rows = vec![
         json!(64),
         json!([78, 3, rev, hex::encode(p.digest)]),
         json!(p.sizes),
-        Value::String(frame),
-    ]))
+    ];
+    if let Some(grant) = preview {
+        rows.push(json!(p.need.words()));
+        rows.push(if grant.is_null() {
+            Value::Null
+        } else {
+            let grant = <Grant as serde::Deserialize>::deserialize(grant).map_err(|_| (27, 5))?;
+            json!(p.need.missing(&grant)?)
+        });
+    } else {
+        rows.push(Value::String(frame));
+    }
+    Ok(Value::Array(rows))
 }

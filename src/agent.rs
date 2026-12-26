@@ -301,6 +301,12 @@ impl Agent {
             [op, args @ ..] if op == 65 => crate::checks::supply::review(args),
             [op, kind, rows] if op == 64 && kind == 3 => crate::book::series::plan(rows),
             [op, kind, queries] if op == 64 => crate::book::post::plan_reads(kind, queries),
+            [op, mode, rev, writes, reads] if op == 64 && mode == 79 => {
+                crate::book::post::preview(rev, writes, reads, &Value::Null)
+            }
+            [op, mode, rev, writes, reads, grant] if op == 64 && mode == 79 => {
+                crate::book::post::preview(rev, writes, reads, grant)
+            }
             [op, mode, rev, rows, queries] if op == 64 => {
                 crate::book::post::lower(mode, rev, rows, queries, None)
             }

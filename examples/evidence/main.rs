@@ -79,6 +79,7 @@ fn main() {
         "74" => joined::check(&mut c),
         "76" => joined::check_view(&mut c),
         "78" => joined::program::check(&mut c),
+        "79" => joined::program::scope(&mut c),
         "65" => supply::check(&mut c),
         "66" => delivery::check(&mut c, args.get(1).is_some_and(|s| s == "smoke")),
         "9" => bench::run(&mut c, &z, &args[1]),

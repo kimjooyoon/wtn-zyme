@@ -76,8 +76,10 @@ impl Case {
             Some(76),
             None,
             Some(78),
+            Some(1),
         ];
         modes.rotate_left(i);
+        super::joined::program::alternate(&mut modes, i, |v| v.unwrap_or(76));
         if rss {
             modes.reverse();
         }
@@ -93,7 +95,14 @@ impl Case {
             } else {
                 self.seed(&stage, mode)
             };
-            let got = if mode == 78 {
+            let got = if mode == 1 {
+                samples.measure(
+                    "prior.78",
+                    &mut self.plan.program.prior(&p),
+                    &self.plan.program.bytes,
+                    rss,
+                )
+            } else if mode == 78 {
                 samples.measure(
                     "program.78",
                     &mut self.plan.program.host(&p),
@@ -141,10 +150,11 @@ impl Case {
         let p = self.seed(&stage, route.unwrap_or(76));
         let host = || match route {
             Some(78) => self.plan.program.host(&p),
+            Some(1) => self.plan.program.prior(&p),
             Some(mode) => self.plan.host(&p, mode),
             None => self.plan.view(&p),
         };
-        let request = if route == Some(78) {
+        let request = if matches!(route, Some(1 | 78)) {
             &self.plan.program.bytes
         } else {
             &self.plan.bytes
@@ -181,6 +191,7 @@ pub(super) fn bench(c: &mut Channel) -> Value {
     assert_eq!(report["view_bin"], report["witness"]);
     let program = holdout.holdout(Some(78));
     assert_eq!(program, report["witness"][1]);
+    assert_eq!(program, holdout.holdout(Some(1)));
     report["program"] = json!([
         [train.plan.program.witness(), witness],
         [holdout.plan.program.witness(), program]
