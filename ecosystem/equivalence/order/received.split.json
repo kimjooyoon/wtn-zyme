@@ -1,0 +1,16 @@
+{
+"id":109,
+"fixture":"035f01ba26312061fb58065f1fa77089b77c196db465b459e0338e73b460de58",
+"env":"WTN_INSPECT_PIN",
+"deposit":300,
+"question":["tax","Read Tax",true],
+"actor":[1,2],
+"reward":[100,5,95],
+"stages":["absent","pending","received","received"],
+"scope":["market.needs","market.deals"],
+"visibility":[[1,0],[1,2],[2,2],[1,3]],
+"identity":false,
+"expected":{"earned":[[0,0],[0,95],[95,95],[0,55]],"faults":[6,6],"issue":109,"rows":16,"sha256":"77e84af876f267df6b4b50db23ce23330e6e7b4db25047d6cf079321ead12f22"},
+"states":["empty","published","received","delivered"],
+"modes":["unseen","reviewer_copy","shared","reviewer_copy_order"]
+}

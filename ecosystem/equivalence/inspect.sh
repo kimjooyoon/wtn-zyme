@@ -20,6 +20,6 @@ else
     hash=$(shasum -a 256 < "$WTN_CANDIDATE")
 fi
 WTN_CANDIDATE_SHA256=${hash%% *}
-export WTN_CANDIDATE WTN_CANDIDATE_SHA256
+export WTN_CANDIDATE WTN_CANDIDATE_SHA256 WTN_INSPECT_PIN="$pin"
 sh "$src/received.sh" > "$stage/result"
-jq -ces --arg pin "$pin" --arg digest "$WTN_CANDIDATE_SHA256" 'select(length==1) | .[0] | select(.paired and .candidate==$digest and .inspection.paired) | .inspection.source=$pin' "$stage/result"
+jq -ces --arg pin "$pin" --arg digest "$WTN_CANDIDATE_SHA256" 'select(length==1) | .[0] | select(.paired and .candidate==$digest and .inspection.paired and .inspection.split.checks.issue==109) | .inspection.source=$pin' "$stage/result"

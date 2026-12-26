@@ -1,6 +1,9 @@
 use super::*;
 use serde::Deserialize;
 
+#[path = "split.rs"]
+mod split;
+
 const FORMAT: &[u8] = include_bytes!("../../../received.inspect.json");
 const DATA: &[u8] = include_bytes!("../../../received.direct.json");
 type Input<'a> = (u8, &'a str);
@@ -8,6 +11,7 @@ type Input<'a> = (u8, &'a str);
 #[derive(Deserialize)]
 struct Cases {
     v: u8,
+    source: String,
     ops: Vec<(String, String)>,
     phases: [String; 9],
     ids: [String; 4],
@@ -378,6 +382,7 @@ pub(super) fn check(lab: &Lab, paid: &Seed, offered: &Seed, first: &Seed, receip
         "sha256":deals::hash(&serde_json::to_vec(&seen.checks).unwrap())
     });
     assert_eq!(records, cases.expected);
-    json!({"checks":records,"sha256":deals::hash(FORMAT),"paired":lab.linked.is_some(),
+    let split = split::check(&run);
+    json!({"split":split,"checks":records,"sha256":deals::hash(FORMAT),"paired":lab.linked.is_some(),
             "clock":cases.clock,"measure":run.measure(first,id)})
 }
