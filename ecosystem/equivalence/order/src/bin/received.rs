@@ -76,6 +76,7 @@ fn envelope(bytes: &[u8]) -> R<Frame<'_>> {
         22 => confirm::SPEC,
         23 => confirm::span::SPEC,
         24 => confirm::follow::SPEC,
+        25 => confirm::follow::sequence::SPEC,
         _ => return Err((27, 0)),
     };
     if head[..4] != ((data.len() + 8) as u32).to_le_bytes()
@@ -231,6 +232,7 @@ fn actor() -> R<(String, u8)> {
         [channel, index] => (channel, index, 0),
         [channel, index, mode] if mode == "1" => (channel, index, 1),
         [channel, index, mode] if mode == "2" => (channel, index, 2),
+        [channel, index, mode] if mode == "3" => (channel, index, 3),
         _ => return Err((18, 0)),
     };
     let index = index
@@ -326,7 +328,7 @@ impl Reader<'_> {
 
 fn run(input: &[u8], caller: String, bound: bool) -> R<Vec<u8>> {
     let frame = envelope(input)?;
-    if frame.version == 24 {
+    if matches!(frame.version, 24 | 25) {
         return Err((27, 0));
     }
     if matches!(frame.version, 15..=23) {
@@ -422,8 +424,13 @@ fn respond(reply: &mut Vec<u8>, call: u64, result: &Value, i: usize) -> R<()> {
 
 fn execute() -> R<()> {
     let (caller, transport) = actor()?;
-    if transport == 2 {
-        return confirm::follow::serve(&caller, io::stdin().lock(), io::stdout().lock());
+    if matches!(transport, 2 | 3) {
+        return confirm::follow::serve(
+            &caller,
+            io::stdin().lock(),
+            io::stdout().lock(),
+            transport == 3,
+        );
     }
     let mut bytes = Vec::new();
     io::stdin()
@@ -464,6 +471,12 @@ mod tests {
             (purchase::SPEC, purchase::CODE, 6, 8),
             (confirm::SPEC, confirm::CODE, 12, 2),
             (confirm::follow::SPEC, confirm::follow::CODE, 7, 2),
+            (
+                confirm::follow::sequence::SPEC,
+                confirm::follow::sequence::CODE,
+                5,
+                3,
+            ),
         ] {
             let spec: Value = serde_json::from_slice(data).unwrap();
             let packet = agent.request(&json!([19, spec["dag"]])).unwrap();

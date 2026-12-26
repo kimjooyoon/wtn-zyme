@@ -3,6 +3,9 @@ use super::{Policy, R, Request, Scope, Value, calls, policy, respond, span, take
 use std::io::{Read, Write};
 use wtn_zyme::Plan;
 
+#[path = "sequence.rs"]
+pub(crate) mod sequence;
+
 pub(in super::super) const SPEC: &[u8] = include_bytes!("../../../received.follow.json");
 pub(in super::super) const CODE: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/24"));
 
@@ -76,6 +79,21 @@ impl Session<'_> {
         if !data.is_empty() {
             return Err((27, frame.n));
         }
+        self.step(action, first, mode, None)
+    }
+
+    fn publish(&self, output: &mut impl Write, reply: &[u8]) -> R<()> {
+        self.scope.bound.as_ref().ok_or((18, 0))?.release_reads()?;
+        publish(output, reply)
+    }
+
+    fn step(
+        &mut self,
+        action: u8,
+        first: u64,
+        mode: u8,
+        template: Option<&sequence::Replies<'_>>,
+    ) -> R<Vec<u8>> {
         if self.status >= 2 {
             return Err((18, 0));
         }
@@ -136,19 +154,26 @@ impl Session<'_> {
         if read == 1 {
             let at = first + head;
             let room = (1u64 << 53) - at;
-            if room == 0 || (mode != 0 && frame.n as u64 + 2 > room) {
+            if room == 0 || (mode != 0 && self.request.names.len() as u64 + 2 > room) {
                 return Err((26, room as usize));
             }
-            self.request.first = at;
-            self.request.mode = mode;
-            let (reply, status) =
-                self.request
-                    .evaluate(db, &next, self.purchases.rules(self.actor, true)?)?;
-            self.status = status;
-            if out.is_empty() {
-                out = reply;
+            if let Some(saved) = template {
+                if !same || head != 0 || action != 1 || self.request.mode != mode {
+                    return Err((31, 1));
+                }
+                saved.render(at, &mut out)?;
             } else {
-                out.extend(reply);
+                self.request.first = at;
+                self.request.mode = mode;
+                let (reply, status) =
+                    self.request
+                        .evaluate(db, &next, self.purchases.rules(self.actor, true)?)?;
+                self.status = status;
+                if out.is_empty() {
+                    out = reply;
+                } else {
+                    out.extend(reply);
+                }
             }
         }
         if stamps(&self.scope)? != now {
@@ -160,15 +185,27 @@ impl Session<'_> {
     }
 }
 
-pub(in super::super) fn serve(actor: &str, mut input: impl Read, mut output: impl Write) -> R<()> {
+pub(in super::super) fn serve(
+    actor: &str,
+    mut input: impl Read,
+    mut output: impl Write,
+    planned: bool,
+) -> R<()> {
     let mut open = Vec::new();
     if !packet(&mut input, &mut open)? {
         return Err((27, 0));
     }
-    let frame = envelope(&open)?;
-    if frame.version != 23 {
+    let mut frame = envelope(&open)?;
+    let sequence = if planned {
+        if frame.version != 25 || input.read(&mut [0u8]).map_err(|_| (27, 0))? != 0 {
+            return Err((27, 0));
+        }
+        Some(sequence::Sequence::decode(&mut frame.data)?)
+    } else if frame.version == 23 {
+        None
+    } else {
         return Err((27, 0));
-    }
+    };
     let spec: Value = serde_json::from_slice(SPEC).map_err(|_| (27, 0))?;
     if spec["base"][1] != deals::hash(span::SPEC) {
         return Err((31, 2));
@@ -200,6 +237,9 @@ pub(in super::super) fn serve(actor: &str, mut input: impl Read, mut output: imp
         purchases,
         follow,
     };
+    if let Some(sequence) = sequence {
+        return sequence.run(&mut session, &first, &mut output);
+    }
     let mut buf = Vec::new();
     for i in 1.. {
         if !packet(&mut input, &mut buf)? {
@@ -209,13 +249,7 @@ pub(in super::super) fn serve(actor: &str, mut input: impl Read, mut output: imp
             return Err((4, i));
         }
         let reply = session.next(&buf)?;
-        session
-            .scope
-            .bound
-            .as_ref()
-            .ok_or((18, 0))?
-            .release_reads()?;
-        publish(&mut output, &reply)?;
+        session.publish(&mut output, &reply)?;
     }
     Ok(())
 }
