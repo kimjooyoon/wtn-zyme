@@ -1,3 +1,11 @@
+#[cfg(not(all(
+    target_arch = "aarch64",
+    target_os = "macos",
+    target_feature = "neon",
+    target_endian = "little"
+)))]
+compile_error!("aarch64-apple-darwin:neon");
+
 use serde_json::{Value, json};
 use std::sync::OnceLock;
 use std::{collections::HashMap, rc::Rc};
@@ -14,7 +22,7 @@ enum Item {
 }
 use Item::*;
 #[derive(Hash, Eq, PartialEq, Clone, Copy)]
-struct Op(u8, u64, u64);
+struct Op(u8, u64, u32);
 #[derive(Default)]
 struct Builder {
     stack: Vec<Item>,
@@ -175,7 +183,7 @@ impl Builder {
                     {
                         self.lit(calc(op, x, y).ok_or((7, at))?)
                     } else {
-                        let i = self.node(Op(op, a as u64, b as u64));
+                        let i = self.node(Op(op, a as u64, u32::try_from(b).map_err(|_| (4, b))?));
                         self.stack.push(if t == 4 { B(i) } else { N(i) })
                     }
                 }
@@ -290,6 +298,9 @@ fn build(src: &[u8], fuel: &mut usize) -> R<Plan> {
     if !b.stack.is_empty() || b.outputs.is_empty() {
         return Err((8, src.len()));
     }
+    drop(b.ids);
+    drop(b.queries);
+    drop(b.stack);
     let mut live = vec![false; b.code.len()];
     for &[tag, id, _] in &b.outputs {
         if tag != 2 {
@@ -302,28 +313,38 @@ fn build(src: &[u8], fuel: &mut usize) -> R<Plan> {
             live[c as usize] = true;
         }
     }
-    let mut remap = vec![0; b.code.len()];
+    let mut remap = vec![0u32; b.code.len()];
     let mut reads = Vec::new();
-    let mut code = Vec::new();
-    for (i, Op(op, a, c)) in b.code.into_iter().enumerate() {
+    let mut code = b.code;
+    let mut dst = 0;
+    for i in 0..code.len() {
         if !live[i] {
             continue;
         }
-        remap[i] = code.len();
-        code.push(match op {
+        remap[i] = u32::try_from(dst).map_err(|_| (4, i))?;
+        let Op(op, a, c) = code[i];
+        code[dst] = match op {
             16..=18 => {
                 reads.push(std::mem::take(&mut b.reads[a as usize]));
                 Op(op, reads.len() as u64 - 1, 0)
             }
-            32..=46 => Op(op, remap[a as usize] as u64, remap[c as usize] as u64),
-            _ => Op(op, a, c),
-        });
+            32..=46 => Op(op, remap[a as usize] as u64, remap[c as usize]),
+            _ => code[i],
+        };
+        dst += 1;
     }
+    code.truncate(dst);
+    if code.capacity() > dst.saturating_add(dst / 4) {
+        code.shrink_to_fit()
+    }
+    drop(live);
+    drop(b.reads);
     for [tag, id, _] in &mut b.outputs {
         if *tag != 2 {
-            *id = remap[*id]
+            *id = remap[*id] as usize
         }
     }
+    drop(remap);
     Ok(Plan {
         checked: (0..b.pool.len()).map(|_| OnceLock::new()).collect(),
         graph: graph::Graph::checked(code, b.outputs, &reads, &b.pool)?,

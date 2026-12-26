@@ -1,4 +1,5 @@
 {
+ "recheck":{"entries":8,"max_bytes_each":16384,"lifetime":"Agent","match":"full_bytes(lean_packet_pair)","populate_after":["unsat_reference","unsat_wasm","lean_kernel_success"],"same_batch":"deduplicate","activation":"atomic_shadow_bank","lean_sha256":"canonical_single_Std_script_v5","execute":"Init+shared_lemmas+namespace_per_pair+decide_kernel","on_error":"reject","unknown":"reject","untrusted_cache_input":false},
  "v":5,
  "requires":["leanprover/lean4:v4.34.1","z3"],
  "entry":[14,15],

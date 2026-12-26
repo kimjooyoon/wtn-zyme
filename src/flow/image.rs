@@ -25,7 +25,7 @@ impl Flow {
         for &Op(op, a, b) in &g.code {
             buf.push(op);
             buf.extend(a.to_le_bytes());
-            buf.extend(b.to_le_bytes());
+            buf.extend(u64::from(b).to_le_bytes());
         }
         for &[tag, i, _] in &g.roots {
             buf.push(tag as u8);
@@ -79,14 +79,16 @@ impl Flow {
             .as_chunks::<17>()
             .0
             .iter()
-            .map(|r| {
-                Op(
+            .enumerate()
+            .map(|(i, r)| {
+                Ok(Op(
                     r[0],
                     u64::from_le_bytes(r[1..9].try_into().unwrap()),
-                    u64::from_le_bytes(r[9..].try_into().unwrap()),
-                )
+                    u32::try_from(u64::from_le_bytes(r[9..].try_into().unwrap()))
+                        .map_err(|_| (23, i))?,
+                ))
             })
-            .collect();
+            .collect::<R<Vec<_>>>()?;
         let roots = links
             .as_chunks::<3>()
             .0

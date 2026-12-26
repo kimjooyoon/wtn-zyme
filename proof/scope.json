@@ -1,4 +1,6 @@
 {
+ "layout":{"source":"Layout.lean","theorems":["Layout.affine","Layout.fused","Layout.two_points","Layout.reuse","Layout.carry","Layout.borrow","Layout.mask"],"grammar":["x","nat","add(expr,expr)","mul(expr,k+1)"],"result":"Option(u64)","decision":[0,1],"reuse_requires":["source_values","live_register_invariant","no_live_dst_alias"],"excluded":["Rust_extraction","translation_to_Expr","allocator_implementation","intrinsics","fault_positions"]},
+ "exact":{"source":"Exact.lean","theorems":["Zyme.Exact.exact_iff","Zyme.Exact.operational"],"model":["Packet","UInt8->UInt64","Option(List(Ty*UInt64))"],"requires_operational":["check(p)=some()","check(q)=some()"],"cardinality":"2^16384","runtime":false,"excluded":["termination_outside_model","host","fault_positions","practical_enumeration"]},
  "v":1,
  "protocol":4,
  "entry":["sh","proof/check.sh"],

@@ -109,7 +109,11 @@ impl Plan {
             if matches!(op, 32..=34 | 38 | 39) {
                 w.i64_const(i as i64 + 1).local_set(n);
             }
-            let (x, y) = if op >= 32 { (reg(a), reg(b)) } else { (0, 0) };
+            let (x, y) = if op >= 32 {
+                (reg(a), reg(u64::from(b)))
+            } else {
+                (0, 0)
+            };
             match op {
                 1 => w.i64_const(a as i64),
                 10 => w.local_get(a as u32),

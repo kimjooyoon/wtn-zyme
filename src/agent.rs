@@ -61,6 +61,7 @@ mod context;
 
 pub struct Agent {
     context: Option<Box<context::Context>>,
+    proofs: crate::extension::Cache,
     session: Session,
     bank: Bank,
     store: Option<Store>,
@@ -86,6 +87,7 @@ impl Agent {
             bank,
             store,
             context: None,
+            proofs: Default::default(),
             certified: false,
             session: Session::default(),
         })
@@ -103,21 +105,7 @@ impl Agent {
             return Err((31, 0));
         }
         let entries = crate::library::array(chain, 3)?;
-        if entries.len() > 8 {
-            return Err((4, 3));
-        }
-        let mut next = Bank::standard()?;
-        for (i, step) in entries.iter().enumerate() {
-            let [reference, proof] = crate::library::array(step, i)? else {
-                return Err((27, i));
-            };
-            if proof[0] != 47
-                || proof[1] != 1
-                || crate::extension::extend(&mut next, reference, &proof[5])? != *proof
-            {
-                return Err((31, i));
-            }
-        }
+        let next = crate::extension::restore(entries, &mut self.proofs)?;
         let f = crate::flow::Flow::registered(&next, key, package)?;
         let mut merged = self.bank.clone();
         merged.restore(&next.snapshot())?;
@@ -142,10 +130,18 @@ impl Agent {
         match a.as_slice() {
             [op, ..] if self.certified && (op == 16 || op == 21) => Err((26, 0)),
             [op, job, def] if op == 47 && self.certified => {
-                crate::extension::extend(&mut self.bank, job, def)
+                crate::extension::extend(&mut self.bank, &mut self.proofs, job, def)
             }
             [op, job, seed, ns, ops, limit] if op == 48 && self.certified => {
-                crate::extension::evolve(&mut self.bank, job, seed, ns, ops, limit)
+                crate::extension::evolve(
+                    &mut self.bank,
+                    &mut self.proofs,
+                    job,
+                    seed,
+                    ns,
+                    ops,
+                    limit,
+                )
             }
             [op, key, _, _] if op == 49 && self.certified => {
                 self.activate(frame)?;

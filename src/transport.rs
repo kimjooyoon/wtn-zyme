@@ -21,16 +21,44 @@ fn packed(agent: &Agent, frame: &[u8]) -> R<(u8, Vec<u8>)> {
     let [0x93, 51, id @ 0..=127, rest @ ..] = frame else {
         return Err((13, 0));
     };
+    Ok((*id, agent.packed(*id, binary(rest, 3)?)?))
+}
+
+fn binary(rest: &[u8], offset: usize) -> R<&[u8]> {
     let (len, data) = match rest {
         [0xc4, n, data @ ..] => (*n as usize, data),
         [0xc5, a, b, data @ ..] => (u16::from_be_bytes([*a, *b]) as usize, data),
         [0xc6, a, b, c, d, data @ ..] => (u32::from_be_bytes([*a, *b, *c, *d]) as usize, data),
-        _ => return Err((13, 3)),
+        _ => return Err((13, offset)),
     };
     if data.len() != len {
-        return Err((13, frame.len() - data.len() + len.min(data.len())));
+        return Err((13, offset + rest.len() - data.len() + len.min(data.len())));
     }
-    Ok((*id, agent.packed(*id, data)?))
+    Ok(data)
+}
+
+enum Image {
+    Id(u32),
+    Data(Vec<u8>),
+}
+
+fn image(agent: &mut Agent, frame: &[u8]) -> R<Image> {
+    if let [0x92, 53, 0xc4..=0xc6, ..] = frame {
+        return agent.load_program(binary(&frame[2..], 2)?).map(Image::Id);
+    }
+    let (id, tail) = match &frame[2..] {
+        [n @ 0..=127, tail @ ..] => (u32::from(*n), tail),
+        [0xcc, n, tail @ ..] => (u32::from(*n), tail),
+        [0xcd, a, b, tail @ ..] => (u16::from_be_bytes([*a, *b]).into(), tail),
+        [0xce, a, b, c, d, tail @ ..] => (u32::from_be_bytes([*a, *b, *c, *d]), tail),
+        _ => return Err((13, 2)),
+    };
+    let data = match frame[0] {
+        0x92 if tail.is_empty() => agent.program_image(id)?,
+        0x93 => agent.program_batch(id, binary(tail, frame.len() - tail.len())?)?,
+        _ => return Err((13, 2)),
+    };
+    Ok(Image::Data(data))
 }
 
 fn ioerr(_: std::io::Error) -> Fault {
@@ -61,7 +89,28 @@ pub fn serve(
             }
             buf.resize(n, 0);
             input.read_exact(&mut buf).map_err(|_| (9, n))?;
-            if buf.starts_with(&[0x93, 51]) {
+            if matches!(buf.as_slice(), [0x92 | 0x93, 53, ..]) {
+                match image(&mut agent, &buf) {
+                    Ok(Image::Id(id)) => {
+                        let reply = rmp_serde::to_vec(&(53u8, id)).map_err(|_| (13, 0))?;
+                        out.write_all(&(reply.len() as u32).to_le_bytes())
+                            .map_err(ioerr)?;
+                        out.write_all(&reply).map_err(ioerr)?;
+                        out.flush().map_err(ioerr)?;
+                        continue;
+                    }
+                    Ok(Image::Data(bytes)) => {
+                        let n = bytes.len() as u32;
+                        out.write_all(&(7 + n).to_le_bytes()).map_err(ioerr)?;
+                        out.write_all(&[0x92, 53, 0xc6]).map_err(ioerr)?;
+                        out.write_all(&n.to_be_bytes()).map_err(ioerr)?;
+                        out.write_all(&bytes).map_err(ioerr)?;
+                        out.flush().map_err(ioerr)?;
+                        continue;
+                    }
+                    Err(error) => Err(error),
+                }
+            } else if buf.starts_with(&[0x93, 51]) {
                 match packed(&agent, &buf) {
                     Ok((id, bytes)) => {
                         let n = bytes.len() as u32;

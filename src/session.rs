@@ -197,7 +197,7 @@ impl Session {
             for (i, &Op(op, a, b)) in graph.code.iter().enumerate() {
                 if op >= 32 {
                     u[a as usize].push(i);
-                    if a != b {
+                    if a != u64::from(b) {
                         u[b as usize].push(i)
                     }
                 }
@@ -247,7 +247,7 @@ impl Session {
                         .copied()
                         .unwrap_or(regs[v as usize])
                 };
-                let result = calc(op, read(a), read(b)).ok_or((7, base + i))?;
+                let result = calc(op, read(a), read(u64::from(b))).ok_or((7, base + i))?;
                 staged.insert(i, result);
             }
         }

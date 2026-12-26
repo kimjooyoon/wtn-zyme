@@ -55,7 +55,7 @@ impl Graph {
                 32..=46 => {
                     let [l, r, t] = crate::signature(op).ok_or(bad)?;
                     let mut effect = 0;
-                    for (index, expected) in [(a, l), (b, r)] {
+                    for (index, expected) in [(a, l), (u64::from(b), r)] {
                         let i = usize::try_from(index).map_err(|_| bad)?;
                         let &[ty, e] = labels.get(i).ok_or(bad)?;
                         if ty != expected {

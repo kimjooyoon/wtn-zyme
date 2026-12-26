@@ -289,6 +289,7 @@ fn image_checks_full_graph_and_roundtrip() {
         (9, 16),
         (9, 32),
         (10, 255),
+        (22, 1),
         (94, 48),
         (95, 0),
         (98, 54),

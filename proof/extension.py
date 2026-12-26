@@ -55,6 +55,22 @@ def main():
                 assert call(p, 25) == [25, 16]
                 p.stdin.close()
                 assert p.wait() == 0
+        with subprocess.Popen([z, "14"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=dict(os.environ, PATH=d)) as p:
+            assert call(p, 47, reference, ok)[:2] == [-1, 34]
+            assert call(p, 25) == [25, 16]
+            lean = Path(d, "lean")
+            lean.symlink_to(shutil.which("lean"))
+            accepted = call(p, 47, reference, ok)
+            assert accepted == outcome[1][3]
+            lean.unlink()
+            Path(d, "z3").unlink()
+            assert call(p, 47, reference, ok) == accepted
+            changed = [1, 0, [], [[10, 0], [10, 1], [36, 0, 1], [48, 2]]]
+            assert call(p, 47, changed, ok)[:2] == [-1, 34]
+            assert call(p, 47, reference, proposal)[:2] == [-1, 34]
+            assert call(p, 25) == [25, 17]
+            p.stdin.close()
+            assert p.wait() == 0
     print(json.dumps(outcome, separators=(",", ":")))
 
 

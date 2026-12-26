@@ -29,7 +29,7 @@ const OPS: [&str; 15] = [
     "mask",
     "xor",
 ];
-const FLOW: [&str; 13] = [
+const FLOW: [&str; 17] = [
     "price",
     "quote",
     "ledger",
@@ -43,6 +43,10 @@ const FLOW: [&str; 13] = [
     "prove",
     "examples",
     "events",
+    "image",
+    "restore",
+    "focus",
+    "compare",
 ];
 const EVENTS: [&str; 8] = [
     "balance", "claim", "deposit", "grant", "withdraw", "offer", "cancel", "pay",
@@ -135,20 +139,47 @@ fn describe(name: &str, active: Option<(u32, &Program)>) -> R<Value> {
                 "program"
             }),
         ),
+        "compare" => (
+            json!(["other_ref"]),
+            json!([]),
+            json!(["equal", "method", "counterexample?"]),
+        ),
         "prove" => (json!([]), json!([]), json!("dag=wasm:QF_BV")),
+        "image" => (json!([]), json!([]), json!("binary:hex32[]")),
+        "restore" => {
+            return Ok(
+                json!({"call":"restore","in":"hex32[]|{get}","requires":"image","next":{"q":"image"}}),
+            );
+        }
+        "focus" => (
+            json!(["node?=root", "depth?=1:0..4"]),
+            json!([]),
+            json!(["id", "op", "type", "value|parents"]),
+        ),
         "graph" => (json!([]), json!([]), json!("typed_nodes")),
         "examples" => (json!([]), json!([]), json!("training_rows")),
         _ => return Err((28, 0)),
     };
     if matches!(
         name,
-        "run" | "check" | "improve" | "graph" | "prove" | "examples"
+        "run"
+            | "check"
+            | "improve"
+            | "graph"
+            | "prove"
+            | "examples"
+            | "image"
+            | "focus"
+            | "compare"
     ) {
         let Some((reference, program)) = active else {
             return Ok(json!({"call":name,"requires":"program","next":{"q":"learn"}}));
         };
         if name == "improve" {
             return Ok(json!({"call":name,"requires":"counterexample","next":{"q":"check"}}));
+        }
+        if name == "compare" {
+            args = json!([reference]);
         }
         if name == "run" {
             args = json!([vec![1u64; program.plan.arity()]])
@@ -231,14 +262,86 @@ fn learn(bank: &Bank, examples: Vec<Value>) -> R<Program> {
     Ok(Program { plan, examples })
 }
 
-fn built(program: Program, id: u32) -> Output {
+pub(super) fn built(program: Program, id: u32) -> Output {
     let arity = program.plan.arity();
-    let mut ops = vec!["check", "graph", "prove"];
+    let mut ops = vec!["check", "focus", "graph", "prove", "image", "compare"];
     if !program.examples.is_empty() {
         ops.extend(["improve", "examples"])
     }
     let first = json!({"arity":arity,"examples":program.examples.len(),"next":{"call":"run","ref":id,"args":[vec![1u64;arity]]},"ops":ops});
     Ok((vec![first], Retained::Program(Box::new(program))))
+}
+
+fn compare(a: &crate::Plan, b: &crate::Plan) -> Output {
+    let (method, counterexample) = if a.positive_affine() && b.positive_affine() {
+        let mut failed = None;
+        for v in [0u64, 1] {
+            if a.eval_with(&[v], &[]).ok() != b.eval_with(&[v], &[]).ok() {
+                failed = Some(vec![v]);
+                break;
+            }
+        }
+        ("two_points", failed)
+    } else {
+        let q = a.comparison(b)?;
+        let failed = crate::extension::witness(&q, a.arity())?;
+        if let Some(args) = &failed
+            && a.eval_with(args, &[]).ok() == b.eval_with(args, &[]).ok()
+        {
+            return Err((34, 5));
+        }
+        ("QF_BV", failed)
+    };
+    rows(vec![
+        json!({"equal":counterexample.is_none(),"method":method,"counterexample":counterexample}),
+    ])
+}
+
+fn focus(program: &Program, args: &[Value]) -> Output {
+    let g = &program.plan.graph;
+    let idx = |v: &Value| {
+        v.as_u64()
+            .and_then(|x| usize::try_from(x).ok())
+            .ok_or((27, 0))
+    };
+    let (start, depth) = match args {
+        [] => (g.roots[0][1], 1),
+        [node] => (idx(node)?, 1),
+        [node, d] => (idx(node)?, idx(d)?),
+        _ => return Err((25, args.len())),
+    };
+    if start >= g.code.len() || depth > 4 {
+        return Err((25, 0));
+    }
+    let mut queue = vec![(start, depth)];
+    let mut out = vec![];
+    while out.len() < queue.len() {
+        let (i, remaining) = queue[out.len()];
+        let crate::Op(op, a, b) = g.code[i];
+        let value = match op {
+            1 => json!([i, "const", "u64", a]),
+            10 => json!([i, "arg", "u64", a]),
+            32..=46 => {
+                let parents = [a as usize, b as usize];
+                if remaining > 0 {
+                    for node in parents {
+                        if !queue.iter().any(|&(j, _)| j == node) {
+                            queue.push((node, remaining - 1));
+                        }
+                    }
+                }
+                let ty = if crate::signature(op).unwrap()[2] == 4 {
+                    "bit"
+                } else {
+                    "u64"
+                };
+                json!([i, OPS[op as usize - 32], ty, parents])
+            }
+            _ => return Err((26, i)),
+        };
+        out.push(value)
+    }
+    rows(out)
 }
 
 fn packed(agent: &Agent, id: u8, args: &[Value]) -> Output {
@@ -340,6 +443,18 @@ impl Context {
                     Retained::Program(program) => Some((r.id, program.as_ref())),
                     _ => None,
                 });
+            if needle == "restore"
+                && let Some(image) = self
+                    .cache
+                    .iter()
+                    .rev()
+                    .take(super::SLOTS - 1)
+                    .find(|r| matches!(r.retained, Retained::Image))
+            {
+                return rows(vec![
+                    json!({"example":{"call":"restore","args":{"get":image.id}},"out":"program"}),
+                ]);
+            }
             let mut hits = vec![];
             let names = FLOW.iter().chain(&JOBS);
             if needle.is_empty() {
@@ -371,12 +486,20 @@ impl Context {
         let name = cmd.as_str().ok_or((27, 0))?;
         let program_call = matches!(
             name,
-            "run" | "check" | "improve" | "graph" | "prove" | "examples"
+            "run"
+                | "check"
+                | "improve"
+                | "graph"
+                | "prove"
+                | "examples"
+                | "image"
+                | "focus"
+                | "compare"
         );
         if (!program_call && q.get("ref").is_some())
             || (matches!(
                 name,
-                "events" | "operators" | "examples" | "graph" | "prove"
+                "events" | "operators" | "examples" | "graph" | "prove" | "image"
             ) && q.get("args").is_some())
         {
             return Err((27, 0));
@@ -394,6 +517,7 @@ impl Context {
             "ledger" => ledger(args),
             "operators" => rows(operators()),
             "events" => rows(EVENTS.iter().map(|s| json!(s)).collect()),
+            "restore" => built(Program::chunks(args)?, id),
             "compile" => built(compile(&agent.bank, args)?, id),
             "learn" => built(learn(&agent.bank, args.to_vec())?, id),
             _ => {
@@ -409,6 +533,15 @@ impl Context {
                 };
                 let p = &recipe.plan;
                 match name {
+                    "compare" => {
+                        let [id] = args else {
+                            return Err((25, args.len()));
+                        };
+                        let Retained::Program(other) = &self.record(id)?.retained else {
+                            return Err((36, 0));
+                        };
+                        compare(p, &other.plan)
+                    }
                     "prove" => {
                         let wasm = p.wasm()?;
                         let proof = p.obligation(&wasm)?;
@@ -427,6 +560,15 @@ impl Context {
                         examples.extend_from_slice(args);
                         built(learn(&agent.bank, examples)?, id)
                     }
+                    "image" => Ok((
+                        recipe
+                            .image()?
+                            .chunks(32)
+                            .map(|s| json!(hex::encode(s)))
+                            .collect(),
+                        Retained::Image,
+                    )),
+                    "focus" => focus(recipe, args),
                     "graph" => rows(array(&p.graph()[2], 0)?.to_vec()),
                     "run" => {
                         let mut kernel = p.kernel()?;

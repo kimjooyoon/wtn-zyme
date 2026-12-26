@@ -115,3 +115,80 @@ fn sparse_zero_and_constants() {
         json!([9, 1, [[7], [7]]])
     );
 }
+
+#[test]
+fn neon_checked_lanes_preserve_prefixes_and_aliasing_roots() {
+    for (src, cols) in [
+        (&[10, 1, 10, 0, 32, 4, 48, 48][..], 2),
+        (&[10, 1, 10, 0, 33, 4, 48, 48][..], 2),
+        (&[10, 0, 131, 32, 48][..], 1),
+    ] {
+        let p = compile(src).unwrap();
+        let mut k = p.kernel().unwrap();
+        let sub = src.contains(&33);
+        let valid = if cols == 1 { vec![7] } else { vec![3, 7] };
+        let invalid = if cols == 1 {
+            vec![u64::MAX - 2]
+        } else if sub {
+            vec![8, 7]
+        } else {
+            vec![1, u64::MAX]
+        };
+        let value = if sub { 4 } else { 10 };
+        for n in [1, 7, 8, 9, 15, 16, 17, 63, 64, 65, 128, 137] {
+            for at in 0..=n {
+                let mut inputs = vec![999];
+                inputs.extend(valid.repeat(n));
+                if at < n {
+                    inputs[1 + at * cols..1 + (at + 1) * cols].copy_from_slice(&invalid);
+                }
+                let mut dst = vec![777; n * cols + 2];
+                let out = &mut dst[1..=n * cols];
+                let result = k.batch(&inputs[1..], out);
+                assert_eq!(result, if at < n { Err((7, at)) } else { Ok(()) });
+                assert!(out[..at * cols].iter().all(|&x| x == value));
+                assert!(out[at * cols..].iter().all(|&x| x == 777));
+                assert_eq!(dst[0], 777);
+                assert_eq!(dst[n * cols + 1], 777);
+            }
+        }
+    }
+}
+
+#[test]
+fn neon_wide_inputs_match_the_reference_on_full_words() {
+    let mut seed = 918267u64;
+    let mut next = || {
+        seed = seed
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        seed
+    };
+    for op in [32, 33] {
+        let p = compile(&[10, 1, 10, 0, op, 48, 10, 1, 48]).unwrap();
+        let mut k = p.kernel().unwrap();
+        let mut xs = vec![0; 514];
+        let mut expected = xs.clone();
+        for _ in 0..64 {
+            for (row, out) in xs
+                .as_chunks_mut::<2>()
+                .0
+                .iter_mut()
+                .zip(expected.as_chunks_mut::<2>().0)
+            {
+                let (x, y) = (next(), next());
+                let a = x.max(y);
+                let b = if op == 32 {
+                    y.min(u64::MAX - a)
+                } else {
+                    x.min(y)
+                };
+                *row = [b, a];
+                *out = [if op == 32 { a + b } else { a - b }, a];
+            }
+            let mut out = vec![0; 514];
+            k.batch(&xs, &mut out).unwrap();
+            assert_eq!(out, expected);
+        }
+    }
+}

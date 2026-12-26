@@ -55,7 +55,7 @@ pub(super) fn emit(src: &Value, params: &Value) -> R<Value> {
             state |= set;
         }
         let edges: Vec<_> = (0..i).filter(|j| mask & (1 << j) != 0).collect();
-        let mut job = json!({"runs-on":"ubuntu-24.04","timeout-minutes":minutes,"steps":steps});
+        let mut job = json!({"runs-on":"macos-15","timeout-minutes":minutes,"steps":steps});
         if !edges.is_empty() {
             job["needs"] = json!(edges.iter().map(|i| format!("z{i}")).collect::<Vec<_>>());
         }
@@ -67,7 +67,7 @@ pub(super) fn emit(src: &Value, params: &Value) -> R<Value> {
         "on":{"push":{"branches":["main"]},"pull_request":{},"workflow_dispatch":{}},
         "permissions":{"contents":"read"},
         "concurrency":{"group":"z5-${{ github.workflow }}-${{ github.ref }}","cancel-in-progress":true},
-        "env":{"ZYME":"target/release/wtn-zyme","WTN":"../wtn/target/release/wtn","CARGO_TERM_COLOR":"never"},
+        "env":{"ZYME":"target/release/wtn-zyme","WTN":"../wtn/target/release/wtn","CARGO_TERM_COLOR":"never","RUSTFLAGS":"-Ctarget-cpu=native","HOMEBREW_NO_INSTALL_CLEANUP":"1"},
         "jobs":jobs
     });
     Ok(json!([30, dag, hash(&workflow), workflow]))

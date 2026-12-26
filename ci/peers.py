@@ -23,5 +23,5 @@ if __name__ == "__main__":
     with ThreadPoolExecutor(4) as pool:
         roots = list(pool.map(fetch, rows))
     for directory in roots[:4]:
-        subprocess.check_call(["cargo", "fetch", "--locked", "--target", "x86_64-unknown-linux-gnu"], cwd=directory)
+        subprocess.check_call(["cargo", "fetch", "--locked", "--target", "aarch64-apple-darwin"], cwd=directory)
     subprocess.check_call(["cargo", "build", "--locked", "--release", "--bin", "wtn"], cwd=roots[0])

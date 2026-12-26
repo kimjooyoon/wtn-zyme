@@ -4,6 +4,7 @@ use serde_json::{Value, json};
 use std::collections::VecDeque;
 
 mod calls;
+mod image;
 
 const SLOTS: usize = 8;
 const MIN: u64 = 112;
@@ -18,6 +19,7 @@ struct Program {
 enum Retained {
     Program(Box<Program>),
     Feedback(Vec<Value>),
+    Image,
     Data,
 }
 
@@ -175,12 +177,16 @@ impl Context {
         if cost(&result) > cap {
             return Err((4, 0));
         }
+        self.remember(rec);
+        Ok(result)
+    }
+
+    fn remember(&mut self, rec: Record) {
         if self.cache.len() == SLOTS {
             self.cache.pop_front();
         }
+        self.serial = rec.id;
         self.cache.push_back(rec);
-        self.serial = id;
-        Ok(result)
     }
 
     fn submit(&mut self, agent: &Agent, q: &Value) -> Value {

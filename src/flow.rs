@@ -102,7 +102,7 @@ impl Flow {
             && count == 0
             && mask != 0
             && code.len() == 5
-            && matches!(code[roots[0][1]],Op(40|35,x,y) if x==y)
+            && matches!(code[roots[0][1]],Op(40|35,x,y) if x==u64::from(y))
             && roots[1..]
                 .iter()
                 .enumerate()
