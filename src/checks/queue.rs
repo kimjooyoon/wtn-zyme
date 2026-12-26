@@ -461,7 +461,7 @@ fn inspect(cmd: &mut Command, selectors: &Value) -> R<(bool, Value)> {
             if evidence["source"] != r["source"][2]
                 || !pin(&evidence["policy"], 64)
                 || !pin(&evidence["checks"]["sha256"], 64)
-                || list(&evidence["metrics"])?.len() != if target == 22 { 2 } else { 3 }
+                || list(&evidence["metrics"])?.len() != if target == 23 { 3 } else { 2 }
                 || serde_json::to_vec(evidence).unwrap().len() > 4096
             {
                 return Err((31, 0));
