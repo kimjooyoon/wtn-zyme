@@ -108,6 +108,9 @@ fn run() -> R<()> {
     let [mode, dir, rest @ ..] = opts.as_slice() else {
         return Err((27, 0));
     };
+    if env!("CARGO_BIN_NAME") != "wtn-zyme-bridge" && mode != "76" {
+        return Err((27, 0));
+    }
     if matches!(mode.as_str(), "74" | "76") {
         let [digest, tag, words @ ..] = rest else {
             return Err((27, 2));

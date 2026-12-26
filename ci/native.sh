@@ -31,10 +31,10 @@ case "$1" in
         ;;
     adapters)
         export CARGO_TARGET_DIR="$PWD/bridge/target"
-        cargo build --quiet --release --locked --manifest-path bridge/Cargo.toml --bin wtn-zyme-bridge
+        cargo build --quiet --release --locked --manifest-path bridge/Cargo.toml --bin wtn-zyme-bridge --bin wtn-zyme-view
         cargo build --quiet --release --locked --manifest-path ecosystem/equivalence/Cargo.toml \
             --bin zyme-offers --bin zyme-replay --bin holdings
-        for exe in wtn-zyme-bridge zyme-offers zyme-replay holdings; do
+        for exe in wtn-zyme-bridge wtn-zyme-view zyme-offers zyme-replay holdings; do
             sh ci/arm.sh bin "$CARGO_TARGET_DIR/release/$exe"
         done
         ;;

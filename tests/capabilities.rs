@@ -575,7 +575,7 @@ fn discovery_uses_ascii_control_and_versioned_identifiers() {
 #[test]
 fn commit_view_links_both_host_grants_to_the_exact_trial_and_proof() {
     let mut a = fresh();
-    for id in [533, 538, 563, 564, 565, 567, 568, 572] {
+    for id in [533, 538, 563, 564, 565, 567, 568, 572, 575] {
         let page = a.tool(&json!({"call":"find","args":["show",id],"remaining": 16384}));
         assert!(page["next"].is_null(), "{page}");
         assert_eq!(page["data"][0][0], id);
@@ -620,6 +620,16 @@ fn commit_view_links_both_host_grants_to_the_exact_trial_and_proof() {
         nav[1]["record"],
         json!(["sh", "ci/record.sh", "run_id", "view"])
     );
+    let costs = all(&mut a, json!(["show", nav[1]["costs"]]));
+    let bin = all(&mut a, json!(["show", costs[1]["bin"]]));
+    let spec = &perf["view_bin"];
+    assert_eq!(bin[0][0], spec["id"]);
+    assert_eq!(bin[1]["bin"], schema["matched"]["view"]["bin"][0]);
+    assert_eq!(bin[1]["work"], spec["work"]);
+    assert_eq!(bin[1]["in"], spec["input"]);
+    assert_eq!(bin[1]["scores"], spec["score"]);
+    assert_eq!(bin[1]["retry"], false);
+    assert!(a.request(&json!([62, 10, {}, {}, 3])).is_err());
     let prior = all(&mut a, json!(["show", nav[1]["append"]]));
     let case = &perf["append"];
     assert_eq!(prior[0][0], case["id"]);

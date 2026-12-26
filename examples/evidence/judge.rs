@@ -238,7 +238,7 @@ pub(super) fn run(c: &mut Channel, dir: &str) -> Value {
     let mut book = Book {
         c,
         gate,
-        rows: Vec::with_capacity(105),
+        rows: Vec::with_capacity(109),
     };
     let mut digests = vec![];
     let mut read = |n| {
@@ -277,6 +277,25 @@ pub(super) fn run(c: &mut Channel, dir: &str) -> Value {
         assert_eq!(row[2][0], score[2]);
         assert_eq!(row[2][1], score[3]);
         assert_eq!(row[2][4] == 1, score[5] == true);
+    }
+    let isolated = book.c.call(&json!([62, 10, check, raw, 3]));
+    assert_eq!(isolated[0], 62);
+    assert_eq!(isolated[1][0], 575);
+    assert_eq!(check["view_bin"], spec["view_bin"]["checks"]);
+    for (i, case) in [&raw, &raw["append"]].into_iter().enumerate() {
+        let work = 35 + i as u64;
+        let chosen = &isolated[1][i + 1];
+        assert_eq!(chosen[0], work);
+        assert!(chosen[1] == 0 || chosen[1] == 76);
+        let reference = combined(case);
+        for (j, metric) in [1, 4].into_iter().enumerate() {
+            let before = num(&reference[2][j]);
+            let after = sample(case, "view.76", metric);
+            book.assess(work, metric, before, after);
+            assert_eq!(chosen[3][0][j][0], before);
+            assert_eq!(chosen[3][0][j][1], after);
+            assert_eq!(chosen[3][0][j][4] == 1, before / after >= 1000);
+        }
     }
     let (rows, plans) = verify(book.c, &read(9), &spec, &book.gate);
     book.rows.extend(rows);
@@ -324,8 +343,8 @@ pub(super) fn run(c: &mut Channel, dir: &str) -> Value {
     book.scan(&spec, 0, &eq["offers"]);
     book.scan(&spec, 1, &holdings);
     let keys: BTreeSet<_> = book.rows.iter().map(|r| (num(&r[0]), num(&r[1]))).collect();
-    assert_eq!(keys.len(), 105);
-    assert_eq!(book.rows.len(), 105);
+    assert_eq!(keys.len(), 109);
+    assert_eq!(book.rows.len(), 109);
     assert_eq!(
         keys.iter().map(|k| k.0).collect::<BTreeSet<_>>(),
         (0..spec["work"].as_array().unwrap().len() as u64).collect()
@@ -342,6 +361,7 @@ pub(super) fn run(c: &mut Channel, dir: &str) -> Value {
         floor,
         view[1],
         peaks[1],
-        append[1]
+        append[1],
+        isolated[1]
     ])
 }

@@ -75,6 +75,7 @@ fn main() {
         "8" if args.get(1).is_some_and(|x| x == "append") => append::bench(&mut c),
         "8" => disk::bench(&mut c),
         "74" => joined::check(&mut c),
+        "76" => joined::check_view(&mut c),
         "65" => supply::check(&mut c),
         "66" => delivery::check(&mut c, args.get(1).is_some_and(|s| s == "smoke")),
         "9" => bench::run(&mut c, &z, &args[1]),

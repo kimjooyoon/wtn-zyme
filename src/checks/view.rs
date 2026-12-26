@@ -79,6 +79,15 @@ fn improvement(rows: [[u64; 5]; 2]) -> u64 {
 
 type Peak = (u64, [u64; 2], [u64; 2], [u64; 2], u8, u8);
 
+fn regressions(base: Series, candidate: Series) -> u8 {
+    base.into_iter()
+        .zip(candidate)
+        .enumerate()
+        .fold(0u8, |acc, (i, (before, after))| {
+            acc | (u8::from(u128::from(after) * 100 > u128::from(before) * 103) << i)
+        })
+}
+
 fn peaks(metric: u64, wtn: Series, split: Series, candidate: Series) -> Peak {
     let high = |v: Series| {
         let mut i = 0;
@@ -89,21 +98,13 @@ fn peaks(metric: u64, wtn: Series, split: Series, candidate: Series) -> Peak {
         }
         [i as u64, v[i]]
     };
-    let mask = |base: Series| {
-        base.into_iter()
-            .zip(candidate)
-            .enumerate()
-            .fold(0u8, |acc, (i, (before, after))| {
-                acc | (u8::from(u128::from(after) * 100 > u128::from(before) * 103) << i)
-            })
-    };
     (
         metric,
         high(wtn),
         high(split),
         high(candidate),
-        mask(wtn),
-        mask(split),
+        regressions(wtn, candidate),
+        regressions(split, candidate),
     )
 }
 
@@ -235,9 +236,78 @@ fn compare(r: &Value, proof: &Value, witness: &Value, strict: bool, append: bool
     ]))
 }
 
+fn decide(
+    work: u64,
+    mode: u64,
+    split: [u64; 2],
+    bases: [[Series; 2]; 3],
+    candidate: [Series; 2],
+) -> Value {
+    let grades = bases.map(|base| [0, 1].map(|i| grade(base[i], candidate[i])));
+    let masks = bases.map(|base| [0, 1].map(|i| regressions(base[i], candidate[i])));
+    let [wtn, prior, full] = grades.map(improvement);
+    let permit = mode == 76 && wtn & prior != 0 && full != 0 && masks == [[0; 2]; 3];
+    json!([work, if permit { 76 } else { 0 }, split, grades, masks])
+}
+
+pub(super) fn isolated(guards: &Value, raw: &Value) -> R<Value> {
+    let fresh = replay(guards, raw, false)?;
+    let prior = append(guards, raw)?;
+    let spec: Value =
+        serde_json::from_str(include_str!("../../perf/protocol.json")).map_err(|_| (31, 0))?;
+    if guards["view_bin"] != spec["view_bin"]["checks"]
+        || raw["view_bin"] != raw["matched"]
+        || raw["append"]["view_bin"] != raw["append"]["witness"]
+    {
+        return Err((31, 6));
+    }
+    let check = |r: &Value, decision: &Value, work: u64| -> R<Value> {
+        let both = |k: &str| -> R<[Series; 2]> { Ok([series(r, k, 0)?, series(r, k, 1)?]) };
+        let split = [n(&decision[3][0][0])?, n(&decision[3][0][1])?];
+        let [save, load] = split.map(|m| format!("bridge.{m}"));
+        let bases = [
+            pair(both("wtn.add")?, both("wtn.snapshot")?)?,
+            pair(both(&save)?, both(&load)?)?,
+            both("bridge.76")?,
+        ];
+        Ok(decide(
+            work,
+            n(&decision[0][2])?,
+            split,
+            bases,
+            both("view.76")?,
+        ))
+    };
+    Ok(json!([
+        575,
+        check(raw, &fresh, 35)?,
+        check(&raw["append"], &prior, 36)?
+    ]))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn isolated_view_requires_both_controls_and_all_paired_bounds() {
+        let bases = [[[300; 5]; 2], [[150; 5]; 2], [[100; 5]; 2]];
+        let pick = |m, time, rss| decide(35, m, [72, 73], bases, [time, rss]);
+        let ok = pick(76, [100; 5], [80; 5]);
+        assert_eq!(ok[1], 76);
+        assert_eq!(ok[4], json!([[0, 0], [0, 0], [0, 0]]));
+        assert_eq!(pick(76, [101; 5], [80; 5])[1], 0);
+        assert_eq!(pick(76, [100; 5], [100; 5])[1], 0);
+        assert_eq!(pick(74, [20; 5], [20; 5])[1], 0);
+        let spike = pick(76, [80, 80, 104, 80, 80], [80; 5]);
+        assert_eq!(spike[1], 0);
+        assert_eq!(spike[4], json!([[0, 0], [0, 0], [4, 0]]));
+        for i in 0..3 {
+            let mut changed = bases;
+            changed[i][1][0] = 60;
+            assert_eq!(decide(36, 76, [72, 73], changed, [[80; 5]; 2])[1], 0);
+        }
+    }
 
     #[test]
     fn no_automatic_switch_on_a_split_path_regression() {

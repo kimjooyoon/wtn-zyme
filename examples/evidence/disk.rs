@@ -182,7 +182,10 @@ fn holdout(c: &mut Channel, v: &mut Value, code: &[u8]) {
     let result = run(&mut plan.host(&isolated, mode), &plan.bytes);
     v["commit_view"]["plans"][1] = plan.reads.clone();
     v["commit_view"]["holdout"] = json!([mode, plan.receipt(&result, &ack, &snap)]);
-    for path in [&winner, &matched, &reference, &isolated] {
+    let dedicated = stage.dir("view");
+    let output = run(&mut plan.view(&dedicated), &plan.bytes);
+    v["view_bin"][1] = plan.receipt(&output, &ack, &snap);
+    for path in [&winner, &matched, &reference, &isolated, &dedicated] {
         check_bytes(&history(path), &body);
     }
     v["holdout"] = json!([rows.len(), questions.len(), sha(&body), sha(&answer)]);
@@ -205,8 +208,10 @@ fn trial(
     .map(|n| stage.dir(n));
     let retained = stage.dir("joined");
     let compact = stage.dir("joined_index");
+    let dedicated = stage.dir("view");
     let folders = [
         &db, &raw, &compiled, &binary, &project, &tape, &base, &index, &retained, &compact,
+        &dedicated,
     ];
     let mut jobs = vec![
         Job("wtn.add", wtn(&db, "add"), data),
@@ -229,6 +234,7 @@ fn trial(
         Job("bridge.72", bridge(&index, 72, true), data),
         Job("bridge.74", plan.host(&retained, 74), &plan.bytes),
         Job("bridge.76", plan.host(&compact, 76), &plan.bytes),
+        Job("view.76", plan.view(&dedicated), &plan.bytes),
     ];
     let mut reads = [
         Job("wtn.snapshot", wtn(&db, "snapshot"), &queries[0]),
@@ -242,7 +248,8 @@ fn trial(
     if i % 2 == 1 {
         reads.reverse();
     }
-    jobs.rotate_left(i * 5 % 12);
+    let width = jobs.len();
+    jobs.rotate_left(i * 5 % width);
     reads.rotate_left(i * 3 % 7);
     jobs.extend(reads);
     let mut output = Output::new();
@@ -363,7 +370,9 @@ pub(super) fn bench(c: &mut Channel) -> Value {
         );
         let train = ["bridge.74", "bridge.76"].map(|k| plan.receipt(get(k), ack, answer));
         assert_eq!(train[0], train[1]);
-        let observed = json!({"commit_view":{"train":train,"plans":[plan.reads,null]},"n":rows.len(),"bytes":data.len(),"tape":[69,2047,packets[5].len(),queries[3].len(),all.len(),sha(&all)],"matched":[digest(&[&data,ack,&queries[0],answer]),null],"wtn":"wtn","zyme":"wtn-zyme"});
+        let view_bin = plan.receipt(get("view.76"), ack, answer);
+        assert_eq!(view_bin, train[0]);
+        let observed = json!({"view_bin":[view_bin,null],"commit_view":{"train":train,"plans":[plan.reads,null]},"n":rows.len(),"bytes":data.len(),"tape":[69,2047,packets[5].len(),queries[3].len(),all.len(),sha(&all)],"matched":[digest(&[&data,ack,&queries[0],answer]),null],"wtn":"wtn","zyme":"wtn-zyme"});
         if i > 0 {
             assert_eq!(record, observed);
         }

@@ -283,5 +283,5 @@ fn matched() -> Value {
     json!(counts)
 }
 pub(super) fn check(c: &mut Channel) -> Value {
-    json!({"tape":packed_check(c),"matched":matched(),"held":held::check(c),"commit_view":super::joined::check(c)})
+    json!({"tape":packed_check(c),"matched":matched(),"held":held::check(c),"commit_view":super::joined::check(c),"view_bin":super::joined::check_view(c)})
 }

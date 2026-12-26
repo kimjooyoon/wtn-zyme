@@ -394,6 +394,33 @@
   "source":"ci/4.json",
   "target":"score[1]",
   "v":5,
+  "view_bin":{
+    "argv":76,
+    "bin":"wtn-zyme-view",
+    "cases":["matched.witness","append.witness"],
+    "checks":[5,3,5,1,1],
+    "controls":["WTN","split","bridge.76"],
+    "dispatch":false,
+    "gates":[
+      "bridge_winner=76",
+      "median_nonincrease",
+      "common_stable_vs_WTN_split",
+      "stable_vs_bridge.76",
+      "all_pairs<=103%"
+    ],
+    "grade":["before","after","wins","stable","met"],
+    "id":575,
+    "input":[62,10,"7.json","8.json",3],
+    "mask":"bit_i=pair_i>103%",
+    "metrics":[1,4],
+    "out":[575,"fresh","append"],
+    "retry":false,
+    "row":["work","strict_or_0","split","grades","masks"],
+    "samples":5,
+    "score":"12.json#/11",
+    "source":["8.json#/view_bin","8.json#/append/view_bin"],
+    "work":[35,36]
+  },
   "work":[
     "audit_after_every_credit",
     "mixed8_each_receipt",
@@ -429,6 +456,8 @@
     "commit_view_native",
     "commit_view_projection",
     "append_view_native",
-    "append_view_projection"
+    "append_view_projection",
+    "view_bin",
+    "append_view_bin"
   ]
 }

@@ -203,6 +203,7 @@
       "stdout":["can_withdraw","has","held","today","who"]
     },
     "view":{
+      "bin":["wtn-zyme-view",76,"perf/protocol.json#/view_bin"],
       "dispatch":false,
       "op":64,
       "period":{

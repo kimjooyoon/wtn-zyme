@@ -16,6 +16,15 @@ fn writer(root: &Path, mode: u64, rev: &str, seal: &str, scope: [u64; 10]) -> Co
     cmd.arg(rev).arg(seal).args(scope.map(|v| v.to_string()));
     cmd
 }
+fn isolated(root: &Path, mode: u64, rev: &str, seal: &str, scope: [u64; 10]) -> Command {
+    let mut cmd = local(root, "wtn-zyme-view");
+    cmd.arg(mode.to_string())
+        .arg(root)
+        .arg(rev)
+        .arg(seal)
+        .args(scope.map(|v| v.to_string()));
+    cmd
+}
 fn bind(mode: u64, rev: &str, bytes: &[u8]) -> String {
     sha(&[&[64, 1, mode as u8][..], &hex::decode(rev).unwrap(), bytes].concat())
 }
@@ -90,6 +99,9 @@ impl Plan {
         };
         writer(root, mode, &self.rev, key, ALL)
     }
+    pub fn view(&self, root: &Path) -> Command {
+        isolated(root, 76, &self.rev, &self.sealed[1], ALL)
+    }
     pub fn receipt(&self, got: &[u8], ack: &[u8], answer: &[u8]) -> Value {
         let (a, b) = got.split_at(ack.len());
         check_bytes(a, ack);
@@ -109,6 +121,14 @@ fn rejected(cmd: &mut Command, p: &Path, body: &[u8], tag: u64) {
 }
 
 pub fn check(c: &mut Channel) -> Value {
+    exercise(c, false)
+}
+
+pub fn check_view(c: &mut Channel) -> Value {
+    exercise(c, true)
+}
+
+fn exercise(c: &mut Channel, narrow: bool) -> Value {
     let stage = Stage::new();
     let reference = stage.dir("ref");
     let mut events = vec![[2, 0, 0, 8000], [3, 0, 0, 55]];
@@ -121,8 +141,16 @@ pub fn check(c: &mut Channel) -> Value {
     let rev = sha(&[]);
     let post = sha(&writes);
     let mut count = [0; 5];
-    for mode in [74, 76] {
+    let modes: &[u64] = if narrow { &[76] } else { &[74, 76] };
+    for &mode in modes {
         let root = stage.dir(&mode.to_string());
+        let writer = |path: &Path, m, rev: &str, key: &str, scope| {
+            if narrow {
+                isolated(path, m, rev, key, scope)
+            } else {
+                writer(path, m, rev, key, scope)
+            }
+        };
         fs::write(root.join("market.deals"), []).unwrap();
         let key = bind(mode, &rev, &body);
         let plan = c.call(&json!([64, mode, rev, events, asks]));
@@ -139,10 +167,15 @@ pub fn check(c: &mut Channel) -> Value {
             );
             count[0] += 1;
         }
+        if narrow {
+            for other in [0, 3, 4, 6, 10, 69, 70, 71, 72, 73, 74, 75, 77] {
+                rejected(&mut writer(&root, other, &rev, &key, ALL), &root, &body, 27);
+            }
+        }
         for (id, tag) in [
             (mode, bind(mode, &post, &body)),
             (mode, bind(mode, &rev, &writes)),
-            (150 - mode, key.clone()),
+            (mode, bind(150 - mode, &rev, &body)),
         ] {
             rejected(&mut writer(&root, id, &rev, &tag, ALL), &root, &body, 31);
             count[1] += 1;
