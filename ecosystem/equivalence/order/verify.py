@@ -423,6 +423,8 @@ def check_archive(records):
 
 
 def verify():
+    import page_check
+
     results, receipts, samples = evidence()
     assert packed(results) == packed(json.loads((HERE / "expected.json").read_bytes()))
     metrics = [measure(n, data) for n, data in zip(META["work"], samples)]
@@ -454,6 +456,7 @@ def verify():
         **summary,
         "pages": pages,
         "refs": list(map(len, records)),
+        "context": page_check.verify(BIN, environment),
         "metrics": [[e["n"], e["ns"], e["rss"], e["requests"]] for e in metrics],
     }
 
