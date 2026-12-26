@@ -3,7 +3,7 @@ if [ "$#" -eq 0 ]; then set -- 22; fi
 previous=0
 for mode do
     case "$mode" in
-        22|23) [ "$mode" -gt "$previous" ] ;;
+        22|23|24) [ "$mode" -gt "$previous" ] ;;
         *) exit 1 ;;
     esac
     previous=$mode
@@ -41,11 +41,20 @@ export WTN WTN_CANDIDATE WTN_CANDIDATE_SHA256 WTN_INSPECT_PIN WTN_BOUND WTN_BOUN
 checker="$src/target/review/release/received_check"
 before=$(digest "$checker")
 for mode do
-    if [ "$mode" = 22 ]; then policy=confirm; else policy=span; fi
+    case "$mode" in
+        22) policy=confirm ;;
+        23) policy=span ;;
+        24) policy=follow ;;
+    esac
     cases="$src/order/received.$policy.cases.json"
     "$checker" "$mode" >"$stage/result"
     [ "$before" = "$(digest "$checker")" ]
     [ "$(wc -c < "$stage/result")" -le 4096 ]
+    if [ "$mode" = 24 ]; then
+        jq -ce --slurpfile host "$src/order/received.cases.json" -f "$src/order/received.follow.jq" "$stage/result" > /dev/null
+        jq -cj '[.confirmation.metrics[]|[.pair,.size]]' "$stage/result" > "$stage/pairs"
+        [ "$(digest "$stage/pairs")" = "$(jq -er .expected.series "$cases")" ]
+    fi
     jq -ces --slurpfile cfg "$cases" --slurpfile prior "$stage/inspect" --arg old "$origin" --arg pair "$WTN_INSPECT_PIN" \
         --arg a "$(digest "$WTN")" --arg b "$WTN_CANDIDATE_SHA256" --arg c "$WTN_BOUND_SHA256" \
         --arg d "$(digest "$src/target/review/release/received")" --arg code "$(digest "$src/order/received.$policy.json")" \
@@ -56,7 +65,8 @@ for mode do
             and .source==[$old,$pair,$sha] and .confirmation.policy==$code
             and .confirmation.source==$sha and .confirmation.checks==$s.expected
             and (.confirmation.metrics|length)==($s.bench|length)
-            and ($mode==22 or ($s.source=="received.confirm.cases.json#source" and .confirmation.metrics[2].met[2:]==[true,true])))
+            and ($mode==22 or $s.source=="received.confirm.cases.json#source")
+            and ($mode!=23 or .confirmation.metrics[2].met[2:]==[true,true]))
     ' "$stage/result" >>"$stage/results"
 done
 cat "$stage/results"

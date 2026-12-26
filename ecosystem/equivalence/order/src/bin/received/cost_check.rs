@@ -92,12 +92,24 @@ pub(super) fn measure_channel(
             frame,
         ),
     ];
+    series(market, seed, setups, expected, None).0
+}
+
+pub(super) fn series(
+    market: &Market<'_>,
+    seed: &Seed,
+    setups: [(&Path, &[&str], &[u8]); 2],
+    expected: &[u8],
+    original: Option<&[u8]>,
+) -> ([[u64; 2]; 2], [Vec<[u64; 3]>; 2]) {
     let mut pairs = [[0; 2]; 2];
+    let mut rows = [Vec::new(), Vec::new()];
     for (i, field) in ["runs", "rss"].into_iter().enumerate() {
         let count = market.lab.cases["clock"][field].as_u64().unwrap() as usize;
         let mut samples = [vec![], vec![]];
         for cycle in 0..count {
-            for side in [cycle % 2, 1 - cycle % 2] {
+            let mut row = [(cycle % 2) as u64, 0, 0];
+            for (at, side) in [cycle % 2, 1 - cycle % 2].into_iter().enumerate() {
                 let dir = Root::new(seed);
                 let names = NAMES.map(|k| dir.0.join(k));
                 let files = names.each_ref().map(|p| Some(p.as_path()));
@@ -105,6 +117,9 @@ pub(super) fn measure_channel(
                 let (out, value) = timed(&dir, files, exe, params, bytes, i == 1);
                 assert!(out.status.success() && out.stderr.is_empty());
                 let raw = if side == 0 {
+                    if let Some(reference) = original {
+                        assert_eq!(out.stdout, reference);
+                    }
                     body(&out.stdout)
                 } else {
                     out.stdout.as_slice()
@@ -113,11 +128,13 @@ pub(super) fn measure_channel(
                 assert_eq!(&dir.read(), seed);
                 assert!(value > 0);
                 samples[side].push(value);
+                row[at + 1] = value;
             }
+            rows[i].push(row);
         }
         pairs[i] = samples.each_mut().map(|v| median(v));
     }
-    pairs
+    (pairs, rows)
 }
 
 pub(super) fn check(market: &Market<'_>, seed: &Seed, names: &[&str]) -> Value {

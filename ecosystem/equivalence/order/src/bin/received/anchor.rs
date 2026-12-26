@@ -81,6 +81,38 @@ impl Anchor {
         Ok(Self { n: ids.len(), body })
     }
 
+    pub fn follow(
+        &self,
+        versions: [[u8; 32]; 2],
+        action: u8,
+        first: u64,
+        mode: u8,
+    ) -> Result<Vec<u8>, Fault> {
+        if !(1..1 << 53).contains(&first)
+            || action > 1
+            || mode > 2
+            || (mode != 0 && self.n as u64 + 2 > (1u64 << 53) - first)
+        {
+            return Err(INVALID);
+        }
+        let mut packet = Vec::with_capacity(152);
+        packet.extend(148u32.to_le_bytes());
+        packet.extend([0x93, 3, 24, 0xc6]);
+        packet.extend(140u32.to_be_bytes());
+        packet.extend(digest(&deals::hash(include_bytes!(
+            "../../../received.follow.json"
+        )))?);
+        for pin in versions {
+            packet.extend(pin);
+        }
+        packet.extend((self.n as u16).to_le_bytes());
+        packet.push(action);
+        packet.extend(first.to_le_bytes());
+        packet.push(mode);
+        packet.extend(&self.body[..32]);
+        Ok(packet)
+    }
+
     pub fn frame(
         &self,
         versions: [[u8; 32]; 2],

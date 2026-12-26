@@ -2,6 +2,8 @@ use super::*;
 
 #[path = "anchor.rs"]
 mod anchor;
+#[path = "follow_check.rs"]
+pub(crate) mod follow;
 #[path = "span_check.rs"]
 pub(crate) mod span;
 
