@@ -21,6 +21,7 @@ pub(super) struct Run {
     step: u16,
     factor: u16,
     shift: u8,
+    recent: u16,
 }
 
 fn encode([x, y]: Purse) -> Option<u16> {
@@ -56,7 +57,14 @@ impl Run {
         who.wrapping_sub(self.start).wrapping_mul(self.factor) as usize >> self.shift
     }
 
+    #[inline(always)]
     fn get(&self, who: u16) -> Purse {
+        if self.recent == who && self.len > 0 {
+            return self.tail[(self.len - 1) & 1];
+        }
+        if self.recent.wrapping_sub(self.step) == who && self.len > 1 {
+            return self.tail[self.len & 1];
+        }
         let i = self.rank(who);
         if i < self.len && self.key(i) == who {
             self.at(i)
@@ -82,9 +90,10 @@ impl Run {
         self.pattern.push(word);
     }
 
+    #[inline(always)]
     fn put(&mut self, who: u16, purse: Purse) -> bool {
         let n = self.len;
-        if n > 0 && who == self.key(n - 1) {
+        if who == self.recent && n > 0 {
             self.tail[(n - 1) & 1] = purse;
             return true;
         }
@@ -103,7 +112,7 @@ impl Run {
                 return false;
             }
         } else {
-            if who == self.key(n - 2) {
+            if who == self.recent.wrapping_sub(self.step) {
                 self.tail[n & 1] = purse;
                 return true;
             }
@@ -116,6 +125,7 @@ impl Run {
             self.seal(word);
         }
         self.tail[n & 1] = purse;
+        self.recent = who;
         self.len += 1;
         true
     }
@@ -129,6 +139,7 @@ impl Index {
         }
     }
 
+    #[inline(always)]
     pub(super) fn get<const N: usize>(&self, who: u16, wide: &Pages<Purse, N>) -> Purse {
         match self {
             Self::Run(r) => r.get(who),
@@ -143,29 +154,42 @@ impl Index {
         }
     }
 
+    #[inline(always)]
     pub(super) fn put<const N: usize>(&mut self, who: u16, p: Purse, wide: &mut Pages<Purse, N>) {
-        let mut write = |table: &mut Pages<[u32; 2], 0>, key: usize, value: Purse| {
-            if value[0].max(value[1]) < u64::from(u32::MAX) {
-                table.put(key, value.map(|x| x as u32));
-            } else {
-                table.put(key, [u32::MAX; 2]);
-                wide.put(key, value);
-            }
-        };
         match self {
             Self::Run(r) => {
-                if r.put(who, p) {
-                    return;
+                if !r.put(who, p) {
+                    self.spill(who, p, wide);
                 }
-                let mut d = Pages::empty();
-                for i in 0..r.len {
-                    write(&mut d, r.key(i) as usize, r.at(i));
-                }
-                write(&mut d, who as usize, p);
-                *self = Self::Dense(d);
             }
-            Self::Dense(d) => write(d, who as usize, p),
+            Self::Dense(d) => Self::write(d, who as usize, p, wide),
         }
+    }
+
+    #[inline(always)]
+    fn write<const N: usize>(
+        table: &mut Pages<[u32; 2], 0>,
+        key: usize,
+        p: Purse,
+        wide: &mut Pages<Purse, N>,
+    ) {
+        if p[0].max(p[1]) < u64::from(u32::MAX) {
+            table.put(key, p.map(|x| x as u32));
+        } else {
+            table.put(key, [u32::MAX; 2]);
+            wide.put(key, p);
+        }
+    }
+
+    #[cold]
+    fn spill<const N: usize>(&mut self, who: u16, p: Purse, wide: &mut Pages<Purse, N>) {
+        let Self::Run(r) = self else { unreachable!() };
+        let mut d = Pages::empty();
+        for i in 0..r.len {
+            Self::write(&mut d, r.key(i) as usize, r.at(i), wide);
+        }
+        Self::write(&mut d, who as usize, p, wide);
+        *self = Self::Dense(d);
     }
 }
 
@@ -188,8 +212,12 @@ mod tests {
         for step in 1..=u16::MAX {
             let mut run = Run::default();
             let start = step.wrapping_mul(17);
+            assert_eq!(run.get(0), [0, 0]);
             assert!(run.put(start, [4, 6]));
+            assert_eq!(run.get(start), [4, 6]);
             assert!(run.put(start.wrapping_add(step), [3, 2]));
+            assert_eq!(run.recent, run.key(1));
+            assert_eq!(run.recent.wrapping_sub(run.step), run.key(0));
             let limit = 65536 >> step.trailing_zeros();
             for i in [0, 1, limit / 2, limit - 1] {
                 assert_eq!(run.rank(run.key(i)), i);
@@ -216,6 +244,13 @@ mod tests {
                 };
                 balances.put(key(i), p, &mut wide);
                 reference[key(i) as usize] = p;
+                assert_eq!(balances.get(key(i), &wide), p);
+                if i > 0 {
+                    assert_eq!(
+                        balances.get(key(i - 1), &wide),
+                        reference[key(i - 1) as usize]
+                    );
+                }
                 if i > 0 && i % 991 == 0 {
                     balances.put(key(i - 1), [20, 1], &mut wide);
                     reference[key(i - 1) as usize] = [20, 1];

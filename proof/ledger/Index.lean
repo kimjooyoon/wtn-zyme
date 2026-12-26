@@ -109,6 +109,19 @@ theorem lookup {a : Address} {n i : Nat} (ok : a.valid n) (s : Values) (hi : i <
     read a s n (a.key i) = s.read n i := by
   simp [read, ok i hi, hi]
 
+theorem predecessor (a : Address) (i : Nat) : a.key (i+1) - a.step = a.key i := by
+  simp only [Address.key, UInt16.ofNat_add, UInt16.ofNat_one, UInt16.mul_add,
+    UInt16.mul_one, ← UInt16.add_assoc, UInt16.add_sub_cancel]
+
+theorem recent {a : Address} {n : Nat} (ok : a.valid (n+1)) (s : Values) :
+    read a s (n+1) (a.key n) = s.tail (n % 2) := by
+  rw [lookup ok s (by omega), Values.read, ite_eq_left (by omega)]
+
+theorem previous {a : Address} {n : Nat} (ok : a.valid (n+2)) (s : Values) :
+    read a s (n+2) (a.key (n+1) - a.step) = s.tail ((n+2) % 2) := by
+  rw [predecessor, lookup ok s (by omega), Values.read, ite_eq_left (by omega),
+      Nat.add_mod_right]
+
 theorem update {a : Address} {n i : Nat} (ok : a.valid n) (s : Values)
     (p : Coins) (x : UInt16) (active : i < n ∧ n ≤ i + 2) :
     read a (s.write i p) n x = if x = a.key i then p else read a s n x := by

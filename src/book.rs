@@ -290,6 +290,7 @@ impl<const N: usize, const COMPACT: bool> Book<N, COMPACT> {
     pub fn accepts(&self, event: Event) -> bool {
         self.cursor < MAX_EVENTS && self.prepare(event).is_some()
     }
+    #[inline(always)]
     fn prepare(&self, [op, who, arg, n]: Event) -> Option<Delta> {
         let (mut fees, mut held, mut issued, mut withdrawn) =
             (self.fees, self.held, self.issued, self.withdrawn);

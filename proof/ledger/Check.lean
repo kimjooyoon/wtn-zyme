@@ -24,6 +24,7 @@ run_cmd do
       ``compact_empty, ``retirement_sound, ``unpack_pack, ``mark_prefix, ``mark_gap,
       ``Book.Index.lossless, ``Book.Index.sealed_word, ``Book.Index.replace, ``Book.Index.append,
       ``Book.Index.first, ``Book.Index.checked_append, ``Book.Index.unique, ``Book.Index.lookup,
+      ``Book.Index.predecessor, ``Book.Index.recent, ``Book.Index.previous,
       ``Book.Index.update, ``Book.Index.grow, ``Book.Index.expanded, ``Book.Index.fallback,
       ``Streaming.replay_aligned, ``Streaming.lookup, ``Streaming.stream,
       ``Streaming.snapshot, ``Streaming.receipts, ``Streaming.committed_view,
