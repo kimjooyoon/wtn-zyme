@@ -1,5 +1,6 @@
 use serde_json::{Value, from_str, from_value, json};
-use std::{env, fs};
+use std::env;
+mod live;
 mod wire;
 use wire::{Wire, reference, restore};
 
@@ -315,8 +316,8 @@ fn main() {
         };
         report["selected"] = json!([n, step]);
     }
-    if let Some(path) = env::var_os("SERIAL_CAPTURE") {
-        fs::write(path, serde_json::to_vec(&trials).unwrap()).unwrap();
+    if extended {
+        live::write(&trials);
     }
     println!("{report}");
 }

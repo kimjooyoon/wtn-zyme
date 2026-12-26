@@ -47,8 +47,9 @@
   "toolchain":"leanprover/lean4:v4.34.1",
   "warnings":"error",
   "axioms":["propext","Classical.choice","Quot.sound"],
-  "imports":["proof/induction/handles/HandleAudit.lean"],
-  "claim":["arbitrary_prior_queue_replacement_if_both_classes_filled","any_suffix_after_equal_serial","counterexample_insufficient_fills"],
-  "theorems":{"SerialHistory":["seeded_valid","window_insert","window_fold","seeded_run","history_suffix","missing_slot"]}
+  "imports":["proof/induction/handles/HandleAudit.lean","proof/induction/bytes/Faults.lean"],
+  "claim":["arbitrary_prior_queue_replacement_if_both_classes_filled","any_suffix_after_equal_serial","counterexample_insufficient_fills","exact_u32_ref_roundtrip","u64_tag_excluded","trailing_bytes_rejected","authoritative_record_after_success","failed_allocation_at_limit_absorbs_all_later_attempts","measured_get_and_program_batch_domains_after_both_fills"],
+  "theorems":{"SerialHistory":["seeded_valid","window_insert","window_fold","seeded_run","history_suffix","missing_slot"],"SerialWire":["canonical","roundtrip","unique_packet","no_trailing","no_uint64","assigned","exhausted"],"SerialTrace":["same_serial","at_row","checked_at","transition","reported","verified"]},
+  "live":{"theorems":["observed","completed"],"source":"rust_numeric_trace","page":"issued_id|limit_at_zero","plain":"actual_length_prefixed_53_reply","assumes":["attempt_kind","normalized_page","unchanged_successful_dispatch","serial_seed","class_capacity"]}
  }
 }
