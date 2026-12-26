@@ -10,7 +10,11 @@ case "${ZYME_HOST:-auto}" in
     *) exit 2 ;;
 esac
 base="repos/$GITHUB_REPOSITORY/actions"
-runs=$(gh api "$base/workflows/0.yml/runs?branch=main&event=push&per_page=10" --jq '.workflow_runs|map({id,created_at,conclusion})') || choose ubuntu-24.04-arm history_unavailable
+if [ "${GITHUB_REF:-}" = refs/heads/native/arm64 ]; then
+    runs=$(gh api "$base/runs?branch=native%2Farm64&event=push&per_page=10" --jq '.workflow_runs|map(select(.path==".github/workflows/1.yml")|{id,created_at,conclusion})') || choose ubuntu-24.04-arm history_unavailable
+else
+    runs=$(gh api "$base/workflows/0.yml/runs?branch=main&event=push&per_page=10" --jq '.workflow_runs|map({id,created_at,conclusion})') || choose ubuntu-24.04-arm history_unavailable
+fi
 ids=$(printf '%s' "$runs" | jq -er --arg id "$GITHUB_RUN_ID" '
     [ .[] | select((.id|tostring)!=$id and (now-(.created_at|fromdateiso8601))<3600) | .id ][:6] | join(" ")') || choose ubuntu-24.04-arm history_invalid
 for id in $ids; do

@@ -55,7 +55,7 @@ route macos-15 completed success apple 180 queue
 route ubuntu-24.04-arm completed success hosted 500 empty
 export GITHUB_OUTPUT="$d/route"
 (
-    export GITHUB_REPOSITORY=x/y ZYME_HOST=auto
+    export GITHUB_REPOSITORY=x/y ZYME_HOST=auto GITHUB_REF=refs/heads/main
     gh() {
         case "$2" in
             */workflows/0.yml/runs\?*) jq -nc '[{id:7,created_at:(now-300|todateiso8601),conclusion:"cancelled"}]' ;;
@@ -66,6 +66,19 @@ export GITHUB_OUTPUT="$d/route"
     . ci/route.sh
 )
 grep -qx 'reason=capacity.7' "$GITHUB_OUTPUT"
+(
+    export GITHUB_REPOSITORY=x/y ZYME_HOST=auto GITHUB_REF=refs/heads/native/arm64
+    gh() {
+        case "$2" in
+            */runs\?branch=native%2Farm64\&event=push\&per_page=10)
+                jq -nc '{workflow_runs:[{id:12,path:".github/workflows/1.yml"},{id:8,path:".github/workflows/0.yml"},{id:9,path:".github/workflows/1.yml"}] |map(.+{created_at:(now-150|todateiso8601)})}' | jq -c "$4" ;;
+            */runs/9/jobs\?*) jq -nc '{jobs:[{name:"z3",labels:["macos-15"],status:"queued",steps:[],created_at:(now-140|todateiso8601)}]}' ;;
+            *) exit 1 ;;
+        esac
+    }
+    . ci/route.sh
+)
+grep -qx 'reason=queue.9' "$GITHUB_OUTPUT"
 for choice in ubuntu-24.04-arm macos-15; do
     ZYME_HOST=$choice sh ci/route.sh
     grep -qx "host=$choice" "$GITHUB_OUTPUT"
