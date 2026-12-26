@@ -45,9 +45,10 @@ unzip -qq "$d/trial.zip" -d "$d/check"
 cmp "$p/manifest.json" "$d/check/manifest.json"
 cmp "$f" "$d/check/server/wtn-zyme-trial"
 sh ci/trial.sh "$d/check/server/wtn-zyme-trial" isolated >"$d/checked"
+sh ci/trial-grid.sh "$d/check/server/wtn-zyme-trial" >"$d/grid"
 sha() { shasum -a 256 <"$1" | cut -d' ' -f1; }
 digest=$(sha "$d/trial.zip")
 out="target/wtn-zyme-trial-darwin-arm64-$digest.mcpb"
 if [ -e "$out" ]; then cmp "$d/trial.zip" "$out"; else mv "$d/trial.zip" "$out"; fi
-jq -nce --arg path "$out" --arg file "$digest" --arg manifest "$(sha "$p/manifest.json")" --arg bin "$(sha "$f")" --slurpfile check "$d/checked" --slurpfile reads "$d/reads" '
-   {v:1,scope:"local",file:$path,fileSha256:$file,manifest:$manifest,binary:$bin,trial:$check[0],inputs:$reads[0],published:false}'
+jq -nce --arg path "$out" --arg file "$digest" --arg manifest "$(sha "$p/manifest.json")" --arg bin "$(sha "$f")" --slurpfile check "$d/checked" --slurpfile grid "$d/grid" --slurpfile reads "$d/reads" '
+   {v:1,scope:"local",file:$path,fileSha256:$file,manifest:$manifest,binary:$bin,trial:$check[0],arguments:$grid[0],inputs:$reads[0],published:false}'

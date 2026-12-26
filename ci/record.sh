@@ -1,7 +1,7 @@
 set -eu
 umask 077
 case "$1" in ''|*[!0-9]*) exit 2 ;; esac
-case "${2-}" in ''|author|approved|view|supply|delivery) ;; *) exit 2 ;; esac
+case "${2-}" in ''|author|approved|view|supply|delivery|trial) ;; *) exit 2 ;; esac
 test "$#" -le 2
 api=repos/kimjooyoon/wtn-zyme/actions
 d=$(mktemp -d "${TMPDIR:-/tmp}/zyme-receipt.XXXXXXXX")
@@ -28,6 +28,11 @@ id=$(jq -er '.[0]|numbers' "$d/art")
     ulimit -f 4096
     gh api "$api/artifacts/$id/zip" > "$d/a.zip"
     test "sha256:$(shasum -a 256 "$d/a.zip"|cut -d' ' -f1)" = "$(jq -er '.[1]' "$d/art")"
+    if [ "${2-}" = trial ]; then
+        test "$(jq -r '.[3]' "$d/run")" = main
+        for name in 53.json 54.json 58.json 22.jsonl; do unzip -p "$d/a.zip" "$name" >"$d/$name"; done
+        exit 0
+    fi
     if [ "${2-}" = delivery ]; then
         for name in 56.json 57.json 21.json 22.jsonl; do unzip -p "$d/a.zip" "$name" >"$d/$name"; done
         exit 0
@@ -65,6 +70,23 @@ id=$(jq -er '.[0]|numbers' "$d/art")
     esac
     for name do unzip -p "$d/a.zip" "$name" >"$d/$name"; done
 )
+if [ "${2-}" = trial ]; then
+    rev=$(jq -er '.[0]' "$d/run")
+    git --no-replace-objects show "$rev:src/agent/context/tasks/catalog.json" >"$d/catalog"
+    jq -nce --slurpfile run "$d/run" --slurpfile art "$d/art" --slurpfile phase "$d/22.jsonl" \
+        --slurpfile catalog "$d/catalog" --slurpfile trial "$d/53.json" --slurpfile reads "$d/54.json" --slurpfile grid "$d/58.json" '
+        $catalog[0].capabilities as $ids | ($catalog[0].verdicts|length) as $v | (($ids|length)+1) as $c |
+        $grid[0].each as $g | [$phase[]|select(.[0]==160)] as $test |
+        select(($test|length)==1 and $test[0][:3]==[160,"test",0] and
+          ([$trial,$reads,$grid]|all(length==1)) and $reads[0].ok==true and $reads[0].projection[2]=="trial" and
+          $trial[0][0]=="session" and $trial[0][2:]==[($v*$c),$v,$ids,($ids|map($v))] and
+          $grid[0].v==1 and $grid[0].protocols==["2025-03-26","2025-06-18","2025-11-25"] and
+          $g.accepted==4+$v*$c and $g.accepted+$g.rejected==5*2*($v+1)*($c+1) and
+          [$g.negative,$g.lexical,$g.session,$g.verdict_only]==[17,4,1,$v] and
+          $g.schema_B>0 and $g.list_B>$g.schema_B) |
+        {v:1,source:$run[0][:3],artifact:$art[0],phase:$test[0],read_set:$reads[0].digest,record:$grid[0]}'
+    exit
+fi
 if [ "${2-}" = delivery ]; then
     rev=$(jq -er '.[0]' "$d/run")
     git --no-replace-objects show "$rev:ci/supply.json" >"$d/binding"

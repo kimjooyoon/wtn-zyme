@@ -8,6 +8,8 @@ sh ci/author.sh "$z" "$out/45.json"
 "$z" 20 audit trial >"$out/54.json" || { cat "$out/54.json"; exit 1; }
 sh ci/trial.sh target/debug/examples/wtn-zyme-trial >"$out/53.json"
 jq -ce '.[2:4]' "$out/53.json"
+sh ci/trial-grid.sh target/debug/examples/wtn-zyme-trial >"$out/58.json"
+jq -ce '.each' "$out/58.json"
 if [ "${1-}" = native ]; then
     exec cargo test --locked
 fi

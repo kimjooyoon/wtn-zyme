@@ -4,6 +4,14 @@ use wtn_zyme::Agent;
 
 const LIMIT: usize = 4096;
 const VERSIONS: [&str; 3] = ["2025-11-25", "2025-06-18", "2025-03-26"];
+const COMMANDS: [(&str, &[&str]); 5] = [
+    ("trial", &[]),
+    ("choice", &[]),
+    ("next", &["ref"]),
+    ("feedback", &["ref", "verdict", "capability"]),
+    ("tally", &[]),
+];
+
 struct Surface {
     ids: Vec<Value>,
     names: Vec<Value>,
@@ -72,28 +80,50 @@ impl Surface {
         Some(json!({"ref":reply["ref"],"n":n,"data":reply["data"]}))
     }
     fn description(&self) -> Value {
-        json!({"name":"zyme_trial","description":"Local replay. trial -> choice -> next(ref) -> feedback(ref,verdict,capability) -> next(ref). 0 ends without selection. No upload.",
-        "annotations":{"readOnlyHint":true,"openWorldHint":false,"destructiveHint":false},
-        "inputSchema":{"type":"object","required":["op"],"additionalProperties":false,"properties":{
-            "op":{"enum":["trial","choice","next","feedback","tally"]},
+        let properties = json!({
+            "op":{"enum":COMMANDS.map(|(op, _)| op)},
             "ref":{"type":"integer","minimum":1,"maximum":u32::MAX},
             "verdict":{"enum":self.verdicts},
             "capability":{"enum":self.ids}
-        }}})
+        });
+        let mut schema = json!({"maxProperties":1});
+        for (op, fields) in COMMANDS {
+            if fields.is_empty() {
+                continue;
+            }
+            let mut branch = json!({"required":fields});
+            if fields.len() + 1 < properties.as_object().unwrap().len() {
+                branch["maxProperties"] = (fields.len() + 1).into();
+            }
+            schema = json!({"if":{"properties":{"op":{"const":op}}},"then":branch,"else":schema});
+        }
+        schema["type"] = json!("object");
+        schema["required"] = json!(["op"]);
+        schema["default"] = json!({"op":"trial"});
+        schema["additionalProperties"] = json!(false);
+        schema["properties"] = properties;
+        json!({"name":"zyme_trial","description":"Local replay. trial -> choice -> next(ref) -> feedback(ref,verdict,capability) -> next(ref). 0 ends without selection. No upload.",
+        "annotations":{"readOnlyHint":true,"openWorldHint":false,"destructiveHint":false},
+        "inputSchema":schema})
     }
     fn command(&self, v: &Value) -> Option<Value> {
-        let entries = v.as_object()?.len();
+        let op = v["op"].as_str()?;
+        let (_, fields) = COMMANDS.iter().find(|(name, _)| *name == op)?;
+        let args = v.as_object()?;
+        if args.len() != fields.len() + 1 || !fields.iter().all(|&key| args.contains_key(key)) {
+            return None;
+        }
         let id = || {
             v["ref"]
                 .as_u64()
                 .filter(|n| *n > 0 && *n <= u32::MAX as u64)
         };
-        Some(match (v["op"].as_str()?, entries) {
-            ("trial", 1) => json!(["trial"]),
-            ("choice", 1) => json!(["run", "choice", [25, 1]]),
-            ("tally", 1) => json!(["tally"]),
-            ("next", 2) => json!(["next", id()?]),
-            ("feedback", 4) => {
+        Some(match op {
+            "trial" => json!(["trial"]),
+            "choice" => json!(["run", "choice", [25, 1]]),
+            "tally" => json!(["tally"]),
+            "next" => json!(["next", id()?]),
+            "feedback" => {
                 let verdict = v["verdict"].as_str()?;
                 let cap = v["capability"].as_u64()?;
                 if !self.verdicts.contains(&v["verdict"]) || !self.ids.contains(&v["capability"]) {
