@@ -30,6 +30,8 @@ cargo build --locked --manifest-path ecosystem/equivalence/Cargo.toml --target-d
 sh ci/arm.sh bin "$WTN"
 sh ci/arm.sh bin "$ZYME_ADAPTERS/zyme-replay"
 sh ci/arm.sh >"$out/21.json"
+target/debug/examples/evidence 52 "$ZYME" >"$out/59.json"
+jq -ce 'select(.cases==6240 and .charged+.empty==.cases)|[.sizes,.cases,.charged,.digest]' "$out/59.json"
 target/debug/examples/evidence 16 replay >"$out/16.json"
 GITHUB_SHA="$head" sh ci/impact.sh "$out"
 jq -ce --arg revision "$head" 'select(.[0]==60 and .[2][1][0]==$revision)|.[2][5][]|select(.[0]==192 and .[1]==190 and .[2]>0 and .[3]>0 and .[4]>0 and .[5]>0)' "$out/35.json"

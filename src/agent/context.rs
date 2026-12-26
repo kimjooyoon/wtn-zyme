@@ -5,6 +5,8 @@ use std::collections::VecDeque;
 
 mod calls;
 mod image;
+mod page;
+use page::Reply;
 mod tasks;
 
 impl Agent {
@@ -82,11 +84,6 @@ fn count(q: &Value, name: &str, default: u64, max: u64) -> R<u64> {
     }
 }
 
-fn cost(v: &Value) -> u64 {
-    let content = serde_json::to_string(v).unwrap();
-    serde_json::to_vec(&content).unwrap().len() as u64 + 5
-}
-
 impl Context {
     fn record(&self, id: &Value) -> R<&Record> {
         let n = id.as_u64().ok_or((36, 0))?;
@@ -129,47 +126,7 @@ impl Context {
         }
     }
 
-    fn page(&self, r: &Record, start: usize, take: usize, cap: u64) -> R<Value> {
-        let n = r.rows.len();
-        if start > n {
-            return Err((25, start));
-        }
-        let end = (start + take).min(n);
-        let render = |k: usize| {
-            let mut v = json!({"ref":r.id,"n":n,"left":self.left,"data":&r.rows[start..k]});
-            if k < n {
-                v["next"] = json!({"get":r.id,"from":k})
-            }
-            v
-        };
-        if take == 0 {
-            return Ok(json!({"ref":r.id,"n":n,"left":self.left}));
-        }
-        if start == n {
-            return Ok(render(n));
-        }
-        if end == n && cost(&render(n)) <= cap {
-            return Ok(render(n));
-        }
-        let mut lo = start;
-        let mut hi = end;
-        while lo < hi {
-            let mid = lo + (hi - lo).div_ceil(2);
-            if cost(&render(mid)) <= cap {
-                lo = mid
-            } else {
-                hi = mid - 1
-            }
-        }
-        if lo == start {
-            return Ok(
-                json!({"next":{"get":r.id,"from":start,"tokens":cost(&render(start+1))},"left":self.left}),
-            );
-        }
-        Ok(render(lo))
-    }
-
-    fn answer(&mut self, agent: &Agent, q: &Value, cap: u64) -> R<Value> {
+    fn answer(&mut self, agent: &Agent, q: &Value, cap: u64) -> R<Reply> {
         let map = q.as_object().ok_or((27, 0))?;
         if map.keys().any(|s| {
             !matches!(
@@ -199,8 +156,8 @@ impl Context {
             let start = count(q, "from", 0, 4096)? as usize;
             let rec = self.record(id)?;
             let page = self.page(rec, start, take, cap)?;
-            if cost(&page) <= cap {
-                self.history.delivered(rec.id, start, &page);
+            if page.charge <= cap {
+                self.history.delivered(rec.id, start, &page.value);
             }
             return Ok(page);
         }
@@ -217,11 +174,11 @@ impl Context {
         }
         let rec = Record { id, rows, retained };
         let result = self.page(&rec, 0, take, cap)?;
-        if cost(&result) > cap {
+        if result.charge > cap {
             return Err((4, 0));
         }
         self.history.publish(&rec, q, &encoded, pending);
-        self.history.delivered(id, 0, &result);
+        self.history.delivered(id, 0, &result.value);
         self.remember(rec);
         Ok(result)
     }
@@ -253,10 +210,10 @@ impl Context {
         let cap = want.min(MAX).min(room);
         self.left = left;
         self.reserve = reserve;
-        let mut out = if cap < MIN {
-            json!({"need":MIN,"left":left})
+        let Reply { mut value, charge } = if cap < MIN {
+            Reply::measure(json!({"need":MIN,"left":left}))
         } else if serde_json::to_vec(q).unwrap().len() > 1 << 18 {
-            json!({"fault":4,"left":left})
+            Reply::measure(json!({"fault":4,"left":left}))
         } else {
             self.answer(agent, q, cap).unwrap_or_else(|(e, i)| {
                 static ERRORS: std::sync::OnceLock<Value> = std::sync::OnceLock::new();
@@ -266,18 +223,20 @@ impl Context {
                     s.len() <= 24 && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
                 }) {
                     error["next"] = json!({"q":name});
-                    if cost(&error)>cap {error.as_object_mut().unwrap().remove("next");}
+                    let mut reply=Reply::measure(error);
+                    if reply.charge<=cap {return reply}
+                    reply.value.as_object_mut().unwrap().remove("next");
+                    error=reply.value;
                 }
-                error
+                Reply::measure(error)
             })
         };
-        let charge = cost(&out);
         if charge > cap {
             return Value::Null;
         }
         self.left -= charge;
-        out["left"] = json!(self.left);
-        out
+        value["left"] = json!(self.left);
+        value
     }
 }
 

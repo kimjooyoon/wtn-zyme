@@ -314,3 +314,47 @@ fn selected_numeric_ledger() {
         );
     }
 }
+
+#[test]
+fn context_charge_uses_pre_debit_left_and_one_stable_reference() {
+    let mut a = agent();
+    let mut left = 10000u64;
+    let mut read = |q: Value| {
+        let mut out = a.tool(&q);
+        let next = out["left"].as_u64().unwrap();
+        out["left"] = json!(left);
+        assert_eq!(left - next, size(&out));
+        assert!(next >= 500);
+        left = next;
+        out
+    };
+    let args: Vec<_> = (0..317).map(|i| json!([i, 0, 1, i % 2])).collect();
+    let index =
+        read(json!({"remaining":10000,"reserve":500,"call":"price_step","args":args,"take":0}));
+    let mut start = 0;
+    while start < 317 {
+        let v = read(
+            json!({"get":index["ref"],"from":start,"take":64,"tokens":([128,384,512,4096][start%4])}),
+        );
+        assert_eq!(v["ref"], index["ref"]);
+        let rows = v["data"].as_array().unwrap();
+        assert!(!rows.is_empty());
+        for row in rows {
+            assert_eq!(row, &json!([start + 1, 1 - start % 2]));
+            start += 1;
+        }
+        if start < 317 {
+            assert_eq!(v["next"], json!({"get":index["ref"],"from":start}));
+        } else {
+            assert!(v.get("next").is_none());
+        }
+    }
+    assert_eq!(start, 317);
+    let scope: Value = serde_json::from_str(include_str!("../proof/ledger/scope.json")).unwrap();
+    for p in scope["kernel"]["budget"]["proofs"].as_array().unwrap() {
+        assert!(
+            include_str!("../proof/ledger/Check.lean")
+                .contains(&format!("``{},", p.as_str().unwrap()))
+        );
+    }
+}

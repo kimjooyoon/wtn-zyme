@@ -40,6 +40,7 @@
   "src/agent/context/calls/impact.rs",
   "src/agent/context/calls/policy.rs",
   "src/agent/context/image.rs",
+  "src/agent/context/page.rs",
   "src/agent/context/tasks.rs",
   "src/agent/context/tasks/catalog.json",
   "src/agent/context/tasks/ops.rs",

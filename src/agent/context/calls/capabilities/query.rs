@@ -113,6 +113,8 @@ impl Graph {
         let n = &self.nodes[&id];
         let mut result = vec![self.row(agent, id)];
         result.push(match n.kind {
+            Check if n.key=="src/agent/context/page.rs"=>json!({"probe":["target/release/examples/evidence",52,"base","new"],
+                "scope":"trusted_equal_graph","clock":"warm_stdio_ns","proof":562,"evidence":"59.json","dispatch":false}),
             Rule if n.key == "rss_floor" => {
                 let job: Value = serde_json::from_str(include_str!(concat!(
                     env!("CARGO_MANIFEST_DIR"),

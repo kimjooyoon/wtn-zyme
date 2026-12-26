@@ -10,6 +10,7 @@ mod joined;
 mod judge;
 mod ledger;
 mod lifecycle;
+mod pages;
 mod pattern;
 mod scans;
 mod score;
@@ -59,9 +60,13 @@ fn file(name: &str) -> Value {
     serde_json::from_slice(&fs::read(name).unwrap()).unwrap()
 }
 fn main() {
+    let args: Vec<_> = env::args().skip(1).collect();
+    if args.first().is_some_and(|a| a == "52") {
+        println!("{}", pages::run(&args[1..]));
+        return;
+    }
     let z = env::var("ZYME").unwrap_or_else(|_| "target/release/wtn-zyme".into());
     let mut c = Channel::new(Command::new(&z).arg("0"));
-    let args: Vec<_> = env::args().skip(1).collect();
     let result = match args[0].as_str() {
         "6" => ledger::run(&mut c, &args[1]),
         "7" => guards::check(&mut c),
