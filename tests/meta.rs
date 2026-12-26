@@ -231,11 +231,31 @@ fn correctness_lane_is_compiled_and_cannot_import_cost_stages() {
         json!({"push":{"branches":["native/check"]}})
     );
     assert_eq!(product[1].as_array().unwrap().len(), 1);
-    assert_eq!(product[1][0][3], json!([0, 1, 2, 4, 5]));
+    assert_eq!(product[1][0][3], json!([0, 1, 2, 4, 5, 39, 13]));
     let j = &workflow["jobs"];
     assert_eq!(j["z0"]["steps"], j["l0"]["steps"]);
     let steps = j["z0"]["steps"].as_array().unwrap();
-    assert_eq!(steps.last().unwrap()["run"], "cargo test --locked");
+    assert_eq!(steps[8]["run"], "cargo test --locked");
+    assert_eq!(steps[9]["run"], "sh ci/replay.sh");
+    assert_eq!(
+        j["host"]["outputs"]["verified"],
+        "${{ steps.route.outputs.verified }}"
+    );
+    for job in ["z0", "l0"] {
+        assert_eq!(
+            j[job]["env"]["ZYME_VERIFIED"],
+            "${{ needs.host.outputs.verified }}"
+        )
+    }
+    assert!(
+        steps[10]["uses"]
+            .as_str()
+            .unwrap()
+            .starts_with("actions/upload-artifact@")
+    );
+    let mut misrouted = src.clone();
+    misrouted.as_array_mut().unwrap().pop();
+    assert_eq!(a.request(&misrouted), Err((35, 0)));
     assert_eq!(steps[7]["name"], "clippy");
     for command in [
         "observe.sh",

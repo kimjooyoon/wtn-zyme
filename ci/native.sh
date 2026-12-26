@@ -18,12 +18,13 @@ case "$1" in
         for id in $ids; do wait "$id" || status=1; done
         exit "$status"
         ;;
-    wtn)
+    wtn|verify)
         for name in wtn needs deals lines; do
             rev=$(jq -er --arg name "$name" '.[]|select(.[0]==$name)|.[2]' ci/peers.json)
             test "$(git -C "../$name" rev-parse HEAD)" = "$rev"
             git -C "../$name" diff --quiet HEAD --
         done
+        if [ "$1" = verify ]; then exit 0; fi
         cargo build --quiet --locked --manifest-path ../wtn/Cargo.toml --release --bin wtn
         sh ci/arm.sh bin "$WTN"
         ;;

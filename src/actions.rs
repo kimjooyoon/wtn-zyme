@@ -41,7 +41,8 @@ pub(super) fn emit(src: &Value, params: &Value, checks: bool) -> R<Value> {
             || mask >= 1 << i
             || actions.first() != Some(&0)
             || actions.len() > 32
-            || (checks && actions != [0, 1, 2, 4, 5])
+            || (checks && actions != [0, 1, 2, 4, 5, 39, 13])
+            || (!checks && actions.contains(&39))
         {
             return Err((35, i));
         }
@@ -160,6 +161,12 @@ pub(super) fn emit(src: &Value, params: &Value, checks: bool) -> R<Value> {
         "jobs":jobs
     });
     if checks {
+        workflow["jobs"]["host"]["outputs"]["verified"] =
+            json!("${{ steps.route.outputs.verified }}");
+        for j in ["z0", "l0"] {
+            workflow["jobs"][j]["env"]["ZYME_VERIFIED"] =
+                json!("${{ needs.host.outputs.verified }}");
+        }
         workflow["name"] = json!("z7");
         workflow["on"] = json!({"push":{"branches":["native/check"]}});
         workflow["concurrency"]["group"] = json!("z7-${{ github.ref }}");

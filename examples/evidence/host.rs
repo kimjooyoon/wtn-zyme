@@ -84,10 +84,10 @@ pub fn zyme() -> Command {
     Command::new(executable("ZYME", "target/release/wtn-zyme"))
 }
 pub fn local(root: &Path, name: &str) -> Command {
-    let exe = Path::new("bridge/target/release")
-        .join(name)
-        .canonicalize()
-        .unwrap();
+    let home = env::var_os("ZYME_ADAPTERS")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| "bridge/target/release".into());
+    let exe = home.join(name).canonicalize().unwrap();
     let mut c = Command::new(exe);
     c.current_dir(root);
     isolated(c, root)
