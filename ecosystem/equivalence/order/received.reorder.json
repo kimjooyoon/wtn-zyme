@@ -1,0 +1,17 @@
+{
+"v":14,
+"env":["WTN_BOUND","WTN_BOUND_SHA256"],
+"again":[["tax2","TAX 2027"],["tax3","TAX 2028"]],
+"added":[24,1],
+"balance":["buyer","maker","fees"],
+"states":[[55,38,7],[15,76,9],[39,76,9],[40,76,9],[0,114,11]],
+"delivered":[1,2,2,2,3],
+"roles":[1,2,3,4],
+"pair":[[2,1],[0,3],[2,3],[1,0],[0,0],[1,1],[null,1],[0,null],[null,null]],
+"effects":{"zyme":0,"live":0},
+"credit":{"synthetic":25,"external_evidence":0,"net_income":null},
+"expected":{"bytes":39470,"faults":[6,3],"rows":140,"sha256":"7595065ea3dd33828d3b2c26a1d9d1d6fdbe93aeb0250eb10647046bd0fd28cd","states":5,"transactions":9},
+"entry":["sh","ecosystem/equivalence/inspect.sh"],
+"binding":"received.bound.json",
+"writers":["received.cases.json#reference","received.direct.json#source"]
+}

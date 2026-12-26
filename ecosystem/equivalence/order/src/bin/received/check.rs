@@ -1,6 +1,8 @@
 use super::*;
 use serde::Deserialize;
 
+#[path = "reorder.rs"]
+mod reorder;
 #[path = "split.rs"]
 mod split;
 
@@ -383,6 +385,11 @@ pub(super) fn check(lab: &Lab, paid: &Seed, offered: &Seed, first: &Seed, receip
     });
     assert_eq!(records, cases.expected);
     let split = split::check(&run);
-    json!({"split":split,"checks":records,"sha256":deals::hash(FORMAT),"paired":lab.linked.is_some(),
+    let repurchase = if split.is_null() {
+        Value::Null
+    } else {
+        reorder::check(&run, first)
+    };
+    json!({"repurchase":repurchase,"split":split,"checks":records,"sha256":deals::hash(FORMAT),"paired":lab.linked.is_some(),
             "clock":cases.clock,"measure":run.measure(first,id)})
 }
