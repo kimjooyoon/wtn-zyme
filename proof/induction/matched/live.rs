@@ -1,65 +1,7 @@
-use super::*;
-use std::fmt::Write;
-
-type Label = (u64, u64, u64, u64, u64, Vec<u64>);
-
-fn packet(plan: &Plan, src: &[u8], job: &Value) -> String {
-    let artifact = plan.artifact();
-    let instructions: Vec<Vec<u64>> = from_value(job[3].clone()).unwrap();
-    let code: Vec<Vec<u64>> = from_value(artifact[2].clone()).unwrap();
-    let roots: Vec<Vec<u64>> = from_value(artifact[3].clone()).unwrap();
-    let nodes: Vec<Label> = from_value(artifact[5][2].clone()).unwrap();
-    let sinks: Vec<u64> = from_value(artifact[5][3].clone()).unwrap();
-    assert_eq!(
-        artifact,
-        json!([4, [], code, roots, [], [1, 0, nodes, sinks]])
-    );
-    assert_eq!(job, &json!([1, 0, [], instructions]));
-    format!(
-        "⟨{instructions:?},{src:?},{},{code:?},{roots:?},{nodes:?},{sinks:?}⟩",
-        plan.arity()
-    )
-}
-
-fn events(rows: &[Event]) -> String {
-    let cells = rows
-        .iter()
-        .map(|[op, a, b, n]| format!("⟨{op},{a},{b},{n}⟩"))
-        .collect::<Vec<_>>();
-    format!("[{}]", cells.join(","))
-}
-
-fn fields(view: &View) -> String {
-    let values = view
-        .fields
-        .iter()
-        .map(|(total, earned)| {
-            let cash = earned.map_or_else(|| "none".to_string(), |n| format!("some {n}"));
-            format!("({total},{cash})")
-        })
-        .collect::<Vec<_>>();
-    let [ff, fe, w] = view.totals;
-    format!("⟨[{}],{ff},{fe},{w}⟩", values.join(","))
-}
-
-fn attempt(t: &Capture) -> String {
-    let [mask, lo, hi, c, d, e, f, remaining, step, writes] = t.access;
-    let scope = format!("⟨{mask},({lo},{hi}),({c},{d}),({e},{f}),{step}⟩");
-    let status = t.fault.map_or_else(
-        || "none".to_string(),
-        |(code, i)| format!("some ({code},{i})"),
-    );
-    format!(
-        "⟨{scope},{remaining},{writes},{},{},{:?},{},{status},{},{},{}⟩",
-        t.before,
-        t.version,
-        t.inputs,
-        events(&t.events),
-        t.after,
-        fields(&t.old),
-        fields(&t.new)
-    )
-}
+use super::fixture::*;
+use serde_json::Value;
+use std::{env, fmt::Write, fs};
+use wtn_zyme::{Plan, book::Event};
 
 pub fn write(plan: &Plan, src: &[u8], job: &Value, ids: &[u16], rows: &[Capture], log: &[Event]) {
     let mut source = String::from(

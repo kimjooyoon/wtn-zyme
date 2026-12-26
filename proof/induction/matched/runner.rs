@@ -1,72 +1,14 @@
+mod fixture;
 mod host;
 mod live;
+mod transport;
+use fixture::*;
 use host::Host;
 use serde_json::{Value, from_value, json};
-use std::{env, fs};
-use wtn_zyme::{Agent, Fault, Plan, book::Event, compile};
+use std::env;
+use wtn_zyme::{Agent, Fault, book::Event};
 
-type Access = [u64; 10];
-type Fields = (u64, Option<u64>);
-type Input = [u64; 5];
 type Case = (Vec<(usize, Event)>, Vec<(usize, u64)>, bool, Option<Fault>);
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-struct View {
-    fields: Vec<Fields>,
-    totals: [u64; 3],
-}
-
-struct Capture {
-    before: usize,
-    version: usize,
-    access: Access,
-    inputs: Vec<Input>,
-    events: Vec<Event>,
-    fault: Option<Fault>,
-    after: usize,
-    old: View,
-    new: View,
-}
-
-fn program(agent: &mut Agent) -> (Plan, Vec<u8>, Value) {
-    let job: Value = serde_json::from_str(include_str!("../../../bridge/program.json")).unwrap();
-    let frame = agent.request(&json!([19, job])).unwrap();
-    let code: Vec<u8> = from_value(frame[1].clone()).unwrap();
-    assert_eq!(frame, json!([19, code, 5, [], 0, []]));
-    let plan = compile(&code).unwrap();
-    assert_eq!(
-        agent.request(&json!([4, code])).unwrap(),
-        json!([4, plan.graph()])
-    );
-    assert_eq!(
-        agent.request(&json!([12, code])).unwrap(),
-        json!([12, plan.artifact()])
-    );
-    (plan, code, job)
-}
-
-fn compiled(plan: &Plan, runs: &[(usize, Event)]) -> (Vec<Input>, Vec<Event>) {
-    let requested: Vec<Event> = runs
-        .iter()
-        .flat_map(|(n, e)| std::iter::repeat_n(*e, *n))
-        .collect();
-    let inputs: Vec<_> = requested
-        .iter()
-        .map(|&[op, who, arg, n]| [op, who, arg, n / 2, n - n / 2])
-        .collect();
-    let mut kernel = plan.kernel().unwrap();
-    kernel.check_events(inputs.len()).unwrap();
-    let mut events = vec![[0; 4]; inputs.len()];
-    kernel
-        .batch(inputs.as_flattened(), events.as_flattened_mut())
-        .unwrap();
-    assert_eq!(events, requested);
-    for (x, e) in inputs.iter().zip(&events) {
-        assert_eq!(kernel.apply(x).unwrap(), e);
-        assert_eq!(plan.eval_with(x, &[]).unwrap(), e.map(|v| json!([0, v])));
-    }
-    (inputs, events)
-}
 
 fn main() {
     let spec: Value = serde_json::from_str(include_str!("scope.json")).unwrap();
