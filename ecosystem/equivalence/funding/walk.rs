@@ -5,7 +5,8 @@ use crate::{
 };
 use deals::{Fund, Ledger};
 use lines::Name;
-use serde_json::{Value, json};
+use serde::Serialize;
+use serde_json::json;
 use std::{fs::File, ops::Bound};
 use wtn_zyme::Kernel;
 
@@ -22,18 +23,73 @@ struct Terms {
     today: u64,
 }
 
+#[derive(Serialize)]
+struct Reserved<'a> {
+    by: &'a str,
+    day: u64,
+    request: &'a str,
+}
+
+#[derive(Serialize)]
+struct Order {
+    amount: u64,
+    counted: u64,
+    earned: u64,
+    free: u64,
+    offer: Name,
+    payer: Name,
+    phase: &'static str,
+}
+
+#[derive(Serialize)]
+struct Header<'a> {
+    closes: u64,
+    counted: u64,
+    due: u64,
+    r#for: Option<&'a str>,
+    fund: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    more: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    offers: Option<&'a [Order]>,
+    orders: u64,
+    proof: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reserved: Option<Reserved<'a>>,
+    state: &'static str,
+    target: u64,
+    today: u64,
+}
+
+#[derive(Serialize)]
+#[serde(untagged)]
+enum Listing<'a> {
+    Fund(Header<'a>),
+    Next { more: String },
+}
+
 impl Terms {
-    fn value(&self) -> Value {
+    fn header<'a>(&'a self, more: Option<String>, offers: Option<&'a [Order]>) -> Header<'a> {
         let f = &self.fund;
-        let mut row = json!({
-            "closes":f.closes,"counted":self.counted,"due":f.due,"for":(!f.by.is_empty()).then_some(&f.by),
-            "fund":self.name,"orders":self.orders,"proof":f.proof,"state":f.state(self.today),
-            "target":f.target,"today":self.today
-        });
-        if let Some(right) = &f.right {
-            row["reserved"] = json!({"by":right.maker,"day":right.day,"request":right.request});
+        Header {
+            closes: f.closes,
+            counted: self.counted,
+            due: f.due,
+            r#for: (!f.by.is_empty()).then_some(&f.by),
+            fund: &self.name,
+            more,
+            offers,
+            orders: self.orders,
+            proof: &f.proof,
+            reserved: f.right.as_ref().map(|right| Reserved {
+                by: &right.maker,
+                day: right.day,
+                request: &right.request,
+            }),
+            state: f.state(self.today),
+            target: f.target,
+            today: self.today,
         }
-        row
     }
 }
 
@@ -134,24 +190,30 @@ impl Scan<'_, '_> {
     }
     fn details(&mut self, view: &View<'_>, t: &Terms, from: &str) -> R<()> {
         let mut entries = view.entries(&t.name, from)?.peekable();
-        let mut header = t.value();
+        let mut records = Vec::with_capacity(PAGE);
         loop {
-            let mut records = Vec::with_capacity(PAGE);
+            records.clear();
             for row in entries.by_ref().take(PAGE) {
                 let e = row?;
                 let counted = self.book.apply(&[0, e.earned, e.earned, e.earned])?[3];
-                records.push(json!({"amount":e.amount,"counted":counted,"earned":e.earned,"free":e.free,"offer":e.id,"payer":e.payer,"phase":e.phase}));
+                records.push(Order {
+                    amount: e.amount,
+                    counted,
+                    earned: e.earned,
+                    free: e.free,
+                    offer: e.id,
+                    payer: e.payer,
+                    phase: e.phase,
+                });
             }
-            header["offers"] = Value::Array(records);
-            match entries.peek() {
-                Some(Ok(e)) => header["more"] = Value::String(format!("fund {} {}", t.name, e.id)),
+            let more = match entries.peek() {
+                Some(Ok(e)) => Some(format!("fund {} {}", t.name, e.id)),
                 Some(Err(e)) => return Err(*e),
-                None => {
-                    header.as_object_mut().ok_or((26, 0))?.remove("more");
-                }
-            }
-            self.output.send(1, &header)?;
-            if !self.decide(entries.peek().is_some(), None)?.0 {
+                None => None,
+            };
+            let advance = more.is_some();
+            self.output.send(1, &t.header(more, Some(&records)))?;
+            if !self.decide(advance, None)?.0 {
                 return Ok(());
             }
         }
@@ -179,11 +241,16 @@ impl Scan<'_, '_> {
             for (_, name) in items.by_ref().take(PAGE) {
                 terms.push(view.terms(name).ok_or((31, 0))?);
             }
-            let mut rows = terms.iter().map(Terms::value).collect::<Vec<_>>();
+            let mut rows = terms
+                .iter()
+                .map(|t| Listing::Fund(t.header(None, None)))
+                .collect::<Vec<_>>();
             if let Some((place, _)) = items.peek() {
-                rows.push(json!({"more":format!("funds {place}")}));
+                rows.push(Listing::Next {
+                    more: format!("funds {place}"),
+                });
             }
-            self.output.send(0, &Value::Array(rows))?;
+            self.output.send(0, &rows)?;
             for t in &terms {
                 if self.decide(false, Some(t))?.1 {
                     self.details(&view, t, "")?;

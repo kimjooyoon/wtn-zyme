@@ -28,14 +28,17 @@ type R<T> = Result<T, Fault>;
 struct Output<'a> {
     writer: &'a mut dyn Write,
     kept: Option<Vec<u8>>,
+    buffer: Vec<u8>,
     pages: Vec<Value>,
     count: u64,
     length: usize,
 }
 
 impl Output<'_> {
-    fn send(&mut self, op: u8, row: &Value) -> R<()> {
-        let mut bytes = serde_json::to_vec(row).map_err(|_| (27, 0))?;
+    fn send(&mut self, op: u8, row: &impl serde::Serialize) -> R<()> {
+        let bytes = &mut self.buffer;
+        bytes.clear();
+        serde_json::to_writer(&mut *bytes, row).map_err(|_| (27, 0))?;
         bytes.push(b'\n');
         let total = self.length + bytes.len();
         if total > codec::MAX || self.count >= 4096 {
@@ -50,12 +53,12 @@ impl Output<'_> {
                 op,
                 self.length,
                 bytes.len(),
-                deals::hash(&bytes)
+                deals::hash(bytes)
             ]));
-            kept.extend_from_slice(&bytes);
+            kept.extend_from_slice(bytes);
         } else {
             self.writer
-                .write_all(&bytes)
+                .write_all(bytes)
                 .map_err(|_| (21, self.count as usize))?;
         }
         self.length = total;
@@ -105,6 +108,7 @@ fn execute(input: &mut impl BufRead, out: &mut impl Write, live: bool) -> R<Exit
     let mut output = Output {
         writer: out,
         kept: live.then(Vec::new),
+        buffer: Vec::new(),
         pages: Vec::new(),
         count: 0,
         length: 0,
