@@ -22,7 +22,7 @@
  "delta":[2,["from","relation","to"],["from","relation","to"]],
  "relation":["equal","subset","superset","incomparable"],
  "plan":[3,["ticket","priority","class","revision","ordered_input_pins","targets"]],
- "classes":[[1,"cargo_test",["batch","capabilities","codegen","context","contract","discovery","ecosystem","effects","flows","graph","held","impact","meta","pattern","program_image","session","transport","checks"]],[2,"held",[18,19,20,21]]],
+ "classes":[[1,"cargo_test",["batch","capabilities","codegen","context","contract","discovery","ecosystem","effects","flows","graph","held","impact","meta","pattern","program_image","session","transport","checks"]],[2,"held",[18,19,20,21]],[3,"confirm",[22,23]]],
  "serial":[19,["cargo","rustc","lean","lake","z3"],"host_only","exclusive","nonpreemptive"],
  "priority":["u8","higher_first","fifo"],
  "queue":["list","put","priority","cancel","next","feedback","history"],

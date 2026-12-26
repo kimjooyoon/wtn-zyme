@@ -119,6 +119,28 @@ fn only_independent_tests_share_an_ordered_input() {
 }
 
 #[test]
+fn pinned_purchase_confirmations_share_one_inspection_but_never_a_legacy_reference() {
+    let mut a = Agent::open(None).unwrap();
+    let rev = "1".repeat(40);
+    let pins = json!(["c".repeat(64)]);
+    let cases = json!([
+        [1, 40, 3, rev, pins, [22]],
+        [2, 30, 2, rev, pins, [21]],
+        [3, 80, 3, rev, pins, [23]],
+        [4, 80, 3, rev, pins, [22, 23]]
+    ]);
+    let r = drive(&mut a, json!([62, 3, cases]));
+    assert_eq!(r[2][3], json!([22, 23]));
+    assert_eq!(r[2][4], json!([[3, [23]], [4, [22, 23]], [1, [22]]]));
+    for t in [json!([21]), json!([22, 24]), json!([23, 22])] {
+        assert!(
+            a.request(&json!([62, 3, [[1, 1, 3, rev, pins, t]]]))
+                .is_err()
+        );
+    }
+}
+
+#[test]
 fn host_priorities_reorder_waiters_and_prune_dead_owners() {
     use std::{
         fs,

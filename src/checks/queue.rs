@@ -15,7 +15,7 @@ fn targets(kind: u64, values: &Value) -> R<Vec<u64>> {
         if !(match kind {
             0 => x == 0,
             1 => x < max,
-            2 => (18..=21).contains(&x),
+            2 | 3 => list(&schema()["classes"][kind as usize - 1][2])?.contains(k),
             _ => false,
         }) || result.last().is_some_and(|&a| a >= x)
         {
@@ -430,6 +430,7 @@ fn inspect(cmd: &mut Command, selectors: &Value) -> R<(bool, Value)> {
     }
     let mut rows = serde_json::Deserializer::from_slice(&bytes).into_iter::<Value>();
     let mut links = vec![];
+    let mut origin = None;
     for target in list(selectors)? {
         let r = rows.next().and_then(Result::ok).ok_or((31, 0))?;
         if r["v"] != *target
@@ -441,7 +442,33 @@ fn inspect(cmd: &mut Command, selectors: &Value) -> R<(bool, Value)> {
         {
             return Err((31, 0));
         }
-        links.push(json!([target, hash(&r), r["source"], r["loaded"]]))
+        let pair = (&r["source"], &r["loaded"]);
+        if let Some((a, b)) = &origin {
+            if (a, b) != pair {
+                return Err((31, 0));
+            }
+        } else {
+            origin = Some((pair.0.clone(), pair.1.clone()));
+        }
+        let mut link = vec![
+            target.clone(),
+            json!(hash(&r)),
+            r["source"].clone(),
+            r["loaded"].clone(),
+        ];
+        if n(target)? >= 22 {
+            let evidence = &r["confirmation"];
+            if evidence["source"] != r["source"][2]
+                || !pin(&evidence["policy"], 64)
+                || !pin(&evidence["checks"]["sha256"], 64)
+                || list(&evidence["metrics"])?.len() != if target == 22 { 2 } else { 3 }
+                || serde_json::to_vec(evidence).unwrap().len() > 4096
+            {
+                return Err((31, 0));
+            }
+            link.push(evidence.clone());
+        }
+        links.push(Value::Array(link))
     }
     if rows.next().is_some() {
         return Err((31, 0));
@@ -468,7 +495,11 @@ pub fn worker(expected: &str) -> R<Value> {
             c
         } else {
             let mut c = Command::new("sh");
-            c.arg("ecosystem/equivalence/held.sh");
+            c.arg(match n(&payload[0])? {
+                2 => "ecosystem/equivalence/held.sh",
+                3 => "ecosystem/equivalence/confirm.sh",
+                _ => return Err((31, 0)),
+            });
             for k in list(&payload[3])? {
                 c.arg(n(k)?.to_string());
             }
