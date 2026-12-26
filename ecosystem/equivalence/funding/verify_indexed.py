@@ -389,5 +389,8 @@ def attach(records):
 
 
 if __name__ == "__main__":
+    import indexed_limits
+
     summary, scores, _ = verify()
+    summary["limits"] = indexed_limits.verify(frame, META["limits"])
     print(packed({**summary, "fields": PLAN["metrics"], "metrics": scores}).decode())
