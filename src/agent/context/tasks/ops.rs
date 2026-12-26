@@ -251,6 +251,90 @@ fn recover_reward(same_market: &Value, saved: &Value, observed: &Value) -> R<Val
     Ok(json!({"terms":terms,"attribution":null,"retry":false,"dispatch":false}))
 }
 
+#[derive(Default)]
+struct Custody {
+    stop: Vec<usize>,
+    review: Vec<usize>,
+    hold: Vec<usize>,
+}
+
+fn custody(files: &[Value], observed: &Value) -> Option<Custody> {
+    let (summary, rows) = observed.as_array()?.split_last()?;
+    let n = files.len();
+    let meter = &summary["intake"];
+    let runs = meter["runs"].as_u64()?;
+    let input = meter["input_bytes"].as_u64()?;
+    let stored = meter["stored_bytes"].as_u64()?;
+    let route = meter["route_bytes"].as_u64()?;
+    let count = n as u64;
+    if rows.len() != n
+        || summary.as_object()?.len() != 3
+        || summary["files"] != n
+        || summary["refused"] != n
+        || meter.as_object()?.len() != 7
+        || meter["v"] != 1
+        || meter["created"] != 0
+        || meter["judged"] != n
+        || !(1..=count).contains(&runs)
+        || !(count..=count << 23).contains(&input)
+        || stored > runs << 23
+        || (n == 1 && route != 0)
+        || (n > 1 && !(count..=input.min(count * 1024)).contains(&route))
+    {
+        return None;
+    }
+    let mut seen = std::collections::BTreeSet::new();
+    let mut actions = Custody::default();
+    for (i, (expected, row)) in files.iter().zip(rows).enumerate() {
+        let key = expected.as_str()?;
+        let conflict = &row["collision"];
+        if !(1..=4096).contains(&key.len())
+            || !seen.insert(key)
+            || row.as_object()?.len() != 5
+            || row["file"] != *expected
+            || row["refused"] != "name_taken"
+            || !row["because"].is_string()
+            || conflict.as_object()?.len() != 3
+            || conflict["v"] != 1
+            || conflict["source"] != "stored"
+        {
+            return None;
+        }
+        match (conflict["bytes"].as_str()?, row["next"].as_str()?) {
+            ("same", "stop") if stored != 0 => actions.stop.push(i),
+            ("different", "review") => actions.review.push(i),
+            ("unknown", "hold") => actions.hold.push(i),
+            _ => return None,
+        }
+    }
+    if (runs == 1 && !actions.hold.is_empty())
+        || (actions.stop.len() == n
+            && (stored > input
+                || (runs == count && stored != input)
+                || (runs == 1 && stored * count != input)))
+    {
+        return None;
+    }
+    Some(actions)
+}
+
+fn recover_intake(bound: &Value, files: &Value, reply: &Value) -> R<Value> {
+    let keys = array(files, 1)?;
+    if !(1..=64).contains(&keys.len()) {
+        return Err((4, 1));
+    }
+    let Custody { stop, review, hold } = (bound == true)
+        .then(|| custody(keys, reply))
+        .flatten()
+        .unwrap_or_else(|| Custody {
+            hold: (0..keys.len()).collect(),
+            ..Custody::default()
+        });
+    Ok(
+        json!({"stop":stop,"review":review,"hold":hold,"dispatch":false,"retry":false,"adoption":null}),
+    )
+}
+
 pub(super) fn run(frame: Value) -> R<Value> {
     let args = array(&frame, 0)?;
     match args {
@@ -287,6 +371,7 @@ pub(super) fn run(frame: Value) -> R<Value> {
             )
         }
         [op, bound, saved, observed] if op == "transfer" => recover_reward(bound, saved, observed),
+        [op, bound, files, reply] if op == "custody" => recover_intake(bound, files, reply),
         [op, rest @ ..] if op == "checkpoint" => recovery(None, rest),
         [op, ticket, approval, opening]
             if op == "resume" && ticket[0] == "read" && ticket[1] == 1 =>

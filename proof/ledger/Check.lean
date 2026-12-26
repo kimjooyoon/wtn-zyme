@@ -11,6 +11,7 @@ import Supply
 import Delivery
 import Budget
 import Transfer
+import Intake
 import Incremental
 import Pages
 import Sparse
@@ -62,6 +63,8 @@ run_cmd do
       ``Delivery.literals, ``Delivery.advances, ``Delivery.ordered, ``Delivery.bounded,
       ``Delivery.empty_page, ``Delivery.no_cross_page, ``Delivery.two_passes,
       ``Transfer.exact_terms, ``Transfer.matched, ``Transfer.unresolved, ``Transfer.incomplete, ``Transfer.aligned,
+      ``Intake.exact_bytes, ``Intake.reorder, ``Intake.conflict, ``Intake.no_overwrite,
+      ``Intake.replay, ``Intake.stop_iff, ``Intake.unknown,
       ``Budget.stop_safe, ``Budget.invariant, ``Budget.maximal,
       ``total_increment, ``held_increment, ``cached_audit, ``incremental_sound, ``incremental_empty,
       ``Book.Storage.required_fit, ``Book.Storage.minimal, ``Book.Storage.unchanged,

@@ -832,6 +832,33 @@
           }
         ]
       ]
+    ],
+    [
+      "recover_intake",
+      ["same_shelf_and_inputs","distinct_file_ids","rows_then_summary"],
+      [
+        1,
+        3,
+        [
+          [
+            "custody",
+            {
+              "1":[0]
+            },
+            {
+              "1":[1]
+            },
+            {
+              "1":[2]
+            }
+          ]
+        ],
+        [
+          {
+            "0":[0]
+          }
+        ]
+      ]
     ]
   ],
   "install":{

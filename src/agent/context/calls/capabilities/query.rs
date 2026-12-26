@@ -205,6 +205,15 @@ impl Graph {
                 "task":["run","recover_reward",["same_market","transfer.match|[]","claim|claims.latest"]],
                 "terms":[null,"unknown",0,"match",1,"claim",2,"phase",4,"payer",8,"by",16,"amount"],
                 "scope":"transfer","attribution":null,"retry":false,"dispatch":false}),
+            Rule if n.key=="recover_intake"=>json!({
+                "task":["run","recover_intake",["same_shelf_and_inputs","distinct_file_ids","rows_then_summary"]],
+                "env":{"WTN_INTAKE":"1"},"read":["wtn-trial","check","FILE.."],"exit":1,
+                "bind":"host_ordered_row_file","limit":64,"scope":"stored_bytes","indices":0,
+                "unknown":"hold","retry":false,"dispatch":false,"observations":593}),
+            Rule if n.key=="intake_observations"=>json!({
+                "scope":"local_wtn_distinct_runs","order":["check","accept"],"sizes":[1,4,32],
+                "view":[20,"view","proof/ledger/scope.json","/kernel/intake/observations/rows/5/ns_rss_B"],
+                "cells":["before","after"],"units":["ns","rss_B"],"claim":null,"dispatch":false}),
             Rule if n.key=="resume_read"=>json!({"tool":"task","seal":["needs","checkpoint"],"next":["needs","resume"],"host":false,"out":["inspect","retain"],"asserts":["read_plan"],"excludes":["payment","durability","consumption"]}),
             Wire(62)=>json!({"op":62,"schema":[62],"tool":{"q":"checks"},"queue":{"q":"queue"}}),
             Wire(63)=>json!({"op":63,"schema":[63,["schema"]],"tool":{"q":"task"},"graph":["edges","links","recent"]}),
