@@ -247,6 +247,7 @@ pub(crate) fn run(args: &[Value]) -> R<Value> {
         [op, rest @ ..] if op == 6 => Ok(json!([62, choice::choose(rest)?])),
         [op] if op == 7 => Ok(json!([19, choice::job()?])),
         [op, request @ ..] if op == 8 => Ok(json!([62, purchase::lower(request)?])),
+        [op, request @ ..] if op == 9 => Ok(json!([62, choice::approval(request)?])),
         _ => Err((27, 0)),
     }
 }

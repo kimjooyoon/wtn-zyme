@@ -113,7 +113,7 @@
         },
         {
           "env":{
-            "ZYME_PHASE":"cargo test --locked"
+            "ZYME_PHASE":"sh ci/queue.sh native"
           },
           "name":"test",
           "run":"sh ci/observe.sh 160 test"
@@ -796,7 +796,7 @@
         },
         {
           "env":{
-            "ZYME_PHASE":"cargo test --locked"
+            "ZYME_PHASE":"sh ci/queue.sh native"
           },
           "name":"test",
           "run":"sh ci/observe.sh 160 test"

@@ -371,6 +371,32 @@ impl Context {
         let rows = match args {
             [op] if op == "trial" => array(&catalog()["trial"], 0)?.to_vec(),
             [op] if op == "feedback" => calls.iter().filter_map(|c| c.feedback.clone()).collect(),
+            [op] if op == "tally" => {
+                let choices = array(&catalog()["capabilities"], 0)?;
+                let mut counts = vec![0usize; choices.len()];
+                let mut total = 0usize;
+                let mut none = 0usize;
+                for report in calls.iter().filter_map(|c| c.feedback.as_ref()) {
+                    if report[3] == 0 {
+                        none += 1
+                    } else {
+                        let slot = choices
+                            .iter()
+                            .position(|v| v == &report[3])
+                            .ok_or((31, 0))?;
+                        counts[slot] += 1;
+                    }
+                    total += 1;
+                }
+                vec![json!([
+                    "session",
+                    hash(&json!([catalog()["verdicts"], choices, 0])),
+                    total,
+                    none,
+                    choices,
+                    counts
+                ])]
+            }
             [op, which, rest @ ..] if op == "next" || op == "feedback" => {
                 let rec = self.record(which)?;
                 let Retained::Task(plan) = &rec.retained else {
@@ -384,7 +410,11 @@ impl Context {
                 let call = calls.iter().find(|c| c.id == rec.id).ok_or((36, 0))?;
                 let missing = call.delivered.iter().position(|b| !*b);
                 if op == "next" && rest.is_empty() {
-                    if let Some(report) = &call.feedback {
+                    if let Some(report) = &call.feedback
+                        && report[3] == 0
+                    {
+                        vec![json!(["done", rec.id])]
+                    } else if let Some(report) = &call.feedback {
                         vec![json!({"call":"find","args":["show",report[3]]})]
                     } else if let Some(from) = missing {
                         vec![json!({"get":rec.id,"from":from})]
@@ -393,7 +423,8 @@ impl Context {
                             "feedback",
                             rec.id,
                             catalog()["verdicts"],
-                            catalog()["capabilities"]
+                            catalog()["capabilities"],
+                            [0, "none", 2]
                         ])]
                     }
                 } else if op == "feedback"
@@ -401,12 +432,18 @@ impl Context {
                 {
                     if missing.is_some()
                         || !array(&catalog()["verdicts"], 0)?.contains(verdict)
-                        || !array(&catalog()["capabilities"], 0)?.contains(capability)
+                        || !(capability.as_u64() == Some(0)
+                            || array(&catalog()["capabilities"], 0)?.contains(capability))
                         || super::count(q, "take", 12, 64)? == 0
                     {
                         return Err((36, 0));
                     }
-                    let report = json!([1, name, verdict, capability]);
+                    let report = json!([
+                        if capability == 0 { 2 } else { 1 },
+                        name,
+                        verdict,
+                        capability
+                    ]);
                     if let Some(previous) = &call.feedback {
                         if *previous != report {
                             return Err((31, 0));

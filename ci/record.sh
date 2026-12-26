@@ -1,7 +1,7 @@
 set -eu
 umask 077
 case "$1" in ''|*[!0-9]*) exit 2 ;; esac
-case "${2-}" in ''|author) ;; *) exit 2 ;; esac
+case "${2-}" in ''|author|approved) ;; *) exit 2 ;; esac
 test "$#" -le 2
 api=repos/kimjooyoon/wtn-zyme/actions
 d=$(mktemp -d "${TMPDIR:-/tmp}/zyme-receipt.XXXXXXXX")
@@ -13,9 +13,10 @@ gh api "$api/runs/$1" | jq -ce --arg run "$1" '
     (.head_branch=="native/confirm" and .path==".github/workflows/5.yml") or
     (.head_branch=="native/held" and .path==".github/workflows/4.yml")) and .conclusion=="success" and (.head_sha|test("^[a-f0-9]{40}$"))) |
   [.head_sha,.id,.run_attempt,.head_branch]' >"$d/run"
-gh api "$api/runs/$1/artifacts" | jq -ce --slurpfile run "$d/run" '
+gh api "$api/runs/$1/artifacts" | jq -ce --arg mode "${2-}" --slurpfile run "$d/run" '
   [.artifacts[]|select(.expired==false and .size_in_bytes<1048576 and
-      (if $run[0][3]=="native/held" then .name=="z5-held-\($run[0][2])"
+      (if $mode=="approved" then $run[0][3]=="main" and (.name=="z5-z3-\($run[0][2])" or .name=="z5-l3-\($run[0][2])")
+       elif $run[0][3]=="native/held" then .name=="z5-held-\($run[0][2])"
        elif $run[0][3]=="native/confirm" then .name=="z5-confirm-\($run[0][2])"
        elif $run[0][3]=="native/codec" then .name=="z5-codec-\($run[0][2])"
        else (.name=="z5-z0-\($run[0][2])" or .name=="z5-l0-\($run[0][2])") end))] |
@@ -25,6 +26,10 @@ id=$(jq -er '.[0]|numbers' "$d/art")
     ulimit -f 4096
     gh api "$api/artifacts/$id/zip" > "$d/a.zip"
     test "sha256:$(shasum -a 256 "$d/a.zip"|cut -d' ' -f1)" = "$(jq -er '.[1]' "$d/art")"
+    if [ "${2-}" = approved ]; then
+        for name in 47.json 21.json 22.jsonl; do unzip -p "$d/a.zip" "$name" >"$d/$name"; done
+        exit 0
+    fi
     if [ "${2-}" = author ]; then
         rev=$(jq -er 'select(.[3]=="main" or .[3]=="native/check")|.[0]' "$d/run")
         set -- 45.json 46.json
@@ -43,6 +48,23 @@ id=$(jq -er '.[0]|numbers' "$d/art")
     esac
     for name do unzip -p "$d/a.zip" "$name" >"$d/$name"; done
 )
+if [ "${2-}" = approved ]; then
+    rev=$(jq -er '.[0]' "$d/run")
+    for spec in approved approved.cases; do
+        git --no-replace-objects show "$rev:ecosystem/equivalence/order/received.$spec.json" >"$d/$spec"
+    done
+    jq -cse --slurpfile profile "$d/approved.cases" --arg link "$(jq -cj '.confirmation|.metrics[0] as $m|[.session,.series,$m.pair,$m.size,$m.raw,$m.full]' "$d/47.json"|shasum -a 256|cut -d' ' -f1)" \
+        --arg policy "$(shasum -a 256 <"$d/approved"|cut -d' ' -f1)" --arg cases "$(shasum -a 256 <"$d/approved.cases"|cut -d' ' -f1)" \
+        --arg wtn "$(jq -er .loaded[0] "$d/47.json")" --arg zyme "$(jq -er .loaded[1] "$d/47.json")" \
+        -f ecosystem/equivalence/approved.jq "$d/47.json" >"$d/replay"
+    jq -nce --slurpfile run "$d/run" --slurpfile artifact "$d/art" --slurpfile event "$d/47.json" \
+        --slurpfile replay "$d/replay" --slurpfile raw "$d/22.jsonl" --slurpfile host "$d/21.json" '
+        [$raw[] |select(.[0]==1187)] as $phase |
+        select($event==$replay and ($event|length)==1 and ($host|length)==1 and ($phase|length)==1 and
+            $phase[0][:3]==[1187,"receipt.v2",0]) |
+        {v:1,source:$run[0][:3],artifact:$artifact[0],host:$host[0],phase:$phase[0],record:$event[0]}'
+    exit
+fi
 if [ "${2-}" = author ]; then
     sh ci/witness.sh "$d"
     exit

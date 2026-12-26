@@ -450,6 +450,31 @@
           }
         ]
       ]
+    ],
+    [
+      "approved",
+      ["metric"],
+      [
+        1,
+        1,
+        [
+          [
+            62,
+            9,
+            {
+              "1":[0]
+            }
+          ]
+        ],
+        [
+          [
+            "spread",
+            {
+              "0":[0,1]
+            }
+          ]
+        ]
+      ]
     ]
   ],
   "schema":[
@@ -514,7 +539,9 @@
     ],
     ["read","exact","ordered","all_required","run_no_refs"],
     ["resume","read_plan_only","renew_approval","no_dispatch","no_retry","no_consumption_claim"],
-    ["trial","next","feedback","session_only","all_rows_delivered"]
+    ["trial","next","feedback","session_only","all_rows_delivered"],
+    ["feedback",2,"none",0,"local_only"],
+    ["tally","session","option_hash","total","none","ids","counts"]
   ],
   "trial":[
     ["scope","free","local","no_dispatch","no_upload"],
@@ -526,6 +553,14 @@
       "wtn.interest.1",
       "optional",
       "2027-01-22",
+      "network_off"
+    ],
+    [
+      "lookup",
+      "GET",
+      "https://api.github.com/repos/kimjooyoon/wtn-zyme/issues/7",
+      "wtn.zyme.eval.1",
+      "optional",
       "network_off"
     ],
     [

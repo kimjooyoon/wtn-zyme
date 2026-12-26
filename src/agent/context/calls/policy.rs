@@ -128,6 +128,7 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         (525,"json_writer",Rule,"json diff author edit hash input recipe replay codegen"),
         (526,"src/author.rs",Check,"replay JSON production"),
         (527,"resume_read",Rule,"checkpoint recovery restart interrupt sealed existing read receipt"),
+        (528,"approved_pair",Rule,"conditional v2 compare paired performance approval selection 26"),
         (198,"ci/relations.sh",Check,"forecast source CI observation"),
         (189,"ordered_reuse",Rule,"wtn adoption renewal reorder synthetic intervals offsets receipt use evidence"),
     ] {
@@ -269,6 +270,9 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         ("json_writer",CheckedBy,"src/author.rs"),
         ("task_graph",Uses,"resume_read"),
         ("resume_read",Requires,"purchase_lowering host_authority"),
+        ("task_graph",Uses,"approved_pair"),
+        ("approved_pair",Requires,"measured_cost matched_output"),
+        ("approved_pair",CheckedBy,"src/checks/choice.rs"),
         ("resume_read",Excludes,"retry_uncertain_write implicit_write"),
         ("resume_read",CheckedBy,"src/agent/context/tasks.rs src/checks/choice/purchase.rs"),
         ("checks",MeasuredBy,"purchase_selection purchase_lowering"),

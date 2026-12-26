@@ -11,3 +11,4 @@ jq -ce --arg base "$base" 'select(.ok and .base==$base and .faults==[])|[.base,(
 "$z" 20 audit >"$(dirname "$dest")/46.json" || { cat "$(dirname "$dest")/46.json"; exit 1; }
 cat "$(dirname "$dest")/46.json"
 ZYME="$z" sh ci/actions.sh check >"$(dirname "$dest")/50.json"
+"$z" 20 scan >"$(dirname "$dest")/51.json"

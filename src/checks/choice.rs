@@ -557,6 +557,124 @@ pub(crate) fn choose(args: &[Value]) -> R<Vec<Value>> {
     Ok(rows)
 }
 
+pub(super) fn approval(args: &[Value]) -> R<Vec<Value>> {
+    static SAVED: OnceLock<Value> = OnceLock::new();
+    let saved = SAVED.get_or_init(|| parse(include_str!("approved.json")).unwrap());
+    let (key, raw, source) = match args {
+        [key] => (
+            key,
+            &saved["record"],
+            json!(["archive", saved["source"], saved["artifact"], saved["host"]]),
+        ),
+        [key, v] => (key, v, json!(["input", hash(v)])),
+        _ => return Err((27, 0)),
+    };
+    let index = keys()?.iter().position(|k| k == key).ok_or((27, 0))?;
+    let expected = &saved["record"];
+    let spec = parse(order!("approved.cases"))?;
+    let c = &raw["confirmation"];
+    let [m] = list(&c["metrics"])? else {
+        return Err((31, 0));
+    };
+    let mut checks = spec["expected"].clone();
+    checks["revisions"] = spec["pins"].clone();
+    checks["totals"] = spec["totals"].clone();
+    let [wtn, zyme] = list(&raw["loaded"])? else {
+        return Err((31, 0));
+    };
+    if raw["v"] != 26
+        || raw["approval"] != 2
+        || raw["source"] != spec["source"]
+        || raw["base"] != spec["base"]
+        || raw["scope"] != "temporary"
+        || raw["external_evidence"] != 0
+        || !pin(wtn, 64)
+        || !pin(zyme, 64)
+        || c["checks"] != checks
+        || c["policy"] != hex::encode(Sha256::digest(order!("approved").as_bytes()))
+        || c["cases"] != hex::encode(Sha256::digest(order!("approved.cases").as_bytes()))
+        || !pin(&c["session"], 64)
+        || !pin(&c["series"], 64)
+        || (c["session"] == expected["confirmation"]["session"]
+            && c["link"] != expected["confirmation"]["link"])
+        || c["link"]
+            != hash(&json!([
+                c["session"],
+                c["series"],
+                m["pair"],
+                m["size"],
+                m["raw"],
+                m["full"]
+            ]))
+        || m["size"] != spec["bytes"][0]
+        || m["full"] != spec["bytes"][1]
+        || m["pair"][3] != spec["pins"][2]
+    {
+        return Err((31, 1));
+    }
+    let [t0, t1] = list(&m["ns"])? else {
+        return Err((31, 2));
+    };
+    let [r0, r1] = list(&m["rss"])? else {
+        return Err((31, 2));
+    };
+    let [calls, frames, request, wire, _] = list(&m["size"])? else {
+        return Err((31, 2));
+    };
+    let inputs = [t0, t1, r0, r1, calls, frames, request, wire]
+        .map(positive)
+        .into_iter()
+        .collect::<R<Vec<_>>>()?;
+    let (mut trace, fragile) = trace(m, &clock()?)?;
+    let resolved = resolved_peak(m, &mut trace)?;
+    if m.get("idle").is_none() {
+        return Err((31, 3));
+    }
+    let plan = job()?;
+    let product = Bank::default().product(&plan)?;
+    let mut kernel = product.plan.kernel()?;
+    let [selected, met] = *kernel.apply(&inputs)? else {
+        return Err((31, 4));
+    };
+    let accepted = if resolved { 15 } else { 13 };
+    let achieved = met & accepted;
+    let flags = (0..4).map(|i| achieved & (1 << i) != 0).collect::<Vec<_>>();
+    if m["met"] != json!(flags) {
+        return Err((31, 5));
+    }
+    let win = selected & accepted & !fragile;
+    let context = hash(&json!([
+        raw["source"],
+        raw["base"],
+        raw["loaded"],
+        c["link"],
+        c["cases"],
+        source,
+        clock()?
+    ]));
+    let metrics = keys()?
+        .iter()
+        .enumerate()
+        .map(|(i, id)| {
+            json!([
+                [id, 26, context],
+                [inputs[2 * i], inputs[2 * i + 1]],
+                flags[i],
+                win & (1 << i) != 0
+            ])
+        })
+        .collect::<Vec<_>>();
+    let route = if win & (1 << index) != 0 { 26 } else { 0 };
+    let mut out = vec![
+        json!([26, key, route, win, achieved, resolved, fragile]),
+        json!(["scope", context, c["link"], hash(&plan), false]),
+        source,
+    ];
+    out.extend(metrics);
+    out.append(&mut trace);
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

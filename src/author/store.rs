@@ -8,6 +8,55 @@ use std::{
 };
 
 const DIR: &str = "ci/inputs/";
+fn semantic(name: &str, raw: &[u8]) -> R<(Value, bool)> {
+    let sealed = match name {
+        "ecosystem/equivalence/delivery.json" => {
+            "294bfa055fd882d0835ff8ece53feba6ecaa9d7d4f8cbb01d5c587928557dd58"
+        }
+        "ecosystem/equivalence/then_pack.json" => {
+            "976260f9d7b4102bd75cb7a67038052568ffc13c21b427b1631f6afc427257f3"
+        }
+        _ => "",
+    };
+    if !sealed.is_empty() && pin(raw) == sealed {
+        let bytes = std::str::from_utf8(raw).map_err(|_| (13, 0))?;
+        let view = bytes.replacen("\n\"bytes\":\"", "\n\"byte_encoding\":\"", 1);
+        let result = layout::parse(view.as_bytes())?.data;
+        if !result["byte_encoding"].is_string() || !result["bytes"].is_array() {
+            return Err((31, 0));
+        }
+        return Ok((result, true));
+    }
+    Ok((layout::parse(raw)?.data, false))
+}
+
+fn scan() -> R<Value> {
+    let files = paths(&["ls-files", "--cached", "-z"])?;
+    let mut aliases = Vec::new();
+    let mut nodes = Vec::new();
+    for name in files
+        .into_iter()
+        .filter(|f| f.to_ascii_lowercase().ends_with(".json"))
+        .collect::<BTreeSet<_>>()
+    {
+        validate(&name)?;
+        let Some(raw) = read(&name)? else { continue };
+        let (view, mapped) = semantic(&name, &raw)?;
+        let raw_id = pin(&raw);
+        if mapped {
+            aliases.push(json!([
+                name,
+                raw_id,
+                ["bytes", 0, "byte_encoding"],
+                ["bytes", 1, "bytes"]
+            ]));
+        }
+        nodes.push(json!([name, raw_id, crate::library::hash(&view)]));
+    }
+    Ok(
+        json!({"v":1,"count":nodes.len(),"root":crate::library::hash(&Value::Array(nodes)),"aliases":aliases}),
+    )
+}
 fn command(args: &[&str]) -> R<Vec<u8>> {
     let res = Command::new("git")
         .args(["--no-replace-objects", "--literal-pathspecs"])
@@ -260,6 +309,19 @@ fn value(kind: &str, args: &[String]) -> R<Value> {
 }
 fn action(plan: &FilePlan<'_>, op: &str, args: &[String], stdin: impl Read) -> R<Value> {
     let path = plan.name;
+    if op == "view" && args.len() <= 1 {
+        plan.require()?;
+        let raw = plan.actual.as_deref().ok_or((25, 0))?;
+        let (v, mapped) = semantic(path, raw)?;
+        let selection = args.first().map(String::as_str).unwrap_or("");
+        return Ok(json!([
+            path,
+            pin(raw),
+            mapped,
+            selection,
+            v.pointer(selection).ok_or((25, 0))?
+        ]));
+    }
     if path == LIST && matches!(op, "emit" | "rows" | "format" | "set" | "del") {
         return Err((36, 0));
     }
@@ -273,11 +335,19 @@ fn action(plan: &FilePlan<'_>, op: &str, args: &[String], stdin: impl Read) -> R
         );
     }
     if op == "diff" && args.is_empty() {
-        let a = plan.expected.as_deref().map(layout::parse).transpose()?;
-        let b = plan.actual.as_deref().map(layout::parse).transpose()?;
+        let a = plan
+            .expected
+            .as_deref()
+            .map(|b| semantic(path, b))
+            .transpose()?;
+        let b = plan
+            .actual
+            .as_deref()
+            .map(|b| semantic(path, b))
+            .transpose()?;
         return Ok(json!([
             plan.expected == plan.actual,
-            super::delta(a.as_ref().map(|x| &x.data), b.as_ref().map(|x| &x.data))?
+            super::delta(a.as_ref().map(|x| &x.0), b.as_ref().map(|x| &x.0))?
         ]));
     }
     if op == "restore" && args.is_empty() {
@@ -334,6 +404,13 @@ fn check(out: &mut impl Write) -> R<()> {
     let mut edges = vec![];
     let mut faults = vec![];
     for path in targets()? {
+        validate(&path)?;
+        let program = source(&path);
+        safe(&program)?;
+        if !Path::new(&program).try_exists().map_err(|_| (11, 0))? {
+            faults.push(json!([path, [31, 0], [20, "need", path]]));
+            continue;
+        }
         match FilePlan::load(&path).and_then(|p| {
             p.require()?;
             Ok(p.edge)
@@ -441,10 +518,10 @@ pub fn run(args: &[String], stdin: impl Read, out: &mut impl Write) -> R<()> {
         [op, a, b] if op == "diff" => {
             validate(a)?;
             validate(b)?;
-            let parse = |path: &str| layout::parse(&read(path)?.ok_or((11, 0))?);
+            let parse = |path: &str| semantic(path, &read(path)?.ok_or((11, 0))?);
             let left = parse(a)?;
             let right = parse(b)?;
-            json!(super::diff(&left.data, &right.data)?)
+            json!(super::diff(&left.0, &right.0)?)
         }
         _ => {
             if command(&["rev-parse", "--show-prefix"])?.as_slice() != b"\n" {
@@ -452,6 +529,7 @@ pub fn run(args: &[String], stdin: impl Read, out: &mut impl Write) -> R<()> {
             }
             match args {
                 [op] if op == "check" => return check(out),
+                [op] if op == "scan" => scan()?,
                 [op] if op == "audit" => return audit(out, None),
                 [op, hash] if op == "bind" => return audit(out, Some(hash)),
                 [op, path, rest @ ..] => action(&FilePlan::load(path)?, op, rest, stdin)?,

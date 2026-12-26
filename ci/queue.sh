@@ -2,9 +2,14 @@ set -eu
 umask 077
 out=target/evidence
 mkdir -p "$out"
-cargo build --locked --bin wtn-zyme
+cargo build --locked --bin wtn-zyme --example wtn-zyme-trial
 z=target/debug/wtn-zyme
 sh ci/author.sh "$z" "$out/45.json"
+sh ci/trial.sh target/debug/examples/wtn-zyme-trial >"$out/53.json"
+jq -ce '.[2:4]' "$out/53.json"
+if [ "${1-}" = native ]; then
+    exec cargo test --locked
+fi
 rev=$(git rev-parse HEAD)
 pin=$(shasum -a 256 Cargo.lock | cut -d' ' -f1)
 host=$(sh ci/arm.sh target)

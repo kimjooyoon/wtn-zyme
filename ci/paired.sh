@@ -28,4 +28,15 @@ trap 'rm -r "$tmp"' EXIT
 git -C ../wtn --no-replace-objects archive --format=tar --output="$tmp/pin.tar" "$wtn"
 tar -xf "$tmp/pin.tar" -C "$tmp"
 cargo fetch --quiet --locked --target "$(sh ci/arm.sh target)" --manifest-path "$tmp/Cargo.toml"
-sh "$src/$check.sh"
+if [ "$1" = 26 ]; then
+    sh "$src/$check.sh" >"$tmp/observed"
+    jq -c '. as $v | range(520;524) | [62,9,.,$v]' "$tmp/observed" >"$tmp/eval"
+    "${ZYME:-target/release/wtn-zyme}" 0 <"$tmp/eval" >"$tmp/decisions"
+    jq -ces 'select(length==4 and all(.[];.[0]==62 and .[1][0][0]==26 and
+        .[1][1][4]==false and .[1][2][0]=="input") and
+        (map(.[1][0][1])==[520,521,522,523]) and (map(.[1][1][1])|unique|length)==1) |
+        [.[0][1][1:7],map(.[1][0])]' "$tmp/decisions" >target/evidence/52.json
+    cat "$tmp/observed"
+else
+    sh "$src/$check.sh"
+fi
