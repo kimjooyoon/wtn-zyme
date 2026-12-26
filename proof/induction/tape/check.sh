@@ -2,7 +2,7 @@ set -eu
 level=${1:-0}
 record=${2:-}
 selected=${3:-}
-case "$level" in 0|2) ;; *) exit 2 ;; esac
+case "$level" in 0|1|2) ;; *) exit 2 ;; esac
 case "${2:-}${3:-}" in *[!0-9]*) exit 2 ;; esac
 test "$#" -le 3 || exit 2
 here=proof/induction/tape
@@ -26,4 +26,29 @@ if test "$level" = 2; then
 fi
 rustc --edition 2024 -Dwarnings -Coverflow-checks=yes -L "dependency=$(dirname "$serde_json")" \
     --extern "serde_json=$serde_json" --extern "wtn_zyme=$zyme" "$@" "$out/runner.rs" -o "$out/runner"
-"$out/runner" "$record" "$selected"
+"$out/runner" "$record" "$selected" > "$out/report.json"
+if test "$level" != 1; then
+    cat "$out/report.json"
+    exit 0
+fi
+export LEAN_PATH="$out"
+toolchain=+leanprover/lean4:v4.34.1
+build() {
+    dir=$1
+    shift
+    for unit in "$@"; do
+        lean "$toolchain" -DwarningAsError=true -R "$dir" -o "$out/$unit.olean" "$dir/$unit.lean" >&2
+    done
+}
+set -- TapeWire
+for unit in "$@"; do
+    awk '/^theorem / {print $2}' "$here/$unit.lean" > "$out/names"
+    jq -er --arg unit "$unit" '.kernel.theorems[$unit][]' "$out/scope.json" | cmp - "$out/names"
+    cat "$out/names" >> "$out/all"
+done
+sed -n '/^run_cmd audit /,/]/p' "$here/TapeAudit.lean" | grep -o '``[a-zA-Z0-9_]*' | cut -c3- | cmp - "$out/all"
+build proof Machine Validation Wire Encoding
+build proof/induction/bytes Octets
+build proof/ledger Book
+build "$here" "$@" TapeAudit
+jq -c --argjson count "$(awk 'END {print NR}' "$out/all")" '.kernel.theorems=$count' "$out/report.json"

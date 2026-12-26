@@ -2,7 +2,7 @@
  "v":1,
  "entry":["sh","proof/induction/tape/check.sh"],
  "args":["level?","record?","columns?"],
- "levels":["rust",null,"rust_temporary_bridge"],
+ "levels":["rust","rust_lean","rust_temporary_bridge"],
  "requires":["cargo","rustc","jq","aarch64","neon","little-endian"],
  "source":["src/book/tape.rs","src/agent/packed.rs","src/agent/context/calls.rs","src/book.rs"],
  "schema":{
@@ -52,5 +52,12 @@
   "modes":[0,1,3],
   "ledger":"mktemp/market.deals",
   "expected":{"commits":6,"previews":6,"reads":9,"rejections":37,"writes":22}
+ },
+ "kernel":{
+  "lean":"leanprover/lean4:v4.34.1",
+  "axioms":["propext","Classical.choice","Quot.sound"],
+  "source":["proof/Encoding.lean","proof/induction/bytes/Octets.lean","proof/ledger/Book.lean"],
+  "universal":["exact_parse_iff_canonical_bytes","error_precedence_and_index","narrowing_changes_acceptance"],
+  "theorems":{"TapeWire":["event_iff","body_size","decode_iff","parse_iff","enough","total","short","bad_mask","truncated","bad_count","complete","narrowing"]}
  }
 }
