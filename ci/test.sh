@@ -46,12 +46,26 @@ route() {
     test "$found" = "$6"
 }
 route macos-15 completed cancelled "" 902 capacity
+route macos-15 completed cancelled "" 20 empty
+route macos-15 completed cancelled apple 902 empty
 route macos-15 queued "" "" 121 queue
 route macos-15 queued "" "" 10 empty
 route macos-15 completed failure apple 1 acquired
 route macos-15 completed success apple 180 queue
 route ubuntu-24.04-arm completed success hosted 500 empty
 export GITHUB_OUTPUT="$d/route"
+(
+    export GITHUB_REPOSITORY=x/y ZYME_HOST=auto
+    gh() {
+        case "$2" in
+            */workflows/0.yml/runs\?*) jq -nc '[{id:7,created_at:(now-300|todateiso8601),conclusion:"cancelled"}]' ;;
+            */runs/7/jobs\?*) jq -nc '{jobs:[{name:"z1",labels:["macos-15"],status:"completed",conclusion:"cancelled",runner_name:null,steps:[],created_at:(now-270|todateiso8601),completed_at:(now-10|todateiso8601)}]}' ;;
+            *) exit 1 ;;
+        esac
+    }
+    . ci/route.sh
+)
+grep -qx 'reason=capacity.7' "$GITHUB_OUTPUT"
 for choice in ubuntu-24.04-arm macos-15; do
     ZYME_HOST=$choice sh ci/route.sh
     grep -qx "host=$choice" "$GITHUB_OUTPUT"
