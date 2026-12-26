@@ -167,3 +167,167 @@ fn no_context_growth_for_repeated_random_access() {
     }
     assert_eq!(a.tool(&ask(id))["fault"], "reference");
 }
+
+fn compare_replay(a: &mut Agent, source: &Value, args: &Value, expected_op: u64) -> Value {
+    let key = a.request(&json!([45, source])).unwrap()[1].take();
+    let original = json!([46, key, source, args]);
+    let truth = a.request(&original).unwrap();
+    let chosen = a.request(&json!([61, source, args])).unwrap();
+    assert_eq!(chosen[0], 61);
+    let frame = &chosen[1];
+    assert_eq!(frame[0], expected_op);
+    assert_eq!(chosen[3], key);
+    let encoded = serde_json::to_vec(&truth).unwrap();
+    assert_eq!(chosen[4], hex::encode(Sha256::digest(&encoded)));
+    let n = serde_json::to_vec(&original).unwrap().len();
+    let k = serde_json::to_vec(frame).unwrap().len();
+    assert_eq!(chosen[2], json!([n, k]));
+    if expected_op == 46 {
+        assert_eq!(*frame, original)
+    } else {
+        assert!(k < n)
+    }
+    let wire = a.respond(Ok(frame.clone()));
+    assert_eq!(serde_json::to_vec(&wire).unwrap(), encoded);
+    assert_eq!(
+        rmp_serde::to_vec(&wire).unwrap(),
+        rmp_serde::to_vec(&truth).unwrap()
+    );
+    chosen
+}
+
+#[test]
+fn factor_only_with_source_reply_and_size_witnesses() {
+    let mut a = Agent::certified().unwrap();
+    for (v, n, op) in [(2, 1, 46), (2, 2, 46), (2, 4094, 58), (1, 150, 46)] {
+        let mut nodes = vec![json!([1, 1]), json!([1, 0])];
+        nodes.extend((0..n).map(|_| json!([5, 1, [0, 1]])));
+        let args = json!([[97], 17]);
+        let result = compare_replay(&mut a, &json!([v, nodes]), &args, op);
+        if op == 58 {
+            let graph = json!([[0, [2, [[1, 1], [1, 0], [5, 1, [0, 1]]]], args], [2, 0, n]]);
+            assert_eq!(a.request(&json!([61, graph])).unwrap(), result);
+            for path in [1, 3] {
+                let mut altered = result[1].clone();
+                if path == 1 {
+                    altered[1] = json!("0".repeat(64))
+                } else {
+                    altered[3][1] = json!("0".repeat(64))
+                }
+                assert_eq!(a.request(&altered), Err((31, 0)));
+            }
+            let mut altered = result[1].clone();
+            altered[2][0][2][1] = json!(19);
+            assert_eq!(a.request(&altered), Err((31, 0)));
+        }
+    }
+    let mut nodes = vec![
+        json!([1, 1]),
+        json!([1, 0]),
+        json!([5, 0, [0, 1]]),
+        json!([1, 0]),
+    ];
+    for _ in 0..72 {
+        nodes.extend([json!([5, 1, [0, 3]]), json!([5, 3, [0, 1]])]);
+    }
+    let p = compare_replay(&mut a, &json!([2, nodes]), &json!([[97], 1, 9000]), 58);
+    assert_eq!(p[1][2][1], json!([3, 0, 1, 2]));
+    let mut alt = nodes;
+    alt.last_mut().unwrap()[1] = json!(0);
+    compare_replay(&mut a, &json!([2, alt]), &json!([[97], 1, 9000]), 46);
+}
+
+#[test]
+fn nested_replay_closes_dependencies_and_rebases_original_nodes() {
+    let mut a = Agent::open(None).unwrap();
+    let graph = json!([
+        [
+            0,
+            [
+                2,
+                [
+                    [1, 1],
+                    [1, 0],
+                    [5, 1, [0, 1]],
+                    [1, 1],
+                    [1, 0],
+                    [5, 1, [3, 4]],
+                    [5, 3, [3, 4]]
+                ]
+            ],
+            [[120], 1, [98], 99]
+        ],
+        [3, 0, 1, 2],
+        [0, [2, [[1, 3], [5, 7, [0]]]], [[1, 2, 255]]],
+        [1, 1, 2],
+        [2, 3, 52],
+        [3, 4, 1, 152]
+    ]);
+    let result = a.request(&json!([61, graph])).unwrap();
+    assert_eq!(result[1][0], 58);
+    let mut source = vec![
+        json!([1, 1]),
+        json!([1, 0]),
+        json!([5, 3, [0, 1]]),
+        json!([1, 3]),
+        json!([5, 7, [3]]),
+    ];
+    for _ in 0..50 {
+        source.extend([
+            json!([5, 1, [0, 1]]),
+            json!([5, 3, [0, 1]]),
+            json!([5, 7, [3]]),
+        ]);
+    }
+    let src = json!([2, source]);
+    let key = a.request(&json!([45, src])).unwrap()[1].take();
+    assert_eq!(result[3], key);
+    let reference = a
+        .request(&json!([46, key, src, [[98], 99, [1, 2, 255]]]))
+        .unwrap();
+    assert_eq!(a.request(&result[1]).unwrap(), reference);
+    let wrong = json!([2, [[1, 0], [1, 1], [5, 1, [1, 0]]]]);
+    let wrong_key = a.request(&json!([45, wrong])).unwrap()[1].take();
+    let g = json!([deposit(7)]);
+    let pin = a.request(&json!([58, g])).unwrap()[3].take();
+    assert_eq!(
+        a.request(&json!([58, pin, g, [3, wrong_key]])),
+        Err((31, 0))
+    );
+    for graph in [
+        json!([deposit(1), [2, 0, 4095]]),
+        json!([deposit(1), [2, 0, 1u64 << 40]]),
+        json!([
+            [0, [2, [[1, 3], [5, 7, [0]]]], [vec![254; 4096]]],
+            [2, 0, 256]
+        ]),
+    ] {
+        assert!(matches!(a.request(&json!([61, graph])), Err((4, _))));
+    }
+}
+
+#[test]
+fn packet_handles_export_without_full_context_or_authority() {
+    let mut a = Agent::open(None).unwrap();
+    let spec = a.tool(&json!({"q":"repack","tokens":1024}));
+    let mut q = spec["data"][0]["example"].clone();
+    q["tokens"] = json!(160);
+    let page = a.tool(&q);
+    assert_eq!(page["data"][0][0], 58);
+    let id = &page["ref"];
+    let packet = a.request(&json!([61, id])).unwrap();
+    let raw = serde_json::to_vec(&packet).unwrap();
+    assert_eq!(page["data"][0][2], raw.len());
+    for at in (0..raw.len()).step_by(21) {
+        let piece =
+            a.tool(&json!({"call":"repack","ref":id,"args":[at,21],"remaining":256,"tokens":160}));
+        assert_eq!(
+            piece["data"][0][1],
+            hex::encode(&raw[at..(at + 21).min(raw.len())])
+        );
+    }
+    assert_eq!(a.request(&json!([61, id])).unwrap(), packet);
+    let report = a.request(&packet).unwrap();
+    assert_eq!(report[2].as_array().unwrap().len(), 128);
+    assert_eq!(a.request(&json!([61, 4096])), Err((36, 0)));
+}

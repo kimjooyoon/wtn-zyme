@@ -47,11 +47,11 @@ fn exact_edges_reveal_blockers_before_any_run() {
     assert_eq!(ask(&mut a, json!(["patt"])), json!([[0, "unknown"]]));
     assert_eq!(
         ask(&mut a, json!([119]))[3],
-        json!([119, "no_bound_consumer"])
+        json!([192, "pattern_replay", "declared", "v2_full_to_full"])
     );
     assert_eq!(
         ask(&mut a, json!(["next"]))[0],
-        json!([187, 190, "blocked", ["node_offsets"], "declared"])
+        json!([192, 190, "verify_equivalence", [], "declared"])
     );
     assert_eq!(
         ask(&mut a, json!([186, 1, "ns"])),
@@ -75,7 +75,7 @@ fn import_is_transactional_bounded_and_does_not_confer_use() {
     assert_eq!(stamp[0], 60);
     assert_eq!(
         ask(&mut a, json!(["next"]))[0],
-        json!([187, 191, "blocked", ["node_offsets"], "observed"])
+        json!([192, 191, "blocked", ["v1"], "observed"])
     );
     assert_eq!(
         ask(&mut a, json!(["pattern_emit", 7, "ns"]))[0],
@@ -88,7 +88,7 @@ fn import_is_transactional_bounded_and_does_not_confer_use() {
         ask(&mut a, json!([186, 7, "tx_B"]))[0],
         json!(["tx_B", 6, 2, 0, "lower"])
     );
-    assert_eq!(ask(&mut a, json!([119]))[3][1], "no_bound_consumer");
+    assert_eq!(ask(&mut a, json!([119]))[3][2], "declared");
     assert_eq!(
         ask(&mut a, json!([191]))[0],
         json!([191, "verification", "observed", 5, "transfers"])
@@ -209,4 +209,39 @@ fn existing_ci_outputs_feed_managed_lookup_and_fail_closed_on_drift() {
     write("16.json", json!({"totals":[0,0,4],"extra":1}));
     assert!(!start().wait_with_output().unwrap().status.success());
     fs::remove_dir_all(&tmp).unwrap();
+}
+
+#[test]
+fn replay_evidence_is_local_to_declared_consumer_and_preserves_rollback() {
+    let mut a = Agent::open(None).unwrap();
+    let edge = a
+        .request(&json!([56, ["edges", "pattern_replay", "compared_at"]]))
+        .unwrap();
+    assert_eq!(edge[1]["data"][0][2], 190);
+    let x = "a".repeat(64);
+    let y = "b".repeat(64);
+    let report = json!({"totals":[1,1,64],"replay":{"v":1,"queries":10,"rejected_pins":2,
+        "checked":[[x,x,64,true,x,y],[y,y,65,false,x,y]]}});
+    let receipt = a.request(&json!([60, meta(), [[16, report]]])).unwrap();
+    assert_eq!(receipt[2][5], json!([[192, 190, 1, 1, 2, 10]]));
+    assert_eq!(ask(&mut a, json!(["repack"]))[0][2], "replayed");
+    assert_eq!(
+        ask(&mut a, json!(["next"]))[0],
+        json!([192, 190, "replayed", [], "observed"])
+    );
+    let detail = ask(&mut a, json!([192]));
+    assert_eq!(detail[4], json!([192, 191, "blocked", ["v1"], "declared"]));
+    assert_eq!(detail[5], receipt[2][5][0]);
+    assert_eq!(ask(&mut a, json!([192, 64, "cycles"]))[0][2], "unmeasured");
+    for (i, v) in [
+        (5, json!(x)),
+        (3, json!(true)),
+        (2, json!(0)),
+        (1, json!("broken")),
+    ] {
+        let mut changed = report.clone();
+        changed["replay"]["checked"][1][i] = v;
+        assert!(a.request(&json!([60, meta(), [[16, changed]]])).is_err());
+        assert_eq!(ask(&mut a, json!(["source"]))[0], receipt[1]);
+    }
 }

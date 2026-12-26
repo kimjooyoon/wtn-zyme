@@ -45,6 +45,24 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         g.add(id(c), name, Kind::Consumer, key(c, 4))?;
         g.link(key(c, 1), Relation::ConsumedBy, name)?;
     }
+    for link in table("links") {
+        let b = table("bindings")
+            .iter()
+            .find(|b| b[0] == link[0] && b[3] == link[2])
+            .ok_or((27, 0))?;
+        let c = table("consumers")
+            .iter()
+            .find(|c| c[0] == link[1] && c[2] == link[2])
+            .ok_or((27, 0))?;
+        if b[5] != c[7]
+            || !array(&c[8], 0)?
+                .iter()
+                .all(|need| b[10].as_array().is_some_and(|v| v.contains(need)))
+        {
+            return Err((27, 0));
+        }
+        g.link(key(b, 1), Relation::ComparedAt, key(c, 3))?;
+    }
     Ok(())
 }
 
@@ -118,6 +136,7 @@ pub(in super::super) struct Index {
     source: Vec<Value>,
     values: BTreeMap<(u16, u64), Vec<Value>>,
     uses: BTreeMap<u16, u64>,
+    links: BTreeMap<(u16, u16), Value>,
 }
 
 fn pair(slot: &Value, v: &Value) -> R<Value> {
@@ -163,6 +182,49 @@ impl Index {
             }
             self.uses
                 .insert(id(c), t.as_u64().ok_or((27, id(c) as usize))?);
+        }
+        for link in table("links").iter().filter(|l| l[2] == *report) {
+            let Some(observation) = data.get(key(link, 3)) else {
+                continue;
+            };
+            let rows = array(&observation["checked"], 0)?;
+            let queries = observation["queries"].as_u64().ok_or((27, 0))?;
+            let rejected = observation["rejected_pins"].as_u64().ok_or((27, 0))?;
+            if observation["v"] != 1
+                || !(2..=256).contains(&rows.len())
+                || queries < rows.len() as u64
+                || rejected == 0
+            {
+                return Err((31, 0));
+            }
+            let mut ok = 0;
+            let mut prior = &Value::Null;
+            let mut seen = BTreeSet::new();
+            for (i, row) in rows.iter().enumerate() {
+                let [src, reply, n, success, receipt, state] = array(row, i)? else {
+                    return Err((27, i));
+                };
+                if ![src, reply, receipt, state].iter().all(|v| hex_id(v, 64))
+                    || !n.as_u64().is_some_and(|n| (1..=4096).contains(&n))
+                    || !seen.insert((src.as_str(), reply.as_str(), prior.as_str()))
+                {
+                    return Err((31, i));
+                }
+                match success.as_bool() {
+                    Some(true) if prior != state => ok += 1,
+                    Some(false) if state == prior => (),
+                    _ => return Err((31, i)),
+                }
+                prior = state;
+            }
+            if ok == 0 || ok == rows.len() {
+                return Err((31, 0));
+            }
+            let to = link[1].as_u64().unwrap() as u16;
+            self.links.insert(
+                (id(link), to),
+                json!([link[0], to, ok, rows.len() - ok, rejected, queries]),
+            );
         }
         for src in table("sources").iter().filter(|s| s[0] == *report) {
             if !src[1]
@@ -276,6 +338,7 @@ pub(in super::super) fn project(args: &[Value]) -> R<(Value, Option<Box<Index>>)
             .map(|(k, v)| [u64::from(*k), *v])
             .collect::<Vec<_>>()
     ));
+    body.push(json!(idx.links.values().collect::<Vec<_>>()));
     let body = Value::Array(body);
     let digest = hash(&body);
     idx.source.insert(0, json!(digest));
@@ -304,7 +367,11 @@ fn next(idx: Option<&Index>, scope: Option<u16>) -> R<Vec<Value>> {
                 .iter()
                 .filter(|v| !available.contains(v))
                 .collect();
-            let action = if missing.is_empty() {
+            let action = if idx.is_some_and(|ix| ix.links.contains_key(&(id(b), id(c))))
+                && missing.is_empty()
+            {
+                "replayed"
+            } else if missing.is_empty() {
                 "verify_equivalence"
             } else {
                 "blocked"
@@ -363,6 +430,13 @@ pub(super) fn query(idx: Option<&Index>, args: &[Value]) -> R<Vec<Value>> {
                 json!(scales),
             ];
             result.extend(next(idx, Some(k))?);
+            if let Some(ix) = idx {
+                result.extend(
+                    ix.links
+                        .range((k, 0)..=(k, u16::MAX))
+                        .map(|(_, v)| v.clone()),
+                )
+            }
             return Ok(result);
         }
         let n = args[1].as_u64().filter(|n| *n > 0).ok_or((27, 1))?;
@@ -389,6 +463,7 @@ pub(super) fn query(idx: Option<&Index>, args: &[Value]) -> R<Vec<Value>> {
         return Ok(result);
     }
     let mut out = vec![];
+    let mut declared = false;
     for b in table("bindings") {
         if array(&b[2], 2)?.iter().any(|s| s == name) {
             let samples = idx.is_some_and(|ix| {
@@ -397,15 +472,30 @@ pub(super) fn query(idx: Option<&Index>, args: &[Value]) -> R<Vec<Value>> {
                     .next()
                     .is_some()
             });
+            let linked = table("links").iter().any(|link| link[0] == b[0]);
+            declared |= linked;
+            let replayed = idx.is_some_and(|ix| {
+                ix.links
+                    .range((id(b), 0)..=(id(b), u16::MAX))
+                    .next()
+                    .is_some()
+            });
             out.push(json!([
                 b[0],
                 b[1],
-                if samples { "observed" } else { "unmeasured" },
+                if replayed {
+                    "replayed"
+                } else if linked {
+                    "declared"
+                } else if samples {
+                    "observed"
+                } else {
+                    "unmeasured"
+                },
                 b[9]
             ]))
         }
     }
-    let mut declared = false;
     for c in table("consumers").iter().filter(|c| c[1] == name) {
         out.push(uses(idx, c));
         declared = true;

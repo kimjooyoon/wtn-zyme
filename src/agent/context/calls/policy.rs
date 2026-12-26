@@ -109,6 +109,8 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         (183,"measurements",Wire(59),"exact lookup observed scale samples evidence cycles cpu latency proof claims contributions"),
         (184,"project_impact",Wire(60),"automatic contribution graph import comparisons program"),
         (185,"src/agent/context/calls/impact.rs",Check,"comparison index"),
+        (193,"event_packet",Wire(61),"exact event replay choose compact request validate source node offsets"),
+        (194,"src/target/pattern/replay.rs",Check,"expansion and request selection"),
         (189,"ordered_reuse",Rule,"wtn adoption renewal reorder synthetic intervals offsets receipt use evidence"),
     ] {
         g.add(id,key,kind,tags)?;
@@ -165,6 +167,10 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         ("localized_aliases",Alternative,"find binary"),
         ("wtn",Offers,"lower_events event_pattern"),
         ("pattern",Uses,"event_pattern impact"),
+        ("repack",Uses,"event_packet"),
+        ("event_packet",Requires,"typed_dag verify_before_commit"),
+        ("event_packet",Uses,"event_pattern lower_events"),
+        ("event_packet",CheckedBy,"src/target/pattern/replay.rs tests/pattern.rs proof/pattern/Pattern.lean"),
         ("impact",Uses,"measurements project_impact ordered_reuse"),
         ("ordered_reuse",CheckedBy,"src/agent/context/calls/impact.rs"),
         ("impact",Requires,"measured_cost bounded_context"),

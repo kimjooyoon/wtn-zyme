@@ -132,7 +132,21 @@ fn main() {
         let line = line.unwrap();
         assert!(line.len() < 1 << 24);
         let (key, src, args, queries): Packet = serde_json::from_str(&line).unwrap();
-        let emitted = agent.request(&json!([46, key, src, args])).unwrap();
+        let emitted = if let Some([op, graph]) = src.as_array().map(Vec::as_slice)
+            && op == 58
+        {
+            match agent.request(&json!([58, key, graph, [3, args]])) {
+                Ok(frame) => frame,
+                Err((e, i)) => {
+                    serde_json::to_writer(&mut output, &(-1, e, i)).unwrap();
+                    writeln!(output).unwrap();
+                    output.flush().unwrap();
+                    continue;
+                }
+            }
+        } else {
+            agent.request(&json!([46, key, src, args])).unwrap()
+        };
         let bytes: Vec<u8> = serde_json::from_value(emitted[1].clone()).unwrap();
         let data = String::from_utf8(bytes).unwrap();
         assert!(data.ends_with('\n'));

@@ -10,7 +10,7 @@ use sha2::{Digest, Sha256};
 use std::sync::OnceLock;
 
 mod pattern;
-pub(crate) use pattern::Pattern;
+pub(crate) use pattern::{Pattern, pack};
 
 pub(super) fn table() -> &'static Value {
     static SCHEMA: OnceLock<Value> = OnceLock::new();
@@ -47,6 +47,10 @@ fn commands() -> &'static [Command] {
 }
 
 fn key(body: &[u8]) -> String {
+    key_parts([body])
+}
+
+fn key_parts<'a>(parts: impl IntoIterator<Item = &'a [u8]>) -> String {
     static PREFIX: OnceLock<Sha256> = OnceLock::new();
     let prefix = PREFIX.get_or_init(|| {
         Sha256::new()
@@ -54,13 +58,11 @@ fn key(body: &[u8]) -> String {
             .chain_update(serde_json::to_vec(table()).unwrap())
             .chain_update(b",")
     });
-    hex::encode(
-        prefix
-            .clone()
-            .chain_update(body)
-            .chain_update(b"]")
-            .finalize(),
-    )
+    let mut digest = prefix.clone();
+    for part in parts {
+        digest.update(part)
+    }
+    hex::encode(digest.chain_update(b"]").finalize())
 }
 
 fn name(data: &[u8], legacy: bool) -> bool {

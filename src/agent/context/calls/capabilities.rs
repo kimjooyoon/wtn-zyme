@@ -116,7 +116,7 @@ relations! {
     Prioritizes=>"prioritizes", Offers=>"offers", Targets=>"targets", Uses=>"uses",
     Requires=>"requires", Prefers=>"prefers", Fallback=>"fallback", Because=>"because",
     Alternative=>"alternative", CheckedBy=>"checked_by", Input=>"input", Output=>"output",
-    Excludes=>"excludes", Delegates=>"delegates", MeasuredBy=>"measured_by", ConsumedBy=>"consumed_by"
+    Excludes=>"excludes", Delegates=>"delegates", MeasuredBy=>"measured_by", ConsumedBy=>"consumed_by", ComparedAt=>"compared_at"
 }
 
 use Relation::*;
@@ -333,6 +333,7 @@ impl Graph {
                     || !match rel {
                         CheckedBy => dst.kind == Check,
                         ConsumedBy => dst.kind == Consumer,
+                        ComparedAt => n.kind == Contract && dst.kind == Consumer,
                         MeasuredBy => {
                             dst.kind == Contract
                                 && matches!(

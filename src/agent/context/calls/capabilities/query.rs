@@ -136,7 +136,8 @@ impl Graph {
             Rule if n.key=="ordered_reuse"=>json!({"call":"impact","args":[id]}),
             Wire(59) => json!({"op":59,"example":[59,["pattern"]],"exact":true,"source":"src/agent/context/calls/claims.json","write":false}),
             Wire(60) => json!({"op":60,"example":[60],"input":[["revision","binary","cpu","run","job"],"reports"],"dispatch":false}),
-            Wire(58) => json!({"op":58,"example":[58,crate::target::Pattern::example()],"out":[58,"n","bytes","pin"],"read":[58,"pin","dag",[0,"event"]],"bytes":[1,"at","n"],"node":[2,"id"],"dispatch":false}),
+            Wire(61)=>json!({"op":61,"in":[["dag"],["source","args"],["ref"]],"out":[61,"request",["flat_B","selected_B"],"source_pin","reply_sha256"],"dispatch":false}),
+            Wire(58) => json!({"op":58,"example":[58,crate::target::Pattern::example()],"out":[58,"n","bytes","pin"],"read":[58,"pin","dag",[0,"event"]],"bytes":[1,"at","n"],"node":[2,"id"],"exact":[3,"source_pin"],"select":61,"dispatch":false}),
             Wire(45) => json!({"op":45,"next":46,"program":[2,"nodes"],"names":["A-Z","a-z","0-9","-","."],"limits":[100,500],"legacy":1,"dispatch":false}),
             Wire(37) => json!({"op":37,"example":[37,[10,0,10,1,35,54],[[3,3],[0,1]],[],[40,35],100],
                 "in":["src","seed","constants","ops","limit"],
@@ -271,6 +272,7 @@ impl Graph {
                     | Fallback
                     | MeasuredBy
                     | ConsumedBy
+                    | ComparedAt
                     | CheckedBy
             ) {
                 result.push(self.edge(id, r, t));

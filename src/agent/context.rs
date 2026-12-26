@@ -7,6 +7,13 @@ mod calls;
 mod image;
 
 impl Agent {
+    pub(super) fn export_events(&self, id: &Value) -> R<Value> {
+        let ctx = self.context.as_ref().ok_or((36, 0))?;
+        let Retained::Packet(data) = &ctx.record(id)?.retained else {
+            return Err((36, 0));
+        };
+        serde_json::from_slice(data).map_err(|_| (13, 0))
+    }
     pub(super) fn project(&mut self, args: &[Value]) -> R<Value> {
         let (reply, index) = calls::impact::project(args)?;
         if let Some(index) = index {
@@ -30,6 +37,7 @@ enum Retained {
     Program(Box<Program>),
     Feedback(Vec<Value>),
     Pattern(Box<crate::target::Pattern>),
+    Packet(Vec<u8>),
     Lookup,
     Image,
     Data,

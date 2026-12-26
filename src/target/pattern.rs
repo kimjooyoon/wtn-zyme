@@ -2,6 +2,9 @@ use super::{key, lower};
 use crate::{R, agent::Reply, library::array};
 use serde_json::{Value, json};
 
+mod replay;
+pub(crate) use replay::pack;
+
 const EVENTS: usize = 1 << 40;
 const BYTES: usize = (1 << 52) - 1;
 const MATERIAL: usize = 1 << 20;

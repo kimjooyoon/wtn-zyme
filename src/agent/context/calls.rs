@@ -33,7 +33,7 @@ const OPS: [&str; 15] = [
     "mask",
     "xor",
 ];
-const FLOW: [&str; 21] = [
+const FLOW: [&str; 22] = [
     "find",
     "price",
     "quote",
@@ -55,6 +55,7 @@ const FLOW: [&str; 21] = [
     "cost",
     "pattern",
     "impact",
+    "repack",
 ];
 const HOST: [&str; 4] = ["issues", "claim_issue", "release_issue", "daemon"];
 const EVENTS: [&str; 8] = [
@@ -131,6 +132,11 @@ fn needs_program(name: &str) -> bool {
 
 fn describe(name: &str, active: Option<(u32, &Program)>) -> R<Value> {
     let mut call = json!({"call":name});
+    if name == "repack" {
+        return Ok(
+            json!({"example":{"call":"repack","args":[[[0,[2,[[1,1],[1,0],[5,1,[0,1]]]],[[97],17]],[2,0,128]]]},"or":["source","args"],"out":["op","flat_B","packet_B"],"wire":[61,"ref"],"read":["byte","take<=512"],"dispatch":false}),
+        );
+    }
     if name == "impact" {
         return Ok(
             json!({"example":{"call":"impact","args":["pattern"]},"next":["contract","scale?","metric?"],"paths":["next","source","ordered_reuse"],"exact":true,"wire":59,"project":60}),
@@ -625,6 +631,41 @@ impl Context {
             return rows(hits);
         };
         let name = cmd.as_str().ok_or((27, 0))?;
+        if name == "repack" {
+            if let Some(id) = q.get("ref") {
+                let Retained::Packet(data) = &self.record(id)?.retained else {
+                    return Err((36, 0));
+                };
+                let [at, n] = array(&q["args"], 0)? else {
+                    return Err((27, 0));
+                };
+                let at = at
+                    .as_u64()
+                    .filter(|n| *n < data.len() as u64)
+                    .ok_or((25, 0))? as usize;
+                let n = n.as_u64().filter(|n| (1..=512).contains(n)).ok_or((4, 1))? as usize;
+                return Ok((
+                    vec![json!([
+                        at,
+                        hex::encode(&data[at..(at + n).min(data.len())])
+                    ])],
+                    Retained::Lookup,
+                ));
+            }
+            let result = crate::target::pack(array(&q["args"], 0)?)?;
+            let wire = serde_json::to_vec(&result[1]).unwrap();
+            if wire.len() > 1 << 20 {
+                return Err((4, 0));
+            }
+            return Ok((
+                vec![
+                    json!([result[1][0], result[2][0], result[2][1]]),
+                    result[3].clone(),
+                    result[4].clone(),
+                ],
+                Retained::Packet(wire),
+            ));
+        }
         if name == "pattern" {
             if let Some(id) = q.get("ref") {
                 let Retained::Pattern(p) = &self.record(id)?.retained else {

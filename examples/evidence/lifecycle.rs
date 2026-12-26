@@ -225,7 +225,17 @@ impl Trial {
         }
     }
     fn step(&mut self, c: &mut Channel, s: &Schema, events: &[Value], ok: bool) -> Value {
-        let (mut program, emit, body) = s.lower(c, events);
+        let (program, emit, body) = s.lower(c, events);
+        self.compare(program, emit, body, ok, events.len())
+    }
+    fn compare(
+        &mut self,
+        mut program: Value,
+        emit: Value,
+        body: Vec<u8>,
+        ok: bool,
+        count: usize,
+    ) -> Value {
         let response = pipe(&mut wtn(&self.w, "add"), &body);
         let status = u8::from(!ok);
         assert_eq!(response.status.code(), Some(status.into()));
@@ -254,9 +264,9 @@ impl Trial {
                 .sum::<u64>()
         );
         if ok {
-            assert_eq!(receipt["added"], events.len());
+            assert_eq!(receipt["added"], count);
             self.bytes.extend(body);
-            self.totals[2] += events.len();
+            self.totals[2] += count;
         } else {
             assert!(receipt["error"].is_string());
             assert_eq!(rows, &self.prior);
@@ -270,6 +280,70 @@ impl Trial {
         self.prior = rows.clone();
         receipt
     }
+}
+fn replay(c: &mut Channel, s: &Schema) -> Value {
+    let mut t = Trial::new(s, &json!(["alpha", "beta"]), &json!([]), &json!([]));
+    let mut verified = vec![];
+    let mut faults = 0;
+    for (op, count, body, accepted) in [
+        (1, 64, "deposit alpha 2\n", true),
+        (3, 65, "withdraw alpha 2\n", false),
+        (2, 32, "pay alpha beta 2\n", true),
+        (3, 32, "withdraw alpha 2\n", true),
+    ] {
+        let mut nodes = vec![json!([1, 1]), json!([1, 0])];
+        let mut args = vec![json!(b"alpha"), json!(2)];
+        let refs = if op == 2 {
+            nodes.push(json!([1, 1]));
+            args.push(json!(b"beta"));
+            vec![0, 2, 1]
+        } else {
+            vec![0, 1]
+        };
+        let base = nodes.len();
+        nodes.extend((0..count).map(|_| json!([5, op, refs])));
+        let src = json!([2, nodes]);
+        let compiled = c.call(&json!([45, src]));
+        let flat = c.call(&json!([46, compiled[1], src, args]));
+        let payload = body.as_bytes().repeat(count);
+        let spans = (0..count)
+            .map(|i| [i + base, i * body.len(), body.len()])
+            .collect::<Vec<_>>();
+        assert_eq!(flat, json!([46, payload, spans]));
+        let selected = c.call(&json!([61, src, args]));
+        assert_eq!(selected[0], 61);
+        let wire = &selected[1];
+        assert_eq!(wire[0], 58);
+        assert_eq!(wire[3], json!([3, compiled[1]]));
+        assert_eq!(selected[3], compiled[1]);
+        assert_eq!(selected[4], pin(&flat));
+        assert_eq!(c.call(wire), flat);
+        let packet = json!([wire[1], [58, wire[2]], compiled[1]]);
+        if !verified.is_empty() {
+            for i in [0, 2] {
+                let mut bad = packet.clone();
+                bad[i] = json!("0".repeat(64));
+                bad.as_array_mut().unwrap().push(t.input.clone());
+                assert_eq!(t.process.call(&bad), json!([-1, 31, 0]));
+                check_bytes(&history(&t.z), &t.bytes);
+                faults += 1;
+            }
+        }
+        let receipt = t.compare(packet, flat, payload, accepted, count);
+        if !accepted {
+            assert_eq!(receipt["statement"], count)
+        }
+        verified.push(json!([
+            selected[3],
+            selected[4],
+            count,
+            accepted,
+            pin(&receipt),
+            sha(&t.bytes)
+        ]))
+    }
+    t.process.finish();
+    json!({"v":1,"checked":verified,"rejected_pins":faults,"queries":verified.len()*arr(&t.input).len()})
 }
 pub(super) fn cases(c: &mut Channel) -> Value {
     let s = Schema::new(c);
@@ -325,7 +399,7 @@ pub(super) fn cases(c: &mut Channel) -> Value {
     }
     assert_eq!(forms[1], expected);
     assert_eq!(json!(tests), load("receipts"));
-    json!({"peers":versions,"schema":pin(&s.table),"events":arr(&s.table).len(),"forms":forms.each_ref().map(BTreeSet::len),"cases":tests,"totals":totals})
+    json!({"replay":replay(c,&s),"peers":versions,"schema":pin(&s.table),"events":arr(&s.table).len(),"forms":forms.each_ref().map(BTreeSet::len),"cases":tests,"totals":totals})
 }
 fn counts(values: &[Value]) -> BTreeMap<&str, usize> {
     let mut totals = BTreeMap::new();

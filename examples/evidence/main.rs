@@ -68,6 +68,7 @@ fn main() {
         "10" => feedback::loopback(),
         "11" => feedback::stream(&mut c),
         "14" => feedback::activate(),
+        "16" if args.get(1).is_some_and(|x| x == "replay") => lifecycle::cases(&mut c),
         "16" => {
             let mut r = lifecycle::cases(&mut c);
             r["offers"] = scans::offers(&mut c);

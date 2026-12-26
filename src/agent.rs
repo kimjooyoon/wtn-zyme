@@ -349,8 +349,15 @@ impl Agent {
             }
             [op, graph] if op == 58 => Ok(crate::target::Pattern::compile(graph, None)?.summary()),
             [op, pin, graph, query] if op == 58 => {
+                if let Some([kind, expected]) = query.as_array().map(Vec::as_slice)
+                    && kind == 3
+                {
+                    return crate::target::Pattern::replay(graph, pin, expected);
+                }
                 return crate::target::Pattern::compile(graph, Some(pin))?.read(query, 1 << 20);
             }
+            [op, id] if op == 61 && id.is_u64() => self.export_events(id),
+            [op, rest @ ..] if op == 61 => crate::target::pack(rest),
             [op] if op == 44 => Ok(json!([44, crate::target::table()])),
             [op, src] if op == 45 => return crate::target::lower(src, None),
             [op, key, src, args] if op == 46 => {

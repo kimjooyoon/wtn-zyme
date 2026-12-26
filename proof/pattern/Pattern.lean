@@ -76,9 +76,85 @@ theorem sliceSize (xs : List α) (first count : Nat) (h : first + count ≤ xs.l
 theorem repeatBudget (n unit budget : Nat) (h : unit > 0) : n ≤ budget / unit ↔ n * unit ≤ budget :=
   Nat.le_div_iff_mul_le h
 
+theorem commandOffset (front unit : List α) (base n i : Nat)
+    (active : 0 < unit.length) (ok : i < (copies unit n).length) :
+    let rows := front ++ copies unit n
+    let k := front.length + i
+    (base + k, offset width rows k, rows[k]?) =
+    (base + front.length + i, span width front + i / unit.length * span width unit +
+      offset width unit (i % unit.length), unit[i % unit.length]?) := by
+  dsimp
+  obtain ⟨v,w⟩ := appendRight width front (copies unit n) (front.length+i) (by omega)
+  have cut : front.length+i-front.length=i := by omega
+  rw [cut] at v w
+  obtain ⟨a,b⟩ := repeated width unit active n i ok
+  rw [v,w,a,b,Nat.add_assoc,Nat.add_assoc]
+
+theorem rebased (unit : List α) (node start n k j : Nat)
+    (round : k < n) (inside : j < unit.length) :
+    let i := k * unit.length + j
+    (node + i, start + offset width (copies unit n) i, (copies unit n)[i]?) =
+      (node + j + k * unit.length, start + offset width unit j + k * span width unit, unit[j]?) := by
+  dsimp
+  have pos : 0 < unit.length := by omega
+  have bound := Nat.mul_le_mul_right unit.length (show k+1 ≤ n from round)
+  rw [Nat.succ_mul] at bound
+  have ok : k * unit.length + j < (copies unit n).length := by
+    rw [(sizes width unit n).1]
+    omega
+  obtain ⟨v,w⟩ := repeated width unit pos n _ ok
+  have eq : k * unit.length + j = j + unit.length * k := by rw [Nat.mul_comm, Nat.add_comm]
+  rw [v, w, eq, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt inside,
+      Nat.add_mul_div_left _ _ pos, Nat.div_eq_of_lt inside, Nat.zero_add, Nat.mul_comm unit.length k]
+  simp only [Nat.add_assoc, Nat.add_comm]
+
+theorem suffixFactor (front unit : List α) (n : Nat) :
+    (front ++ unit) ++ copies (((front ++ unit).drop front.length).take unit.length) n =
+      front ++ copies unit (n+1) := by
+  simp [copies, List.append_assoc]
+
+variable {σ : Type} (transition : σ → α → Option σ)
+
+def applyRows (s : σ) : List α → Option σ
+  | [] => some s
+  | r :: rs => (transition s r).bind fun t => applyRows t rs
+
+def applyBlocks (s : σ) (unit : List α) : Nat → Option σ
+  | 0 => some s
+  | n + 1 => (applyRows transition s unit).bind fun t => applyBlocks t unit n
+
+theorem applyAppend (s : σ) (xs ys : List α) :
+    applyRows transition s (xs ++ ys) =
+    (applyRows transition s xs).bind (fun t => applyRows transition t ys) := by
+  induction xs generalizing s with
+  | nil => rfl
+  | cons a xs ih =>
+    simp only [List.cons_append, applyRows]
+    cases transition s a with
+    | none => rfl
+    | some t => exact ih t
+
+theorem applyCopies (s : σ) (unit : List α) (n : Nat) :
+    applyRows transition s (copies unit n) = applyBlocks transition s unit n := by
+  induction n generalizing s with
+  | zero => rfl
+  | succ n ih => simp only [copies, applyAppend, applyBlocks, ih]
+
+theorem commitRead {β : Type} (read : σ → β) (s : σ) (front unit : List α) (n : Nat) :
+    let result := (applyRows transition s front).bind fun t => applyBlocks transition t unit n
+    read (result.getD s) = read ((applyRows transition s (front ++ copies unit n)).getD s) := by
+  simp only [applyAppend, applyCopies]
+
+theorem rollback {β : Type} (read : σ → β) (s t : σ) (front unit tail : List α) (n : Nat)
+    (done : applyRows transition s front = some t)
+    (rejected : applyBlocks transition t unit n = none) :
+    let xs := (front ++ copies unit n) ++ tail
+    applyRows transition s xs = none ∧ read ((applyRows transition s xs).getD s) = read s := by
+  simp [applyAppend, applyCopies, done, rejected]
+
 open Lean
 run_cmd do
-  for n in [``appendLeft, ``appendRight, ``sizes, ``repeated, ``sliced, ``sliceSize, ``repeatBudget] do
+  for n in [``appendLeft, ``appendRight, ``sizes, ``repeated, ``sliced, ``sliceSize, ``repeatBudget, ``commandOffset, ``rebased, ``suffixFactor, ``applyAppend, ``applyCopies, ``commitRead, ``rollback] do
     unless (← getEnv).find? n |>.any (·.isTheorem) do throwError "{n}"
     for ax in ← Lean.collectAxioms n do
       unless [``propext,``Classical.choice,``Quot.sound].contains ax do throwError "{n} {ax}"
