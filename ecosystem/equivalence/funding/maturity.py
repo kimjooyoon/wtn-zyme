@@ -543,6 +543,8 @@ def metrics(reports):
 
 
 def attach(records):
+    import selection
+
     summary, result, pages, reports = verify()
     names = base.META["evidence"]["refs"]
     assert all(names[rid - 1] == key for key, rid in META["evidence"])
@@ -559,7 +561,7 @@ def attach(records):
     for rid, name in enumerate(names[1:], 1):
         records[rid] = [*records[rid], *([10, entry] for entry in extra[name])]
     records[0][0]["maturity"] = summary
-    return {"measure10": metrics(reports)}
+    return {"measure10": metrics(reports), "selected": selection.attach(records, workload, frame)}
 
 
 if __name__ == "__main__":
