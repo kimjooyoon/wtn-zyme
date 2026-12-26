@@ -779,9 +779,10 @@ fn main() {
     assert!(selector.next().is_none());
     let report = match mode {
         Some(tag) if tag == "25" && scope.as_deref() == Some(std::ffi::OsStr::new("1")) => {
-            direct::reorder::route::current(&lab)
+            direct::reorder::route::current(&lab, 25)
         }
         _ if scope.is_some() => panic!(),
+        Some(tag) if tag == "26" => direct::reorder::route::current(&lab, 26),
         None => run(&lab),
         Some(tag) if tag == "18" => direct::reorder::route::verify(&lab, 18),
         Some(tag) if tag == "19" => direct::reorder::route::verify(&lab, 19),

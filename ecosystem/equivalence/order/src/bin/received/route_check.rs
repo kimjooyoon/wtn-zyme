@@ -319,7 +319,7 @@ fn rejects(market: &Market<'_>, seed: &Seed, base: Search<'_>, legacy: &str) -> 
     faults + 1
 }
 
-pub(crate) fn current(lab: &Lab) -> Value {
+pub(crate) fn current(lab: &Lab, version: u8) -> Value {
     assert!(lab.linked.is_none());
     let before = lab.stamp();
     let config: Scenario = serde_json::from_slice(CASES).unwrap();
@@ -334,7 +334,11 @@ pub(crate) fn current(lab: &Lab) -> Value {
         spec: &format,
         cases: config,
     };
-    let mut result = purchase::confirmation::follow::current::verify(&market);
+    let mut result = match version {
+        25 => purchase::confirmation::follow::current::verify(&market),
+        26 => purchase::confirmation::follow::approved::verify(&market),
+        _ => unreachable!(),
+    };
     assert_eq!(before, lab.stamp());
     result["loaded"] = json!([before[0], before[1]]);
     result
