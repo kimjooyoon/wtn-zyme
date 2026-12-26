@@ -1,3 +1,7 @@
+mod fixtures;
+mod verify;
+mod witness;
+
 use serde_json::{Value, from_str, from_value, json};
 use std::io::{self, BufRead};
 use wtn_zyme::{Agent, Fault, flow::Flow};
@@ -39,6 +43,11 @@ fn execute(flow: &Flow, variant: u8, rows: &[Input], ceiling: usize) -> Value {
 
 fn main() {
     let mut agent = Agent::open(None).unwrap();
+    if let Some(index) = std::env::args().nth(1) {
+        let select = (!index.is_empty()).then(|| index.parse().unwrap());
+        println!("{}", verify::check(&mut agent, select));
+        return;
+    }
     for line in io::stdin().lock().lines() {
         let request: Value = from_str(&line.unwrap()).unwrap();
         let result = match request[0].as_u64().unwrap() {
