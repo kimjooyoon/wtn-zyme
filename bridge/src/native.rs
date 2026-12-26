@@ -1,6 +1,7 @@
 mod compact;
 mod feedback;
 mod projection;
+mod publish;
 mod snapshot;
 use crate::{
     R, Revision,
@@ -64,27 +65,33 @@ fn row(doc: &Ledger, evt @ [op, who, arg, _]: Event, extended: bool) -> Receipt 
     ]
 }
 
-fn line(text: &mut String, doc: &Ledger, [op, who, arg, n]: Event) -> Option<()> {
+fn statement(text: &mut String, [op, who, arg, n]: Event) -> Option<()> {
     match op {
         2 => write!(text, "deposit a{who} {n}"),
         3 => write!(text, "grant a{who} {n}"),
         4 => write!(text, "withdraw a{who} {n}"),
         5 => write!(text, "offer c{arg} a{who} {n}"),
         7 => write!(text, "pay a{who} a{arg} {n}"),
-        6 | 8 => {
-            let c = doc.active_claim(&name!("c{arg}"))?;
-            if c.phase != Phase::Offered || !c.by.is_empty() || !c.proof.is_empty() {
-                return None;
-            }
-            match op {
-                6 if c.payer == name!("a{who}").as_str() => write!(text, "cancel c{arg} a{who}"),
-                8 if deals::bond(c.amount) == n => write!(text, "claim c{arg} a{who}"),
-                _ => return None,
-            }
-        }
+        6 => write!(text, "cancel c{arg} a{who}"),
+        8 => write!(text, "claim c{arg} a{who}"),
         _ => return None,
     }
     .ok()
+}
+
+fn line(text: &mut String, doc: &Ledger, event @ [op, who, arg, n]: Event) -> Option<()> {
+    if matches!(op, 6 | 8) {
+        let c = doc.active_claim(&name!("c{arg}"))?;
+        if c.phase != Phase::Offered
+            || !c.by.is_empty()
+            || !c.proof.is_empty()
+            || op == 6 && c.payer != name!("a{who}").as_str()
+            || op == 8 && deals::bond(c.amount) != n
+        {
+            return None;
+        }
+    }
+    statement(text, event)
 }
 
 #[derive(Default)]
@@ -314,8 +321,8 @@ impl Host {
         )
     }
 
-    pub fn execute(&mut self, req: Request) -> R<Reply> {
-        self.scope.authorize(&req)?;
+    pub fn execute(&mut self, req: &Request) -> R<Reply> {
+        self.scope.authorize(req)?;
         let mode = req.mode;
         let writing = req
             .events
@@ -344,17 +351,17 @@ impl Host {
             _ => store(&self.file).suppose("", "").map_err(|_| (10, 0))?,
         };
         drop(guard);
-        let batch = Batch::stage(&mut staged, &req, &self.scope, at)?;
+        let batch = Batch::stage(&mut staged, req, &self.scope, at)?;
         if mode == 1 {
             return Ok(self.response(mode, rev, batch.debit, batch.count, batch.preview));
         }
         if batch.count == 0 {
             let rows = (0..req.events.len())
-                .map(|i| batch.observe(doc, &req, i))
+                .map(|i| batch.observe(doc, req, i))
                 .collect();
             return Ok(self.response(mode, rev, 0, 0, rows));
         }
-        self.finish(&req, batch, staged, &version)
+        self.finish(req, batch, staged, &version)
     }
 
     fn finish(&mut self, req: &Request, batch: Batch, staged: Ledger, version: &str) -> R<Reply> {

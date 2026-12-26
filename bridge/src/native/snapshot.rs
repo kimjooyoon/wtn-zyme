@@ -25,7 +25,10 @@ impl Host {
         }
         self.scope.authorize(req)?;
         let (_guard, _) = self.lock(false)?;
-        let view = if !self.scope.writable() && !req.extended && !req.events.is_empty() {
+        let view = if (!self.scope.writable() || self.reader.is_some())
+            && !req.extended
+            && !req.events.is_empty()
+        {
             let store = self
                 .reader
                 .get_or_insert_with(|| Box::new(projection::store(&self.file)));

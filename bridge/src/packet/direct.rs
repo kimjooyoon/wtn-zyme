@@ -34,65 +34,120 @@ impl<'de, T: Deserialize<'de>, const N: usize> Visitor<'de> for Array<T, N> {
     }
 }
 
-#[derive(Default)]
-struct Matrix {
-    count: usize,
-    width: usize,
-    words: Vec<u64>,
-}
+struct Row<'a>(&'a mut [u64]);
 
-impl<'de> Deserialize<'de> for Matrix {
-    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        d.deserialize_seq(Self::default())
+impl<'de> DeserializeSeed<'de> for Row<'_> {
+    type Value = ();
+
+    fn deserialize<D: Deserializer<'de>>(self, d: D) -> Result<(), D::Error> {
+        d.deserialize_tuple(self.0.len(), self)
     }
 }
 
-impl<'de> Visitor<'de> for Matrix {
-    type Value = Self;
-
-    fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        f.write_str("[[]]")
-    }
-
-    fn visit_seq<A: SeqAccess<'de>>(mut self, mut seq: A) -> Result<Self, A::Error> {
-        while let Some(width) = seq.next_element_seed(&mut self)? {
-            if self.count == MAX_EVENTS || self.count != 0 && self.width != width {
-                return Err(A::Error::custom(25));
-            }
-            self.width = width;
-            self.count += 1;
-        }
-        if self.count == 0 {
-            return Err(A::Error::custom(4));
-        }
-        Ok(self)
-    }
-}
-
-impl<'de> DeserializeSeed<'de> for &mut Matrix {
-    type Value = usize;
-
-    fn deserialize<D: Deserializer<'de>>(self, d: D) -> Result<usize, D::Error> {
-        d.deserialize_seq(self)
-    }
-}
-
-impl<'de> Visitor<'de> for &mut Matrix {
-    type Value = usize;
+impl<'de> Visitor<'de> for Row<'_> {
+    type Value = ();
 
     fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
         f.write_str("[u64]")
     }
 
-    fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<usize, A::Error> {
-        let start = self.words.len();
-        while let Some(word) = seq.next_element::<u64>()? {
-            if self.words.len() - start == 256 || self.words.len() == 1 << 22 {
+    fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<(), A::Error> {
+        for v in self.0 {
+            *v = seq.next_element()?.ok_or_else(|| A::Error::custom(25))?;
+        }
+        Ok(())
+    }
+}
+
+struct Rows<'a, 'p>(usize, &'a mut wtn_zyme::Kernel<'p>);
+
+impl<'de> DeserializeSeed<'de> for Rows<'_, '_> {
+    type Value = R<Vec<Event>>;
+
+    fn deserialize<D: Deserializer<'de>>(self, d: D) -> Result<Self::Value, D::Error> {
+        d.deserialize_seq(self)
+    }
+}
+
+impl<'de> Visitor<'de> for Rows<'_, '_> {
+    type Value = R<Vec<Event>>;
+
+    fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str("[[]]")
+    }
+
+    fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
+        let Rows(width, kernel) = self;
+        let mut words = vec![0; width * 64];
+        let mut events = Vec::<Event>::new();
+        let mut fault = None;
+        let mut count = 0;
+        loop {
+            let mut n = 0;
+            while n != 64
+                && seq
+                    .next_element_seed(Row(&mut words[width * n..width * (n + 1)]))?
+                    .is_some()
+            {
+                n += 1;
+            }
+            if n == 0 {
+                break;
+            }
+            if count + n > MAX_EVENTS {
                 return Err(A::Error::custom(4));
             }
-            self.words.push(word);
+            if fault.is_none() && kernel.check_events(count + n).is_ok() {
+                events.resize(count + n, [0; 4]);
+                if width == 0 {
+                    let value = kernel.apply(&[]).map_err(|e| A::Error::custom(e.0))?;
+                    events[count..].fill(value.try_into().unwrap());
+                } else if let Err((code, i)) =
+                    kernel.batch(&words[..width * n], events[count..].as_flattened_mut())
+                {
+                    fault = Some((code, count + i));
+                }
+            }
+            count += n;
+            if n < 64 {
+                break;
+            }
         }
-        Ok(self.words.len() - start)
+        if count == 0 {
+            return Ok(Err((4, 0)));
+        }
+        Ok(kernel.check_events(count).and(match fault {
+            Some(e) => Err(e),
+            None => Ok(events),
+        }))
+    }
+}
+
+struct Compiled;
+
+impl<'de> Visitor<'de> for Compiled {
+    type Value = R<Request>;
+
+    fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str("[u8,rev,code,rows]")
+    }
+
+    fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
+        let bad = || A::Error::custom(27);
+        let mode = seq.next_element()?.ok_or_else(bad)?;
+        let expected = Some(seq.next_element()?.ok_or_else(bad)?);
+        let code: Code = seq.next_element()?.ok_or_else(bad)?;
+        let plan = compile(&code.0).map_err(|_| bad())?;
+        let mut kernel = plan.kernel().map_err(|_| bad())?;
+        let result = seq
+            .next_element_seed(Rows(plan.arity(), &mut kernel))?
+            .ok_or_else(bad)?;
+        Ok(result.map(|events| Request {
+            mode,
+            expected,
+            extended: false,
+            events,
+        }))
     }
 }
 
@@ -112,20 +167,10 @@ impl Request {
                 {
                     (mode, Some(rev), events.0)
                 } else {
-                    let (mode, rev, code, rows): (u8, Revision, Code, Matrix) =
-                        serde_json::from_slice(bytes).ok()?;
-                    let result = program_words(&code.0, rows.count, |arity| {
-                        if rows.width != arity {
-                            return Err((25, 0));
-                        }
-                        Ok(rows.words)
-                    });
-                    return Some(result.map(|events| Self {
-                        mode,
-                        expected: Some(rev),
-                        extended: false,
-                        events,
-                    }));
+                    let mut decoder = serde_json::Deserializer::from_slice(bytes);
+                    let request = (&mut decoder).deserialize_tuple(4, Compiled).ok()?;
+                    decoder.end().ok()?;
+                    return Some(request);
                 }
             }
             _ => return None,
@@ -162,23 +207,23 @@ mod tests {
         let code = [10, 0, 48, 10, 1, 48, 10, 2, 48, 10, 3, 10, 4, 32, 48];
         for mode in [1, 3] {
             for frame in [
+                json!([mode, rev, code, []]),
                 json!([mode, rev, events]),
                 json!([mode, rev, code, vec![[2, 0, 0, 1, 2]; 2]]),
                 json!([mode, rev, code, [[2, 0, 0, 1, u64::MAX]]]),
                 json!([mode, rev, [129, 48, 130, 48, 128, 48, 128, 48], [[], []]]),
-                json!([mode, rev, code, [[2, 0, 0, 1]]]),
-                json!([mode, rev, [0], [[]]]),
                 json!([mode, rev, [129, 48], [[]]]),
             ] {
                 verify(&serde_json::to_vec(&frame).unwrap(), true);
             }
             for frame in [
+                json!([mode, rev, code, [[2, 0, 0, 1]]]),
+                json!([mode, rev, [0], [[]]]),
                 json!([mode, [0], events]),
                 json!([mode, rev, 8, events]),
                 json!([mode, rev, events, null]),
                 json!([mode, rev, code, [[1, 2], []]]),
                 json!([mode, rev, code, [vec![0; 257]]]),
-                json!([mode, rev, code, []]),
             ] {
                 verify(&serde_json::to_vec(&frame).unwrap(), false);
             }
@@ -198,6 +243,33 @@ mod tests {
             "[41,[]]",
         ] {
             verify(input.as_bytes(), false);
+        }
+    }
+
+    #[test]
+    fn lanes() {
+        let rev = [0; 32];
+        let code = [10, 0, 48, 10, 1, 48, 10, 2, 48, 10, 3, 10, 4, 32, 48];
+        for n in [1, 63, 64, 65, 127, 128, 129, 257] {
+            let mut rows = vec![[2, 3, 0, 1, 2u64]; n];
+            verify(&serde_json::to_vec(&(3, rev, code, &rows)).unwrap(), true);
+            for i in [0, n / 2, n - 1] {
+                rows[i][4] = u64::MAX;
+                let bytes = serde_json::to_vec(&(3, rev, code, &rows)).unwrap();
+                verify(&bytes, true);
+                assert_eq!(Request::direct(&bytes).unwrap().unwrap_err(), (7, i));
+                rows[i][4] = 2;
+            }
+        }
+        let mut rows = vec![vec![2, 3, 0, 1, 2u64]; 129];
+        rows[0][4] = u64::MAX;
+        rows[128].push(5);
+        verify(&serde_json::to_vec(&(3, rev, code, &rows)).unwrap(), false);
+        for code in [vec![128, 48], vec![128, 48, 128, 48, 128, 48, 128, 48]] {
+            verify(
+                &serde_json::to_vec(&(3, rev, code, Vec::<Event>::new())).unwrap(),
+                true,
+            );
         }
     }
 

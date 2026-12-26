@@ -213,6 +213,48 @@ def streaming(root):
             assert ledger(root).read_bytes() == saved
 
 
+def replay(root):
+    base = root / "base"
+    native = root / "native"
+    base.mkdir()
+    native.mkdir()
+    rng = Random(37191)
+    keys = [0, 1, 63, 64, 65, 127, 255, 256, 65535]
+    total = 0
+    with host(base) as run, host(native) as reference:
+        rev = EMPTY
+        for batch in range(32):
+            events = []
+            for j in range(12):
+                a, b = rng.sample(keys, 2)
+                c = batch * 12 + j
+                events.extend([
+                    [3, a, 0, 10**9], [2, a, 0, 10**9], [4, a, 0, 14],
+                    [5, a, c, 120], [1, b, c, 0], [6, b, c, 0], [7, a, b, 121],
+                    [6, a, c, 0], [6, a, c, 0], [5, b, c, 11], [0, b, 0, 0],
+                    [1, a, c, 0], [2, 65536, 0, 1], [9, 0, 0, 0],
+                ])
+            for mode in (1, 3):
+                answer = run([mode, rev, events])
+                assert answer == reference([mode, rev, 8, events])
+                assert answer[0] == mode and answer[5] == 72
+                assert ledger(base).read_bytes() == ledger(native).read_bytes()
+                if mode == 1:
+                    assert answer[1] == rev
+                else:
+                    assert answer[1] != rev and run([mode, rev, events]) == [-1, 19, 0]
+                    rev = answer[1]
+            total += len(events)
+        for directory in (base, native):
+            assert json.loads(wtn(directory, "add", ["season", "deposit alias 11", "pay alias a0 9"])) == {"added": 3}
+        rev = reference([0])[1]
+        tail = [[3, 65535, 0, 1], [0, 0, 0, 0]]
+        answer = run([3, rev, tail])
+        assert answer[0] == 3 and answer == reference([3, rev, 8, tail])
+        assert ledger(base).read_bytes() == ledger(native).read_bytes()
+    return [32, total]
+
+
 def race(root):
     event = [[2, 0, 0, 17]]
     with host(root) as a, host(root) as b:
@@ -355,7 +397,7 @@ def main():
     with TemporaryDirectory() as d:
         root = Path(d)
         report = compare(root, source)
-        for test in (authority, extension, streaming, race, decisions, malformed, filesystem, binary, projected):
+        for test in (authority, extension, streaming, replay, race, decisions, malformed, filesystem, binary, projected):
             directory = root / test.__name__
             directory.mkdir()
             result = test(directory, source) if test in (authority, malformed) else test(directory)

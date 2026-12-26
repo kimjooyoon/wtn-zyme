@@ -1,5 +1,6 @@
 use super::Purse;
 
+#[derive(Clone)]
 enum Page<const N: usize> {
     Empty,
     Short(Box<[[u16; 2]; N]>),
@@ -49,7 +50,7 @@ impl<const N: usize> Page<N> {
     }
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(super) struct Balances<const N: usize>(Vec<Page<N>>);
 impl<const N: usize> Balances<N> {
     pub(super) fn get(&self, who: usize) -> Purse {

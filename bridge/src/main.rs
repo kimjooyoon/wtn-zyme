@@ -29,7 +29,12 @@ fn send(out: &mut impl Write, answer: R<impl serde::Serialize>) -> io::Result<()
 fn respond(host: &mut Host, request: R<Request>, out: &mut impl Write) -> io::Result<()> {
     match request {
         Ok(r) if r.mode == 0 => send(out, host.snapshot(&r)),
-        other => send(out, other.and_then(|r| host.execute(r))),
+        Ok(r) => match host.publish(&r) {
+            Ok(Some(reply)) => send(out, Ok(reply)),
+            Ok(None) => send(out, host.execute(&r)),
+            Err(e) => send(out, Err::<(), _>(e)),
+        },
+        Err(e) => send(out, Err::<(), _>(e)),
     }
 }
 
@@ -88,7 +93,7 @@ fn serve(
                 } else if v[0] == 41 {
                     return host.feedback(&v, None);
                 }
-                let reply = host.execute(Request::parse(v)?)?;
+                let reply = host.execute(&Request::parse(v)?)?;
                 Ok(serde_json::json!(reply))
             });
             send(&mut out, answer)?;

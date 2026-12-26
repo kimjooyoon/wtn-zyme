@@ -1,7 +1,6 @@
 use super::*;
 use std::{
     collections::BTreeMap,
-    fmt::Write as _,
     io::{Read, Write},
 };
 use wtn_zyme::{book::MAX_EVENTS, compile};
@@ -96,21 +95,14 @@ impl Host {
             if total > self.scope.remaining {
                 return Err((18, i));
             }
-            match op {
-                2 => writeln!(statements, "deposit a{a} {q}"),
-                3 => writeln!(statements, "grant a{a} {q}"),
-                4 => writeln!(statements, "withdraw a{a} {q}"),
-                5 => {
-                    if offered.insert(b, a).is_some() {
-                        return Err((27, i));
-                    }
-                    writeln!(statements, "offer c{b} a{a} {q}")
-                }
-                6 if offered.remove(&b) == Some(a) => writeln!(statements, "cancel c{b} a{a}"),
-                7 => writeln!(statements, "pay a{a} a{b} {q}"),
-                _ => return Err((18, i)),
+            if op == 5 && offered.insert(b, a).is_some() {
+                return Err((27, i));
             }
-            .map_err(|_| (11, i))?;
+            if op == 6 && offered.remove(&b) != Some(a) {
+                return Err((18, i));
+            }
+            statement(&mut statements, event).ok_or((11, i))?;
+            statements.push('\n');
         }
         end(&mut input)?;
         let (guard, _) = self.lock(true)?;

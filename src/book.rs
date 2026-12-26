@@ -44,6 +44,7 @@ impl Delta {
         ]
     }
 }
+#[derive(Clone)]
 struct Pages<T, const N: usize>(Vec<Option<Box<[T; N]>>>, Vec<u16>, Vec<T>);
 impl<T: Copy + Default, const N: usize> Pages<T, N> {
     fn empty() -> Self {
@@ -99,7 +100,7 @@ impl<T: Copy + Default, const N: usize> Pages<T, N> {
     }
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct Retired {
     prefix: usize,
     bits: Vec<u64>,
@@ -130,6 +131,7 @@ impl Retired {
         }
     }
 }
+#[derive(Clone)]
 pub struct Book<const N: usize = 64, const COMPACT: bool = false> {
     retired: Retired,
     accounts: Pages<Purse, N>,
