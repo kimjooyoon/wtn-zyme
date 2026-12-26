@@ -36,6 +36,28 @@ case "$1" in
             sh ci/arm.sh bin "$CARGO_TARGET_DIR/release/$exe"
         done
         ;;
+    pins)
+        spec=proof/induction
+        old=$(jq -ser 'map(.source.prior)|unique|select(length==1)|.[0]|select(test("^[a-f0-9]{40}$"))' "$spec/targetascii/scope.json" "$spec/targethistory/scope.json")
+        rev=$(jq -er '.source.wtn|select(test("^[a-f0-9]{40}$"))' "$spec/targethistory/scope.json")
+        if ! git --no-replace-objects cat-file -e "$old^{commit}" 2>/dev/null; then
+            git fetch -q --no-tags --no-write-fetch-head --depth=1 https://github.com/kimjooyoon/wtn-zyme.git "$old"
+        fi
+        test "$(git --no-replace-objects rev-parse --verify "$old^{commit}")" = "$old"
+        if ! test -e ../wtn; then
+            git init -q ../wtn
+            git -C ../wtn fetch -q --no-tags --depth=1 https://github.com/kimjooyoon/wtn.git "$rev"
+        fi
+        test "$(git -C ../wtn --no-replace-objects rev-parse --verify "$rev^{commit}")" = "$rev"
+        stage=$(mktemp -d "${TMPDIR:-/tmp}/zyme-pins.XXXXXXXX")
+        trap 'rm -r "$stage"' EXIT
+        git -C ../wtn --no-replace-objects archive --format=tar --output="$stage/wtn.tar" "$rev"
+        tar -xf "$stage/wtn.tar" -C "$stage"
+        host=$(sh ci/arm.sh target)
+        for m in "$stage/Cargo.toml" "$spec/rewardrestart/Cargo.toml"; do
+            cargo fetch --quiet --locked --target "$host" --manifest-path "$m"
+        done
+        ;;
     deps)
         host=$(sh ci/arm.sh target)
         for m in ../wtn/Cargo.toml ecosystem/equivalence/order/Cargo.toml; do
