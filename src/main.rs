@@ -1,7 +1,8 @@
 mod ledger;
+mod transport;
 use std::{
     io::{self, BufRead, Read, Write},
-    process::ExitCode,
+    process::{Command, ExitCode, Stdio},
 };
 use wtn_zyme::{Fault, LIMIT, compile, frontier};
 fn input(r: impl Read) -> Result<Vec<u8>, Fault> {
@@ -11,38 +12,52 @@ fn input(r: impl Read) -> Result<Vec<u8>, Fault> {
         .map_err(|_| (11, 0))?;
     Ok(v)
 }
+fn verify(query: &str) -> Result<(), Fault> {
+    let mut child = Command::new("z3")
+        .args(["-T:15", "-in"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|_| (34, 0))?;
+    let sent = child
+        .stdin
+        .take()
+        .ok_or((34, 0))?
+        .write_all(query.as_bytes());
+    let result = child.wait_with_output().map_err(|_| (34, 1))?;
+    if sent.is_err() || !result.status.success() || result.stdout != b"unsat\n" {
+        return Err((34, 2));
+    }
+    Ok(())
+}
+
 fn run() -> Result<(), Fault> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     let mut stdin = io::stdin().lock();
     let mut out = io::BufWriter::new(io::stdout().lock());
     let ioerr = |_| (11, 0);
     match args.as_slice() {
-        [mode, rest @ ..] if mode == "x" => return ledger::run(rest, input(stdin)?),
-        [mode] if mode == "r" => {
-            let mut session = wtn_zyme::Session::default();
-            let mut line = Vec::new();
-            loop {
-                line.clear();
-                let n = (&mut stdin)
-                    .take(1 << 24)
-                    .read_until(b'\n', &mut line)
-                    .map_err(ioerr)?;
-                if n == 0 {
-                    break;
-                }
-                if n == 1 << 24 {
-                    return Err((4, n));
-                }
-                let result = serde_json::from_slice(&line)
-                    .map_err(|_| (13, 0))
-                    .and_then(|frame| session.request(&frame));
-                let reply = result.unwrap_or_else(|(e, i)| serde_json::json!([-1, e, i]));
-                serde_json::to_writer(&mut out, &reply).map_err(|_| (11, 0))?;
-                writeln!(out).map_err(ioerr)?;
-                out.flush().map_err(ioerr)?;
-            }
+        [mode, rest @ ..] if mode == "3" => return ledger::run(rest, input(stdin)?),
+        [] => return transport::serve(true, None, stdin, out),
+        [mode, rest @ ..] if matches!(mode.as_str(), "0" | "1") && rest.len() <= 1 => {
+            return transport::serve(mode == "1", rest.first(), stdin, out);
         }
-        [mode] if mode == "p" => {
+        [mode, path] if mode == "2" => return transport::stream(path, stdin, out),
+        [mode] if mode == "11" => {
+            let p = compile(&input(stdin)?)?;
+            out.write_all(p.obligation(&p.wasm()?)?.as_bytes())
+                .map_err(ioerr)?
+        }
+        [mode] if mode == "10" || mode == "12" => {
+            let p = compile(&input(stdin)?)?;
+            let wasm = p.wasm()?;
+            if mode == "12" {
+                verify(&p.obligation(&wasm)?)?;
+            }
+            out.write_all(&wasm).map_err(ioerr)?
+        }
+        [mode] if mode == "4" => {
             let mut data = Vec::new();
             stdin.take(1 << 20).read_to_end(&mut data).map_err(ioerr)?;
             if data.len() == 1 << 20 {
@@ -54,13 +69,13 @@ fn run() -> Result<(), Fault> {
             }
             out.write_all(&bytes).map_err(ioerr)?;
         }
-        [mode] if mode == "g" => {
+        [mode] if mode == "5" => {
             writeln!(out, "{}", compile(&input(stdin)?)?.graph()).map_err(ioerr)?
         }
-        [mode] if mode == "n" => writeln!(out, "{}", frontier(&input(stdin)?)?).map_err(ioerr)?,
-        [mode] if mode == "c" || mode == "s" => {
+        [mode] if mode == "6" => writeln!(out, "{}", frontier(&input(stdin)?)?).map_err(ioerr)?,
+        [mode] if mode == "7" || mode == "8" => {
             let plan = compile(&input(stdin)?)?;
-            if mode == "c" {
+            if mode == "7" {
                 writeln!(out, "{}", plan.artifact()).map_err(ioerr)?
             } else {
                 for q in plan.reads() {
@@ -68,7 +83,7 @@ fn run() -> Result<(), Fault> {
                 }
             }
         }
-        [mode, path] if mode == "e" => {
+        [mode, path] if mode == "9" => {
             let plan = compile(&input(std::fs::File::open(path).map_err(ioerr)?)?)?;
             let mut line = Vec::new();
             let mut seen = false;

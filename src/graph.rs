@@ -6,6 +6,7 @@ pub(super) struct Graph {
     pub(super) roots: Vec<[usize; 3]>,
     labels: Vec<[u8; 2]>,
     effects: u8,
+    pub(super) arity: usize,
 }
 
 fn roles(tag: usize) -> &'static [u8] {
@@ -30,10 +31,15 @@ impl Graph {
         let mut labels: Vec<[u8; 2]> = Vec::with_capacity(code.len() + roots.len());
         let mut used = vec![false; code.len()];
         let mut query = 0;
+        let mut arity = 0;
         for (id, &Op(op, a, b)) in code.iter().enumerate() {
             let bad = (23, id);
             let label = match op {
                 1 if b == 0 => [1, 0],
+                10 if a <= 255 && b == 0 => {
+                    arity = arity.max(a as usize + 1);
+                    [1, 0]
+                }
                 16..=18 if a == query as u64 && b == 0 => {
                     let q = reads.get(query).ok_or(bad)?;
                     if !match op {
@@ -46,17 +52,19 @@ impl Graph {
                     query += 1;
                     [1, 1]
                 }
-                32..=35 => {
+                32..=46 => {
+                    let [l, r, t] = crate::signature(op).ok_or(bad)?;
                     let mut effect = 0;
-                    for index in [a, b] {
+                    for (index, expected) in [(a, l), (b, r)] {
                         let i = usize::try_from(index).map_err(|_| bad)?;
-                        let &[1, e] = labels.get(i).ok_or(bad)? else {
+                        let &[ty, e] = labels.get(i).ok_or(bad)?;
+                        if ty != expected {
                             return Err(bad);
-                        };
+                        }
                         used[i] = true;
                         effect |= e;
                     }
-                    [if op == 35 { 4 } else { 1 }, effect]
+                    [t, effect]
                 }
                 _ => return Err(bad),
             };
@@ -66,19 +74,9 @@ impl Graph {
         let mut effects = 0;
         for (k, &[tag, i, p]) in roots.iter().enumerate() {
             let bad = (23, code.len() + k);
-            let mut label = match tag {
-                0 => [1, 0],
-                1 | 3 => [3, 2],
-                2 => [6, 64],
-                4 => [7, 4],
-                5 => [7, 8],
-                6 => [7, 55],
-                7 => [3, 18],
-                8 => [9, 130],
-                _ => return Err(bad),
-            };
+            let mut label = sink(tag).ok_or(bad)?;
             if tag != 2 {
-                if i >= code.len() || labels[i][0] != if tag == 1 { 4 } else { 1 } {
+                if i >= code.len() || labels[i][0] != if matches!(tag, 1 | 9) { 4 } else { 1 } {
                     return Err(bad);
                 }
                 label[1] |= labels[i][1];
@@ -86,7 +84,7 @@ impl Graph {
             } else if i != 0 {
                 return Err(bad);
             }
-            if p != if tag == 0 { 0 } else { cursor } {
+            if p != if matches!(tag, 0 | 9) { 0 } else { cursor } {
                 return Err(bad);
             }
             for &role in roles(tag) {
@@ -115,6 +113,7 @@ impl Graph {
             roots,
             labels,
             effects,
+            arity,
         })
     }
     pub(super) fn effects(&self) -> u8 {
@@ -134,7 +133,7 @@ impl Graph {
         for (id, &Op(op, a, b)) in self.code.iter().enumerate() {
             let [ty, e] = self.labels[id];
             let (imm, edges) = match op {
-                1 => (a, json!([])),
+                1 | 10 => (a, json!([])),
                 16..=18 => (0, json!([a])),
                 _ => (0, json!([base + a as usize, base + b as usize])),
             };
@@ -159,6 +158,21 @@ impl Graph {
             (start..nodes.len()).collect::<Vec<_>>()
         ])
     }
+}
+
+pub(super) fn sink(tag: usize) -> Option<[u8; 2]> {
+    Some(match tag {
+        0 => [1, 0],
+        1 | 3 => [3, 2],
+        2 => [6, 64],
+        4 => [7, 4],
+        5 => [7, 8],
+        6 => [7, 55],
+        7 => [3, 18],
+        8 => [9, 130],
+        9 => [4, 0],
+        _ => return None,
+    })
 }
 
 #[cfg(test)]

@@ -1,0 +1,41 @@
+{
+ "v":1,
+ "protocol":4,
+ "entry":["sh","proof/check.sh"],
+ "toolchain":"leanprover/lean4:v4.34.1",
+ "requires":["sh","lean","python3"],
+ "binary":{"env":"ZYME","default":"target/release/wtn-zyme","build":["cargo","build","--quiet","--release","--locked","--bin","wtn-zyme"],"argv":["0"]},
+ "subset":{
+  "job":[1,0,[],"nodes"],
+  "nodes_max":2048,
+  "types":[1,4],
+  "literals":"u64",
+  "slots":"u8",
+  "binary_ops":[32,33,34,35,36,37,38,39,40,41,42,43,44,45,46],
+  "stack_ops":[4,6,11],
+  "root_ops":[48,54],
+  "root_tags":[0,9],
+  "reads":[],
+  "effects":0
+ },
+ "kernel":{
+  "allowed_axioms":["propext","Classical.choice","Quot.sound"],
+  "theorems":{
+   "Zyme.compile_correct":["all_node_lists","all_algebras","dag_to_stack","register_cleanup","ordered_outputs","failure"],
+   "Zyme.assemble_sound":["nodes<=2048","bytes<=10*nodes","decode_encode","all_inputs","strict_eval"],
+   "Zyme.check_sound":["accepted_packet","used_nodes","arity","typed_dag_export","ordered_sinks","all_inputs","job=stack=registers"]
+  },
+  "inputs":"UInt8->UInt64",
+  "result":"Option(List(Ty*UInt64))",
+  "packet":["job[3]","src","arity","artifact[2]","artifact[3]","dag[2]","dag[3]"],
+  "instances":{"positive":"Zyme.Preserves","negative":"Zyme.check=none","reduction":"decide +kernel","storage":"target/proof.*/Instances.lean","retain":false}
+ },
+ "differential":{
+  "generators":["src/link.rs","proof/Encoding.lean"],
+  "consumer":"src/lib.rs",
+  "frames":[19,4,12,0,9,1],
+  "observed":["compiled_bytes","artifact","typed_dag","arity","ordered_tagged_values","kernel_words","fault_code","fault_register","fault_row"],
+  "cases":["u64_boundaries","folding","sharing","duplicate_nodes","sparse_slots","multiple_roots","reordering","mutations"]
+ },
+ "unproved":["rust_source_refinement","compiler_acceptance_completeness","resource_limits_rust","fault_positions","json_transport","module_linking","effects","wasm","host"]
+}

@@ -1,1 +1,20 @@
-{"v":3,"id":"wtn-zyme","aud":["agent"],"spec":"abi.json","build":["cargo","build","--release","--locked"],"bin":"target/release/wtn-zyme","seed":"fixtures/gate.z","verify":[["cargo","test","--locked"],["sh","tests/wtn.sh","$WTN"],["sh","tests/write.sh","$WTN"]],"perf":{"argv":["cargo","run","--release","--locked","--example","bench"],"out":["iterations","compile_ns_mean","eval_ns_mean"],"exclude":["io","wtn"]},"session":{"argv":["target/release/wtn-zyme","r"],"seed":"fixtures/capture.z","trace":"fixtures/session.jsonl"},"requires":["cargo","jq","od","sh","wtn"],"write":{"spec":"abi.json#/executor","seed":"fixtures/goal.z","test":["sh","tests/write.sh","$WTN"]},"graph":["target/release/wtn-zyme","g"],"evidence":"checks.json"}
+{
+ "v":4,
+ "aud":[0],
+ "argv":["target/release/wtn-zyme"],
+ "tx":"0100000090",
+ "rx":[255,4,"protocol.json"],
+ "abi":[8],
+ "build":["cargo","build","--release","--locked"],
+ "verify":[["cargo","test","--locked"],["sh","tests/wtn.sh","$WTN"],["sh","tests/write.sh","$WTN"],["python3","-B","tests/transfer.py","$ZYME","$WTN"],["sh","proof/check.sh"],["sh","verification/check.sh"],["sh","ecosystem/check.sh"],["python3","-B","ci/check.py",1]],
+ "std":"std.json",
+ "evidence":"checks.json",
+ "perf":[["python3","-B","ci/check.py",2]],
+ "ecosystem":[28],
+ "hash":"sha256",
+ "bindings":"bindings/zyme.py",
+ "proof":"proof/scope.json",
+ "ci":"protocol.json#/actions",
+ "replay":[31,"ci/2.json"],
+ "compatibility":{"v":4,"legacy_argv":false}
+}

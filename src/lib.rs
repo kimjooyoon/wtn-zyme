@@ -140,6 +140,16 @@ impl Builder {
                         self.expand(&q, depth + 1, at)?;
                     }
                 }
+                10 => {
+                    let slot = take(1)?[0];
+                    let i = self.node(Op(10, slot as u64, 0));
+                    self.stack.push(N(i));
+                }
+                11 => {
+                    let depth = u16::from_le_bytes(take(2)?.try_into().unwrap()) as usize;
+                    let i = self.stack.len().checked_sub(depth + 1).ok_or((2, at))?;
+                    self.stack.push(self.stack[i].clone());
+                }
                 16..=18 => {
                     let line = match op {
                         16 => format!("balance {}", pop!(S)),
@@ -156,17 +166,22 @@ impl Builder {
                     let i = self.node(Op(op, k as u64, 0));
                     self.stack.push(N(i))
                 }
-                32..=35 => {
-                    let b = pop!(N);
-                    let a = pop!(N);
+                32..=46 => {
+                    let [l, r, t] = signature(op).ok_or((0, at))?;
+                    let b = if r == 4 { pop!(B) } else { pop!(N) };
+                    let a = if l == 4 { pop!(B) } else { pop!(N) };
                     if let (Op(1, x, _), Op(1, y, _)) = (self.code[a], self.code[b])
-                        && op != 35
+                        && t == 1
                     {
                         self.lit(calc(op, x, y).ok_or((7, at))?)
                     } else {
                         let i = self.node(Op(op, a as u64, b as u64));
-                        self.stack.push(if op == 35 { B(i) } else { N(i) })
+                        self.stack.push(if t == 4 { B(i) } else { N(i) })
                     }
+                }
+                54 => {
+                    let i = pop!(B);
+                    self.outputs.push([9, i, 0])
                 }
                 48 => {
                     let i = pop!(N);
@@ -231,12 +246,33 @@ impl Builder {
         Ok(())
     }
 }
+fn signature(op: u8) -> Option<[u8; 3]> {
+    match op {
+        32..=34 | 36..=39 | 43 | 44 => Some([1, 1, 1]),
+        35 | 40 => Some([1, 1, 4]),
+        41 | 42 | 46 => Some([4, 4, 4]),
+        45 => Some([4, 1, 1]),
+        _ => None,
+    }
+}
+#[inline]
 fn calc(op: u8, x: u64, y: u64) -> Option<u64> {
     match op {
         32 => x.checked_add(y),
         33 => x.checked_sub(y),
         34 => x.checked_mul(y),
         35 => Some((x >= y) as u64),
+        36 => Some(x.min(y)),
+        37 => Some(x.max(y)),
+        38 => x.checked_div(y),
+        39 => x.checked_rem(y),
+        40 => Some((x == y) as u64),
+        41 => Some(x & y),
+        42 => Some(x | y),
+        43 => Some(x.saturating_sub(y)),
+        44 => Some(x.abs_diff(y)),
+        45 => Some(if x == 1 { y } else { 0 }),
+        46 => Some(x ^ y),
         _ => None,
     }
 }
@@ -279,7 +315,7 @@ fn build(src: &[u8], fuel: &mut usize) -> R<Plan> {
                 reads.push(std::mem::take(&mut b.reads[a as usize]));
                 Op(op, reads.len() as u64 - 1, 0)
             }
-            32..=35 => Op(op, remap[a as usize] as u64, remap[c as usize] as u64),
+            32..=46 => Op(op, remap[a as usize] as u64, remap[c as usize] as u64),
             _ => Op(op, a, c),
         });
     }
@@ -302,12 +338,20 @@ impl Plan {
     pub fn graph(&self) -> Value {
         self.graph.export(&self.reads, &self.pool)
     }
+    pub fn arity(&self) -> usize {
+        self.graph.arity
+    }
     pub fn effects(&self) -> u8 {
         self.graph.effects()
     }
     pub fn artifact(&self) -> Value {
         json!([
-            if self.graph.roots.iter().any(|s| s[0] >= 4) {
+            if self.arity() > 0
+                || self.graph.roots.iter().any(|s| s[0] == 9)
+                || self.graph.code.iter().any(|op| op.0 > 35)
+            {
+                4
+            } else if self.graph.roots.iter().any(|s| s[0] >= 4) {
                 3
             } else if self.graph.roots.iter().any(|s| s[0] == 3) {
                 2
@@ -326,17 +370,25 @@ impl Plan {
         ])
     }
     pub fn eval(&self, answers: &[Value]) -> R<Vec<Value>> {
-        self.evaluate(answers).map(|(out, _)| out)
+        self.eval_with(&[], answers)
     }
-    fn evaluate(&self, answers: &[Value]) -> R<(Vec<Value>, Vec<u64>)> {
+    pub fn eval_with(&self, inputs: &[u64], answers: &[Value]) -> R<Vec<Value>> {
+        self.evaluate(inputs, answers).map(|(out, _)| out)
+    }
+    fn compute(&self, inputs: &[u64], answers: &[Value], regs: &mut Vec<u64>) -> R<()> {
+        if inputs.len() != self.arity() {
+            return Err((25, inputs.len()));
+        }
+
         if answers.len() != self.reads.len() {
             return Err((9, answers.len()));
         }
-        let mut regs = Vec::with_capacity(self.graph.code.len());
+        regs.clear();
         for &Op(op, a, b) in &self.graph.code {
             let k = a as usize;
             let x = match op {
                 1 => a,
+                10 => inputs[k],
                 16..=18 => {
                     let v = &answers[k];
                     if v.get("error").is_some() {
@@ -356,12 +408,34 @@ impl Plan {
             };
             regs.push(x)
         }
+        Ok(())
+    }
+    fn evaluate(&self, inputs: &[u64], answers: &[Value]) -> R<(Vec<Value>, Vec<u64>)> {
+        let mut regs = Vec::with_capacity(self.graph.code.len());
+        self.compute(inputs, answers, &mut regs)?;
+        Ok((self.finish(&regs)?, regs))
+    }
+    fn trace(&self, inputs: &[u64], answers: &[Value]) -> Value {
+        let mut regs = Vec::with_capacity(self.graph.code.len());
+        let result = match self
+            .compute(inputs, answers, &mut regs)
+            .and_then(|()| self.finish(&regs))
+        {
+            Ok(out) => json!([1, out]),
+            Err((e, i)) => json!([-1, e, i]),
+        };
+        json!([34, self.graph(), regs, result])
+    }
+    fn finish(&self, regs: &[u64]) -> R<Vec<Value>> {
         let mut fuel = 1 << 20;
         let out = self
             .graph
             .roots
             .iter()
             .map(|&[tag, i, p]| {
+                if tag == 9 {
+                    return Ok(json!([5, regs[i] != 0]));
+                }
                 if tag == 8 {
                     build(&self.pool[p], &mut fuel)?;
                     return Ok(json!([4, regs[i], self.pool[p]]));
@@ -417,9 +491,11 @@ impl Plan {
                 }
             })
             .collect::<R<Vec<_>>>()?;
-        Ok((out, regs))
+        Ok(out)
     }
 }
+mod kernel;
+pub use kernel::Kernel;
 pub fn frontier(src: &[u8]) -> R<Value> {
     if src.len() > LIMIT {
         return Err((4, LIMIT));
@@ -436,9 +512,9 @@ pub fn frontier(src: &[u8]) -> R<Value> {
             B(_) => 4,
         })
         .collect();
-    let mut ops = vec![1, 2, 3, 18, 128];
+    let mut ops = vec![1, 2, 3, 10, 18, 128];
     if !tags.is_empty() {
-        ops.extend([4, 6]);
+        ops.extend([4, 6, 11]);
     }
     if tags.len() >= 2 {
         ops.push(5);
@@ -449,8 +525,15 @@ pub fn frontier(src: &[u8]) -> R<Value> {
     if tags.ends_with(&[1]) {
         ops.push(48);
     }
-    if tags.ends_with(&[1, 1]) {
-        ops.extend(32..=35);
+    if tags.ends_with(&[4]) {
+        ops.push(54);
+    }
+    for op in 32..=46 {
+        if let Some([a, b, _]) = signature(op)
+            && tags.ends_with(&[a, b])
+        {
+            ops.push(op)
+        }
     }
     if tags.ends_with(&[3]) {
         ops.extend([7, 50]);
@@ -503,3 +586,17 @@ pub fn improve(target: u64, policy: &[u8]) -> R<(Vec<u8>, u64, usize)> {
     let c = tune(target, policy, &mut (1 << 20))?;
     Ok((c.src, c.score, c.trials))
 }
+
+mod agent;
+mod library;
+mod link;
+pub use agent::Agent;
+
+mod synthesis;
+
+mod wasm;
+
+mod actions;
+mod equivalence;
+
+mod trace;

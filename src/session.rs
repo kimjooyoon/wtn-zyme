@@ -10,7 +10,7 @@ pub struct Session {
     children: Vec<Option<Vec<u8>>>,
 }
 
-fn bytes(v: &Value) -> R<Vec<u8>> {
+pub(super) fn bytes(v: &Value) -> R<Vec<u8>> {
     let a = v.as_array().ok_or((13, 0))?;
     if a.len() > crate::LIMIT {
         return Err((4, crate::LIMIT));
@@ -21,13 +21,16 @@ fn bytes(v: &Value) -> R<Vec<u8>> {
         .collect()
 }
 impl Session {
-    fn load(&mut self, src: &[u8]) -> R<Value> {
+    pub(super) fn load(&mut self, src: &[u8]) -> R<Value> {
         let plan = compile(src)?;
         self.epoch = self.epoch.checked_add(1).ok_or((4, 0))?;
         self.children.clear();
         self.registers = None;
         self.users = None;
-        let result = json!([0, self.epoch, plan.reads()]);
+        let mut result = json!([0, self.epoch, plan.reads()]);
+        if plan.arity() > 0 {
+            result.as_array_mut().unwrap().push(plan.arity().into());
+        }
         self.plan = Some(plan);
         Ok(result)
     }
@@ -35,8 +38,79 @@ impl Session {
         let args = frame.as_array().ok_or((12, 0))?;
         match args.as_slice() {
             [op, src] if op == 0 => self.load(&bytes(src)?),
+            [op, src] if op == 26 => {
+                let plan = compile(&bytes(src)?)?;
+                let wasm = plan.wasm()?;
+                if wasm.len() > 1 << 20 {
+                    return Err((4, wasm.len()));
+                }
+                Ok(json!([
+                    26,
+                    wasm,
+                    plan.arity(),
+                    plan.reads(),
+                    plan.graph
+                        .roots
+                        .iter()
+                        .map(|r| if r[0] == 9 { 4 } else { 1 })
+                        .collect::<Vec<_>>()
+                ]))
+            }
+            [op, src] if op == 12 => Ok(json!([12, compile(&bytes(src)?)?.artifact()])),
             [op, src] if op == 4 => Ok(json!([4, compile(&bytes(src)?)?.graph()])),
             [op, src] if op == 3 => Ok(json!([3, frontier(&bytes(src)?)?])),
+            [op, epoch, rows] if op == 9 => {
+                if epoch.as_u64() != Some(self.epoch) {
+                    return Err((14, 0));
+                }
+                let p = self.plan.as_ref().ok_or((14, 0))?;
+                let mut k = p.kernel()?;
+                let rows = rows.as_array().ok_or((25, 0))?;
+                if rows.len().saturating_mul(p.graph.code.len() + k.width()) > 1 << 20
+                    || rows.len() > 65536
+                    || rows.len() * k.width() > 262144
+                {
+                    return Err((4, rows.len()));
+                }
+                let mut out = Vec::with_capacity(rows.len());
+                let n = p.arity();
+                let m = k.width();
+                let mut args = Vec::with_capacity(n * rows.len().min(64));
+                let mut values = vec![0; m * rows.len().min(64)];
+                for (block, group) in rows.chunks(64).enumerate() {
+                    args.clear();
+                    let base = block * 64;
+                    let mut valid = 0;
+                    for row in group {
+                        let Some(a) = row.as_array().filter(|a| a.len() == n) else {
+                            break;
+                        };
+                        args.extend(a.iter().filter_map(Value::as_u64));
+                        if args.len() != (valid + 1) * n {
+                            break;
+                        }
+                        valid += 1;
+                    }
+                    if valid > 0 {
+                        if n == 0 {
+                            let result = json!(k.apply(&[]).map_err(|(e, _)| (e, base))?);
+                            out.resize(out.len() + valid, result);
+                        } else {
+                            k.batch(&args[..valid * n], &mut values[..valid * m])
+                                .map_err(|(e, j)| (e, base + j))?;
+                            out.extend(values[..valid * m].chunks_exact(m).map(|row| json!(row)));
+                        }
+                    }
+                    if valid != group.len() {
+                        return Err((25, base + valid));
+                    }
+                }
+                Ok(Value::Array(vec![
+                    9.into(),
+                    self.epoch.into(),
+                    Value::Array(out),
+                ]))
+            }
             [op, epoch, id] if op == 5 => self.change(epoch, id, None),
             [op, epoch, id, value, budget] if op == 6 => {
                 self.change(epoch, id, Some((value, budget)))
@@ -46,13 +120,21 @@ impl Session {
                 self.epoch,
                 self.plan.as_ref().ok_or((14, 0))?.graph()
             ])),
-            [op, epoch, arg] if op == 1 || op == 2 => {
+            [op, _] if op == 7 => Err((14, 0)),
+            [op, epoch, arg, rest @ ..]
+                if (op == 1 && rest.len() <= 1) || (op == 2 && rest.is_empty()) =>
+            {
                 if epoch.as_u64() != Some(self.epoch) {
                     return Err((14, 0));
                 }
                 let plan = self.plan.as_ref().ok_or((14, 0))?;
                 if op == 1 {
-                    let (outputs, registers) = plan.evaluate(arg.as_array().ok_or((9, 0))?)?;
+                    let inputs = match rest.first() {
+                        Some(v) => numbers(v, plan.arity())?,
+                        None => vec![],
+                    };
+                    let (outputs, registers) =
+                        plan.evaluate(&inputs, arg.as_array().ok_or((9, 0))?)?;
                     let children = outputs
                         .iter()
                         .map(|v| {
@@ -177,4 +259,15 @@ impl Session {
         self.children.clear();
         Ok(json!([6, self.epoch, affected.len(), delta]))
     }
+}
+
+pub(super) fn numbers(v: &Value, n: usize) -> R<Vec<u64>> {
+    let a = v.as_array().ok_or((25, 0))?;
+    if a.len() != n {
+        return Err((25, a.len()));
+    }
+    a.iter()
+        .enumerate()
+        .map(|(i, x)| x.as_u64().ok_or((25, i)))
+        .collect()
 }

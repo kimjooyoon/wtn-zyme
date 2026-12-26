@@ -8,20 +8,24 @@ use std::{
 use wtn_zyme::{Fault, compile, improve};
 type R<T> = Result<T, Fault>;
 
+#[derive(Clone, Copy)]
+enum Grant<'a> {
+    Deposit,
+    Offer(&'a str),
+}
 struct Host<'a> {
     bin: &'a str,
     dir: PathBuf,
     who: &'a str,
-    scope: &'a str,
+    scope: Grant<'a>,
     limit: u64,
     step: u64,
 }
 impl Host<'_> {
     fn authorize(&self, plan: &wtn_zyme::Plan, round: usize) -> R<()> {
         let grant = match self.scope {
-            "deposit" => 4,
-            s if s.starts_with("offer:") && s.len() > 6 => 8,
-            _ => return Err((18, round)),
+            Grant::Deposit => 4,
+            Grant::Offer(_) => 8,
         };
         if plan.effects() & (4 | 8) & !grant != 0 {
             return Err((18, round));
@@ -83,21 +87,17 @@ impl Host<'_> {
         {
             return Err((18, round));
         }
-        let (line, expected) = if action[1] == 64 && self.scope == "deposit" {
+        let (line, expected) = if action[1] == 64 && matches!(self.scope, Grant::Deposit) {
             (
                 format!("deposit {} {amount}", self.who),
                 before.checked_add(amount),
             )
         } else if action[1] == 65
-            && self.scope.strip_prefix("offer:") == action[4].as_str()
-            && action[4].is_string()
+            && let Grant::Offer(id) = self.scope
+            && action[4] == id
         {
             (
-                format!(
-                    "offer {} {} {amount}",
-                    action[4].as_str().unwrap(),
-                    self.who
-                ),
+                format!("offer {id} {} {amount}", self.who),
                 before.checked_sub(amount),
             )
         } else {
@@ -138,7 +138,15 @@ fn number(s: &str) -> R<u64> {
     s.parse::<u64>().ok().filter(|n| *n > 0).ok_or((12, 0))
 }
 pub fn run(args: &[String], mut src: Vec<u8>) -> R<()> {
-    let [bin, dir, who, scope, total, step, rounds, id] = args else {
+    let [bin, dir, who, kind, rest @ ..] = args else {
+        return Err((12, 0));
+    };
+    let (scope, tail) = match (kind.as_str(), rest) {
+        ("64", tail) => (Grant::Deposit, tail),
+        ("65", [claim, tail @ ..]) if !claim.is_empty() => (Grant::Offer(claim), tail),
+        _ => return Err((12, 0)),
+    };
+    let [total, step, rounds, id] = tail else {
         return Err((12, 0));
     };
     let rounds = number(rounds)?;
@@ -163,6 +171,9 @@ pub fn run(args: &[String], mut src: Vec<u8>) -> R<()> {
         step: number(step)?,
     };
     let mut plan = compile(&src)?;
+    if plan.arity() != 0 {
+        return Err((25, 0));
+    }
     let state = host.dir.join(".zyme");
     fs::create_dir_all(&state).map_err(|_| (11, 0))?;
     let lock = File::options()
@@ -226,7 +237,7 @@ pub fn run(args: &[String], mut src: Vec<u8>) -> R<()> {
                 let after = host.commit(v, before, &mut log, round)?;
                 return record(&mut log, json!([5, round, after]));
             }
-            if scope != "deposit" {
+            if !matches!(scope, Grant::Deposit) {
                 return Err((18, round));
             }
             let target = v[3].as_u64().ok_or((18, round))?;

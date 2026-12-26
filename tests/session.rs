@@ -85,7 +85,7 @@ fn stream_recovers_after_bad_frames() {
         process::{Command, Stdio},
     };
     let mut child = Command::new(env!("CARGO_BIN_EXE_wtn-zyme"))
-        .arg("r")
+        .arg("0")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()

@@ -1,0 +1,92 @@
+use serde_json::{Value, json};
+use wtn_zyme::Agent;
+
+#[test]
+fn workflows_are_compiled() {
+    let mut a = Agent::open(None).unwrap();
+    let job = serde_json::from_str::<Value>(include_str!("../ci/0.json")).unwrap();
+    let src = &a.request(&json!([19, job])).unwrap()[1];
+    let full = a.request(&json!([30, src, [1, 25]])).unwrap();
+    let quick = a.request(&json!([30, src, [0, 99]])).unwrap();
+    assert_eq!(
+        full[3],
+        serde_json::from_str::<Value>(include_str!("../.github/workflows/0.yml")).unwrap()
+    );
+    assert_ne!(full[2], quick[2]);
+    assert_eq!(quick[1][0][2], 45);
+    assert_eq!(full[1][2][1], json!([0]));
+    assert_eq!(full[3]["permissions"], json!({"contents":"read"}));
+    assert_eq!(a.request(&json!([30, [128, 48], []])), Err((26, 0)));
+    for steps in [
+        vec![1, 0, 0, 11],
+        vec![1, 0, 0, 127],
+        vec![1, 0, 0, 0],
+        vec![1, 1, 0],
+        vec![1, 0, 2],
+        vec![46, 0, 0],
+        vec![1, 0, 0, 3, 13, 1],
+    ] {
+        let bytes = steps
+            .into_iter()
+            .flat_map(|v| [v + 128, 48])
+            .collect::<Vec<_>>();
+        let job = json!([
+            1,
+            2,
+            [],
+            [[1, 1], [1, 0], [35, 0, 1], [3, bytes], [49, 2, 3, 3]]
+        ]);
+        let src = &a.request(&json!([19, job])).unwrap()[1];
+        assert_eq!(a.request(&json!([30, src, []])), Err((35, 0)));
+    }
+}
+
+#[test]
+fn evidence_has_bounded_isolated_replay() {
+    let mut a = Agent::open(None).unwrap();
+    let script: Value = serde_json::from_str(include_str!("../ci/2.json")).unwrap();
+    let reply = a.request(&json!([31, script])).unwrap();
+    let rows = &reply[2];
+    assert_eq!(rows[0][4][1][0][2], json!([0, [0, 8]]));
+    assert_eq!(rows[0][4][1][1][2], json!(null));
+    assert_eq!(rows[6][4], json!([9, 1, [[5], [0], [9], [7]]]));
+    assert_eq!(rows[7][4][2], json!([13, 17, 17]));
+    assert_eq!(rows[9][4][3], json!([-1, 7, 2]));
+    assert_eq!(a.request(&json!([25])).unwrap(), json!([25, 16]));
+    assert_eq!(a.request(&json!([7, 1])), Err((14, 0)));
+    assert_eq!(
+        a.request(&json!([32, script, reply[1]])).unwrap(),
+        json!([32, reply[1], 10])
+    );
+    assert_eq!(a.request(&json!([32, script, "x"])), Err((31, 0)));
+    for bad in [
+        json!([[31, []]]),
+        json!([[32, [], ""]]),
+        json!([[0,{"0":[0]}]]),
+        json!([[0,{"0":[]} ]]),
+    ] {
+        assert_eq!(a.request(&json!([31, bad])), Err((36, 0)));
+    }
+    let lost = a
+        .request(&json!([33, [[[0, 1], 3], [[1, 0], 2]], [], [32, 41], 5]))
+        .unwrap();
+    assert_eq!(lost[2], json!([-1, 32, 5]));
+    for counters in lost[1].as_array().unwrap() {
+        let items = counters.as_array().unwrap();
+        assert_eq!(
+            items[0],
+            items[1..].iter().map(|v| v.as_u64().unwrap()).sum::<u64>()
+        );
+    }
+    let exhausted = a
+        .request(&json!([
+            35,
+            [[[0, 3], 3], [[4, 0], 4]],
+            [[[3, 5], 5]],
+            [],
+            [32, 37],
+            3
+        ]))
+        .unwrap();
+    assert_eq!(exhausted[2], json!([-1, 32, 3]));
+}

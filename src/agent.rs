@@ -1,0 +1,248 @@
+use crate::{
+    R, Session,
+    library::{Bank, hash},
+};
+use serde_json::{Value, json};
+use std::{
+    fs::{self, File},
+    io::{Read, Write},
+    path::{Path, PathBuf},
+};
+
+struct Store {
+    dir: PathBuf,
+    revision: String,
+}
+fn snapshot(dir: &Path) -> R<Value> {
+    let file = match File::open(dir.join("0")) {
+        Ok(f) => f,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(json!([])),
+        _ => return Err((11, 0)),
+    };
+    let mut data = vec![];
+    file.take(1 << 23)
+        .read_to_end(&mut data)
+        .map_err(|_| (11, 0))?;
+    if data.len() >= 1 << 23 {
+        return Err((4, 0));
+    }
+    serde_json::from_slice(&data).map_err(|_| (31, 0))
+}
+impl Store {
+    fn save(&mut self, bank: &Bank) -> R<()> {
+        let dir = &self.dir;
+        fs::create_dir_all(dir).map_err(|_| (11, 0))?;
+        let lock = File::options()
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(dir.join("1"))
+            .map_err(|_| (11, 0))?;
+        lock.try_lock().map_err(|_| (19, 0))?;
+        if hash(&snapshot(dir)?) != self.revision {
+            return Err((19, 0));
+        }
+        let data = bank.snapshot();
+        let tmp = dir.join(format!("2.{}", std::process::id()));
+        let mut f = File::create_new(&tmp).map_err(|_| (11, 0))?;
+        if f.write_all(&serde_json::to_vec(&data).unwrap())
+            .and_then(|_| f.sync_all())
+            .and_then(|_| fs::rename(&tmp, dir.join("0")))
+            .is_err()
+        {
+            let _ = fs::remove_file(tmp);
+            return Err((11, 0));
+        }
+        self.revision = hash(&data);
+        Ok(())
+    }
+}
+pub struct Agent {
+    session: Session,
+    bank: Bank,
+    store: Option<Store>,
+}
+impl Agent {
+    pub fn open(dir: Option<&Path>) -> R<Self> {
+        let mut bank = Bank::standard()?;
+        let store = if let Some(dir) = dir {
+            let data = snapshot(dir)?;
+            bank.restore(&data)?;
+            if data != bank.snapshot() {
+                return Err((31, 0));
+            }
+            Some(Store {
+                dir: dir.into(),
+                revision: hash(&data),
+            })
+        } else {
+            None
+        };
+        Ok(Self {
+            bank,
+            store,
+            session: Session::default(),
+        })
+    }
+    fn commit(&mut self, next: Bank) -> R<()> {
+        if let Some(store) = &mut self.store {
+            store.save(&next)?
+        }
+        self.bank = next;
+        Ok(())
+    }
+    pub fn request(&mut self, frame: &Value) -> R<Value> {
+        let a = frame.as_array().ok_or((12, 0))?;
+        match a.as_slice() {
+            [] => Ok(json!([
+                255,
+                4,
+                serde_json::from_str::<Value>(include_str!("../protocol.json")).unwrap()
+            ])),
+            [op] if op == 8 => Ok(json!([
+                8,
+                serde_json::from_str::<Value>(include_str!("../abi.json")).unwrap()
+            ])),
+            [op] if op == 10 => {
+                let rows: Vec<_> = (1..=66)
+                    .filter_map(|n| {
+                        crate::link::ports(n)
+                            .map(|(args, out)| json!([n, args, out, crate::link::bits(n)]))
+                    })
+                    .collect();
+                Ok(json!([10, rows]))
+            }
+            [op, job] if op == 11 => self.bank.frontier(job),
+            [op, def] if op == 16 => {
+                let mut next = self.bank.clone();
+                let key = next.insert(def.clone())?;
+                self.commit(next)?;
+                Ok(json!([16, key]))
+            }
+            [op, args, out, bits, rest @ ..] if op == 17 && rest.len() <= 1 => {
+                self.bank.find(args, out, bits, rest.first())
+            }
+            [op, id] if op == 18 => self.bank.inspect(id),
+            [op, job] if op == 19 => {
+                let p = self.bank.product(job)?;
+                Ok(json!([
+                    19,
+                    p.src,
+                    p.plan.arity(),
+                    p.plan.reads(),
+                    p.plan.effects(),
+                    p.lock
+                ]))
+            }
+            [op, job] if op == 20 => self.bank.pack(job),
+            [op, expected, bundle] if op == 21 => {
+                let (bank, p) = self.bank.verify(expected, bundle)?;
+                self.commit(bank)?;
+                Ok(json!([21, p.src, p.lock]))
+            }
+            [op, job] if op == 22 => {
+                let p = self.bank.product(job)?;
+                self.session.load(&p.src)
+            }
+            [op, job, args] if op == 23 => {
+                let product = self.bank.product(job)?;
+                let values = crate::library::array(args, 2)?;
+                if values.len() != product.plan.arity() {
+                    return Err((25, values.len()));
+                }
+                let mut closed = product.spec;
+                for cell in closed[3].as_array_mut().unwrap() {
+                    if cell[0] == 10 {
+                        let slot = cell[1].as_u64().unwrap() as usize;
+                        *cell = json!([1, values[slot].as_u64().ok_or((25, slot))?])
+                    }
+                }
+                let p = self.bank.product(&closed)?;
+                Ok(json!([23, p.src, p.plan.reads(), p.plan.effects(), p.lock]))
+            }
+            [op, cases, nums, ops, budget] if op == 24 => {
+                crate::synthesis::infer(&self.bank, cases, nums, ops, budget)
+            }
+            [op] if op == 25 => {
+                if let Some(s) = &self.store {
+                    let refreshed = Self::open(Some(&s.dir))?;
+                    self.bank = refreshed.bank;
+                    self.store = refreshed.store;
+                }
+                Ok(json!([25, self.bank.len()]))
+            }
+            [op] if op == 28 => Ok(Catalog::get()?.index.clone()),
+            [op, i] if op == 29 => {
+                let idx = crate::library::byte(i, 1)? as usize;
+                Catalog::get()?.bundles.get(idx).cloned().ok_or((28, idx))
+            }
+            [op] if op == 30 => Ok(json!([30, crate::actions::ops()])),
+            [op, src, args] if op == 30 => crate::actions::emit(src, args),
+            [op, frames] if op == 31 => crate::trace::replay(frames, None),
+            [op, frames, digest] if op == 32 => crate::trace::replay(frames, Some(digest)),
+            [op, cases, nums, ops, budget] if op == 33 => {
+                crate::synthesis::report(&self.bank, cases, nums, ops, budget)
+            }
+            [op, src, args, observed] if op == 34 => {
+                let p = crate::compile(&crate::session::bytes(src)?)?;
+                let inputs = crate::session::numbers(args, p.arity())?;
+                Ok(p.trace(&inputs, crate::library::array(observed, 3)?))
+            }
+            [op, seed, checks, nums, ops, budget] if op == 35 => {
+                crate::synthesis::refine(&self.bank, seed, checks, nums, ops, budget)
+            }
+            _ => self.session.request(frame),
+        }
+    }
+}
+
+struct Catalog {
+    index: Value,
+    bundles: Vec<Value>,
+}
+
+impl Catalog {
+    fn load() -> R<Self> {
+        let mut bank = Bank::standard()?;
+        let parse = |s| serde_json::from_str::<Vec<Value>>(s).map_err(|_| (27, 0));
+        for def in parse(include_str!("../ecosystem/modules.json"))? {
+            bank.insert(def)?;
+        }
+        let protocol: Value = serde_json::from_str(include_str!("../ecosystem/protocol.json"))
+            .map_err(|_| (27, 0))?;
+        let mut index = vec![];
+        let mut bundles = vec![];
+        for (i, job) in parse(include_str!("../ecosystem/jobs.json"))?
+            .iter()
+            .enumerate()
+        {
+            let bundle = bank.pack(job)?;
+            let (_, p) = bank.verify(&bundle[1], &bundle[2])?;
+            let sig = &protocol["numeric"][i];
+            if sig[0] != i
+                || sig[2].as_array().map(Vec::len) != Some(p.plan.arity())
+                || sig[3].as_array().map(Vec::len) != Some(p.plan.graph.roots.len())
+            {
+                return Err((27, i));
+            }
+            index.push(json!([
+                i,
+                bundle[1],
+                p.plan.arity(),
+                p.plan.reads(),
+                p.plan.effects(),
+                sig
+            ]));
+            bundles.push(bundle);
+        }
+        Ok(Self {
+            index: json!([28, index, protocol["domains"]]),
+            bundles,
+        })
+    }
+
+    fn get() -> R<&'static Self> {
+        static CATALOG: std::sync::OnceLock<R<Catalog>> = std::sync::OnceLock::new();
+        CATALOG.get_or_init(Self::load).as_ref().map_err(|e| *e)
+    }
+}
