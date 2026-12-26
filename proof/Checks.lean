@@ -64,7 +64,7 @@ theorem stable (p : Forecast) (k : List Nat) (a b : Nat)
   · assumption
   · split at h <;> contradiction
 
-theorem scoped (p : Forecast) (k : List Nat) (a b : Nat)
+theorem scopedEdge (p : Forecast) (k : List Nat) (a b : Nat)
     (ok : matchesRow p k a b) (k' : List Nat) (ne : k' ≠ k) :
     ¬ matchesRow p k' a b := by
   exact fun h => ne (h.1.trans ok.1.symm)
