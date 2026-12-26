@@ -1,3 +1,4 @@
+mod bounds;
 mod wire;
 use serde_json::{Value, json};
 use std::{env, fmt::Write, fs};
@@ -126,9 +127,9 @@ fn capture(input: &Inputs, results: &[Value; 3]) -> Value {
     json!([input, [a[0], b[0], c[0]], [a[1], b[1], c[1]], [a[2], c[2]]])
 }
 
-fn proof(cases: &[Value]) -> String {
+fn proof(cases: &[Value], limits: &str) -> String {
     let mut src = String::from(
-        "import Capture\nnamespace TargetAscii\nset_option maxRecDepth 8192\nset_option maxHeartbeats 8000000\ndef samples : List Capture := [\n",
+        "import Bounds\nnamespace TargetAscii\nset_option maxRecDepth 8192\nset_option maxHeartbeats 8000000\ndef samples : List Capture := [\n",
     );
     let fault = |x: &Value| {
         if x.is_null() {
@@ -162,7 +163,11 @@ fn proof(cases: &[Value]) -> String {
     src.push_str(
         "]\ntheorem accepted : samples.all checked = true := by decide +kernel
 theorem verified : ∀ s ∈ samples, Verified s := all_verified accepted
-run_cmd Rewards.audit [\x60\x60accepted,\x60\x60verified]
+",
+    );
+    src.push_str(limits);
+    src.push_str(
+        "run_cmd Rewards.audit [\x60\x60accepted,\x60\x60verified,\x60\x60boundaries]
 end TargetAscii\n",
     );
     src
@@ -274,7 +279,10 @@ fn main() {
         report["selected"] = json!([n, traces[n]]);
     }
     if let Some(path) = env::var_os("TARGET_TRACE") {
-        fs::write(path, proof(&traces)).unwrap()
+        let spec: Value = serde_json::from_str(include_str!("scope.json")).unwrap();
+        let (observations, limits) = bounds::probe(&mut pair, &spec["bounds"]);
+        report["budget"] = observations;
+        fs::write(path, proof(&traces, &limits)).unwrap()
     }
     println!("{report}");
 }

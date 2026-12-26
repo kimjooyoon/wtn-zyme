@@ -17,6 +17,8 @@ if test "$level" = 0; then
     cat "$out/report.json"
     exit 0
 fi
+jq -e --slurpfile spec "$here/scope.json" '.budget==$spec[0].budget and (.budget|length)==($spec[0].bounds|length)' "$out/report.json" > /dev/null
+test "$(grep -c '^ ⟨' "$TARGET_TRACE")" = "$(jq -er '.bounds|length' "$here/scope.json")"
 export LEAN_PATH="$out"
 toolchain=+leanprover/lean4:v4.34.1
 build() {
@@ -26,7 +28,7 @@ build() {
         lean "$toolchain" -DwarningAsError=true -R "$dir" -o "$out/$unit.olean" "$dir/$unit.lean" >&2
     done
 }
-set -- Admission Emit Capture
+set -- Admission Emit Capture Bounds
 for unit in "$@"; do
     awk '/^theorem / {print $2}' "$here/$unit.lean" > "$out/names"
     jq -er --arg unit "$unit" '.kernel.theorems[$unit][]' "$here/scope.json" | cmp - "$out/names"
