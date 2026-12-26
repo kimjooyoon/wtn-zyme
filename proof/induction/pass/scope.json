@@ -2,7 +2,7 @@
  "v":1,
  "entry":["sh","proof/induction/pass/check.sh"],
  "args":["level?","layout?"],
- "levels":["rust"],
+ "levels":["rust","rust_lean"],
  "requires":["cargo","rustc","jq"],
  "source":["src/flow/program.rs","src/flow/image.rs","src/flow/source.rs","src/flow.rs","src/graph.rs","proof/induction/matched/fixture.rs","proof/induction/direct/Direct.lean","proof/induction/scan/Refine.lean"],
  "contract":{
@@ -39,5 +39,15 @@
   "source_runs":3360,
   "sources":8,
   "traces":56
+ },
+ "kernel":{
+  "toolchain":"leanprover/lean4:v4.34.1",
+  "warnings":"error",
+  "axioms":["propext","Classical.choice","Quot.sound"],
+  "imports":["proof/induction/scan/Refine.lean","proof/induction/direct/Evidence.lean"],
+  "claim":["five_slots_bijective","self_operand_strictly_prior","reject_forward_edge","narrow_u8_widen_identity","restore_exact_code_roots_arity_labels_sinks","injective_modulo_job_source","forward_source_bytecode_restored_dag","same_pulls_attempts_and_result"],
+  "conditions":["Zyme.check","Adaptive.Direct.pattern","mask_nonzero","Adaptive.Scan.Fits","engine_simulation_on_mask"],
+  "fields":["guard_id","op_id","actor_id","arg_id","amount_id","test_opcode","operand_id"],
+  "theorems":{"PassLayout":["matched","selected","bounds","distinct","cover"],"PassRestore":["backward","topo","rebuilt","byte_exact"],"PassRound":["reject_forward","relabel","compress","round_trip","recovered","injective","join","transfer"]}
  }
 }
