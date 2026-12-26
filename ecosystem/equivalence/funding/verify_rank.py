@@ -29,6 +29,8 @@ from verify_funding import (
 SPEC = (HERE / "rank.json").read_bytes()
 META = json.loads(SPEC)
 CHUNK = META["limits"]["chunk"]
+CLOCK = {**json.loads((HERE / META["base"][0]).read_bytes())["clock"], "wire": META["argv"]}
+SAMPLES = [[META["v"], 2], [META["v"], 0], [10, 0]]
 CMD = [BIN, *map(str, META["argv"])]
 
 
@@ -280,7 +282,12 @@ def measure(receipt, pair, inputs, outputs):
         "static": score(1, 1, targets[2]),
         "prior_calls": [prior, ranked],
     }
-    for key, rounds, peak, goal in [("ns", 9, False, targets[0]), ("rss", 3, True, targets[1])]:
+    assert [[data[6], data[44]] for data in inputs] == SAMPLES
+    for key, rounds, peak, goal in [
+        ("ns", CLOCK["rounds"], False, targets[0]),
+        ("rss", CLOCK["rss"], True, targets[1]),
+    ]:
+        assert rounds % 3 == 0 and rounds % 2 == 1
         times = [[], [], []]
         for i in range(rounds):
             for j in range(3):
@@ -327,15 +334,20 @@ def verify(encode, workload):
     assert packed(data) == packed(expected), [k for k, v in expected.items() if data.get(k) != v]
     samples = [measure(*bench) for bench in benches]
     assert settings == ref.pinned.conditions(ref.ORIGIN, BIN, ref.WTN)
+    fields = ["prior_ns", "prior_rss", "replay_ns", "replay_rss", "adaptive", "static"]
     summary = {
         "sha256": digest(packed(data)),
+        "clock": CLOCK,
+        "samples": SAMPLES,
+        "fields": ["orders", *fields],
+        "calls": ["snapshot.more", "live10", "live11"],
+        "bytes": ["in10", "in11", "out10", "out11"],
         "cases": data["cases"][:2],
         "faults": data["faults"][0],
         "refused": data["refused"][0],
         "large": data["large"][:3],
         "proof": data["proof"][0],
     }
-    fields = ["prior_ns", "prior_rss", "replay_ns", "replay_rss", "adaptive", "static"]
     scores = [[r[0], *(s[field] for field in fields)] for r, s in zip(data["work"], samples)]
     return summary, scores, [[META["v"], r, s] for r, s in zip(data["work"], samples)]
 
