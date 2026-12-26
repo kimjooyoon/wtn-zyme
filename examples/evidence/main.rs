@@ -3,9 +3,12 @@ mod disk;
 mod feedback;
 mod guards;
 mod held;
+mod holding_proof;
 mod host;
 mod judge;
 mod ledger;
+mod lifecycle;
+mod scans;
 mod score;
 
 use serde_json::{Value, json};
@@ -64,6 +67,13 @@ fn main() {
         "10" => feedback::loopback(),
         "11" => feedback::stream(&mut c),
         "14" => feedback::activate(),
+        "16" => {
+            let mut r = lifecycle::cases(&mut c);
+            r["offers"] = scans::offers(&mut c);
+            r
+        }
+        "18" => scans::holdings(&mut c),
+        "17" => lifecycle::boundary(&mut c),
         "97" => judge::run(&mut c, &args[1]),
         "5" => {
             let mut request = vec![json!(37)];

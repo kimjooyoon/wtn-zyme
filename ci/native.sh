@@ -18,6 +18,24 @@ case "$1" in
         for id in $ids; do wait "$id" || status=1; done
         exit "$status"
         ;;
+    wtn)
+        for name in wtn needs deals lines; do
+            rev=$(jq -er --arg name "$name" '.[]|select(.[0]==$name)|.[2]' ci/peers.json)
+            test "$(git -C "../$name" rev-parse HEAD)" = "$rev"
+            git -C "../$name" diff --quiet HEAD --
+        done
+        cargo build --quiet --locked --manifest-path ../wtn/Cargo.toml --release --bin wtn
+        sh ci/arm.sh bin "$WTN"
+        ;;
+    adapters)
+        export CARGO_TARGET_DIR="$PWD/bridge/target"
+        cargo build --quiet --release --locked --manifest-path bridge/Cargo.toml --bin wtn-zyme-bridge
+        cargo build --quiet --release --locked --manifest-path ecosystem/equivalence/Cargo.toml \
+            --bin zyme-offers --bin zyme-replay --bin holdings
+        for exe in wtn-zyme-bridge zyme-offers zyme-replay holdings; do
+            sh ci/arm.sh bin "$CARGO_TARGET_DIR/release/$exe"
+        done
+        ;;
     deps)
         host=$(sh ci/arm.sh target)
         for m in ../wtn/Cargo.toml ecosystem/equivalence/order/Cargo.toml; do
