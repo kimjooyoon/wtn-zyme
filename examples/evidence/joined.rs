@@ -10,6 +10,7 @@ use std::{
     path::Path,
     process::{Command, Stdio},
 };
+pub(super) mod program;
 
 fn writer(root: &Path, mode: u64, rev: &str, seal: &str, scope: [u64; 10]) -> Command {
     let mut cmd = host(root, mode);
@@ -31,6 +32,7 @@ fn bind(mode: u64, rev: &str, bytes: &[u8]) -> String {
 
 pub struct Plan {
     pub bytes: Vec<u8>,
+    pub program: program::Frame,
     pub reads: Value,
     pub writes: Value,
     cut: usize,
@@ -91,9 +93,11 @@ impl Plan {
             key
         });
         assert_eq!(sizes[0], sizes[1]);
+        let program = program::Frame::new(c, &rev, &writes[2], &header[2], &bytes);
         let reads = json!([layout, selected[1], header[1][3], sizes[0]]);
         Self {
             bytes,
+            program,
             cut,
             sealed,
             rev,
@@ -178,7 +182,7 @@ fn exercise(c: &mut Channel, narrow: bool) -> Value {
             count[0] += 1;
         }
         if narrow {
-            for other in [0, 3, 4, 6, 10, 69, 70, 71, 72, 73, 74, 75, 77] {
+            for other in [0, 3, 4, 6, 10, 69, 70, 71, 72, 73, 74, 75, 77, 78] {
                 rejected(&mut writer(&root, other, &rev, &key, ALL), &root, &body, 27);
             }
         }

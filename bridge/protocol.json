@@ -43,7 +43,8 @@
     [72,"dir","rev_hex","scope3..."],
     [73,"dir"],
     [74,"dir","rev_hex","seal","scope3..."],
-    [76,"dir","rev_hex","seal","scope3..."]
+    [76,"dir","rev_hex","seal","scope3..."],
+    [78,"dir","rev_hex","seal","scope3..."]
   ],
   "balances":{
     "argv":[5,"dir"],
@@ -176,6 +177,47 @@
       "73":[0,"projection_or_native"],
       "74":[3,"native_retained"],
       "76":[3,"projection_retained"]
+    },
+    "program":{
+      "bin":["wtn-zyme-program",78,"perf/protocol.json#/program"],
+      "dispatch":false,
+      "encoding":"compact_json_no_lf",
+      "fault21":"reconcile",
+      "input":[
+        64,
+        78,
+        "revision",
+        "write_program",
+        [2,"total","pattern"]
+      ],
+      "limit":[65536,65536],
+      "max_stdin":65536,
+      "mode":3,
+      "op":64,
+      "output":[
+        64,
+        [78,3,"revision","seal"],
+        ["writes","debit","reads","split_B","expanded_B"],
+        "stdin"
+      ],
+      "projection":76,
+      "proof":"proof/ledger/scope.json#/kernel/commit_view",
+      "retry":false,
+      "seal":[
+        "sha256",
+        [64,1,78],
+        "revision32",
+        "u32le(stdin.len)",
+        "stdin",
+        "expanded_add",
+        "expanded_snapshot"
+      ],
+      "stdin":[
+        "write_program",
+        [2,"total","pattern"]
+      ],
+      "stdout":["added","balance+"],
+      "task":"plan_commit"
     },
     "proof":"proof/ledger/scope.json#/kernel/matched",
     "reject":{

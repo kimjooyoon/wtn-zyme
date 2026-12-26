@@ -337,6 +337,84 @@
     "same":["file_bytes","balances","sync"],
     "selector":"ci/5.json"
   },
+  "program":{
+    "argv":78,
+    "bin":"wtn-zyme-program",
+    "checks":[7,16,5,6,1,1],
+    "control":40,
+    "controls":["WTN","view.76","split?","bridge.76?"],
+    "decision":[
+      "work",
+      "mode_or_0",
+      ["expanded_B","frame_B","stdin_1000x"],
+      "grades",
+      "paired_regression_mask"
+    ],
+    "dispatch":false,
+    "excludes":["compiler","fit","input construction","frame compression from CPU and RSS targets"],
+    "gates":[
+      "same stdout and file bytes",
+      "smaller frame",
+      "all controls:median nonincrease, >3% gain on one metric in median and >=4/5 pairs",
+      "every pair <=103% for both metrics"
+    ],
+    "id":594,
+    "input":[62,10,"7.json","8.json",5],
+    "output":["id","fresh","append","full"],
+    "paired":[
+      ["matched.witness","append.witness"],
+      "program_full.program"
+    ],
+    "retry":false,
+    "samples":5,
+    "scope":["4096 fresh","4096 after 32768","65536 fresh"],
+    "score":"12.json#/13",
+    "stamp":["expanded_B","frame_B","frame_sha256","seal"],
+    "witness":[
+      [
+        [
+          111011,
+          458,
+          "f7f8c116ed597cd848c8c1e1458686e1031a2cc3a139da9cb2bbcbab9952c62f",
+          "4345b113ce026f83687ee617b871028a2249e2e67a6900414c956b25b2b0cf31"
+        ],
+        [
+          16297,
+          516,
+          "391dbb12d5fc262521f47b4ac69c57125d04b8861cf7642b093b198a580a3a19",
+          "817bf722dc1590de9be9724e5b88be816d5707c1dfe58179c6bb796ffa02d031"
+        ]
+      ],
+      [
+        [
+          111011,
+          458,
+          "f7f8c116ed597cd848c8c1e1458686e1031a2cc3a139da9cb2bbcbab9952c62f",
+          "4bc14d1c7904756eb921a25e71dd4f026ba86307daea8b10c7fea19ca62d9805"
+        ],
+        [
+          16297,
+          516,
+          "391dbb12d5fc262521f47b4ac69c57125d04b8861cf7642b093b198a580a3a19",
+          "04d1a74419ac6545b3afa39d40aed6b17f510e9ba6f2b9b05b9ee360e0948402"
+        ]
+      ],
+      [
+        [
+          1801503,
+          460,
+          "6ba1c388e385b6207536bc1f02892824715919be8fa5afa426f2c9330c6ec5b1",
+          "1ef0bf62bc315ed86e24ac0358d6667ef6e7601f843ae5062ec62e11e18cc1f2"
+        ],
+        [
+          [1025311,"de78a5e8666834ab40465599e2dc781b54505f54b28e804972dcefb71627892d"],
+          [776192,"9fd1d7a9047e165f10b2ab1370b2a024683e6002f2bc6cdc1cbd387e374d2d5f"],
+          [4380688,"159274303c0cc9eab4070907b2bc61f16171ca411d38759f1aaab28bbe555c8e"]
+        ]
+      ]
+    ],
+    "work":[37,38,39]
+  },
   "receipt_witness":{
     "balance":"8f8a795b1ce27057f6c3f9202cd47cdc7fd6bdee052d8a1c5c656cf29a51fb01",
     "feedback":[256,512,2,256.0,true,2012,6953,6842],
@@ -499,6 +577,10 @@
     "append_view_native",
     "append_view_projection",
     "view_bin",
-    "append_view_bin"
+    "append_view_bin",
+    "program_commit",
+    "program_append",
+    "program_full",
+    "view_full"
   ]
 }

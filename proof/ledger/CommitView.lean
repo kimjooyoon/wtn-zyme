@@ -258,4 +258,69 @@ theorem checked_commit (w : Writes) (ok : w.check 0 es = true) (p : Nat)
       execute compact permit a s rev es claims qs := by
   rw [checked_writes w ok, checked_view p pos bound agree]
 
+variable {cycle : List Query} {total : Nat}
+
+theorem cycle_members (pos : 0 < cycle.length) (fit : cycle.length ≤ total) (q : Query) :
+    q ∈ expand cycle total ↔ q ∈ cycle := by
+  rw [expand, List.mem_append, List.mem_flatten]
+  constructor
+  · rintro (⟨l, h, m⟩ | h)
+    · exact (List.mem_replicate.mp h).2 ▸ m
+    · exact List.mem_of_mem_take h
+  · intro h
+    exact Or.inl ⟨cycle, List.mem_replicate.mpr ⟨Nat.ne_of_gt (Nat.div_pos fit pos), rfl⟩, h⟩
+
+theorem cycle_permit (pos : 0 < cycle.length) (fit : cycle.length ≤ total) (cap : total ≤ limit) :
+    allowedReads permit (expand cycle total) = cycle.all (fun q => permit q.1) := by
+  have used : (expand cycle total).isEmpty = false := by
+    have h := expanded_size pos total
+    generalize expand cycle total = xs at h ⊢
+    cases xs with
+    | nil => simp at h; omega
+    | cons => rfl
+  simp only [allowedReads, used, expanded_size pos, decide_eq_true cap, Bool.not_false,
+    Bool.true_and]
+  apply Bool.eq_iff_iff.mpr
+  simp only [List.all_eq_true, cycle_members pos fit]
+
+def program (bound : Bool) (permit : Nat → Bool) (a : Authority) (s : Store)
+    (rev : List Event) (w : Writes) (n : Nat) (claims : List Nat) (cycle : List Query) (total : Nat) :=
+  if bound && cycle.all (fun q => permit q.1) then
+    let t := append a s rev (w.emit n)
+    if t.2 then (t.1, some (view true t.1 claims (expand cycle total))) else (s, none)
+  else (s, none)
+
+theorem unbound (w : Writes) (n : Nat) :
+    program false permit a s rev w n claims cycle total = (s,none) := by simp [program]
+
+theorem program_view (w : Writes) (n : Nat)
+    (pos : 0 < cycle.length) (fit : cycle.length ≤ total) (cap : total ≤ limit) :
+    program true permit a s rev w n claims cycle total =
+      execute true permit a s rev (w.emit n) claims (expand cycle total) := by
+  simp only [program, Bool.true_and, execute, cycle_permit pos fit cap]
+
+theorem program_exact (w : Writes) (ok : w.check 0 es = true) (p : Nat)
+    (pos : 0 < p) (bound : p ≤ qs.length) (cap : qs.length ≤ limit)
+    (agree : qs.drop p = qs.take (qs.length - p)) :
+    program true permit a s rev w es.length claims (qs.take p) qs.length =
+      execute false permit a s rev es claims qs := by
+  have hp := List.length_take_of_le bound
+  rw [program_view w _ (by omega) (by omega) cap, checked_commit w ok p pos bound agree]
+  simp only [execute, same true]
+
+theorem program_reject (w : Writes) (n : Nat) (pos : 0 < cycle.length)
+    (fit : cycle.length ≤ total) (cap : total ≤ limit)
+    (bad : ¬ Ready a s rev (w.emit n) ∨ limit < s.log.length + (w.emit n).length) :
+    program true permit a s rev w n claims cycle total = (s,none) := by
+  rw [program_view w n pos fit cap]
+  exact atomic_reject bad
+
+theorem program_stale (pass : (append a s rev es).2 = true) (other : Authority)
+    (w : Writes) (n : Nat) (pos : 0 < cycle.length) (fit : cycle.length ≤ total) (cap : total ≤ limit) :
+    let t := (append a s rev es).1
+    program true permit other t rev w n claims cycle total = (t,none) := by
+  dsimp only
+  rw [program_view w n pos fit cap]
+  exact stale pass other _
+
 end Book.CommitView

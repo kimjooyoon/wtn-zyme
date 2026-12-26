@@ -285,6 +285,82 @@ pub(super) fn isolated(guards: &Value, raw: &Value) -> R<Value> {
     ]))
 }
 
+fn program_choice(
+    work: usize,
+    bytes: [u64; 2],
+    controls: &[[Series; 2]],
+    candidate: [Series; 2],
+) -> Value {
+    let grades: Vec<_> = controls
+        .iter()
+        .map(|base| [0, 1].map(|i| grade(base[i], candidate[i])))
+        .collect();
+    let masks: Vec<_> = controls
+        .iter()
+        .map(|base| [0, 1].map(|i| regressions(base[i], candidate[i])))
+        .collect();
+    let [full, frame] = bytes;
+    let permit = frame > 0
+        && frame < full
+        && controls.len() >= 2
+        && grades.iter().all(|&row| improvement(row) != 0)
+        && masks.iter().all(|v| *v == [0, 0]);
+    json!([
+        work,
+        if permit { 78 } else { 0 },
+        [full, frame, frame > 0 && full / frame >= 1000],
+        grades,
+        masks
+    ])
+}
+
+pub(super) fn program(guards: &Value, raw: &Value) -> R<Value> {
+    let prior = isolated(guards, raw)?;
+    let spec: Value =
+        serde_json::from_str(include_str!("../../perf/protocol.json")).map_err(|_| (31, 0))?;
+    let proof = &spec["program"];
+    if guards["program"] != proof["checks"] || raw["program_full"]["program"] != proof["witness"][2]
+    {
+        return Err((31, 8));
+    }
+    let mut out = vec![json!(594)];
+    for (i, r) in [raw, &raw["append"], &raw["program_full"]]
+        .into_iter()
+        .enumerate()
+    {
+        let both = |key: &str| -> R<[Series; 2]> { Ok([series(r, key, 0)?, series(r, key, 1)?]) };
+        let baseline = pair(both("wtn.add")?, both("wtn.snapshot")?)?;
+        let mut controls = vec![baseline, both("view.76")?];
+        if i < 2 {
+            let cases = list(&r["program"])?;
+            if cases.len() != 2
+                || cases
+                    .iter()
+                    .enumerate()
+                    .any(|(j, case)| case != &json!([proof["witness"][i][j], r["view_bin"][j]]))
+            {
+                return Err((31, 8));
+            }
+            let split = &prior[i + 1][2];
+            let key = |k: usize| format!("bridge.{}", split[k]);
+            controls.push(pair(both(&key(0))?, both(&key(1))?)?);
+            controls.push(both("bridge.76")?);
+        } else if r["repeats"] != 5
+            || r["baseline"] != json!([baseline[0], baseline[1], baseline.map(median)])
+        {
+            return Err((31, 8));
+        }
+        let stamp = &proof["witness"][i][0];
+        out.push(program_choice(
+            37 + i,
+            [n(&stamp[0])?, n(&stamp[1])?],
+            &controls,
+            both("program.78")?,
+        ));
+    }
+    Ok(Value::Array(out))
+}
+
 fn crossover(flat: Series, fit: Series, reuse: Series) -> Option<u64> {
     let mut times = 1;
     for i in 0..5 {
@@ -336,6 +412,25 @@ pub(super) fn writes(guards: &Value, raw: &Value) -> R<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn smaller_ir_never_offsets_a_cpu_or_rss_regression() {
+        let controls = [[[200; 5]; 2], [[100; 5]; 2]];
+        let pick = |bytes, rss| program_choice(39, bytes, &controls, [[50; 5], rss]);
+        let hit = pick([1000, 1], [100; 5]);
+        assert_eq!(hit[1], 78);
+        assert_eq!(hit[2], json!([1000, 1, true]));
+        assert_eq!(hit[3][0][0][4], 0);
+        assert_eq!(pick([1, 1], [60; 5])[1], 0);
+        assert_eq!(pick([1000, 1], [101; 5])[1], 0);
+        let spike = pick([1000, 1], [80, 80, 104, 80, 80]);
+        assert_eq!(spike[1], 0);
+        assert_eq!(spike[4], json!([[0, 0], [0, 4]]));
+        assert_eq!(
+            program_choice(39, [1000, 1], &controls, [[105; 5], [60; 5]])[1],
+            0
+        );
+    }
 
     #[test]
     fn initial_fit_must_be_recovered_in_every_pair() {

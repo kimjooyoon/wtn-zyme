@@ -2,6 +2,7 @@ mod balances;
 pub mod held;
 mod index;
 pub mod post;
+pub mod program;
 pub(crate) mod series;
 pub mod tape;
 use crate::R;

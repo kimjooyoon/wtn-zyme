@@ -238,7 +238,7 @@ pub(super) fn run(c: &mut Channel, dir: &str) -> Value {
     let mut book = Book {
         c,
         gate,
-        rows: Vec::with_capacity(109),
+        rows: Vec::with_capacity(117),
     };
     let mut digests = vec![];
     let mut read = |n| {
@@ -302,6 +302,30 @@ pub(super) fn run(c: &mut Channel, dir: &str) -> Value {
             assert_eq!(chosen[3][0][j][4] == 1, before / after >= 1000);
         }
     }
+    let program = book.c.call(&json!([62, 10, check, raw, 5]));
+    assert_eq!(program[0], 62);
+    assert_eq!(program[1][0], 594);
+    for (i, case) in [&raw, &raw["append"], &raw["program_full"]]
+        .into_iter()
+        .enumerate()
+    {
+        let work = 37 + i as u64;
+        let decision = &program[1][i + 1];
+        assert_eq!(decision[0], work);
+        assert!(decision[1] == 0 || decision[1] == 78);
+        let reference = combined(case);
+        for (j, metric) in [1, 4].into_iter().enumerate() {
+            let before = num(&reference[2][j]);
+            let after = sample(case, "program.78", metric);
+            book.assess(work, metric, before, after);
+            assert_eq!(decision[3][0][j][0], before);
+            assert_eq!(decision[3][0][j][1], after);
+            assert_eq!(decision[3][0][j][4] == 1, before / after >= 1000);
+            if i == 2 {
+                book.assess(40, metric, before, sample(case, "view.76", metric));
+            }
+        }
+    }
     let (rows, plans) = verify(book.c, &read(9), &spec, &book.gate);
     book.rows.extend(rows);
     let feedback = decode(&read(10));
@@ -348,8 +372,8 @@ pub(super) fn run(c: &mut Channel, dir: &str) -> Value {
     book.scan(&spec, 0, &eq["offers"]);
     book.scan(&spec, 1, &holdings);
     let keys: BTreeSet<_> = book.rows.iter().map(|r| (num(&r[0]), num(&r[1]))).collect();
-    assert_eq!(keys.len(), 109);
-    assert_eq!(book.rows.len(), 109);
+    assert_eq!(keys.len(), 117);
+    assert_eq!(book.rows.len(), 117);
     assert_eq!(
         keys.iter().map(|k| k.0).collect::<BTreeSet<_>>(),
         (0..spec["work"].as_array().unwrap().len() as u64).collect()
@@ -368,6 +392,7 @@ pub(super) fn run(c: &mut Channel, dir: &str) -> Value {
         peaks[1],
         append[1],
         isolated[1],
-        writes[1]
+        writes[1],
+        program[1]
     ])
 }

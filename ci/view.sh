@@ -8,8 +8,10 @@ for input in ci/5.json ci/peers.json; do
 done
 git --no-replace-objects show "$rev:perf/protocol.json" >"$d/input"
 extra=$(jq -er --slurpfile old "$d/input" '
-    del(.series) as $v |
-    if .==$old[0] then 3
+    (del(.program)|.work=.work[:37]) as $prior |
+    ($prior|del(.series)) as $v |
+    if .==$old[0] then 4
+    elif $prior==$old[0] then 3
     elif $v==$old[0] then 2
     elif ($v|del(.view_bin)|.work=.work[:35])==$old[0] then 1
     elif ($v|del(.view_bin,.append)|.work=.work[:33])==$old[0] then 0
@@ -22,7 +24,7 @@ jq -nce --argjson extra "$extra" --slurpfile run "$d/run" --slurpfile art "$d/ar
     --slurpfile verify "$d/31.json" --slurpfile answer "$d/replayed" --slurpfile score "$d/12.json" --slurpfile disk "$d/8.json" \
     --arg guards "$(sha "$d/7.json")" --arg raw "$(sha "$d/8.json")" --slurpfile peers ci/peers.json '
     ($answer[0][1]) as $v | $answer[1][1] as $peaks | $answer[2][1] as $prior | $answer[3][1] as $bin |
-    $answer[4][1] as $series | $score[0] as $s |
+    $answer[4][1] as $series | $answer[5][1] as $program | $score[0] as $s |
     select(([$run,$art,$cpu,$verify,$score]|all(length==1)) and ($answer|length)==(2+$extra) and
         $answer[1][0]==62 and $peaks[0]==567 and $peaks[2]==$v[0][2] and
         $peaks[3]==$v[3][0] and ($peaks[1]==0 or $peaks[1]==$v[0][1]) and
@@ -30,7 +32,17 @@ jq -nce --argjson extra "$extra" --slurpfile run "$d/run" --slurpfile art "$d/ar
         $answer[0][0]==62 and $v[0][0]==533 and
         ($verify[0][0]|type=="number") and $verify[0][1]==2 and
         $s[0]==5 and $s[2][:2]==[$guards,$raw] and
-        (if $extra==3 then
+        (if $extra==4 then
+            $verify[0][0]>=86 and $answer[5][0]==62 and $program[0]==594 and $s[13]==$program and
+            ($program[1:]|map(.[0]))==[37,38,39] and
+            all($program[1:][]; . as [$work,$mode,$bytes,$grades,$masks] |
+                ($mode==0 or ($mode==78 and ($masks|flatten|all(.==0)) and $bytes[0]>$bytes[1])) and
+                all(range(2); . as $m | $grades[0][$m] as $row |
+                    ([$s[3][]|select(.[:2]==[$work,[1,4][$m]])|.[2:6]]==[[$row[0],$row[1],1000,($row[4]==1)]]))) and
+            all(range(2); . as $m | $program[3][3] as $grades |
+                ([$s[3][]|select(.[:2]==[40,[1,4][$m]])|.[2:6]]==[[$grades[0][$m][0],$grades[1][$m][0],1000,($grades[0][$m][0]>=1000*$grades[1][$m][0])]]))
+        else true end) and
+        (if $extra>=3 then
             $verify[0][0]>=75 and $answer[4][0]==62 and $series[0]==579 and $s[12]==$series and
             $series[1][:2]==$disk[0].commit_view.writes and $series[1][2]==$disk[0].series.witness[0] and
             $series[2][:2]==$disk[0].series.witness[3:5] and
@@ -54,4 +66,5 @@ jq -nce --argjson extra "$extra" --slurpfile run "$d/run" --slurpfile art "$d/ar
         all(($v[1:3]+($prior[1:3]//[]))[]; . as [$work,$metric,$row] |
             ([$s[3][]|select(.[:2]==[$work,$metric])|.[2:6]]==[[$row[0],$row[1],1000,($row[4]==1)]]))) |
     {v:1,source:$run[0][:3],peer:$peers[0][0],artifact:$art[0],host:$cpu[0],decision:$v,
-        peaks:$peaks,peaks_recorded:(($s|length)>=10),append:$prior,view_bin:$bin,series:$series,evidence:[$guards,$raw],scope:"matched.witness",dispatch:false,retry:false}'
+        peaks:$peaks,peaks_recorded:(($s|length)>=10),append:$prior,view_bin:$bin,series:$series,evidence:[$guards,$raw],scope:"matched.witness",dispatch:false,retry:false} +
+        (if $extra==4 then {program:$program} else {} end)'

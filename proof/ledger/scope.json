@@ -105,6 +105,15 @@
           ]
         ]
       },
+      "program":{
+        "compares":"program true = execute false",
+        "excludes":["hash","file IO","Rust refinement"],
+        "guards":"examples/evidence/joined/program.rs",
+        "host":"bridge/src/native/matched.rs",
+        "mode":78,
+        "requires":["host bound exact frame and expansion","positive period <=total<=limit","checked writes"],
+        "source":"src/book/program.rs"
+      },
       "proofs":[
         "CommitView.same",
         "CommitView.denied",
@@ -124,7 +133,14 @@
         "CommitView.checked_commit",
         "CommitView.word_bound",
         "CommitView.word_exact",
-        "CommitView.words_exact"
+        "CommitView.words_exact",
+        "CommitView.cycle_members",
+        "CommitView.cycle_permit",
+        "CommitView.unbound",
+        "CommitView.program_view",
+        "CommitView.program_exact",
+        "CommitView.program_reject",
+        "CommitView.program_stale"
       ],
       "series":{
         "admission":"all_emitted_events_equal_in_order",

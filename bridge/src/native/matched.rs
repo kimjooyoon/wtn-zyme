@@ -293,7 +293,7 @@ impl Host {
         expected: Revision,
         tag: Revision,
         mut input: impl BufRead,
-        mut out: impl Write,
+        out: impl Write,
     ) -> R<()> {
         if !matches!(mode, 74 | 76) {
             return Err((31, 0));
@@ -321,6 +321,39 @@ impl Host {
         if hash.finish() != tag {
             return Err((31, 0));
         }
+        Self::commit_read(dir, scope, mode, expected, rows, ids, out)
+    }
+    pub fn commit_program(
+        dir: &Path,
+        scope: Scope,
+        expected: Revision,
+        tag: Revision,
+        input: impl Read,
+        out: impl Write,
+    ) -> R<()> {
+        use wtn_zyme::book::program::{MAX_FRAME, Program};
+        let mut frame = Vec::with_capacity(1024);
+        input
+            .take(MAX_FRAME as u64 + 1)
+            .read_to_end(&mut frame)
+            .map_err(|_| (13, 0))?;
+        let program = Program::open(&expected, &tag, &frame)?;
+        drop(frame);
+        for (i, &(who, _)) in program.pattern().iter().enumerate() {
+            scope.permit([0, who.into(), 0, 0], 0, i)?;
+        }
+        let (rows, ids) = program.into_parts();
+        Self::commit_read(dir, scope, 76, expected, rows, ids, out)
+    }
+    fn commit_read(
+        dir: &Path,
+        scope: Scope,
+        mode: u8,
+        expected: Revision,
+        rows: String,
+        ids: impl ExactSizeIterator<Item = Query>,
+        mut out: impl Write,
+    ) -> R<()> {
         let batch = validate(&rows, &scope)?;
         let n = batch.n;
         let mut host = Self::open(dir, scope)?;

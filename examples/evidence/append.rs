@@ -68,7 +68,15 @@ impl Case {
 
     fn sample(&self, samples: &mut Samples, i: usize, rss: bool) -> Value {
         let stage = Stage::new();
-        let mut modes = [Some(0), Some(70), Some(72), Some(74), Some(76), None];
+        let mut modes = [
+            Some(0),
+            Some(70),
+            Some(72),
+            Some(74),
+            Some(76),
+            None,
+            Some(78),
+        ];
         modes.rotate_left(i);
         if rss {
             modes.reverse();
@@ -85,7 +93,14 @@ impl Case {
             } else {
                 self.seed(&stage, mode)
             };
-            let got = if route.is_none() {
+            let got = if mode == 78 {
+                samples.measure(
+                    "program.78",
+                    &mut self.plan.program.host(&p),
+                    &self.plan.program.bytes,
+                    rss,
+                )
+            } else if route.is_none() {
                 samples.measure("view.76", &mut self.plan.view(&p), &self.plan.bytes, rss)
             } else if mode >= 74 {
                 let key = if mode == 74 { "bridge.74" } else { "bridge.76" };
@@ -125,12 +140,18 @@ impl Case {
         let stage = Stage::new();
         let p = self.seed(&stage, route.unwrap_or(76));
         let host = || match route {
+            Some(78) => self.plan.program.host(&p),
             Some(mode) => self.plan.host(&p, mode),
             None => self.plan.view(&p),
         };
-        let got = run(&mut host(), &self.plan.bytes);
+        let request = if route == Some(78) {
+            &self.plan.program.bytes
+        } else {
+            &self.plan.bytes
+        };
+        let got = run(&mut host(), request);
         let proof = self.verify(&p, &got);
-        let rejected = pipe(&mut host(), &self.plan.bytes);
+        let rejected = pipe(&mut host(), request);
         assert!(!rejected.status.success() && rejected.stdout.is_empty());
         assert_eq!(decode(&rejected.stderr), json!([-1, 19, 0]));
         check_bytes(&history(&p), &self.after);
@@ -158,6 +179,12 @@ pub(super) fn bench(c: &mut Channel) -> Value {
     report["witness"] = json!([witness, holdout.holdout(Some(mode))]);
     report["view_bin"] = json!([witness, holdout.holdout(None)]);
     assert_eq!(report["view_bin"], report["witness"]);
+    let program = holdout.holdout(Some(78));
+    assert_eq!(program, report["witness"][1]);
+    report["program"] = json!([
+        [train.plan.program.witness(), witness],
+        [holdout.plan.program.witness(), program]
+    ]);
     report["holdout"] = json!([mode, 19]);
     report
 }

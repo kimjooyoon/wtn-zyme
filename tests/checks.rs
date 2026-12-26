@@ -1021,6 +1021,81 @@ fn no_followup_is_distinct_from_silence_and_only_an_explicit_zero_can_finish() {
 }
 
 #[test]
+fn program_binds_the_received_ir_and_all_expanded_effects_before_commit() {
+    use sha2::{Digest, Sha256};
+    use wtn_zyme::book::program::{MAX_FRAME, Program};
+    let mut a = Agent::open(None).unwrap();
+    let pin = [42; 32];
+    let rev = hex::encode(pin);
+    let series = json!([3, 65536, [], [[2, [65530, 1, 65536], 0, [1, 1]]]]);
+    let reads = json!([2, 65536, [[9], [10, 5], [65535, 65535]]]);
+    let plan = drive(&mut a, json!([64, 78, rev, series, reads]));
+    let frame = plan[3].as_str().unwrap().as_bytes();
+    assert_eq!(frame, serde_json::to_vec(&[&series, &reads]).unwrap());
+    let expanded = drive(
+        &mut a,
+        json!([64, 76, rev, series, [1, reads[1], reads[2]]]),
+    );
+    assert_eq!(plan[2], expanded[2]);
+    let body = expanded[3].as_str().unwrap().as_bytes();
+    assert!(body.len() > 1000 * frame.len());
+    let tag: [u8; 32] = Sha256::new()
+        .chain_update([64, 1, 78])
+        .chain_update(pin)
+        .chain_update((frame.len() as u32).to_le_bytes())
+        .chain_update(frame)
+        .chain_update(body)
+        .finalize()
+        .into();
+    assert_eq!(plan[1], json!([78, 3, rev, hex::encode(tag)]));
+    let (rows, ids) = Program::open(&pin, &tag, frame).unwrap().into_parts();
+    assert_eq!(
+        rows.as_bytes(),
+        &body[..plan[2][3].as_u64().unwrap() as usize]
+    );
+    assert!(
+        ids.eq([(9, None), (10, Some(5)), (65535, Some(65535))]
+            .into_iter()
+            .cycle()
+            .take(65536))
+    );
+    assert!(Program::open(&[0; 32], &tag, frame).is_err());
+    assert!(Program::open(&pin, &[0; 32], frame).is_err());
+    assert!(Program::open(&pin, &tag, &[frame, b"\n"].concat()).is_err());
+    assert!(Program::open(&pin, &tag, &vec![0; MAX_FRAME + 1]).is_err());
+    let fixed = json!([3, 4, [], [[2, 0, 0, 1]]]);
+    let twice = json!([3, 4, [], [[2, 0, 0, 1], [2, 0, 0, 1]]]);
+    let x = drive(&mut a, json!([64, 78, rev, fixed, reads]));
+    let y = drive(&mut a, json!([64, 78, rev, twice, reads]));
+    assert_eq!(x[2], y[2]);
+    assert_ne!(x[1], y[1]);
+    for bad in [
+        json!([64, 78, rev, [[2, 0, 0, 1]], reads]),
+        json!([64, 78, rev, fixed, [1, 7, [[0]]]]),
+        json!([64, 78, rev, fixed, [2, 1, [[0], [1]]]]),
+        json!([64, 78, rev, fixed, [2, 65537, [[0]]]]),
+        json!([64, 78, rev, fixed, [2, 4, [[0], [1, 65536]]]]),
+        json!([64, 78, rev, fixed, [2, 65536, vec![[0]; 16384]]]),
+        json!([64, 78, rev, [3, 65536, [], [[2, [1, 1], 0, 1]]], reads]),
+    ] {
+        assert!(a.request(&bad).is_err());
+    }
+    let result = task(
+        &mut a,
+        json!([
+            "run",
+            "plan_commit",
+            [78, rev, vec![[2, 0, 0, 1]; 32], [[0], [0], [0]]]
+        ]),
+    );
+    let expected = drive(
+        &mut a,
+        json!([64, 78, rev, [3, 32, [], [[2, 0, 0, 1]]], [2, 3, [[0]]]]),
+    );
+    assert_eq!(result["data"][0], expected, "{result}");
+}
+
+#[test]
 fn commit_view_is_a_pure_revision_bound_lowering_for_rows_and_kernels() {
     let mut a = Agent::open(None).unwrap();
     let rev = "a1".repeat(32);

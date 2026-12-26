@@ -173,6 +173,9 @@ impl Graph {
                 "equal":["drop(p)","take(n-p)"],"proof":"CommitView.checked_view",
                 "evidence":"proof/ledger/scope.json#/kernel/commit_view/overlap",
                 "next":563,"dispatch":false}),
+            Contract if n.key=="program_route"=>json!({
+                "in":[62,10,"7.json","8.json",5],"scores":"12.json#/13","work":[37,38,39],
+                "control":[40,575],"row":["work","0|78","B","grades","masks"],"dispatch":false,"retry":false}),
             Contract|Consumer=>json!({"call":"impact","args":[id]}),
             Rule if n.key=="ordered_reuse"=>json!({"call":"impact","args":[id]}),
             Rule if n.key=="json_writer"=>crate::author::schema(),
@@ -261,6 +264,10 @@ impl Graph {
             Wire(65) => json!({"op":65,"job":[65],"task":"supply_review","host":"verified_current_payer_need",
                 "in":["rev64","have,want,cap,balance,reserve,max_cost,max_stake,sellers","[id,paid01,cost,takes,gives][]","[rev64,quote64,[id,seller,cost,stake,takes,gives][]][]"],
                 "masks":"u64","rows":64,"quotes":16,"out":545,"dispatch":false,"retry":false}),
+            Wire(64) if n.key=="program_commit"=>json!({
+                "in":[64,78,"rev",582,[2,"total","pattern"]],"task":["plan_commit",78],
+                "out":[64,"binding","counts","frame"],"max_B":65536,"host":596,
+                "cost":594,"dispatch":false,"retry":false}),
             Wire(64) if n.key=="plan_reads"=>json!({
                 "plan":["plan_reads",[64,"kind","rows"],["op",["total","period","literal_B","selected_B"],"queries"]],
                 "queries":["[actor,cursor?][]",["1=stdin|2=header","total<=65536","period[1..total]"]],
@@ -295,6 +302,9 @@ impl Graph {
             Bridge(69, _) => {
                 json!({"bridge":69,"modes":[0,1,3],"schema":[51,crate::book::tape::ID]})
             }
+            Bridge(78,mode)=>json!({"bridge":78,"mode":mode,"bin":"wtn-zyme-program",
+                "argv":[78,"dir","rev_hex","seal","scope3..."],"stdin":"frame","fault21":"reconcile",
+                "schema":"bridge/protocol.json#/matched/program","retry":false,"dispatch":false}),
             Bridge(host @ (74|76),mode)=>json!({"bridge":host,"mode":mode,"op":64,"schema":"bridge/protocol.json#/matched",
                 "argv":[host,"dir","rev_hex","seal","scope3..."],"fault21":"reconcile","retry":false}),
             Bridge(host @ 70..=73, mode) => {

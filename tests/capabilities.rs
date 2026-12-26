@@ -573,6 +573,49 @@ fn discovery_uses_ascii_control_and_versioned_identifiers() {
 }
 
 #[test]
+fn program_commit_resolves_the_isolated_host_and_replay_within_default_pages() {
+    let mut a = fresh();
+    let bridge: Value = serde_json::from_str(include_str!("../bridge/protocol.json")).unwrap();
+    let perf: Value = serde_json::from_str(include_str!("../perf/protocol.json")).unwrap();
+    let show = |a: &mut Agent, id: Value| {
+        let page = a.tool(&json!({"call":"find","args":["show",id],"remaining":8192}));
+        assert!(page["next"].is_null(), "{page}");
+        assert_eq!(page["data"][1]["dispatch"], false);
+        assert_eq!(page["data"][1]["retry"], false);
+        page["data"][1].clone()
+    };
+    let p = show(&mut a, json!("program_commit"));
+    let host = show(&mut a, p["host"].clone());
+    let route = show(&mut a, p["cost"].clone());
+    let schema = &bridge["matched"]["program"];
+    assert_eq!(host["bin"], schema["bin"][0]);
+    assert_eq!(host["bridge"], p["in"][1]);
+    assert_eq!(p["max_B"], schema["max_stdin"]);
+    assert!(bridge["argv"].as_array().unwrap().contains(&host["argv"]));
+    assert_eq!(route["in"], perf["program"]["input"]);
+    assert_eq!(route["scores"], perf["program"]["score"]);
+    assert_eq!(route["work"], perf["program"]["work"]);
+    assert_eq!(
+        all(
+            &mut a,
+            json!([
+                "guard",
+                "plan_commit",
+                "uses",
+                "program_commit",
+                "program_commit",
+                "measured_by",
+                "program_route",
+                "wtn_program",
+                "requires",
+                "host_authority"
+            ])
+        ),
+        vec![json!([1, 3])]
+    );
+}
+
+#[test]
 fn commit_view_links_both_host_grants_to_the_exact_trial_and_proof() {
     let mut a = fresh();
     for id in [

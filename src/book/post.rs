@@ -177,6 +177,13 @@ pub fn seal(mode: u8, rev: &[u8; 32], body: &[u8]) -> [u8; 32] {
     Binding::new(mode, rev, body).finish()
 }
 
+pub(super) fn question(text: &mut String, (id, from): (u16, Option<u16>)) -> std::fmt::Result {
+    match from {
+        None => writeln!(text, "balance a{id}"),
+        Some(c) => writeln!(text, "balance a{id} c{c}"),
+    }
+}
+
 pub(crate) fn lower(
     mode: &Value,
     rev: &Value,
@@ -184,7 +191,7 @@ pub(crate) fn lower(
     queries: &Value,
     plan: Option<&crate::Plan>,
 ) -> R<Value> {
-    let Some(m @ (74 | 76)) = mode.as_u64() else {
+    let Some(m @ (74 | 76 | 78)) = mode.as_u64() else {
         return Err((27, 1));
     };
     let mut pin = [0; 32];
@@ -197,6 +204,12 @@ pub(crate) fn lower(
         })
         .ok_or((27, 2))?;
     hex::decode_to_slice(hex, &mut pin).map_err(|_| (27, 2))?;
+    if m == 78 {
+        if plan.is_some() {
+            return Err((27, 1));
+        }
+        return super::program::lower(rev, &pin, events, queries);
+    }
     let rows = events.as_array().ok_or((27, 3))?;
     let raw = queries.as_array().ok_or((27, 4))?;
     let (asks, total, header) = match raw.as_slice() {
@@ -242,12 +255,7 @@ pub(crate) fn lower(
     let mut tail = 0;
     let rest = total % asks.len();
     for (i, row) in asks.iter().enumerate() {
-        let (id, from) = held::query(row, i)?;
-        match from {
-            None => writeln!(&mut text, "balance a{id}"),
-            Some(c) => writeln!(&mut text, "balance a{id} c{c}"),
-        }
-        .map_err(|_| (11, i))?;
+        question(&mut text, held::query(row, i)?).map_err(|_| (11, i))?;
         if i + 1 == rest {
             tail = text.len() - cut;
         }

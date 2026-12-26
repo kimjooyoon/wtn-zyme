@@ -108,10 +108,13 @@ fn run() -> R<()> {
     let [mode, dir, rest @ ..] = opts.as_slice() else {
         return Err((27, 0));
     };
-    if env!("CARGO_BIN_NAME") != "wtn-zyme-bridge" && mode != "76" {
+    let program = env!("CARGO_BIN_NAME") == "wtn-zyme-program";
+    if program != (mode == "78")
+        || (!program && env!("CARGO_BIN_NAME") != "wtn-zyme-bridge" && mode != "76")
+    {
         return Err((27, 0));
     }
-    if matches!(mode.as_str(), "74" | "76") {
+    if program || matches!(mode.as_str(), "74" | "76") {
         let [digest, tag, words @ ..] = rest else {
             return Err((27, 2));
         };
@@ -122,6 +125,16 @@ fn run() -> R<()> {
         let scope = Scope::parse("3", words)?;
         if !scope.writable() {
             return Err((18, 0));
+        }
+        if program {
+            return Host::commit_program(
+                Path::new(dir),
+                scope,
+                expected,
+                binding,
+                io::stdin().lock(),
+                io::BufWriter::new(io::stdout().lock()),
+            );
         }
         return Host::commit_view(
             Path::new(dir),
