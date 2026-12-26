@@ -14,15 +14,16 @@ import sys
 from time import monotonic_ns
 
 folder = Path(sys.argv[1])
+readers = ("order", "review", "settle", "chain", "projection", "funding")
 result = {}
-for unit in ("phase_stream", "then", "then_pack", "delivery", "order", "review", "settle", "chain", "projection"):
+for unit in ("phase_stream", "then", "then_pack", "delivery", *readers):
     before = monotonic_ns()
     raw = subprocess.check_output(["sh", folder / (unit + ".sh")])
     assert len(raw.splitlines()) == 1
     report = json.loads(raw)
     assert report
     result[unit] = [monotonic_ns() - before, report]
-for unit in ("order", "review", "settle", "chain", "projection"):
+for unit in readers:
     query = b'[52,{"get":1,"take":1,"tokens":2048}]\n'
     raw = subprocess.check_output(["sh", folder / (unit + ".sh"), "52"], input=query, timeout=20)
     op, page = json.loads(raw)
