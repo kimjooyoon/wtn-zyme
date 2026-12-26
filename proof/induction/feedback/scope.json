@@ -1,0 +1,45 @@
+{
+ "v":1,
+ "entry":["sh","proof/induction/feedback/check.sh"],
+ "requires":["leanprover/lean4:v4.34.1","cargo","rustc","python3"],
+ "warningAsError":true,
+ "axioms":["propext","Classical.choice","Quot.sound"],
+ "namespace":"Adaptive.Feedback",
+ "imports":["proof/induction/scan/Refine.lean","proof/induction/scan/verify.py","proof/induction/compare.py"],
+ "rust":{"profile":"dev","locked":true,"harness":"proof/induction/feedback/runner.rs","api":["Flow::compile","Flow::strategies","Flow::execute","Agent::open(None)","Agent::request"]},
+ "contract":{
+  "packet":"Zyme.check q = some ()",
+  "config":"Adaptive.Feedback.Config.valid",
+  "input":{"row":"list<u64>","iterator_error":["code","position"],"width":[1,64],"seed_length":[0,64],"mask":[1,255],"views":[0,1,2,3],"max_events":65536,"max_work":16777216},
+  "roots":{"head":9,"tail":0,"size":"seed.length+5"},
+  "reference":["Adaptive.job","Zyme.invoke","Zyme.meaning"],
+  "buffer":{"initial":"zero","cells":139,"order":["input","user","last"],"reply":{"0":11,"1":8,"2":11,"3":8},"slice":"q.arity","padding":"zero","rollback":"args[width..width+user.length]"},
+  "steps":["limits","input_fault","width","kernel","guard","mask","ledger","rollback","callback"],
+  "handler":{"type":"S -> Entry -> S * Option Fault","visible":[0,1],"hidden":[2,3],"rejection":"retain_state_and_attempt"},
+  "equivalence":["handler_state","attempts","pulls","fault_code","fault_position","user","last","consumed","emitted"],
+  "engines":{"receipt":["Book.step","Adaptive.compact"],"audit":["Adaptive.audited","Adaptive.cacheEngine"],"credit":["Adaptive.audited","Adaptive.cacheEngine","Adaptive.Direct.creditCell"]},
+  "credit_masks":[4,8,12]
+ },
+ "kernel":{
+  "storage":["initial","segment","layout","restore","extend","refreshed","result_size","updated","padded","ports_eq","buffer_size"],
+  "inputs":["grows","slot_bound","local_eval","slice","apply_eq"],
+  "stream":["loaded","rollback","skipped","published","preservation","compiled","hidden"],
+  "engines":["step_width","audit_width","same","receipts","mixed","credits"],
+  "counterexamples":["stale","rejection"]
+ },
+ "differential":{
+  "harness_items":[[0,"u64[]"],[1,["code","position"]]],
+  "frames":[39,19,4,12],
+  "fixture":"streams/2.json",
+  "generator":"proof/induction/feedback/verify.py",
+  "selector":"Adaptive.Direct.detects = false",
+  "masks":[4,8,12,255],
+  "variants":[0,1,2,3,4,5,6,7],
+  "arity_boundary":[136,139],
+  "handler":"Adaptive.Feedback.meter",
+  "coverage":["initial_zero_padding","nonzero_seed","skip","rollback","withdrawal","escrow","cancel","fee","mixed_audit","hidden_sink","callback_rejected","bad_width","iterator_fault","masked_op","overflow_before_guard","max_width_seed_and_reply"],
+  "negative":[{"theorem":"stale","mutation":"allow_shorter_reply","observed":[9,0]},{"theorem":"rejection","mutation":"call_hidden_handler","effect":[13,6]}],
+  "temporary":["oleans","cargo_target","runner","FeedbackCases.lean"]
+ },
+ "unproved":["rust_source_refinement","kernel_register_reuse","nonledger_streams","fallible_external_book","effectful_io","json_prevalidation","transport","allocation"]
+}
