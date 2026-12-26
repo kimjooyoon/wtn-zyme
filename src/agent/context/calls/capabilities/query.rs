@@ -157,6 +157,11 @@ impl Graph {
                 "out":[567,"strict_or_0","mode","split","rows"],
                 "row":["metric","wtn","split","mode","mask_wtn","mask_split"],
                 "peak":["i0","max"],"mask":"pair>103%","base":538,"dispatch":false,"retry":false}),
+            Contract if n.key=="read_overlap"=>json!({
+                "in":[64,1,[[9],[9,0],[9],[9],[9,0],[9]]],
+                "equal":["drop(p)","take(n-p)"],"proof":"CommitView.checked_view",
+                "evidence":"proof/ledger/scope.json#/kernel/commit_view/overlap",
+                "next":563,"dispatch":false}),
             Contract|Consumer=>json!({"call":"impact","args":[id]}),
             Rule if n.key=="ordered_reuse"=>json!({"call":"impact","args":[id]}),
             Rule if n.key=="json_writer"=>crate::author::schema(),
@@ -224,7 +229,7 @@ impl Graph {
             Wire(64) if n.key=="plan_reads"=>json!({
                 "plan":["plan_reads",[64,"kind","rows"],["op",["total","period","literal_B","selected_B"],"queries"]],
                 "queries":["[actor,cursor?][]",["1=stdin|2=header","total<=65536","period[1..total]"]],
-                "next":533,"dispatch":false}),
+                "check":568,"next":533,"dispatch":false}),
             Wire(64) => json!({"op":64,"modes":[74,76],"in":["mode","rev_hex","job?","rows","queries"],
                 "plan":563,"task":["commit_view","compile_commit_view"],"out":564,"dispatch":false,
                 "retry":false,"evidence":["8.json#/commit_view","12.json",[31,32]],"route":538}),

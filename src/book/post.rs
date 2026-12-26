@@ -63,6 +63,35 @@ impl Reads {
     }
 }
 
+fn extend(rows: &[Value], links: &[u16], mut len: usize, row: &Value) -> usize {
+    loop {
+        if &rows[len] == row {
+            return len + 1;
+        }
+        if len == 0 {
+            return 0;
+        }
+        len = usize::from(links[len - 1]);
+    }
+}
+
+fn overlap(rows: &[Value], links: &mut Vec<u16>, len: usize, row: &Value) -> usize {
+    if &rows[len] == row {
+        return len + 1;
+    }
+    if len == 0 {
+        return 0;
+    }
+    const _: () = assert!(MAX_EVENTS <= u16::MAX as usize + 1);
+    while links.len() < len {
+        let prefix = links.last().map_or(0, |&n| {
+            extend(rows, links, usize::from(n), &rows[links.len()])
+        });
+        links.push(prefix as u16);
+    }
+    extend(rows, links, usize::from(links[len - 1]), row)
+}
+
 pub(crate) fn plan_reads(kind: &Value, queries: &Value) -> R<Value> {
     if kind != 1 && kind != 2 {
         return Err((27, 1));
@@ -72,27 +101,55 @@ pub(crate) fn plan_reads(kind: &Value, queries: &Value) -> R<Value> {
     if !(1..=MAX_EVENTS).contains(&total) {
         return Err((4, 2));
     }
-    let mut pattern = Vec::new();
     let digits = |n: u16| n.max(1).ilog10() as usize + 1;
+    let size =
+        |(who, cursor): (u16, Option<u16>)| 3 + digits(who) + cursor.map_or(0, |c| 1 + digits(c));
+    let mut pattern = Vec::new();
+    let mut next = 0;
     let mut plain = 1;
+    let mut prefix = 1;
     let mut period = 0;
     for (i, row) in asks.iter().enumerate() {
         let q = held::query(row, i)?;
-        plain += 3 + digits(q.0) + q.1.map_or(0, |c| 1 + digits(c));
-        super::index::seal(&mut pattern, i, q);
-        if pattern.len() == i + 1 {
-            period = plain;
+        plain += size(q);
+        if pattern.get(next) == Some(&q) {
+            next += 1;
+            if next == period {
+                next = 0;
+            }
+            continue;
         }
+        if period > 1 && period < i {
+            let mut links = Vec::new();
+            let mut border = overlap(asks, &mut links, i - period, row);
+            for (j, later) in asks.iter().enumerate().skip(i + 1) {
+                plain += size(held::query(later, j)?);
+                border = overlap(asks, &mut links, border, later);
+            }
+            let exact = total - border;
+            if exact < period || asks[exact..] != asks[..border] {
+                return Err((31, 2));
+            }
+            for (j, part) in asks.iter().enumerate().take(exact).skip(period) {
+                prefix += size(held::query(part, j)?);
+            }
+            period = exact;
+            break;
+        }
+        super::index::seal(&mut pattern, i, q);
+        next = 0;
+        prefix = plain;
+        period = i + 1;
     }
-    let compact = period + 6 + total.ilog10() as usize;
+    let compact = prefix + 6 + total.ilog10() as usize;
     let (choice, cost) = if kind == 2 || compact < plain {
-        (json!([kind, total, &asks[..pattern.len()]]), compact)
+        (json!([kind, total, &asks[..period]]), compact)
     } else {
         (queries.clone(), plain)
     };
     Ok(Value::Array(vec![
         json!(64),
-        json!([total, pattern.len(), plain, cost]),
+        json!([total, period, plain, cost]),
         choice,
     ]))
 }

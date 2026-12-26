@@ -130,4 +130,32 @@ theorem streamed {α β : Type} (pattern : List α) (n : Nat) (encode : α → L
   | zero => simp
   | succ m ih => simp [List.replicate_succ, ih]
 
+theorem checked_prefix {α : Type} (rows : List α) (p : Nat)
+    (pos : 0 < p) (bound : p ≤ rows.length)
+    (agree : rows.drop p = rows.take (rows.length - p)) (n : Nat) (fit : n ≤ rows.length) :
+    expand (rows.take p) n = rows.take n := by
+  have plen := List.length_take_of_le bound
+  have step (k : Nat) :
+      expand (rows.take p) (k + p) = rows.take p ++ expand (rows.take p) k := by
+    simp [expand, plen, Nat.add_div_right _ pos, Nat.add_mod_right,
+      List.replicate_succ, List.append_assoc]
+  induction n using Nat.strongRecOn with
+  | ind n ih =>
+    by_cases small : n < p
+    · simp [expand, plen, Nat.div_eq_of_lt small, Nat.mod_eq_of_lt small,
+        List.take_take, Nat.min_eq_left (Nat.le_of_lt small)]
+    · have tail : (rows.drop p).take (n - p) = rows.take (n - p) := by
+        rw [agree, List.take_take, Nat.min_eq_left (by omega)]
+      have head : rows.take p ++ rows.take (n - p) = rows.take n := by
+        rw [← tail, ← List.take_add, Nat.add_sub_of_le (by omega)]
+      calc
+        _ = expand (rows.take p) (n - p + p) := by rw [Nat.sub_add_cancel (by omega)]
+        _ = _ := by rw [step, ih (n - p) (by omega) (by omega), head]
+
+theorem checked_view (p : Nat) (pos : 0 < p) (bound : p ≤ qs.length)
+    (agree : qs.drop p = qs.take (qs.length - p)) :
+    execute compact permit a s rev es claims (expand (qs.take p) qs.length) =
+      execute compact permit a s rev es claims qs := by
+  rw [checked_prefix qs p pos bound agree qs.length (Nat.le_refl _), List.take_length]
+
 end Book.CommitView

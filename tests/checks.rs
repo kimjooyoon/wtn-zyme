@@ -1687,3 +1687,78 @@ fn actor_periods_never_imply_cursor_or_permit_reuse() {
         assert!(reads.replay().eq((0..MAX_EVENTS).map(at)));
     }
 }
+
+#[test]
+fn overlapping_read_plans_choose_the_shortest_exact_period() {
+    let mut agent = Agent::open(None).unwrap();
+    let atoms = [json!([9]), json!([9, 0]), json!([65535, 65535])];
+    let bytes = |v: &Value| serde_json::to_vec(v).unwrap().len();
+    for n in 1..=8 {
+        for mut bits in 0..3usize.pow(n) {
+            let asks: Vec<_> = (0..n)
+                .map(|_| {
+                    let atom = atoms[bits % 3].clone();
+                    bits /= 3;
+                    atom
+                })
+                .collect();
+            let len = asks.len();
+            let p = (1..=len)
+                .find(|&p| (p..len).all(|i| asks[i] == asks[i % p]))
+                .unwrap();
+            let literal = Value::Array(asks);
+            for kind in [1, 2] {
+                let cycle = json!([kind, len, &literal.as_array().unwrap()[..p]]);
+                let best = if kind == 1 && bytes(&literal) <= bytes(&cycle) {
+                    &literal
+                } else {
+                    &cycle
+                };
+                let row = drive(&mut agent, json!([64, kind, literal]));
+                assert_eq!(row[1], json!([len, p, bytes(&literal), bytes(best)]));
+                assert_eq!(row[2], *best);
+            }
+        }
+    }
+}
+
+#[test]
+fn repeated_prefix_is_bound_to_every_query_and_last_divergence() {
+    let mut agent = Agent::open(None).unwrap();
+    let rev = "02".repeat(32);
+    let ops = json!([[2, 9, 0, 6]]);
+    let n = wtn_zyme::book::MAX_EVENTS;
+    let scope: Value = serde_json::from_str(include_str!("../proof/ledger/scope.json")).unwrap();
+    let evidence = &scope["kernel"]["commit_view"]["overlap"];
+    let pattern = &evidence["queries"][2];
+    assert_eq!(evidence["op"], 64);
+    assert_eq!(evidence["queries"], json!([1, n, [[9], [9, 0], [9]]]));
+    let mut rows = Value::Array((0..n).map(|i| pattern[i % 3].clone()).collect());
+    let bytes = serde_json::to_vec(&rows).unwrap().len();
+    assert_eq!(evidence["prior"][1], json!([n, n, bytes, bytes]));
+    for kind in [1, 2] {
+        let plan = drive(&mut agent, json!([64, kind, rows]));
+        assert_eq!(plan[1], evidence["observed"]);
+        assert_eq!(
+            plan[1],
+            json!([n, 3, bytes, serde_json::to_vec(&plan[2]).unwrap().len()])
+        );
+        assert_eq!(plan[2], json!([kind, n, pattern]));
+        for mode in [74, 76] {
+            let mut expected = drive(&mut agent, json!([64, mode, rev, ops, rows]));
+            if kind == 2 {
+                expected[3] = Value::Null;
+            }
+            assert_eq!(
+                drive(&mut agent, json!([64, mode, rev, ops, plan[2]])),
+                expected
+            );
+        }
+    }
+    rows[n - 1] = json!([9, 65535]);
+    let stopped = drive(&mut agent, json!([64, 1, rows]));
+    assert_eq!(stopped[1][1], n);
+    assert_eq!(stopped[2], rows);
+    rows[n - 1] = json!([9, 65536]);
+    assert!(agent.request(&json!([64, 1, rows])).is_err());
+}
