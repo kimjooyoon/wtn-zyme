@@ -50,14 +50,15 @@ impl Drop for Peer {
     }
 }
 
-pub struct Wire {
+pub struct Wire<const MAX: usize = { 1 << 18 }> {
     packed: Peer,
     lines: Peer,
     pub calls: usize,
 }
 
-impl Wire {
+impl<const MAX: usize> Wire<MAX> {
     pub fn open() -> Self {
+        assert!((1..=1 << 24).contains(&MAX));
         Self {
             packed: Peer::open(&[]),
             lines: Peer::open(&["0"]),
@@ -76,7 +77,7 @@ impl Wire {
         let mut header = [0; 4];
         self.packed.out.read_exact(&mut header).unwrap();
         let size = u32::from_le_bytes(header) as usize;
-        assert!((1..=1 << 18).contains(&size));
+        assert!((1..=MAX).contains(&size));
         let mut body = vec![0; size];
         self.packed.out.read_exact(&mut body).unwrap();
         let mut text = Vec::new();
@@ -84,7 +85,7 @@ impl Wire {
             self.lines
                 .out
                 .by_ref()
-                .take(1 << 18)
+                .take(MAX as u64)
                 .read_until(b'\n', &mut text)
                 .unwrap()
                 > 0
