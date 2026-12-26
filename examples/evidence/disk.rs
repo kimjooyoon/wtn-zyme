@@ -137,24 +137,39 @@ fn balance_bytes(body: &[u8], questions: &Rows) -> Vec<u8> {
     out
 }
 
+fn inputs(train: bool) -> (Rows, Rows) {
+    if train {
+        let rows = workload(4096);
+        let questions: Rows = (0..4096).map(|i| [0, i % 64, 0, 0]).collect();
+        return (rows, questions);
+    }
+    let mut rows = vec![[2, 65535, 0, 17], [3, 65535, 0, 33], [7, 65535, 0, 40]];
+    rows.extend(workload(1025));
+    let questions: Rows = [65535, 65534]
+        .into_iter()
+        .chain(0..64)
+        .map(|a| [0, a, 0, 0])
+        .collect();
+    (rows, questions)
+}
+pub(super) fn plans(c: &mut Channel) -> Value {
+    json!([true, false].map(|train| {
+        let (rows, qs) = inputs(train);
+        super::joined::Plan::new(c, &rows, &qs).reads
+    }))
+}
 fn holdout(c: &mut Channel, v: &mut Value, code: &[u8]) {
     let [write, read, save, load] = [0, 1, 2, 3].map(|i| num(&v["route"][i][0]));
     let stage = Stage::new();
     let reference = stage.dir("ref");
     let winner = stage.dir("winner");
     let matched = stage.dir("matched");
-    let mut rows = vec![[2, 65535, 0, 17], [3, 65535, 0, 33], [7, 65535, 0, 40]];
-    rows.extend(workload(1025));
+    let (rows, questions) = inputs(false);
     let body = text(&rows);
     let ack = add(&reference, &body);
     let reply = run(&mut bridge(&winner, write, true), &block(&rows, code));
     let rev = hex::decode(sha(&body)).unwrap();
     check_bytes(&reply[..32], &rev);
-    let questions: Rows = [65535, 65534]
-        .into_iter()
-        .chain(0..64)
-        .map(|a| [0, a, 0, 0])
-        .collect();
     let query = text(&questions);
     let snap = snapshot(&reference, &query);
     let answer = run(&mut bridge(&winner, read, false), &ids(&questions));
@@ -165,6 +180,7 @@ fn holdout(c: &mut Channel, v: &mut Value, code: &[u8]) {
     let mode = num(&v["commit_view"]["route"][0]);
     let plan = super::joined::Plan::new(c, &rows, &questions);
     let result = run(&mut plan.host(&isolated, mode), &plan.bytes);
+    v["commit_view"]["plans"][1] = plan.reads.clone();
     v["commit_view"]["holdout"] = json!([mode, plan.receipt(&result, &ack, &snap)]);
     for path in [&winner, &matched, &reference, &isolated] {
         check_bytes(&history(path), &body);
@@ -249,8 +265,7 @@ fn trial(
     output
 }
 pub(super) fn bench(c: &mut Channel) -> Value {
-    let rows = workload(4096);
-    let questions: Rows = (0..4096).map(|i| [0, i % 64, 0, 0]).collect();
+    let (rows, questions) = inputs(true);
     let data = text(&rows);
     let rev = hex::decode(sha(&data)).unwrap();
     let code: Vec<u8> =
@@ -348,7 +363,7 @@ pub(super) fn bench(c: &mut Channel) -> Value {
         );
         let train = ["bridge.74", "bridge.76"].map(|k| plan.receipt(get(k), ack, answer));
         assert_eq!(train[0], train[1]);
-        let observed = json!({"commit_view":{"train":train},"n":rows.len(),"bytes":data.len(),"tape":[69,2047,packets[5].len(),queries[3].len(),all.len(),sha(&all)],"matched":[digest(&[&data,ack,&queries[0],answer]),null],"wtn":"wtn","zyme":"wtn-zyme"});
+        let observed = json!({"commit_view":{"train":train,"plans":[plan.reads,null]},"n":rows.len(),"bytes":data.len(),"tape":[69,2047,packets[5].len(),queries[3].len(),all.len(),sha(&all)],"matched":[digest(&[&data,ack,&queries[0],answer]),null],"wtn":"wtn","zyme":"wtn-zyme"});
         if i > 0 {
             assert_eq!(record, observed);
         }

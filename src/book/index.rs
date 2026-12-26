@@ -42,6 +42,22 @@ fn decode(word: u16) -> Purse {
     if word < 32768 { [x, y] } else { [y, x] }
 }
 
+pub(super) fn seal<T: Copy + Eq>(pattern: &mut Vec<T>, pos: usize, word: T) {
+    let period = pattern.len();
+    if period != 0 {
+        if pattern[pos % period] == word {
+            return;
+        }
+        if period < pos {
+            pattern.reserve(pos + 1 - period);
+            for i in period..pos {
+                pattern.push(pattern[i % period]);
+            }
+        }
+    }
+    pattern.push(word);
+}
+
 impl Run {
     fn key(&self, i: usize) -> u16 {
         self.start.wrapping_add(self.step.wrapping_mul(i as u16))
@@ -73,23 +89,6 @@ impl Run {
         } else {
             [0, 0]
         }
-    }
-
-    fn seal(&mut self, word: u16) {
-        let pos = self.len - 2;
-        let period = self.pattern.len();
-        if period != 0 {
-            if self.pattern[pos % period] == word {
-                return;
-            }
-            if period < pos {
-                self.pattern.reserve(pos + 1 - period);
-                for i in period..pos {
-                    self.pattern.push(self.pattern[i % period]);
-                }
-            }
-        }
-        self.pattern.push(word);
     }
 
     #[inline(always)]
@@ -124,7 +123,7 @@ impl Run {
             let Some(word) = encode(self.tail[n & 1]) else {
                 return false;
             };
-            self.seal(word);
+            seal(&mut self.pattern, n - 2, word);
         }
         self.tail[n & 1] = purse;
         self.recent = who;

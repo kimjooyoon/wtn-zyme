@@ -1566,3 +1566,124 @@ fn delivery_lookup_resolves_exact_scopes_and_streams_without_resending_profiles(
         }
     }
 }
+
+#[test]
+fn read_plans_preserve_every_cursor_tail_and_header_across_both_hosts() {
+    let mut agent = Agent::open(None).unwrap();
+    let rev = "01".repeat(32);
+    let rows = json!([[2, 9, 0, 6]]);
+    let inputs = json!([[2, 9, 0, 2, 4]]);
+    let job: Value = serde_json::from_str(include_str!("../bridge/program.json")).unwrap();
+    let pattern = json!([[9], [9, 0], [65535, 65535], [0, 1], [65535]]);
+    let bytes = |v: &Value| serde_json::to_vec(v).unwrap().len();
+    for total in [1, 2, 5, 6, 14, 15, 17, 99, 100, 101] {
+        let asks = Value::Array((0..total).map(|i| pattern[i % 5].clone()).collect());
+        for kind in [1, 2] {
+            let plan = drive(&mut agent, json!([64, kind, asks]));
+            assert_eq!(
+                plan[1],
+                json!([total, total.min(5), bytes(&asks), bytes(&plan[2])])
+            );
+            assert_eq!(
+                task(&mut agent, json!(["run", "plan_reads", [kind, asks]]))["data"][0],
+                plan
+            );
+            if kind == 1 {
+                assert!(bytes(&plan[2]) <= bytes(&asks));
+                assert_eq!(
+                    plan[2] == asks,
+                    total <= 6 && bytes(&asks) <= bytes(&json!([1, total, pattern]))
+                );
+            }
+            for host in [74, 76] {
+                let mut full = drive(&mut agent, json!([64, host, rev, rows, asks]));
+                if kind == 2 {
+                    full[3] = Value::Null;
+                }
+                assert_eq!(
+                    drive(&mut agent, json!([64, host, rev, rows, plan[2]])),
+                    full
+                );
+                assert_eq!(
+                    drive(&mut agent, json!([64, host, rev, job, inputs, plan[2]])),
+                    full
+                );
+            }
+        }
+    }
+    let header = drive(
+        &mut agent,
+        json!([64, 76, rev, rows, [2, 65536, [[65535, 65535]]]]),
+    );
+    assert_eq!(header[2][2], 65536);
+    assert_eq!(
+        header[2][4],
+        "deposit a9 6\n".len() + 65536 * "balance a65535 c65535\n".len()
+    );
+    assert!(header[3].is_null() && bytes(&header) < 200);
+    assert_eq!(
+        task(
+            &mut agent,
+            json!([
+                "run",
+                "commit_view",
+                [76, rev, rows, [2, 65536, [[65535, 65535]]]]
+            ])
+        )["data"],
+        json!([header])
+    );
+    for bad in [
+        json!([0, 1, [[1]]]),
+        json!([3, 1, [[1]]]),
+        json!([1, 0, [[1]]]),
+        json!([1, 1, [[0], [1]]]),
+        json!([2, 3, []]),
+        json!([1, 65537, [[0]]]),
+        json!([2, 3, [[0], [65536]]]),
+        json!([1, 2, [[0], [1, 65536]]]),
+        json!([2, 3, [[0], [1, 2, 3]]]),
+        json!([2, 3, [1, 1, [[1]]]]),
+        json!([2, 1, [[1]], 0]),
+        json!([2, -1, [[1]]]),
+        json!([2, "1", [[1]]]),
+    ] {
+        assert!(agent.request(&json!([64, 76, rev, rows, bad])).is_err());
+    }
+    for bad in [
+        json!([64, 0, [[1]]]),
+        json!([64, 1, []]),
+        json!([64, 2, [[0], [65536]]]),
+        json!([64, 1, [[0, null]]]),
+    ] {
+        assert!(agent.request(&bad).is_err());
+    }
+}
+
+#[test]
+fn actor_periods_never_imply_cursor_or_permit_reuse() {
+    use wtn_zyme::book::{MAX_EVENTS, post::Reads};
+    for end in [0, 1, 65, 513, 32770, MAX_EVENTS - 1, MAX_EVENTS] {
+        let mut reads = Reads::default();
+        let at = |i: usize| {
+            let id = if i == end { 65535 } else { (i % 64) as u16 };
+            let cursor = match i % 7 {
+                0 => Some(0),
+                4 => Some(i as u16),
+                _ => None,
+            };
+            (id, cursor)
+        };
+        for i in 0..MAX_EVENTS {
+            let (who, from) = at(i);
+            reads.push(who, from).unwrap();
+        }
+        assert_eq!(reads.push(0, None), Err((4, MAX_EVENTS)));
+        if end == MAX_EVENTS {
+            assert_eq!(reads.layout()[1], 64);
+        }
+        if end == MAX_EVENTS - 1 {
+            assert_eq!(reads.layout()[1], MAX_EVENTS);
+        }
+        assert!(reads.replay().eq((0..MAX_EVENTS).map(at)));
+    }
+}

@@ -147,10 +147,12 @@ impl Graph {
                 "record":["sh","ci/record.sh","run_id","supply"]}),
             Contract if n.key=="view_route"=>json!({
                 "record":["sh","ci/record.sh","run_id","view"],"local":[62,10,"7.json","8.json"],
-                "head":[533,"eligible_or_0","winner","stable","met"],
+                "head":[533,"eligible_or_0","winner","stable","met"],"costs":565,
+                "gate":[5,4,">3%","no_regression","WTN+split"],"dispatch":false,"retry":false}),
+            Contract if n.key=="view_costs"=>json!({
                 "edge":["work|split","metric",["base","new","wins","stable","met"]],
-                "mask":[[1,"ns",1],[4,"rss_B",2]],"gate":[5,4,">3%","no_regression","WTN+split"],
-                "scope":"matched.witness","dispatch":false,"retry":false}),
+                "plans":[6,"perf/protocol.json#/commit_view/plan"],
+                "mask":[[1,"ns",1],[4,"rss_B",2]],"scope":"matched.witness","dispatch":false}),
             Contract|Consumer=>json!({"call":"impact","args":[id]}),
             Rule if n.key=="ordered_reuse"=>json!({"call":"impact","args":[id]}),
             Rule if n.key=="json_writer"=>crate::author::schema(),
@@ -209,9 +211,17 @@ impl Graph {
             Wire(65) => json!({"op":65,"job":[65],"task":"supply_review","host":"verified_current_payer_need",
                 "in":["rev64","have,want,cap,balance,reserve,max_cost,max_stake,sellers","[id,paid01,cost,takes,gives][]","[rev64,quote64,[id,seller,cost,stake,takes,gives][]][]"],
                 "masks":"u64","rows":64,"quotes":16,"out":545,"dispatch":false,"retry":false}),
-            Wire(64) => json!({"op":64,"modes":[74,76],"in":["mode","rev_hex","job?","events|inputs","[actor,cursor?][]"],
-                "task":["commit_view","compile_commit_view"],"out":["op",["mode",3,"rev_hex","seal"],["writes","debit","reads","split","bytes"],"stdin"],"dispatch":false,
-                "retry":false,"schema":"bridge/protocol.json#/matched/view","evidence":["8.json#/commit_view","12.json",[31,32]],"route":538}),
+            Wire(64) if n.key=="plan_reads"=>json!({
+                "plan":["plan_reads",[64,"kind","rows"],["op",["total","period","literal_B","selected_B"],"queries"]],
+                "queries":["[actor,cursor?][]",["1=stdin|2=header","total<=65536","period[1..total]"]],
+                "next":533,"dispatch":false}),
+            Wire(64) => json!({"op":64,"modes":[74,76],"in":["mode","rev_hex","job?","rows","queries"],
+                "plan":563,"task":["commit_view","compile_commit_view"],"out":564,"dispatch":false,
+                "retry":false,"evidence":["8.json#/commit_view","12.json",[31,32]],"route":538}),
+            Rule if n.key=="commit_binding"=>json!({
+                "out":["op",["mode",3,"rev_hex","seal"],["writes","debit","reads","split","bytes"],"stdin|null"],
+                "schema":"bridge/protocol.json#/matched/view","retry":false,"dispatch":false,
+                "seal":"expanded_stdin","header":2}),
             Wire(op) => json!({"op":op}),
             Certified => json!({"argv":[14,15],"op":id}),
             Bridge(69, _) => {

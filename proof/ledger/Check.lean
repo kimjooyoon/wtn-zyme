@@ -48,6 +48,8 @@ run_cmd do
       ``Held.indexed, ``Held.same_page, ``Held.resume, ``Held.terminal,
       ``CommitView.same, ``CommitView.denied, ``CommitView.atomic_reject,
       ``CommitView.exact_commit, ``CommitView.stale,
+      ``CommitView.pushed, ``CommitView.restored, ``CommitView.replay_exact,
+      ``CommitView.expanded_size, ``CommitView.streamed,
       ``Supply.retains, ``Supply.contains, ``Supply.fixed, ``Supply.bounded, ``Supply.least,
       ``Supply.unique, ``Supply.redundant, ``Supply.limits,
       ``Delivery.reference, ``Delivery.earlier, ``Delivery.reset, ``Delivery.withheld, ``Delivery.indirect,

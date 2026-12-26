@@ -70,6 +70,7 @@ fn main() {
     let result = match args[0].as_str() {
         "6" => ledger::run(&mut c, &args[1]),
         "7" => guards::check(&mut c),
+        "8" if args.get(1).is_some_and(|x| x == "plan") => disk::plans(&mut c),
         "8" => disk::bench(&mut c),
         "74" => joined::check(&mut c),
         "65" => supply::check(&mut c),

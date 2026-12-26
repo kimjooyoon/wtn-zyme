@@ -35,6 +35,33 @@
     "gate":"matched.witness",
     "modes":[74,76],
     "op":64,
+    "plan":{
+      "excludes":["allocator","rss","tokenizer","unchanged_host_io"],
+      "fixtures":"matched.fixtures",
+      "probe":["evidence",8,"plan"],
+      "row":[
+        ["reads","u16_actor_words","u16_cursor_pairs"],
+        ["reads","period","literal_queries_B","selected_queries_B"],
+        "header_queries_B",
+        ["lowered_response_B","header_response_B"]
+      ],
+      "scope":"compact_json_no_lf",
+      "source":"8.json#/commit_view/plans"
+    },
+    "plans":[
+      [
+        [4096,64,0],
+        [4096,64,19841,320],
+        320,
+        [119383,182]
+      ],
+      [
+        [66,66,0],
+        [66,66,327,327],
+        334,
+        [17567,178]
+      ]
+    ],
     "reject":["scope","seal","syntax_or_declined","race","response_lost"],
     "same":[
       "stdin_concat",

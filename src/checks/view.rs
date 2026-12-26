@@ -83,6 +83,7 @@ pub(super) fn replay(guards: &Value, r: &Value) -> R<Value> {
     let witness = &spec["matched"]["witness"];
     let proof = &r["commit_view"];
     if guards["commit_view"] != spec["commit_view"]["checks"]
+        || proof["plans"] != spec["commit_view"]["plans"]
         || guards["matched"] != spec["matched"]["expected"]
         || r["matched"] != *witness
         || proof["train"] != json!([witness[0], witness[0]])
@@ -130,7 +131,8 @@ pub(super) fn replay(guards: &Value, r: &Value) -> R<Value> {
             witness[0][2][1],
             witness[1][0][1],
             witness[1][2][1]
-        ]
+        ],
+        proof["plans"]
     ]))
 }
 

@@ -204,7 +204,28 @@
     "view":{
       "dispatch":false,
       "op":64,
+      "period":{
+        "expand":"full_cycles_then_prefix",
+        "header":["op","binding","counts",null],
+        "min":1,
+        "replay":["u16_actor_period","sparse_u16_cursor_at_u16_position"],
+        "seal":"expanded_stdin",
+        "unit":"[actor,cursor?]"
+      },
+      "plan":[
+        "plan_reads",
+        [64,"kind","rows"],
+        [
+          "op",
+          ["total","period","literal_B","selected_B"],
+          "queries"
+        ]
+      ],
       "proof":"proof/ledger/scope.json#/kernel/commit_view",
+      "queries":[
+        "[actor,cursor?][]",
+        ["1=stdin|2=header","total<=65536","period[1..total]"]
+      ],
       "reads":"actor",
       "retry":false,
       "revision":"retained_at_commit",

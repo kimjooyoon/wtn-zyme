@@ -1,6 +1,10 @@
 use super::*;
 use std::io::{Read, Write};
-use wtn_zyme::book::{MAX_EVENTS, held::Held, post::Binding};
+use wtn_zyme::book::{
+    MAX_EVENTS,
+    held::Held,
+    post::{Binding, Reads},
+};
 
 type Query = (u16, Option<u16>);
 type Slot = Option<(Query, Box<[u8]>)>;
@@ -10,11 +14,10 @@ fn requests<T: BufRead>(
     scope: &Scope,
     mut binding: Option<&mut Binding>,
 ) -> R<impl ExactSizeIterator<Item = Query> + use<T>> {
-    let mut ids = Vec::new();
-    let mut cursors = Vec::new();
+    let mut ids = Reads::default();
     let mut row = String::with_capacity(23);
     loop {
-        let i = ids.len();
+        let i = ids.layout()[0];
         row.clear();
         let size = input
             .by_ref()
@@ -37,24 +40,17 @@ fn requests<T: BufRead>(
             .strip_suffix('\n')
             .and_then(|s| s.strip_prefix("balance "))
             .ok_or((27, i))?;
-        let who = if let Some((who, from)) = arg.split_once(' ') {
+        let (who, from) = if let Some((who, from)) = arg.split_once(' ') {
             let id = projection::id(from, 'c').ok_or((27, i))?;
-            cursors.push((i as u16, id as u16));
-            who
+            (who, Some(id as u16))
         } else {
-            arg
+            (arg, None)
         };
         let who = projection::id(who, 'a').ok_or((27, i))?;
         scope.permit([0, who, 0, 0], 0, i)?;
-        ids.push(who as u16);
+        ids.push(who as u16, from)?;
     }
-    let mut cursors = cursors.into_iter().peekable();
-    Ok(ids.into_iter().enumerate().map(move |(i, who)| {
-        let from = cursors
-            .next_if(|(pos, _)| usize::from(*pos) == i)
-            .map(|p| p.1);
-        (who, from)
-    }))
+    Ok(ids.replay())
 }
 
 fn send(
@@ -169,11 +165,11 @@ fn native(
 struct Writes<'a> {
     rows: &'a str,
     n: usize,
-    names: [u64; 1024],
+    names: Vec<u64>,
 }
 fn validate<'a>(rows: &'a str, scope: &Scope) -> R<Writes<'a>> {
     let body = rows.strip_suffix('\n').ok_or((13, 0))?;
-    let mut names = [0u64; 1024];
+    let mut names = Vec::new();
     let mut debit = 0;
     let mut n = 0;
     for (i, line) in body.split('\n').enumerate() {
@@ -189,7 +185,11 @@ fn validate<'a>(rows: &'a str, scope: &Scope) -> R<Writes<'a>> {
         n += 1;
         if matches!(op, 2 | 3 | 7) {
             let id = if op == 7 { recipient } else { actor } as usize;
-            names[id / 64] |= 1 << (id % 64);
+            let chunk = id / 64;
+            if chunk >= names.len() {
+                names.resize((chunk + 1).next_power_of_two(), 0u64);
+            }
+            names[chunk] |= 1 << (id % 64);
         }
     }
 

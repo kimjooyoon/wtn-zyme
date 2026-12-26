@@ -22,6 +22,7 @@ fn bind(mode: u64, rev: &str, bytes: &[u8]) -> String {
 
 pub struct Plan {
     pub bytes: Vec<u8>,
+    pub reads: Value,
     cut: usize,
     sealed: [String; 2],
 }
@@ -31,6 +32,25 @@ impl Plan {
         let cut = data.len();
         let bytes = [data, text(questions)].concat();
         let asks: Vec<_> = questions.iter().map(|r| [r[1]]).collect();
+        let selected = c.call(&json!([64, 1, asks]));
+        let header = c.call(&json!([64, 2, asks]));
+        let size = |v: &Value| serde_json::to_vec(v).unwrap().len();
+        let mut replay = wtn_zyme::book::post::Reads::default();
+        for &[id] in &asks {
+            replay.push(id.try_into().unwrap(), None).unwrap();
+        }
+        let layout = replay.layout();
+        assert_eq!(layout[0], asks.len());
+        assert_eq!(layout[2], 0);
+        assert!(replay.replay().eq(asks.iter().map(|a| (a[0] as u16, None))));
+        for path in [&selected, &header] {
+            assert_eq!(path[0], 64);
+            assert_eq!(
+                path[1],
+                json!([asks.len(), layout[1], size(&json!(asks)), size(&path[2])])
+            );
+        }
+        let mut sizes = Vec::new();
         let debit: u64 = rows.iter().map(|r| r[3]).sum();
         let rev = sha(&[]);
         let sealed = [74, 76].map(|m| {
@@ -43,9 +63,20 @@ impl Plan {
                 json!([rows.len(), debit, asks.len(), cut, bytes.len()])
             );
             check_bytes(out[3].as_str().unwrap().as_bytes(), &bytes);
+            assert_eq!(out, c.call(&json!([64, m, rev, rows, selected[2]])));
+            let summary = c.call(&json!([64, m, rev, rows, header[2]]));
+            assert_eq!(summary, json!([64, out[1], out[2], null]));
+            sizes.push([size(&out), size(&summary)]);
             key
         });
-        Self { bytes, cut, sealed }
+        assert_eq!(sizes[0], sizes[1]);
+        let reads = json!([layout, selected[1], header[1][3], sizes[0]]);
+        Self {
+            bytes,
+            cut,
+            sealed,
+            reads,
+        }
     }
     pub fn host(&self, root: &Path, mode: u64) -> Command {
         let key = match mode {

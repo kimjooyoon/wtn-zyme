@@ -575,12 +575,26 @@ fn discovery_uses_ascii_control_and_versioned_identifiers() {
 #[test]
 fn commit_view_links_both_host_grants_to_the_exact_trial_and_proof() {
     let mut a = fresh();
+    for id in [533, 538, 563, 564, 565] {
+        let page = a.tool(&json!({"call":"find","args":["show",id],"remaining": 16384}));
+        assert!(page["next"].is_null(), "{page}");
+        assert_eq!(page["data"][0][0], id);
+        assert_eq!(page["data"][1]["dispatch"], false);
+    }
     let v = all(&mut a, json!(["show", "commit_view"]));
     let schema: Value = serde_json::from_str(include_str!("../bridge/protocol.json")).unwrap();
     let perf: Value = serde_json::from_str(include_str!("../perf/protocol.json")).unwrap();
     let scope: Value = serde_json::from_str(include_str!("../proof/ledger/scope.json")).unwrap();
     assert_eq!(v[0][0], 533);
     assert_eq!(v[1]["op"], schema["matched"]["view"]["op"]);
+    let planner = all(&mut a, json!(["show", v[1]["plan"]]));
+    assert_eq!(planner[0][1], "plan_reads");
+    for key in ["plan", "queries"] {
+        assert_eq!(planner[1][key], schema["matched"]["view"][key]);
+    }
+    let binding = all(&mut a, json!(["show", v[1]["out"]]));
+    assert_eq!(binding[1]["dispatch"], false);
+    assert_eq!(binding[1]["retry"], false);
     assert_eq!(v[1]["dispatch"], false);
     let nav = all(&mut a, json!(["show", v[1]["route"]]));
     assert_eq!(nav[0][1], "view_route");

@@ -19,8 +19,8 @@ jq -nce --slurpfile run "$d/run" --slurpfile art "$d/art" --slurpfile cpu "$d/21
         $answer[0][0]==62 and $v[0][0]==533 and
         ($verify[0][0]|type=="number") and $verify[0][1]==2 and
         $s[0]==5 and $s[2][:2]==[$guards,$raw] and
-        (if ($s|length)==9 then $s[8]==$v and $verify[0][0]>=48
-         else ($s|length)==8 and ($s[3]|length)==101 and $verify[0][0]==44 end) and
+        ($s|length)==9 and $s[8]==$v and $verify[0][0]>=50 and
+        ($v[6]|length)==2 and $v[6]==$raw[0].commit_view.plans and
         all($v[1:3][]; . as [$work,$metric,$row] |
             ([$s[3][]|select(.[:2]==[$work,$metric])|.[2:6]]==[[$row[0],$row[1],1000,($row[4]==1)]]))) |
     {v:1,source:$run[0][:3],peer:$peers[0][0],artifact:$art[0],host:$cpu[0],decision:$v,
