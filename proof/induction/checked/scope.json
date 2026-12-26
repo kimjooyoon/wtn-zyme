@@ -2,7 +2,7 @@
  "v":1,
  "entry":["sh","proof/induction/checked/check.sh"],
  "args":["level?","case?"],
- "levels":["rust"],
+ "levels":["rust","rust_lean"],
  "issue":5,
  "source":["src/synthesis.rs","src/agent.rs","src/link.rs","src/kernel.rs","src/lib.rs"],
  "api":[35,16,19,4,12],
@@ -76,7 +76,7 @@
   [5,0,8192,[27,1],[]],
   [0,15,8192,[27,1],[]]
  ],
- "excluded":["rust_source_refinement","search_completeness","unseen_input_generalization","context_refine_endpoint","mcp_ref_publication","messagepack_parser"],
+ "excluded":["rust_source_refinement","search_completeness","unseen_input_generalization","context_refine_endpoint","mcp_ref_publication","messagepack_parser","context_budget_or_mixed_lookup_slots","u32_serial_overflow"],
  "requires":["cargo","rustc","jq","aarch64","neon","little-endian"],
  "rust":{
   "accepted":7,
@@ -89,5 +89,16 @@
   "rejected":12,
   "repairs":10,
   "training":24
+ },
+ "kernel":{
+  "lean":"leanprover/lean4:v4.34.1",
+  "warnings":"error",
+  "axioms":["propext","Classical.choice","Quot.sound"],
+  "namespace":"Refine",
+  "imports":["proof/Closure.lean","proof/Budget.lean","proof/induction/refine/Window.lean","proof/induction/refine/Verified.lean"],
+  "origin":["issue:5","CommitChecked.lean","f733e415b0edbcc49eeef2a3297b7b97de0f7e37e5e1122dd8642e42c06e5757"],
+  "state":"Cache (Zyme.Packet × Tests)",
+  "coverage":["first_failure_index_and_observation","exact_single_new_example","positive_debits","fixed_checks_restart","candidate_count_bound","failure_no_insertion","success_one_push","retained_seed_preservation","all_training_and_holdout_job_and_stack"],
+  "theorems":{"CommitChecked":["committed","unissued"],"Repairs":["repair_iff","first_appended","rebuild_cons","accounting","replay_verified","replay_preserves"],"Admission":["checked_iff","no_finalist","admit_iff","unchanged","final_rejected","admitted"]}
  }
 }
