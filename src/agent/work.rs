@@ -2,6 +2,7 @@ use crate::R;
 use serde_json::{Value, json};
 use std::{
     fs::{self, File},
+    io::Read,
     os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt},
     path::PathBuf,
     process::{Command, Stdio},
@@ -19,30 +20,84 @@ pub(super) struct Work {
     fetch: fn(&str) -> R<Value>,
 }
 
-fn download(url: &str) -> R<Value> {
-    let response = Command::new("/usr/bin/curl")
-        .args([
-            "-q",
-            "--silent",
-            "--fail",
-            "--proto",
-            "=https",
-            "--connect-timeout",
-            "4",
-            "--max-time",
-            "10",
-            "--max-filesize",
-            "2097152",
-            url,
-        ])
+const MAX_RESPONSE: usize = 2 << 20;
+
+fn get(command: &mut Command, limit: Duration) -> R<Value> {
+    let mut child = command
+        .current_dir("/")
         .stdin(Stdio::null())
+        .stdout(Stdio::piped())
         .stderr(Stdio::null())
-        .output()
+        .spawn()
         .map_err(|_| (11, 1))?;
-    if !response.status.success() || response.stdout.len() > 2097152 {
-        return Err((11, 1));
+    let stdout = child.stdout.take().unwrap();
+    let (send, recv) = std::sync::mpsc::sync_channel(1);
+    let reader = std::thread::Builder::new()
+        .stack_size(128 * 1024)
+        .spawn(move || {
+            let mut data = Vec::new();
+            let size = stdout.take(MAX_RESPONSE as u64 + 1).read_to_end(&mut data);
+            let _ = send.send((size, data));
+        });
+    let result = if let Ok(reader) = reader {
+        match recv.recv_timeout(limit) {
+            Ok((Ok(n), data)) if n <= MAX_RESPONSE => {
+                let _ = reader.join();
+                let start = Instant::now();
+                loop {
+                    match child.try_wait() {
+                        Ok(Some(status)) if status.success() => {
+                            return serde_json::from_slice(&data).map_err(|_| (11, 2));
+                        }
+                        Ok(None) if start.elapsed() < Duration::from_millis(500) => {
+                            std::thread::sleep(Duration::from_millis(2))
+                        }
+                        _ => break Err((11, 1)),
+                    }
+                }
+            }
+            _ => Err((11, 1)),
+        }
+    } else {
+        Err((11, 1))
+    };
+    let _ = child.kill();
+    let _ = child.wait();
+    result
+}
+
+fn download(url: &str) -> R<Value> {
+    let path = url
+        .strip_prefix("https://api.github.com/")
+        .filter(|_| url.starts_with(API))
+        .ok_or((11, 1))?;
+    let gh = "/opt/homebrew/bin/gh";
+    if std::path::Path::new(gh).is_file() {
+        let mut cmd = Command::new(gh);
+        cmd.args(["api", "--hostname", "github.com", "--method", "GET", path])
+            .env("GH_PROMPT_DISABLED", "1")
+            .env("GH_NO_UPDATE_NOTIFIER", "1")
+            .env_remove("GH_DEBUG");
+        if let Ok(reply) = get(&mut cmd, Duration::from_secs(6)) {
+            return Ok(reply);
+        }
     }
-    serde_json::from_slice(&response.stdout).map_err(|_| (11, 2))
+    let mut cmd = Command::new("/usr/bin/curl");
+    cmd.args([
+        "-q",
+        "--silent",
+        "--fail",
+        "--proto",
+        "=https",
+        "--connect-timeout",
+        "3",
+        "--max-time",
+        "4",
+        "--max-filesize",
+        "2097152",
+        url,
+    ]);
+    get(&mut cmd, Duration::from_secs(5))
 }
 
 fn eligible(v: &Value) -> Option<(u32, String)> {
@@ -232,6 +287,35 @@ mod tests {
         w.fetch = data;
         a
     }
+    #[test]
+    fn origin_transport_caps_bytes_time_and_status() {
+        let limit = Duration::from_secs(5);
+        assert_eq!(
+            get(Command::new("/usr/bin/printf").arg("[4]"), limit).unwrap(),
+            json!([4])
+        );
+        assert_eq!(
+            get(Command::new("/usr/bin/printf").arg("{"), limit),
+            Err((11, 2))
+        );
+        assert_eq!(
+            get(&mut Command::new("/usr/bin/false"), limit),
+            Err((11, 1))
+        );
+        assert_eq!(
+            get(
+                Command::new("/bin/sleep").arg("30"),
+                Duration::from_millis(25)
+            ),
+            Err((11, 1))
+        );
+        assert_eq!(
+            get(Command::new("/usr/bin/yes").arg("1"), limit),
+            Err((11, 1))
+        );
+        assert_eq!(download("https://example.com"), Err((11, 1)));
+    }
+
     #[test]
     fn exclusive_local_work_denies_foreign_release_and_renews() {
         let root = std::env::temp_dir().join(format!("zyme-work-{}", std::process::id()));
