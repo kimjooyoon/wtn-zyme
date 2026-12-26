@@ -155,7 +155,7 @@ fn describe(name: &str, active: Option<(u32, &Program)>) -> R<Value> {
     }
     if name == "checks" {
         return Ok(
-            json!({"example":{"call":"checks","args":[2,[[1,2,3]],[[1,2,3],[3,2,4]]]},"schema":[62],"select":["metrics","gate","delta","plan","classes","feedback","observed","relative","serial"]}),
+            json!({"example":{"call":"checks","args":["choose",520]},"schema":[62],"select":["metrics","gate","delta","plan","classes","feedback","observed","relative","serial","choose","selector"]}),
         );
     }
     if name == "find" {
@@ -723,6 +723,11 @@ impl Context {
         }
         match name {
             "checks" => {
+                if let [op, rest @ ..] = args
+                    && op == "choose"
+                {
+                    return rows(crate::checks::choice::choose(rest)?);
+                }
                 if let [op, subject, reference] = args
                     && op == "relative"
                 {

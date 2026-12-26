@@ -81,4 +81,38 @@ theorem noOffset {α : Type} (ps : List α) (ok : α → Prop) (p : α)
     (m : p ∈ ps) (bad : ¬ ok p) : ¬ (∀ q ∈ ps, ok q) :=
   fun f => bad (f p m)
 
+structure Cost where
+  original : Nat
+  candidate : Nat
+  tolerance : Nat
+
+def admitted (cs : List Cost) (primary : Cost) : Prop :=
+  (∀ c ∈ cs, c.candidate ≤ c.original) ∧
+    primary.original * primary.tolerance + 1 ≤
+      (primary.original - primary.candidate) * 10000
+
+theorem chosen (cs : List Cost) (p : Cost) (h : admitted cs p) :
+    p.candidate < p.original ∧ sign p.original p.candidate p.tolerance = 2 := by
+  have smaller : p.candidate < p.original := by
+    have := h.2
+    omega
+  refine ⟨smaller, ?_⟩
+  unfold sign delta
+  have ordered := Nat.le_of_lt smaller
+  rw [Nat.sub_eq_zero_of_le ordered, Nat.zero_add, Nat.mul_comm p.tolerance p.original]
+  have outside : p.original * p.tolerance < (p.original - p.candidate) * 10000 := h.2
+  simp [Nat.not_le.mpr outside, Nat.not_lt_of_le ordered]
+
+theorem veto (cs : List Cost) (p c : Cost) (mem : c ∈ cs)
+    (up : c.original < c.candidate) : ¬ admitted cs p :=
+  fun h => Nat.not_le.mpr up (h.1 c mem)
+
+theorem boundary (cs : List Cost) (p : Cost)
+    (h : (p.original - p.candidate) * 10000 ≤ p.original * p.tolerance) :
+    ¬ admitted cs p :=
+  fun yes => Nat.not_lt_of_le h yes.2
+
+theorem target (a b goal : Nat) (positive : 0 < b) :
+    goal ≤ a / b ↔ goal * b ≤ a := Nat.le_div_iff_mul_le positive
+
 end Checks

@@ -12,8 +12,14 @@
   [506,"selected_frame","B","src/target/pattern/replay.rs",61,0],
   [507,"admission_faults","cases","proof/induction/repack/runner.rs",61,0],
   [508,"batch_invocations","processes","src/checks/queue.rs",62,0],
-  [509,"batch_coverage","targets","src/checks/queue.rs",62,0]
+  [509,"batch_coverage","targets","src/checks/queue.rs",62,0],
+  [520,"purchase_elapsed","ns","ecosystem/equivalence/order/src/bin/received/cost_check.rs",62,300],
+  [521,"purchase_peak","B","ecosystem/equivalence/order/src/bin/received/cost_check.rs",62,300],
+  [522,"purchase_calls","requests","ecosystem/equivalence/confirm.sh",62,0],
+  [523,"purchase_request","B","ecosystem/equivalence/confirm.sh",62,0]
  ],
+ "choose":[6,"metric?=520","selector?,case?",[520,521,522,523],["selector","case","orders","state","route","veto","goal_mask"],[[0,"wtn"],[22,"reviewed_bytes"],[23,"saved_anchor"]],["same_seed","MCP.after_initialize","preencoded","temporary","no_retry","median","no_regression"]],
+ "selector":[7,"job:19","pairs:wtn,candidate","outputs:preferred_mask,target_mask","bits:choose[3]"],
  "relative":[5,"subject","reference","policy_slots","codec:node,8*opcode+port,parent","structural_only"],
  "observed":[4,"metric?|run,host|links|artifact|producer|edges"],
  "gate":[1,["edge","baseline","direction","limit_abs","tolerance_bp"],["edge","observed"]],

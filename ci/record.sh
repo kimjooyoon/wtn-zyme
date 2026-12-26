@@ -6,11 +6,13 @@ d=$(mktemp -d "${TMPDIR:-/tmp}/zyme-receipt.XXXXXXXX")
 trap 'rm -r "$d"' EXIT
 gh api "$api/runs/$1" | jq -ce --arg run "$1" '
   select((.id|tostring)==$run and .event=="push" and ((.head_branch=="native/check" and .path==".github/workflows/2.yml") or
+    (.head_branch=="native/confirm" and .path==".github/workflows/5.yml") or
     (.head_branch=="native/held" and .path==".github/workflows/4.yml")) and .conclusion=="success" and (.head_sha|test("^[a-f0-9]{40}$"))) |
   [.head_sha,.id,.run_attempt,.head_branch]' >"$d/run"
 gh api "$api/runs/$1/artifacts" | jq -ce --slurpfile run "$d/run" '
   [.artifacts[]|select(.expired==false and .size_in_bytes<1048576 and
       (if $run[0][3]=="native/held" then .name=="z5-held-\($run[0][2])"
+       elif $run[0][3]=="native/confirm" then .name=="z5-confirm-\($run[0][2])"
        else (.name=="z5-z0-\($run[0][2])" or .name=="z5-l0-\($run[0][2])") end))] |
   select(length==1)|.[0]|[.id,.digest,.name]' >"$d/art"
 id=$(jq -er '.[0]|numbers' "$d/art")
@@ -18,9 +20,24 @@ id=$(jq -er '.[0]|numbers' "$d/art")
     ulimit -f 4096
     gh api "$api/artifacts/$id/zip" > "$d/a.zip"
     test "sha256:$(shasum -a 256 "$d/a.zip"|cut -d' ' -f1)" = "$(jq -er '.[1]' "$d/art")"
-    if [ "$(jq -r '.[3]' "$d/run")" = native/held ];then set -- 39.json 22.jsonl; else set -- 37.json 38.json 22.jsonl; fi
+    case "$(jq -r '.[3]' "$d/run")" in
+        native/held) set -- 39.json 22.jsonl ;;
+        native/confirm) set -- 40.json 21.json 22.jsonl ;;
+        native/check) set -- 37.json 38.json 22.jsonl ;;
+        *) exit 1 ;;
+    esac
     for name do unzip -p "$d/a.zip" "$name" >"$d/$name"; done
 )
+if [ -s "$d/40.json" ]; then
+    jq -nce --slurpfile run "$d/run" --slurpfile zip "$d/art" --slurpfile batch "$d/40.json" \
+        --slurpfile raw "$d/22.jsonl" --slurpfile host "$d/21.json" '
+      $batch[0] as $b | select(($batch|length)==1 and ($raw|length)==1 and ($host|length)==1 and
+        $raw[0][:3]==[1281,"confirm",0] and $b[0]==62 and $b[3]=="passed" and $b[2][0]==3 and
+        $b[2][1]==$run[0][0] and $b[2][3]==[22,23] and ($b[4]|map(.[0]))==[22,23] and
+        $b[4][0][2:4]==$b[4][1][2:4] and ($b[4]|map(.[4].metrics|length))==[2,3]) |
+      {v:1,source:$run[0][:3],artifact:$zip[0],host:$host[0],batch:$b,phase:$raw[0]}'
+    exit
+fi
 if [ -s "$d/39.json" ]; then
     jq -nce --slurpfile run "$d/run" --slurpfile zip "$d/art" --slurpfile batch "$d/39.json" --slurpfile raw "$d/22.jsonl" '
       $batch[0] as $b | select(($batch|length)==1 and ($raw|length)==1 and $raw[0][:3]==[1280,"held",0] and

@@ -5,6 +5,7 @@ use std::{
     sync::OnceLock,
 };
 
+pub(crate) mod choice;
 pub mod queue;
 
 pub(crate) fn schema() -> &'static Value {
@@ -198,7 +199,12 @@ pub(crate) fn observed(args: &[Value]) -> R<Vec<Value>> {
     let log = DATA
         .get_or_init(|| serde_json::from_str(include_str!("checks/observations.json")).unwrap());
     let mut result = vec![];
-    for r in list(log)? {
+    if let [key] = args
+        && key.is_u64()
+    {
+        choice::measured(key, &mut result)?;
+    }
+    for r in list(log)?.iter().chain([choice::record()?]) {
         match args {
             [] => result.push(json!([r["source"], r["receipt"], r["coverage"]])),
             [id] if id.is_u64() => {
@@ -237,6 +243,8 @@ pub(crate) fn run(args: &[Value]) -> R<Value> {
         [op, tickets] if op == 3 => queue::plan(list(tickets)?),
         [op, rest @ ..] if op == 4 => Ok(json!([62, observed(rest)?])),
         [op, subject, reference] if op == 5 => Ok(json!([62, relative(subject, reference)?])),
+        [op, rest @ ..] if op == 6 => Ok(json!([62, choice::choose(rest)?])),
+        [op] if op == 7 => Ok(json!([19, choice::job()?])),
         _ => Err((27, 0)),
     }
 }
