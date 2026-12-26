@@ -1,7 +1,8 @@
 {
- "v":1,
+ "v":2,
  "target":{"git":"https://github.com/kimjooyoon/wtn","rev":"e25740fe99f7447e15762a6a181f030563062232","argv":["wtn","$dir","snapshot","-"],"effects":["read"],"ordering":"positional","frame":"utf8-jsonl"},
  "cli":{
+  "r":["jsonl(request)+","jsonl(reply)+"],
   "p":["json(u8*)","bytes"],
   "n":["bytes@instruction-boundary","[stack,opcode_classes,accept]"],
   "c":["bytes","plan"],
@@ -10,7 +11,7 @@
  },
  "flow":[["p","$source_path"],["s","target","e $source_path"]],
  "n":{"approximation":"stack-suffix","class128":[128,255],"deferred":["immediates","splice","overflow","budget"],"validator":"c"},
- "grammar":{"notation":"indexed-ebnf","P":"I+","I":"1 u64le | 2 u8:n byte{n} | 3 u16le:n byte{n} | 4..9 | 16..18 | 32..35 | 48..50 | 128..255","byte":"0..255","initial":[],"accept":"stack=[] & outputs!=[]","stack_top":"right"},
+ "grammar":{"notation":"indexed-ebnf","P":"I+","I":"1 u64le | 2 u8:n byte{n} | 3 u16le:n byte{n} | 4..9 | 16..18 | 32..35 | 48..51 | 128..255","byte":"0..255","initial":[],"accept":"stack=[] & outputs!=[]","stack_top":"right"},
  "types":{"1":"N:u64","2":"S:utf8[1..255]","3":"Q:bytes","4":"B:bool"},
  "S_exclude":["control","whitespace",35,34,39,92],
  "rules":{
@@ -20,14 +21,28 @@
   "16":["S","N","balance $S","/has"],"17":["S","N","offers $S","length"],"18":["","N","phase_totals","/day"],
   "32":["NN","N","checked_add"],"33":["NN","N","checked_sub"],"34":["NN","N","checked_mul"],"35":["NN","B","ge"],
   "48":["N","","emit([0,N])"],"49":["BQQ","","q=if(B,Q0,Q1);check(q);emit([1,q])"],"50":["Q","","emit([2,compile(Q)])"],
+  "51":["NQ","","q=literal(N)++Q;check(q);emit([1,q])"],
   "128..255":["","N","opcode-128"]
  },
- "plan":["1","queries[]","ssa[op,a,b][]","sinks[tag,i,p][]","pool[u8*][]"],
+ "literal":{"0..127":"[128+N]","128..18446744073709551615":"[1]++u64le(N)"},
+ "session":{
+  "init":{"epoch":0,"plan":null,"children":[]},
+  "exchange":[
+   ["[0,bytes]","[0,epoch+1,queries]","load;clear(children)"],
+   ["[1,epoch,answers]","[1,epoch+1,outputs]","eval;children=outputs"],
+   ["[2,epoch,k]","[0,epoch+1,queries]","require(children[k][0]==1);load(children[k][1]);clear(children)"],
+   ["[3,bytes]","[3,n(bytes)]","identity"]
+  ],
+  "index_base":0,"bytes":"u8[]","failure":["-1","code","index"],"failure_transition":"identity","fatal":["io","frame_bytes>=16777216"],
+  "trace":"fixtures/session.jsonl"
+ },
+ "artifact_version":"3 in sinks.tag ? 2 : 1",
+ "plan":["version","queries[]","ssa[op,a,b][]","sinks[tag,i,p][]","pool[u8*][]"],
  "ssa":{"1":"a","16..18":"project(answers[a])","32..35":"op(reg[a],reg[b])"},
- "sinks":{"0":"reg[i]","1":"pool[p+!reg[i]]","2":"compile(pool[p])","reentry":"explicit","validation":"selected-only"},
+ "sinks":{"0":"reg[i]","1":"pool[p+!reg[i]]","2":"compile(pool[p])","3":"literal(reg[i])++pool[p]","reentry":"explicit","validation":"selected-only"},
  "limits":{"source":65535,"depth":32,"work":1048576,"stack":4096,"queries":4096,"outputs":4096,"repeat":4096,"nodes":65535,"answer_batch_bytes_lt":16777216,"pack_bytes_lt":1048576},
  "stderr":["code","offset|index"],
- "errors":["opcode","truncated","underflow","type","limit","symbol","dynamic-repeat","arithmetic","terminal","arity-or-frame","response","io","argv","pack"],
+ "errors":["opcode","truncated","underflow","type","limit","symbol","dynamic-repeat","arithmetic","terminal","arity-or-frame","response","io","argv","pack","epoch","child"],
  "research":[
   ["https://arxiv.org/abs/2611.21298","agent-control","49"],
   ["https://arxiv.org/abs/2607.17780","effect-restriction",[16,17,18]],

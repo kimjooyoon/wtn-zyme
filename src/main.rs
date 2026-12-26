@@ -16,6 +16,30 @@ fn run() -> Result<(), Fault> {
     let mut out = io::BufWriter::new(io::stdout().lock());
     let ioerr = |_| (11, 0);
     match args.as_slice() {
+        [mode] if mode == "r" => {
+            let mut session = wtn_zyme::Session::default();
+            let mut line = Vec::new();
+            loop {
+                line.clear();
+                let n = (&mut stdin)
+                    .take(1 << 24)
+                    .read_until(b'\n', &mut line)
+                    .map_err(ioerr)?;
+                if n == 0 {
+                    break;
+                }
+                if n == 1 << 24 {
+                    return Err((4, n));
+                }
+                let result = serde_json::from_slice(&line)
+                    .map_err(|_| (13, 0))
+                    .and_then(|frame| session.request(&frame));
+                let reply = result.unwrap_or_else(|(e, i)| serde_json::json!([-1, e, i]));
+                serde_json::to_writer(&mut out, &reply).map_err(|_| (11, 0))?;
+                writeln!(out).map_err(ioerr)?;
+                out.flush().map_err(ioerr)?;
+            }
+        }
         [mode] if mode == "p" => {
             let mut data = Vec::new();
             stdin.take(1 << 20).read_to_end(&mut data).map_err(ioerr)?;

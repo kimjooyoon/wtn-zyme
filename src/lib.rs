@@ -1,4 +1,5 @@
 use serde_json::{Value, json};
+use std::sync::OnceLock;
 use std::{collections::HashMap, rc::Rc};
 
 pub type Fault = (u32, usize);
@@ -26,6 +27,7 @@ struct Builder {
     work: usize,
 }
 pub struct Plan {
+    checked: Vec<OnceLock<usize>>,
     reads: Vec<String>,
     code: Vec<Op>,
     outputs: Vec<[usize; 3]>,
@@ -177,13 +179,18 @@ impl Builder {
                     self.outputs.push([1, i, self.pool.len()]);
                     self.pool.extend([t.to_vec(), f.to_vec()]);
                 }
-                50 => {
+                50 | 51 => {
                     let q = pop!(Q);
+                    let sink = if op == 51 {
+                        [3, pop!(N), self.pool.len()]
+                    } else {
+                        [2, 0, self.pool.len()]
+                    };
                     self.work += q.len();
                     if self.work > 1 << 20 {
                         return Err((4, at));
                     }
-                    self.outputs.push([2, 0, self.pool.len()]);
+                    self.outputs.push(sink);
                     self.pool.push(q.to_vec())
                 }
                 128..=255 => self.lit((op - 128) as u64),
@@ -251,6 +258,7 @@ fn build(src: &[u8], fuel: &mut usize) -> R<Plan> {
         }
     }
     Ok(Plan {
+        checked: (0..b.pool.len()).map(|_| OnceLock::new()).collect(),
         reads,
         code,
         outputs: b.outputs,
@@ -263,7 +271,11 @@ impl Plan {
     }
     pub fn artifact(&self) -> Value {
         json!([
-            1,
+            if self.outputs.iter().any(|s| s[0] == 3) {
+                2
+            } else {
+                1
+            },
             self.reads,
             self.code
                 .iter()
@@ -310,8 +322,29 @@ impl Plan {
                 } else if tag == 0 {
                     Ok(json!([0, regs[i]]))
                 } else {
-                    let next = &self.pool[p + usize::from(regs[i] == 0)];
-                    build(next, &mut fuel)?;
+                    if tag == 3 {
+                        let n = regs[i];
+                        let mut next = Vec::with_capacity(9 + self.pool[p].len());
+                        if n < 128 {
+                            next.push(128 + n as u8)
+                        } else {
+                            next.push(1);
+                            next.extend(n.to_le_bytes());
+                        }
+                        next.extend_from_slice(&self.pool[p]);
+                        build(&next, &mut fuel)?;
+                        return Ok(json!([1, next]));
+                    }
+                    let index = p + usize::from(regs[i] == 0);
+                    let next = &self.pool[index];
+                    let checked = &self.checked[index];
+                    if let Some(cost) = checked.get() {
+                        fuel = fuel.checked_sub(*cost).ok_or((4, next.len()))?;
+                    } else {
+                        let before = fuel;
+                        build(next, &mut fuel)?;
+                        let _ = checked.set(before - fuel);
+                    }
                     Ok(json!([1, next]))
                 }
             })
@@ -353,6 +386,9 @@ pub fn frontier(src: &[u8]) -> R<Value> {
     if tags.ends_with(&[3]) {
         ops.extend([7, 50]);
     }
+    if tags.ends_with(&[1, 3]) {
+        ops.push(51);
+    }
     if tags.ends_with(&[3, 3]) {
         ops.push(8);
     }
@@ -378,3 +414,6 @@ pub fn frontier(src: &[u8]) -> R<Value> {
         tags.is_empty() && !b.outputs.is_empty() && b.work <= 1 << 20
     ]))
 }
+
+mod session;
+pub use session::Session;
