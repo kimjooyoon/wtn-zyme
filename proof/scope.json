@@ -5,6 +5,7 @@
  "toolchain":"leanprover/lean4:v4.34.1",
  "requires":["sh","lean","python3"],
  "binary":{"env":"ZYME","default":"target/release/wtn-zyme","build":["cargo","build","--quiet","--release","--locked","--bin","wtn-zyme"],"argv":["0"]},
+ "budget":{"source":"Budget.lean","namespace":"Budget","theorems":["limited","reserve_preserved","conservative","no_admission","automatic","cumulative","resume"],"assumptions":["measured_payload<=charge","between_explicit_refreshes","fixed_reserve"],"excludes":["tokenizer","serializer","mcp_transport"]},
  "subset":{
   "job":[1,0,[],"nodes"],
   "nodes_max":2048,

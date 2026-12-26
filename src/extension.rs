@@ -29,7 +29,7 @@ fn run(bin: &str, args: &[&str], input: &str) -> R<Vec<u8>> {
     }
     Ok(output.stdout)
 }
-fn solver(q: &str) -> R<Vec<u8>> {
+pub(crate) fn solver(q: &str) -> R<Vec<u8>> {
     run("z3", &["-T:10", "-in"], q)
 }
 fn digest(q: &str) -> String {

@@ -57,7 +57,10 @@ impl Store {
         Ok(())
     }
 }
+mod context;
+
 pub struct Agent {
+    context: Option<Box<context::Context>>,
     session: Session,
     bank: Bank,
     store: Option<Store>,
@@ -82,6 +85,7 @@ impl Agent {
         Ok(Self {
             bank,
             store,
+            context: None,
             certified: false,
             session: Session::default(),
         })
@@ -229,6 +233,8 @@ impl Agent {
                 let b = crate::compile(&crate::session::bytes(r)?)?;
                 Ok(json!([27, a.arity(), a.comparison(&b)?]))
             }
+            [op, q] if op == 52 => Ok(json!([52, self.tool(q)])),
+            [op] if op == 52 => Ok(json!([52, self.tool(&json!({}))])),
             [op] if op == 51 => Catalog::get()?.shape(),
             [op] if op == 28 => Ok(Catalog::get()?.index.clone()),
             [op, i] if op == 29 => {

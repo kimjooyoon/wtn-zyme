@@ -1,0 +1,11 @@
+{
+ "v":1,
+ "transport":[["mcp.json","stdio","tools/call","zyme"],[[],[52,"query"],[52,"result"]]],
+ "bootstrap":{"tx":"020000009134","request":[52],"tool":{}},
+ "queries":[{},{"q":"quote"},{"call":"quote","args":[22,50,[[17,0],[19,1]]]},{"q":"compile"},{"call":"learn","args":[[[0],0],[[2],4]]},{"call":"check","ref":5,"args":[[[3],9]]},{"call":"improve","ref":6},{"call":"run","ref":7,"args":[[11],[12]],"take":0},{"get":8,"from":0,"take":1},{"call":"run","ref":7,"args":{"get":8},"tokens":200},{"call":"prove","ref":7}],
+ "budget":{"scope":"session","unit":"escaped_utf8_bytes","charge":"len(json_string(json(result[left:=before])))+5","default_left":4096,"remaining":"explicit_refresh","default_reserve":0,"reserve":"sticky","window_max":16777216,"room":"max(0,left-reserve)","default_tokens":"clamp(floor(room/4),112,384)","cap":"min(tokens,room,4096)","execution_floor":112,"stop":[null,{"content":[],"isError":true}],"exclude":["mcp_envelope","initialization","tool_schema","host_wrapping","external_history","tokenizer_specific_expansion"]},
+ "records":{"ids":"session:u32:monotone","cache":"fifo:8","stale":"reference","request_max_bytes":262144,"result_max_rows":4096,"result_max_bytes":262144,"take":[0,12,64],"zero":"reference_only","cursor":"next","source":{"get":"ref","col":"optional_projection_u64"},"reexecute":false},
+ "effects":{"ledger":"fresh_simulation","quote":"host_snapshot","prove":"z3_local","learn":"isolated_candidate","improve":"retain_previous","commit":false,"network":false},
+ "proof":{"budget":"proof/Budget.lean","prove":"pure_dag_vs_emitted_wasm","tests":"tests/context.rs","excludes":["rust_refinement","training_examples_imply_intent","model_tokenizer","filesystem"]},
+ "protocol":["https://modelcontextprotocol.io/specification/2025-11-25/server/tools","https://modelcontextprotocol.io/specification/2025-11-25/basic/transports"]
+}

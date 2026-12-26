@@ -1,0 +1,477 @@
+use super::{Agent, Context, Program, R, Value, array, json};
+use crate::{agent::Catalog, library::Bank, session::numbers};
+
+const JOBS: [&str; 9] = [
+    "split_fee",
+    "priced_offers",
+    "name",
+    "price_step",
+    "spend",
+    "status",
+    "opportunities",
+    "route",
+    "terms",
+];
+const OPS: [&str; 15] = [
+    "add",
+    "sub",
+    "mul",
+    "ge",
+    "min",
+    "max",
+    "div",
+    "rem",
+    "eq",
+    "and",
+    "or",
+    "shortfall",
+    "distance",
+    "mask",
+    "xor",
+];
+const FLOW: [&str; 13] = [
+    "price",
+    "quote",
+    "ledger",
+    "compile",
+    "operators",
+    "learn",
+    "run",
+    "check",
+    "improve",
+    "graph",
+    "prove",
+    "examples",
+    "events",
+];
+const EVENTS: [&str; 8] = [
+    "balance", "claim", "deposit", "grant", "withdraw", "offer", "cancel", "pay",
+];
+
+use super::Retained;
+
+type Output = R<(Vec<Value>, Retained)>;
+fn rows(v: Vec<Value>) -> Output {
+    Ok((v, Retained::Data))
+}
+
+fn describe(name: &str, active: Option<(u32, &Program)>) -> R<Value> {
+    let mut call = json!({"call":name});
+    if let Some(id) = JOBS.iter().position(|n| *n == name) {
+        let schema = &Catalog::get()?.index[1][id][5];
+        let mut inputs = array(&schema[2], id)?.to_vec();
+        if id == 4 {
+            inputs.push(json!("has"))
+        }
+        let mut args = vec![1u64; inputs.len()];
+        if id == 2 {
+            args = vec![65, 1, 32]
+        }
+        call["args"] = json!(args);
+        return Ok(json!({"example":call,"in":inputs,"out":schema[3],"bits":schema[4]}));
+    }
+    let (input, mut args, out) = match name {
+        "price" => (
+            json!(["amount", "proof:bit"]),
+            json!([[17, 0], [19, 1]]),
+            json!(["cost", "stake"]),
+        ),
+        "quote" => (
+            json!(["earned", "has", "[amount,proof:bit][]"]),
+            json!([22, 50, [[17, 0], [19, 1]]]),
+            json!([
+                "cost",
+                "stake",
+                "balance",
+                "shortfall",
+                "ok",
+                "free",
+                "earned"
+            ]),
+        ),
+        "ledger" => (
+            json!(["event", "account", "target", "amount"]),
+            json!([["grant", 1, 0, 20], ["balance", 1, 0, 0]]),
+            json!([
+                "ok",
+                "free",
+                "earned",
+                "phase",
+                "reward_free",
+                "reward_earned",
+                "to_free",
+                "to_earned",
+                "fees_free",
+                "fees_earned",
+                "withdrawn"
+            ]),
+        ),
+        "events" => (json!([]), json!([]), json!("ledger events")),
+        "compile" => (
+            json!([
+                "[arg,slot]|[const,u64]|[operator,parent,parent]",
+                "roots=last"
+            ]),
+            json!([["arg", 0], ["const", 2], ["mul", 0, 1]]),
+            json!("program"),
+        ),
+        "operators" => (
+            json!([]),
+            json!([]),
+            json!(["operator", "inputs", "output"]),
+        ),
+        "learn" => (
+            json!(["inputs", "expected"]),
+            json!([[[2], 4], [[3], 9], [[4], 16]]),
+            json!("program"),
+        ),
+        "run" => (json!("rows|{get,col?}"), json!([[7], [8]]), json!("rows")),
+        "check" | "improve" => (
+            json!(["inputs", "expected"]),
+            json!([[[7], 49]]),
+            json!(if name == "check" {
+                "first_mismatch"
+            } else {
+                "program"
+            }),
+        ),
+        "prove" => (json!([]), json!([]), json!("dag=wasm:QF_BV")),
+        "graph" => (json!([]), json!([]), json!("typed_nodes")),
+        "examples" => (json!([]), json!([]), json!("training_rows")),
+        _ => return Err((28, 0)),
+    };
+    if matches!(
+        name,
+        "run" | "check" | "improve" | "graph" | "prove" | "examples"
+    ) {
+        let Some((reference, program)) = active else {
+            return Ok(json!({"call":name,"requires":"program","next":{"q":"learn"}}));
+        };
+        if name == "improve" {
+            return Ok(json!({"call":name,"requires":"counterexample","next":{"q":"check"}}));
+        }
+        if name == "run" {
+            args = json!([vec![1u64; program.plan.arity()]])
+        }
+        if name == "check" {
+            if let Some(first) = program.examples.first() {
+                args = json!([first])
+            } else {
+                let input = vec![1u64; program.plan.arity()];
+                let expected = program
+                    .plan
+                    .eval_with(&input, &[])
+                    .map_or(json!(0), |r| r[0][1].clone());
+                args = json!([[input, expected]]);
+            }
+        }
+        call["ref"] = json!(reference)
+    }
+    if args != json!([]) {
+        call["args"] = args
+    }
+    Ok(json!({"example":call,"in":input,"out":out}))
+}
+
+fn operators() -> Vec<Value> {
+    OPS.iter()
+        .enumerate()
+        .map(|(i, name)| {
+            let (input, out) = crate::link::ports(32 + i as u8).unwrap();
+            let ty = |t| if t == 4 { "bit" } else { "u64" };
+            json!([name, input.into_iter().map(ty).collect::<Vec<_>>(), ty(out)])
+        })
+        .collect()
+}
+
+fn compile(bank: &Bank, nodes: &[Value]) -> R<Program> {
+    if !(1..=128).contains(&nodes.len()) {
+        return Err((4, nodes.len()));
+    }
+    let mut body = Vec::with_capacity(nodes.len() + 1);
+    let mut ty = 1;
+    for (i, node) in nodes.iter().enumerate() {
+        let parts = array(node, i)?;
+        let name = parts.first().and_then(Value::as_str).ok_or((27, i))?;
+        let op = match name {
+            "arg" => 10,
+            "const" => 1,
+            _ => 32 + OPS.iter().position(|s| *s == name).ok_or((0, i))? as u8,
+        };
+        ty = crate::link::ports(op).ok_or((0, i))?.1;
+        let mut row = parts.to_vec();
+        row[0] = op.into();
+        body.push(Value::Array(row));
+    }
+    body.push(json!([if ty == 4 { 54 } else { 48 }, nodes.len() - 1]));
+    let p = bank.product(&json!([1, 0, [], body]))?;
+    Ok(Program {
+        plan: p.plan,
+        examples: vec![],
+    })
+}
+
+fn learn(bank: &Bank, examples: Vec<Value>) -> R<Program> {
+    let inferred = crate::synthesis::infer(
+        bank,
+        &json!(examples),
+        &json!([0, 1, 2]),
+        &json!((32..=46).collect::<Vec<_>>()),
+        &json!(8192),
+    )?;
+    let def = &inferred[2];
+    let mut local = bank.clone();
+    let key = local.insert(def.clone())?;
+    let n = array(&def[1], 1)?.len();
+    let mut body: Vec<Value> = (0..n).map(|i| json!([10, i])).collect();
+    let call: Vec<usize> = [12, 0].into_iter().chain(0..n).collect();
+    body.push(json!(call));
+    body.push(json!([if def[2] == 4 { 54 } else { 48 }, n]));
+    let plan = local.product(&json!([1, 0, [key], body]))?.plan;
+    Ok(Program { plan, examples })
+}
+
+fn built(program: Program, id: u32) -> Output {
+    let arity = program.plan.arity();
+    let mut ops = vec!["check", "graph", "prove"];
+    if !program.examples.is_empty() {
+        ops.extend(["improve", "examples"])
+    }
+    let first = json!({"arity":arity,"examples":program.examples.len(),"next":{"call":"run","ref":id,"args":[vec![1u64;arity]]},"ops":ops});
+    Ok((vec![first], Retained::Program(Box::new(program))))
+}
+
+fn packed(agent: &Agent, id: u8, args: &[Value]) -> Output {
+    let mut data = Vec::new();
+    let width;
+    if id == 67 || id == 68 {
+        let items = if id == 68 {
+            let [earned, has, pairs] = args else {
+                return Err((25, 0));
+            };
+            let items = array(pairs, 2)?;
+            data.extend_from_slice(&(items.len() as u32).to_le_bytes());
+            for x in [earned, has] {
+                data.extend_from_slice(&x.as_u64().ok_or((27, 0))?.to_le_bytes())
+            }
+            width = 7;
+            items
+        } else {
+            data.extend_from_slice(&(args.len() as u32).to_le_bytes());
+            width = 2;
+            args
+        };
+        for (i, item) in items.iter().enumerate() {
+            let pair = numbers(item, 2).map_err(|(e, _)| (e, i))?;
+            if pair[1] > 1 {
+                return Err((27, i));
+            }
+            data.extend_from_slice(&pair[0].to_le_bytes());
+            data.push(pair[1] as u8);
+        }
+    } else {
+        let sig = &Catalog::get()?.index[1][id as usize];
+        let n = sig[2].as_u64().unwrap() as usize + usize::from(id == 4);
+        width = array(&sig[5][3], 0)?.len();
+        let mut add = |row: &[Value], i| -> R<()> {
+            if row.len() != n {
+                return Err((25, i));
+            }
+            for x in row {
+                data.extend_from_slice(&x.as_u64().ok_or((27, i))?.to_le_bytes());
+            }
+            Ok(())
+        };
+        if args.first().is_some_and(Value::is_array) {
+            for (i, row) in args.iter().enumerate() {
+                add(array(row, i)?, i)?
+            }
+        } else {
+            add(args, 0)?
+        }
+    }
+    let out = agent.packed(id, &data)?;
+    rows(
+        out.chunks_exact(8 * width)
+            .map(|b| {
+                json!(
+                    b.as_chunks::<8>()
+                        .0
+                        .iter()
+                        .map(|x| u64::from_le_bytes(*x))
+                        .collect::<Vec<_>>()
+                )
+            })
+            .collect(),
+    )
+}
+
+fn ledger(args: &[Value]) -> Output {
+    let mut book = crate::book::Book::<64, true>::default();
+    let mut out = Vec::with_capacity(args.len());
+    for (i, item) in args.iter().enumerate() {
+        let [op, a, b, n] = array(item, i)? else {
+            return Err((25, i));
+        };
+        let id = EVENTS.iter().position(|s| op == s).ok_or((0, i))?;
+        let event = crate::book::event(&json!([id, a, b, n]), i)?;
+        out.push(json!(book.apply(event)?));
+    }
+    rows(out)
+}
+
+impl Context {
+    pub(super) fn dispatch(&self, agent: &Agent, q: &Value, id: u32) -> Output {
+        let Some(cmd) = q.get("call") else {
+            let needle = match q.get("q") {
+                None => String::new(),
+                Some(s) => s
+                    .as_str()
+                    .filter(|x| x.len() <= 64)
+                    .ok_or((27, 0))?
+                    .to_ascii_lowercase(),
+            };
+            let active = self
+                .cache
+                .iter()
+                .rev()
+                .take(super::SLOTS - 1)
+                .find_map(|r| match &r.retained {
+                    Retained::Program(program) => Some((r.id, program.as_ref())),
+                    _ => None,
+                });
+            let mut hits = vec![];
+            let names = FLOW.iter().chain(&JOBS);
+            if needle.is_empty() {
+                return rows(names.map(|v| json!(v)).collect());
+            }
+            for &name in names {
+                let entry = describe(name, active)?;
+                if needle == name {
+                    return rows(vec![entry]);
+                }
+                if name.contains(&needle)
+                    || entry.to_string().to_ascii_lowercase().contains(&needle)
+                {
+                    hits.push(entry)
+                }
+            }
+            for op in operators() {
+                if op[0].as_str().unwrap().contains(&needle) {
+                    hits.push(json!({"operator":op,"q":"compile"}))
+                }
+            }
+            for name in EVENTS {
+                if name.contains(&needle) {
+                    hits.push(json!({"event":name,"q":"ledger"}))
+                }
+            }
+            return rows(hits);
+        };
+        let name = cmd.as_str().ok_or((27, 0))?;
+        let program_call = matches!(
+            name,
+            "run" | "check" | "improve" | "graph" | "prove" | "examples"
+        );
+        if (!program_call && q.get("ref").is_some())
+            || (matches!(
+                name,
+                "events" | "operators" | "examples" | "graph" | "prove"
+            ) && q.get("args").is_some())
+        {
+            return Err((27, 0));
+        }
+        let args = self.args(q)?;
+        let args = array(&args, 0)?;
+        if args.len() > 4096 {
+            return Err((4, args.len()));
+        }
+        if let Some(j) = JOBS.iter().position(|s| *s == name) {
+            return packed(agent, j as u8, args);
+        }
+        match name {
+            "price" | "quote" => packed(agent, if name == "price" { 67 } else { 68 }, args),
+            "ledger" => ledger(args),
+            "operators" => rows(operators()),
+            "events" => rows(EVENTS.iter().map(|s| json!(s)).collect()),
+            "compile" => built(compile(&agent.bank, args)?, id),
+            "learn" => built(learn(&agent.bank, args.to_vec())?, id),
+            _ => {
+                if !FLOW.contains(&name) {
+                    return Err((28, 0));
+                }
+                let recipe = match &self.record(&q["ref"])?.retained {
+                    Retained::Program(program) => program.as_ref(),
+                    Retained::Feedback(examples) if name == "improve" && args.is_empty() => {
+                        return built(learn(&agent.bank, examples.clone())?, id);
+                    }
+                    _ => return Err((36, 0)),
+                };
+                let p = &recipe.plan;
+                match name {
+                    "prove" => {
+                        let wasm = p.wasm()?;
+                        let proof = p.obligation(&wasm)?;
+                        let answer = crate::extension::solver(&proof)?;
+                        if answer != b"unsat\n" {
+                            return Err((34, 2));
+                        }
+                        rows(vec![json!({"dag_eq_wasm":true,"bytes":wasm.len()})])
+                    }
+                    "examples" => rows(recipe.examples.clone()),
+                    "improve" => {
+                        if recipe.examples.is_empty() {
+                            return Err((30, 0));
+                        }
+                        let mut examples = recipe.examples.clone();
+                        examples.extend_from_slice(args);
+                        built(learn(&agent.bank, examples)?, id)
+                    }
+                    "graph" => rows(array(&p.graph()[2], 0)?.to_vec()),
+                    "run" => {
+                        let mut kernel = p.kernel()?;
+                        let mut result = Vec::with_capacity(args.len());
+                        for (i, x) in args.iter().enumerate() {
+                            let input = numbers(x, p.arity()).map_err(|(e, _)| (e, i))?;
+                            result.push(json!(kernel.apply(&input).map_err(|(e, _)| (e, i))?));
+                        }
+                        rows(result)
+                    }
+                    "check" => {
+                        if args.is_empty() {
+                            return Err((25, 0));
+                        }
+                        for (i, row) in args.iter().enumerate() {
+                            let [xs, expected] = array(row, i)? else {
+                                return Err((25, i));
+                            };
+                            let numeric = p.graph.roots[0][0] == 0;
+                            if (numeric && !expected.is_u64())
+                                || (!numeric && !expected.is_boolean())
+                            {
+                                return Err((3, i));
+                            }
+                            let got = match p.eval_with(&numbers(xs, p.arity())?, &[]) {
+                                Ok(output) => output[0][1].clone(),
+                                Err((7, _)) => Value::Null,
+                                Err(e) => return Err(e),
+                            };
+                            if got != *expected {
+                                let mut report = json!({"ok":false,"at":i,"got":got});
+                                if (1..16).contains(&recipe.examples.len()) {
+                                    let mut history = recipe.examples.clone();
+                                    history.push(row.clone());
+                                    report["next"] = json!({"call":"improve","ref":id});
+                                    return Ok((vec![report], Retained::Feedback(history)));
+                                }
+                                return rows(vec![report]);
+                            }
+                        }
+                        rows(vec![json!({"ok":true,"n":args.len()})])
+                    }
+                    _ => Err((28, 0)),
+                }
+            }
+        }
+    }
+}

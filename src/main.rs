@@ -1,4 +1,5 @@
 mod ledger;
+mod rpc;
 mod transport;
 use std::{
     io::{self, BufRead, Read, Write},
@@ -39,6 +40,7 @@ fn run() -> Result<(), Fault> {
     let ioerr = |_| (11, 0);
     match args.as_slice() {
         [mode, rest @ ..] if mode == "3" => return ledger::run(rest, input(stdin)?),
+        [mode] if mode == "17" => return rpc::serve(stdin, out),
         [] => return transport::serve(true, false, None, stdin, out),
         [mode, rest @ ..] if matches!(mode.as_str(), "0" | "1") && rest.len() <= 1 => {
             return transport::serve(mode == "1", false, rest.first(), stdin, out);
