@@ -27,6 +27,7 @@ from pathlib import Path
 from random import Random
 import subprocess
 import tape
+import matched
 from tempfile import TemporaryDirectory
 
 
@@ -401,6 +402,9 @@ def main():
         directory = root / "tape"
         directory.mkdir()
         report["tape"] = tape.verify(directory)
+        directory = root / "matched"
+        directory.mkdir()
+        report["matched"] = matched.verify(directory)
         for test in (authority, extension, streaming, replay, race, decisions, malformed, filesystem, binary, projected):
             directory = root / test.__name__
             directory.mkdir()

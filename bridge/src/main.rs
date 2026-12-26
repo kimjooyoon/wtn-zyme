@@ -108,6 +108,23 @@ fn run() -> R<()> {
     let [mode, dir, rest @ ..] = opts.as_slice() else {
         return Err((27, 0));
     };
+    if matches!(mode.as_str(), "70" | "72") {
+        let [digest, words @ ..] = rest else {
+            return Err((27, 2));
+        };
+        let mut expected = [0; 32];
+        hex::decode_to_slice(digest, &mut expected).map_err(|_| (27, 2))?;
+        let scope = Scope::parse("3", words)?;
+        if !scope.writable() {
+            return Err((18, 0));
+        }
+        return Host::open(Path::new(dir), scope)?.matched_add(
+            mode == "72",
+            expected,
+            io::stdin().lock(),
+            io::stdout().lock(),
+        );
+    }
     let (pin, rest) = match (mode.as_str(), rest) {
         ("10", [key, scope @ ..])
             if key.len() == 64 && key.bytes().all(|b| b.is_ascii_hexdigit()) =>
@@ -122,12 +139,19 @@ fn run() -> R<()> {
             "69" if rest.is_empty() => "0",
             "69" => "3",
             "4" | "6" | "10" => "3",
-            "5" | "7" => "0",
+            "5" | "7" | "71" | "73" => "0",
             s => s,
         },
         rest,
     )?;
     let mut host = Host::open(Path::new(dir), scope)?;
+    if matches!(mode.as_str(), "71" | "73") {
+        return host.matched_read(
+            mode == "73",
+            io::stdin().lock(),
+            io::BufWriter::new(io::stdout().lock()),
+        );
+    }
     if mode == "69" {
         return host.tape(io::stdin().lock(), io::BufWriter::new(io::stdout().lock()));
     }

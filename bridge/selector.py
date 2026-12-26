@@ -6,7 +6,7 @@ from statistics import median
 def select(c, report):
     code = c(19, json.loads(Path("ci/5.json").read_bytes()))[1]
     route = []
-    for default in [4, 5]:
+    for default in [4, 5, 70, 71]:
         inputs = []
         for k in [default, default + 2]:
             for name in ["samples_ns", "samples_rss"]:

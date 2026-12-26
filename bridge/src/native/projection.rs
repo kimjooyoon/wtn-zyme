@@ -21,7 +21,7 @@ fn decimal(word: &str) -> Option<u64> {
     }
     Some(num)
 }
-fn id(word: &str, head: char) -> Option<u64> {
+pub(super) fn id(word: &str, head: char) -> Option<u64> {
     decimal(word.strip_prefix(head)?).filter(|n| *n <= 65535)
 }
 

@@ -1,5 +1,6 @@
 mod compact;
 mod feedback;
+mod matched;
 mod projection;
 mod publish;
 mod snapshot;

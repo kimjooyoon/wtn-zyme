@@ -34,12 +34,23 @@ def verify(c, root):
     assert raw["n"] == 4096 and raw["repeats"] == 5
     assert raw["route"] == select(c, raw) and raw["holdout"][:2] == [1028, 66]
     assert raw["tape"][:5] == [69,2047,35+9*4096,3+9*4096,52*4096]
-    assert read(root,7)["tape"][:5] == [17,11,3,155,884]
+    bridge = read(root, 7)
+    assert bridge["tape"][:5] == [17,11,3,155,884]
+    matched = json.loads(Path("perf/protocol.json").read_bytes())["matched"]
+    assert bridge["matched"] == matched["expected"]
+    assert raw["matched"] == matched["witness"]
+    assert raw["holdout"][2] == raw["matched"][1][0][1]
     for work, baseline, new in [(2, "wtn.add", "bridge.3.kernel"), (3, "wtn.snapshot", "bridge.0"),
                                 (5, "wtn.add", "bridge.4"), (6, "wtn.snapshot", "bridge.5"),
                                 (7, "wtn.add", "bridge.6"), (8, "wtn.snapshot", "bridge.7"),
-                                (19, "wtn.add", "bridge.69.3"), (20, "wtn.snapshot", "bridge.69.0")]:
+                                (19, "wtn.add", "bridge.69.3"), (20, "wtn.snapshot", "bridge.69.0"),
+                                (21, "wtn.add", "bridge.70"), (22, "wtn.snapshot", "bridge.71"),
+                                (23, "wtn.add", "bridge.72"), (24, "wtn.snapshot", "bridge.73")]:
         for metric, key in [(1, "samples_ns"), (4, "samples_rss")]:
+            for k in [baseline, new]:
+                values = raw[key][k]
+                assert len(values) == raw["repeats"] and all(type(i) is int and i > 0 for i in values)
+                assert median(values) == raw["cold_ns" if metric == 1 else "peak_rss_bytes"][k]
             assess(work, metric, *(median(raw[key][k]) for k in [baseline, new]))
     version, perf = read(root, 9)
     assert version == 5 and len(perf) == 4

@@ -12,6 +12,7 @@ from tempfile import TemporaryDirectory
 from time import perf_counter_ns
 from selector import select
 import tape
+import matched
 sys.path.insert(0, "bindings")
 from zyme import Channel
 
@@ -38,9 +39,10 @@ def measure(timings, key, args, packet, env):
     return response
 
 
-def peak(args, packet, env):
+def peak(args, packet, env, expected):
     opts = ["-l"] if sys.platform == "darwin" else ["-f", "%M"]
     proc = subprocess.run(["/usr/bin/time", *opts, *args], input=packet, env=env, capture_output=True, check=True)
+    assert proc.stdout == expected
     if sys.platform == "darwin":
         return int(next(line.split()[0] for line in proc.stderr.splitlines() if b"maximum resident set size" in line))
     return int(proc.stderr.splitlines()[-1]) * 1024
@@ -67,7 +69,7 @@ def run(n, repeats):
     for trial in range(repeats):
         with TemporaryDirectory() as d:
             root = Path(d)
-            directories = {name: root / name for name in ("wtn", "bridge", "compiled", "block", "project", "packed")}
+            directories = {name: root / name for name in ("wtn", "bridge", "compiled", "block", "project", "packed", "70", "72")}
             for path in directories.values():
                 path.mkdir()
             tasks = [
@@ -79,24 +81,32 @@ def run(n, repeats):
                 ("zyme.38", [ZYME, "0"], pure),
                 ("zyme.69", [ZYME], tape.simulate(payload)),
                 ("bridge.69.3", tape.command(directories["packed"]), wire),
+                ("bridge.70", matched.add(70, directories["70"]), data),
+                ("bridge.72", matched.add(72, directories["72"]), data),
+            ]
+            reads = [
                 ("wtn.snapshot", [WTN, directories["wtn"], "snapshot", "-"], text),
+                ("bridge.71", matched.read(71, directories["70"]), text),
+                ("bridge.73", matched.read(73, directories["72"]), text),
                 ("bridge.0", argv(directories["bridge"], None), read),
                 ("bridge.5", [BRIDGE,"5",directories["block"]], ids),
                 ("bridge.7", [BRIDGE, "7", directories["project"]], ids),
                 ("bridge.69.0", tape.command(directories["packed"], ()), lookups),
             ]
-            j = trial % 8
-            reads = tasks[8:]
+            j = (trial * 3) % len(tasks)
+            k = (trial * 3) % len(reads)
             if trial % 2:
                 reads.reverse()
-            tasks = tasks[j:8] + tasks[:j] + reads
+            tasks = tasks[j:] + tasks[:j] + reads[k:] + reads[:k]
             env = environment(root)
             out = {key: measure(timings, key, args, packet, env) for key, args, packet in tasks}
+            assert out["bridge.70"] == out["bridge.72"] == out["wtn.add"]
+            assert out["bridge.71"] == out["bridge.73"] == out["wtn.snapshot"]
             assert all(ledger(path).read_bytes() == data for path in directories.values())
             for path in directories.values():
                 ledger(path).unlink()
             for key, args, packet in tasks:
-                peaks.setdefault(key, []).append(peak(args, packet, env))
+                peaks.setdefault(key, []).append(peak(args, packet, env, out[key]))
             assert json.loads(out["wtn.add"]) == {"added": n}
             assert all(ledger(path).read_bytes() == data for path in directories.values())
             model = json.loads(out["zyme.38"])
@@ -131,11 +141,12 @@ def run(n, repeats):
         "samples_ns": timings,
         "peak_rss_bytes": {key: int(median(v)) for key, v in peaks.items()},
         "samples_rss": peaks,
+        "matched": [matched.digest(data, out["wtn.add"], text, out["wtn.snapshot"])],
     }
 
     with Channel(ZYME) as c:
         report["route"] = select(c, report)
-    write, read = (r[0] for r in report["route"])
+    write, read, add_mode, read_mode = (r[0] for r in report["route"])
     with TemporaryDirectory() as d:
         root = Path(d)
         reference, winner = root / "reference", root / "winner"
@@ -143,8 +154,8 @@ def run(n, repeats):
         winner.mkdir()
         check = [[2, 65535, 0, 17], [3, 65535, 0, 33], [7, 65535, 0, 40], *workload(1025)]
         expected = commands(statements(check))
-        assert json.loads(subprocess.check_output([WTN, reference, "add", "-"], input=expected,
-                           env=environment(root))) == {"added": len(check)}
+        receipt = subprocess.check_output([WTN, reference, "add", "-"], input=expected, env=environment(root))
+        assert json.loads(receipt) == {"added": len(check)}
         response = subprocess.check_output(compact(winner, project=write == 6), input=block(check, code))
         assert ledger(winner).read_bytes() == ledger(reference).read_bytes() == expected
         assert sha256(expected).digest() == response[:32]
@@ -154,6 +165,13 @@ def run(n, repeats):
         reply = subprocess.check_output([BRIDGE, str(read), winner], input=balances([[0, i] for i in actors]))
         assert reply == response[:32] + b"".join(pack("<2Q", *balance(json.loads(r))) for r in snap.splitlines())
         report["holdout"] = [len(check), len(actors), sha256(expected).hexdigest(), sha256(reply).hexdigest()]
+        selected = root / "matched"
+        selected.mkdir()
+        assert subprocess.check_output(matched.add(add_mode, selected), input=expected, env=environment(root)) == receipt
+        assert ledger(selected).read_bytes() == expected
+        assert subprocess.check_output(matched.read(read_mode, selected), input=asks, env=environment(root)) == snap
+        assert ledger(selected).read_bytes() == expected
+        report["matched"].append(matched.digest(expected, receipt, asks, snap))
     return report
 
 

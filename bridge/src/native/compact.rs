@@ -106,7 +106,7 @@ impl Host {
         }
         end(&mut input)?;
         let (guard, _) = self.lock(true)?;
-        let mut projected = if project {
+        let projected = if project {
             projection::load(&self.file, n)
         } else {
             None
@@ -119,12 +119,30 @@ impl Host {
             return Err((19, 0));
         }
         drop(guard);
+        let next = self.commit_at(&statements, &current, projected.map(|p| p.0))?;
+        out.write_all(&next).map_err(|_| (21, 0))?;
+        for word in [
+            self.scope.remaining - total,
+            self.scope.writes - n as u64,
+            total,
+            n as u64,
+        ] {
+            out.write_all(&word.to_le_bytes()).map_err(|_| (21, 0))?
+        }
+        out.flush().map_err(|_| (21, 0))
+    }
+    pub(super) fn commit_at(
+        &mut self,
+        statements: &str,
+        current: &str,
+        projected: Option<Store<projection::Projection>>,
+    ) -> R<Revision> {
         if identity(&self.file)? != self.identity {
             return Err((18, 0));
         }
-        let committed = match &mut projected {
-            Some((store, _)) => store.add_at(&statements, &current),
-            None => self.store.add_at(&statements, &current),
+        let committed = match projected {
+            Some(mut store) => store.add_at(statements, current),
+            None => self.store.add_at(statements, current),
         }
         .map_err(|msg| {
             if msg.starts_with("ledger_changed:") {
@@ -140,16 +158,6 @@ impl Host {
                 (21, 0)
             }
         })?;
-        let next = revision(&committed).map_err(|_| (21, 0))?;
-        out.write_all(&next).map_err(|_| (21, 0))?;
-        for word in [
-            self.scope.remaining - total,
-            self.scope.writes - n as u64,
-            total,
-            n as u64,
-        ] {
-            out.write_all(&word.to_le_bytes()).map_err(|_| (21, 0))?
-        }
-        out.flush().map_err(|_| (21, 0))
+        revision(&committed).map_err(|_| (21, 0))
     }
 }
