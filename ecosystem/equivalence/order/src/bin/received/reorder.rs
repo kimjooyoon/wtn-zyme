@@ -5,6 +5,8 @@ mod cost_check;
 mod earn_check;
 #[path = "edge_check.rs"]
 mod edge_check;
+#[path = "route_check.rs"]
+pub(crate) mod route;
 
 const CASES: &[u8] = include_bytes!("../../../received.reorder.json");
 const BOUND: &[u8] = include_bytes!("../../../received.bound.json");

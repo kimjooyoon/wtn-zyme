@@ -2,7 +2,7 @@ use super::*;
 use serde::Deserialize;
 
 #[path = "reorder.rs"]
-mod reorder;
+pub(crate) mod reorder;
 #[path = "split.rs"]
 mod split;
 

@@ -44,7 +44,7 @@ pub(super) fn median(samples: &mut [u64]) -> u64 {
     samples[samples.len() / 2]
 }
 
-fn measure(
+pub(super) fn measure(
     market: &Market<'_>,
     seed: &Seed,
     actor: usize,

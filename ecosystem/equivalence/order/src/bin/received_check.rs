@@ -772,7 +772,16 @@ fn run(lab: &Lab) -> Value {
 }
 
 fn main() {
-    let report = run(&Lab::open()).to_string();
+    let lab = Lab::open();
+    let mut selector = env::args_os().skip(1);
+    let mode = selector.next();
+    assert!(selector.next().is_none());
+    let report = match mode {
+        None => run(&lab),
+        Some(tag) if tag == "18" => direct::reorder::route::verify(&lab),
+        _ => panic!(),
+    }
+    .to_string();
     assert!(report.len() < 4096);
     println!("{report}");
 }
