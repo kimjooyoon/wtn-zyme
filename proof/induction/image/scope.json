@@ -1,0 +1,44 @@
+{
+ "v":1,
+ "entry":["sh","proof/induction/image/check.sh"],
+ "requires":["leanprover/lean4:v4.34.1","cargo","rustc"],
+ "namespace":"Portable",
+ "imports":["proof/induction/bytes/Octets.lean","proof/induction/refine/Window.lean","LiveRefine.lean"],
+ "warningAsError":true,
+ "axioms":["propext","Classical.choice","Quot.sound"],
+ "kernel":{
+  "Cells":["opcode","opcode_eq","read_emit","read_canonical","read_many"],
+  "ImageGraph":["valid_iff","width_bound","grows","prior","refs_fit","precision","cell_size","code_size"],
+  "Capsule":["read_ty","read_header","payload_iff","decode_iff","unique_body","removeDigest_iff","restore_iff","round_trip","canonical","separated","no_suffix","no_cut","image_size"],
+  "Restored":["link","transported","model_eq","inspect_erased","scan_erased","check_erased","feedback","no_history","retained","success_shape"],
+  "Batch":["seq_iff","words_iff","words_size","rows_iff","feed_size","feed_injective","single_none","join_assoc","run_append","grouped","all_rows","first_error","batch_rows","compiled_batch"],
+  "Witness":["capture","rejected","portable","observed","erased_report"]
+ },
+ "contract":{
+  "frame":["u32le","MessagePack","fixarray2|fixarray3",53],
+  "operations":[["ref","image"],["image","ref"],["ref","batch","reply"]],
+  "payload":[53,1,"tag:0|9","n:u16le","cell[n]","digest[32]"],
+  "cells":[["u8:128..255","lit:0..127"],[1,"u64le:128..18446744073709551615"],[10,"slot:u8"],["op:32..46","index","index"]],
+  "index":[[1,256,"u8"],[257,2048,"u16le"]],
+  "valid":["1<=n<=2048","unique_input_slots","Zyme.node:unit","predecessor_types","root=n-1","Zyme.used","exact_consumption"],
+  "batch":{"arity":"1..256","inputs":"u64le[rows][arity]","rows":[0,65536],"rows_times_n_max":67108864,"success":"u64le[rows]","error":[[25,0],[4,"rows"],[7,"first_failing_row"]]},
+  "feedback":{"preserve":["graph","arity","typed_outputs","training_predictions","pass","fault","first_miss_position","observed_value_or_null"],"erase":["training_rows","automatic_improve_reference"]}
+ },
+ "kernel_boundary":{
+  "digest":"Bytes -> {d : Bytes // d.length = 32}",
+  "image":["decode_iff_valid_canonical_bytes","unique_prefix","no_nonempty_suffix","no_proper_prefix","reexport_identical"],
+  "semantics":["linked=Zyme.check+parsePlan+single_typed_root+valid","job=stack=restored_dag","all_inputs","all_raw_batch_payloads","all_block_partitions","all_typed_reviews"],
+  "live":["rerun_refine_to_LiveRefine.lean","9_learned_references","31_batch_graphs","258_node_complete_graph","15_binary_operators","18_invalid_payloads","axiom_audit_all_named_theorems"]
+ },
+ "differential":{
+  "processes":["original","restored"],
+  "argv":[],
+  "context":{"op":52,"remaining":65536,"reserve":512,"tokens":384,"take":[0,1],"data":["image","get","restore","examples","graph","check","improve"]},
+  "binary":{"op":53,"refs":["fixint","uint8","uint16","uint32"],"bin":[8,16,32],"digest":"sha2::Sha256"},
+  "compare":["cross_process_reexport","hex_chunks_32","batch_raw_bytes_or_first_fault","empty_restored_history","no_followup_on_miss","training_outputs_preserved"],
+  "boundaries":{"literal":[0,127,128,18446744073709551615],"slot":[0,255],"graph":[255,256,257,258,2048,2049],"rows":[0,63,64,65,129,32769,65536,65537],"arithmetic_error_rows":[0,1,7,8,31,32,63,64,65,127,128],"truncations":43},
+  "summary":"image_only_excludes_live_refine_dependency",
+  "storage":"mktemp"
+ },
+ "excluded":["rust_source_refinement","messagepack_parser_proof","digest_implementation_proof","authentication","hidden_bytecode_identity","kernel_vectorization_proof","malformed_graph_fault_index_proof","registry","ledger_effects"]
+}
