@@ -28,6 +28,7 @@ from random import Random
 import subprocess
 import tape
 import matched
+import held
 from tempfile import TemporaryDirectory
 
 
@@ -405,6 +406,9 @@ def main():
         directory = root / "matched"
         directory.mkdir()
         report["matched"] = matched.verify(directory)
+        directory = root / "held"
+        directory.mkdir()
+        report["held"] = held.verify(directory)
         for test in (authority, extension, streaming, replay, race, decisions, malformed, filesystem, binary, projected):
             directory = root / test.__name__
             directory.mkdir()

@@ -63,6 +63,17 @@ def verify(c, root):
     assert bridge["matched"] == matched["expected"]
     assert raw["matched"] == matched["witness"]
     assert raw["holdout"][2] == raw["matched"][1][0][1]
+    spec = json.loads(Path("perf/protocol.json").read_bytes())["held"]
+    held = raw["held"]
+    assert bridge["held"] == spec["check"]
+    assert held["train"] == spec["train"] and held["holdout"] == spec["holdout"]
+    assert held["repeats"] == raw["repeats"]
+    assert [held["route"]] == select(c, held, [71])
+    for metric, key in [(1, "samples_ns"), (4, "samples_rss")]:
+        base = held[key]["wtn.snapshot"]
+        assert len(base) == held["repeats"] and all(type(x) is int and x > 0 for x in base)
+        for work, mode in [(25, 71), (26, 73)]:
+            assess(work, metric, median(base), median(held[key][f"bridge.{mode}"]))
     for work, baseline, new in [(2, "wtn.add", "bridge.3.kernel"), (3, "wtn.snapshot", "bridge.0"),
                                 (5, "wtn.add", "bridge.4"), (6, "wtn.snapshot", "bridge.5"),
                                 (7, "wtn.add", "bridge.6"), (8, "wtn.snapshot", "bridge.7"),

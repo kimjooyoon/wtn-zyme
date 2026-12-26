@@ -1,73 +1,132 @@
 use super::*;
 use std::io::{Read, Write};
-use wtn_zyme::book::MAX_EVENTS;
+use wtn_zyme::book::{MAX_EVENTS, held::Held};
 
-fn requests(mut input: impl BufRead, scope: &Scope) -> R<Vec<u16>> {
+type Query = (u16, Option<u16>);
+type Slot = Option<(Query, Box<[u8]>)>;
+
+fn requests(mut input: impl BufRead, scope: &Scope) -> R<impl ExactSizeIterator<Item = Query>> {
     let mut ids = Vec::new();
-    let mut row = String::with_capacity(16);
+    let mut cursors = Vec::new();
+    let mut row = String::with_capacity(23);
     loop {
         let i = ids.len();
         row.clear();
         let size = input
             .by_ref()
-            .take(16)
+            .take(23)
             .read_line(&mut row)
             .map_err(|_| (13, i))?;
         if size == 0 {
-            return if i == 0 { Err((4, 0)) } else { Ok(ids) };
+            if i == 0 {
+                return Err((4, 0));
+            }
+            break;
         }
         if i == MAX_EVENTS {
             return Err((4, i));
         }
-        let who = row
+        let arg = row
             .strip_suffix('\n')
             .and_then(|s| s.strip_prefix("balance "))
-            .and_then(|s| projection::id(s, 'a'))
             .ok_or((27, i))?;
+        let who = if let Some((who, from)) = arg.split_once(' ') {
+            let id = projection::id(from, 'c').ok_or((27, i))?;
+            cursors.push((i as u16, id as u16));
+            who
+        } else {
+            arg
+        };
+        let who = projection::id(who, 'a').ok_or((27, i))?;
         scope.permit([0, who, 0, 0], 0, i)?;
         ids.push(who as u16);
     }
+    let mut cursors = cursors.into_iter().peekable();
+    Ok(ids.into_iter().enumerate().map(move |(i, who)| {
+        let from = cursors
+            .next_if(|(pos, _)| usize::from(*pos) == i)
+            .map(|p| p.1);
+        (who, from)
+    }))
 }
 
 fn send(
-    ids: &[u16],
+    ids: impl ExactSizeIterator<Item = Query>,
     cache: bool,
     mut out: impl Write,
-    render: impl Fn(u16, &mut Vec<u8>) -> R<()>,
+    render: impl Fn(Query, &mut Vec<u8>) -> R<()>,
 ) -> R<()> {
-    let mut slots: [Option<(u16, Vec<u8>)>; 64] = std::array::from_fn(|_| None);
+    let n = ids.len();
+    let mut slots: [Slot; 64] = std::array::from_fn(|_| None);
+    let mut pages: [Slot; 64] = std::array::from_fn(|_| None);
+    let mut remaining = 65536;
     let mut buf = Vec::with_capacity(96);
-    for (i, &actor) in ids.iter().enumerate() {
-        let slot = &mut slots[actor as usize % 64];
-        if let Some((tag, row)) = slot
-            && *tag == actor
+    for (i, query) in ids.enumerate() {
+        let lane = query.0 as usize % 64;
+        let bytes = if let Some((_, row)) = slots[lane]
+            .as_ref()
+            .filter(|s| s.0 == query)
+            .or_else(|| pages[lane].as_ref().filter(|s| s.0 == query))
         {
-            out.write_all(row).map_err(|_| (11, i))?;
-            continue;
-        }
-        buf.clear();
-        render(actor, &mut buf).map_err(|(c, _)| (c, i))?;
-        buf.push(b'\n');
-        out.write_all(&buf).map_err(|_| (11, i))?;
-        if cache && buf.len() <= 512 {
-            let (tag, row) = slot.get_or_insert_with(|| (actor, Vec::new()));
-            *tag = actor;
-            row.clone_from(&buf);
-        }
+            &row[..]
+        } else {
+            buf.clear();
+            render(query, &mut buf).map_err(|(c, _)| (c, i))?;
+            buf.push(b'\n');
+            if cache && buf.len() <= 512 {
+                slots[lane] = Some((query, buf.as_slice().into()));
+            } else if cache && buf.len() <= 8192 {
+                let slot = &mut pages[lane];
+                let space = remaining + slot.as_ref().map_or(0, |(_, row)| row.len());
+                if buf.len() <= space {
+                    remaining = space - buf.len();
+                    *slot = Some((query, buf.as_slice().into()));
+                }
+            }
+            buf.as_slice()
+        };
+        out.write_all(bytes).map_err(|_| (11, i))?;
     }
-    out.flush().map_err(|_| (11, ids.len()))
+    out.flush().map_err(|_| (11, n))
+}
+
+fn holdings(
+    view: &Held<'_>,
+    who: u16,
+    from: Option<u16>,
+    row: &mut Vec<u8>,
+) -> std::io::Result<()> {
+    let (items, more) = view.page(who, from.unwrap_or(0));
+    for (i, [claim, free, earned]) in items.enumerate() {
+        if i > 0 {
+            row.push(b',')
+        }
+        row.extend_from_slice(br#"{"amount":null,"bond":null,"by":"","claim":"c"#);
+        write!(
+            row,
+            r#"{claim}","due_on_day":null,"payer":"a{who}","phase":"offered","reward":"#
+        )?;
+        match (free, earned) {
+            (0, n) => write!(row, "{n}")?,
+            (n, 0) => write!(row, r#"{{"earned":null,"free":{n}}}"#)?,
+            (x, y) => write!(row, r#"{{"earned":{y},"free":{x}}}"#)?,
+        }
+        row.extend_from_slice(br#","stake":null}"#);
+    }
+    if let Some(id) = more {
+        write!(row, r#",{{"more":"balance a{who} c{id}"}}"#)?;
+    }
+    Ok(())
 }
 
 impl Host {
     pub fn matched_read(&mut self, project: bool, input: impl BufRead, out: impl Write) -> R<()> {
         let ids = requests(input, &self.scope)?;
         let (guard, _) = self.lock(false)?;
-        if project
-            && let Ok((doc, _)) = projection::store(&self.file).read_versioned()
-            && doc.book.audit(1)[3] == 0
-        {
+        if project && let Ok((doc, _)) = projection::store(&self.file).read_versioned() {
             drop(guard);
-            return send(&ids, true, out, |id, row| {
+            let view = doc.book.holdings();
+            return send(ids, true, out, |(id, from), row| {
                 let [free, earned] = doc.book.balance(id);
                 row.extend_from_slice(br#"{"can_withdraw":"#);
                 if free == 0 {
@@ -75,12 +134,9 @@ impl Host {
                 } else {
                     write!(row, "{earned}").map_err(|_| (11, 0))?;
                 }
-                write!(
-                    row,
-                    r#","has":{},"held":[],"today":0,"who":"a{id}"}}"#,
-                    free + earned
-                )
-                .map_err(|_| (11, 0))
+                write!(row, r#","has":{},"held":["#, free + earned).map_err(|_| (11, 0))?;
+                holdings(&view, id, from, row).map_err(|_| (11, 0))?;
+                write!(row, r#"],"today":0,"who":"a{id}"}}"#).map_err(|_| (11, 0))
             });
         }
         let (doc, _) = self.store.read_versioned().map_err(|_| (10, 0))?;
@@ -90,8 +146,12 @@ impl Host {
             .iter()
             .find(|q| q.name == "balance")
             .ok_or((26, 0))?;
-        send(&ids, project, out, |id, row| {
-            let value = (question.answer)(doc, &format!("a{id}")).map_err(|_| (7, 0))?;
+        send(ids, project, out, |(id, from), row| {
+            let arg = match from {
+                None => format!("a{id}"),
+                Some(c) => format!("a{id} c{c}"),
+            };
+            let value = (question.answer)(doc, &arg).map_err(|_| (7, 0))?;
             serde_json::to_writer(row, &value).map_err(|_| (11, 0))
         })
     }

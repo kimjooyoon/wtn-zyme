@@ -13,6 +13,7 @@ from time import perf_counter_ns
 from selector import select
 import tape
 import matched
+import held
 sys.path.insert(0, "bindings")
 from zyme import Channel
 
@@ -46,6 +47,49 @@ def peak(args, packet, env, expected):
     if sys.platform == "darwin":
         return int(next(line.split()[0] for line in proc.stderr.splitlines() if b"maximum resident set size" in line))
     return int(proc.stderr.splitlines()[-1]) * 1024
+
+
+def held_run(n, repeats, c):
+    size = min(n, 32768)
+    actors = list(range(min(size, 16)))
+    counts = [len(range(i, size, len(actors))) for i in actors]
+    events, model, index = held.history(actors, counts, 87)
+    pages = held.walk(index)
+    queries = [pages[(i * 31) % len(pages)] for i in range(min(size, 384))]
+    request = held.wire(queries)
+    answer = held.expected(events, model, queries)
+    ns, rss = {}, {}
+    with TemporaryDirectory() as d:
+        root = Path(d)
+        history = held.setup(root, events)
+        env = environment(root)
+        jobs = [("wtn.snapshot", [WTN, root, "snapshot", "-"]),
+                ("bridge.71", matched.read(71, root)), ("bridge.73", matched.read(73, root))]
+        for _, args in jobs:
+            assert subprocess.check_output(args, input=request, env=env) == answer
+        for run in range(repeats):
+            start = run % 3
+            order = jobs[start:] + jobs[:start]
+            for key, args in order:
+                assert measure(ns, key, args, request, env) == answer
+            for key, args in reversed(order):
+                rss.setdefault(key, []).append(peak(args, request, env, answer))
+            assert ledger(root).read_bytes() == history
+    report = dict(repeats=repeats, samples_ns=ns, samples_rss=rss,
+                  train=[len(events), len(queries), matched.digest(history, request, answer)])
+    decision, = select(c, report, [71])
+    report["route"] = decision
+    events, model, index = held.history([65535, 63, 0, 64, 128, 2049], [0, 1, 50, 51, 109, 711], 65535)
+    queries = held.walk(index) + [[128, 0], [2049, 4], [65535, 65535], [64, 1], [64, 11]]
+    request, answer = held.wire(queries), held.expected(events, model, queries)
+    with TemporaryDirectory() as d:
+        root = Path(d)
+        history = held.setup(root, events)
+        for argv in ([WTN, root, "snapshot", "-"], matched.read(decision[0], root)):
+            assert subprocess.check_output(argv, input=request, env=environment(root)) == answer
+            assert ledger(root).read_bytes() == history
+    report["holdout"] = [len(events), len(queries), matched.digest(history, request, answer)]
+    return report
 
 
 def run(n, repeats):
@@ -146,6 +190,7 @@ def run(n, repeats):
 
     with Channel(ZYME) as c:
         report["route"] = select(c, report)
+        report["held"] = held_run(n, repeats, c)
     write, read, add_mode, read_mode = (r[0] for r in report["route"])
     with TemporaryDirectory() as d:
         root = Path(d)
