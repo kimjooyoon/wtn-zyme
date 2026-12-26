@@ -20,6 +20,8 @@ mod edge;
 mod inspect;
 #[path = "received/matching.rs"]
 mod matching;
+#[path = "received/pages.rs"]
+mod pages;
 #[path = "received/reuse.rs"]
 mod reuse;
 
@@ -65,6 +67,7 @@ fn envelope(bytes: &[u8]) -> R<Frame<'_>> {
         17 => edge::SPEC,
         18 => matching::SPEC,
         19 => reuse::SPEC,
+        20 => pages::SPEC,
         _ => return Err((27, 0)),
     };
     if head[..4] != ((data.len() + 8) as u32).to_le_bytes()
@@ -314,9 +317,12 @@ impl Reader<'_> {
 
 fn run(input: &[u8], caller: String, bound: bool) -> R<Vec<u8>> {
     let frame = envelope(input)?;
-    if matches!(frame.version, 15..=19) {
+    if matches!(frame.version, 15..=20) {
         if !bound {
             return Err((18, 0));
+        }
+        if frame.version == 20 {
+            return pages::run(frame, &caller);
         }
         if frame.version == 19 {
             return reuse::run(frame, &caller, input);
@@ -433,6 +439,7 @@ mod tests {
             (edge::SPEC, edge::CODE, 4, 5),
             (matching::SPEC, matching::CODE, 9, 6),
             (reuse::SPEC, reuse::CODE, 11, 9),
+            (pages::SPEC, pages::CODE, 7, 4),
         ] {
             let spec: Value = serde_json::from_slice(data).unwrap();
             let packet = agent.request(&json!([19, spec["dag"]])).unwrap();

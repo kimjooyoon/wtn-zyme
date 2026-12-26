@@ -80,19 +80,12 @@ fn error(message: String) -> Value {
 }
 
 impl Reader<'_> {
-    pub(super) fn row(&mut self, op: u8, id: &str, at: usize) -> R<Value> {
-        let (claim, mut data) = if op == 2 {
-            match self.ledger.inspect(id) {
-                Ok(pair) => pair,
-                Err(reason) => return Ok(error(reason)),
-            }
-        } else {
-            let text = match self.ledger.content(id) {
-                Ok(text) => text,
-                Err(reason) => return Ok(error(reason)),
-            };
-            (self.ledger.find(id).ok_or((11, at))?, Value::String(text))
-        };
+    pub(super) fn project(
+        &mut self,
+        claim: &deals::Claim,
+        data: Option<&mut Value>,
+        at: usize,
+    ) -> R<u64> {
         let offered = claim.phase == Phase::Offered;
         let amount = if offered {
             claim.reward.sum()
@@ -111,22 +104,10 @@ impl Reader<'_> {
         let &[access, kind, gross, fee, net, free, earned] = self.kernel.apply(&inputs)? else {
             return Err((26, at));
         };
-        if op == 1 {
-            let text = data.as_str().ok_or((11, at))?;
-            match access {
-                1 if inputs[1] | inputs[2] == 1 => {
-                    let encoded = claim.proof.is_empty() && text.starts_with(&self.policy.prefix);
-                    data = json!({"value":data});
-                    if encoded {
-                        data["encoding"] = self.policy.prefix.trim_end_matches(':').into();
-                    }
-                }
-                2 if !id.contains('.') => {
-                    return Ok(self.policy.withheld(self.ledger, text, &claim));
-                }
-                _ => return Err((26, at)),
-            }
-        } else {
+        if access == 1 && inputs[1] | inputs[2] != 1 {
+            return Err((26, at));
+        }
+        if let Some(data) = data {
             match kind {
                 0 => (),
                 1 => {
@@ -137,6 +118,39 @@ impl Reader<'_> {
                 2 => {
                     data["paid"] = json!({"day":claim.since,"gross":gross,"fee":fee,"net":net,
                         "free":free,"earned":earned});
+                }
+                _ => return Err((26, at)),
+            }
+        }
+        Ok(access)
+    }
+
+    pub(super) fn row(&mut self, op: u8, id: &str, at: usize) -> R<Value> {
+        let (claim, mut data) = if op == 2 {
+            match self.ledger.inspect(id) {
+                Ok(pair) => pair,
+                Err(reason) => return Ok(error(reason)),
+            }
+        } else {
+            let text = match self.ledger.content(id) {
+                Ok(text) => text,
+                Err(reason) => return Ok(error(reason)),
+            };
+            (self.ledger.find(id).ok_or((11, at))?, Value::String(text))
+        };
+        let access = self.project(&claim, (op == 2).then_some(&mut data), at)?;
+        if op == 1 {
+            let text = data.as_str().ok_or((11, at))?;
+            match access {
+                1 => {
+                    let encoded = claim.proof.is_empty() && text.starts_with(&self.policy.prefix);
+                    data = json!({"value":data});
+                    if encoded {
+                        data["encoding"] = self.policy.prefix.trim_end_matches(':').into();
+                    }
+                }
+                2 if !id.contains('.') => {
+                    return Ok(self.policy.withheld(self.ledger, text, &claim));
                 }
                 _ => return Err((26, at)),
             }
