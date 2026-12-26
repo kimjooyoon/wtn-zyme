@@ -102,4 +102,27 @@ theorem admitted {c : Saved} {h xs : Tests} {b : Nat} {rs : List Repair}
   · exact agrees_append.mpr ⟨a.2.2.2.2,(check_pass.mp source).2.2.1⟩
   · exact agrees_append.mpr ⟨d.2.2.2.2,(check_pass.mp code).2.2.1⟩
 
+theorem confirmed {c : Saved} {h xs j : Tests} {b left n : Nat} {rs : List Repair}
+    {p : Zyme.Packet} (steps : rebuild xs rs h b = some (j,left))
+    (budget : b ≤ 100000 ∧ 0 < n ∧ n ≤ left) (ok : Acceptable p j xs) :
+    Issued c (admit c h xs b rs (some (p,n))) h xs b rs p n j := by
+  have yes : (admit c h xs b rs (some (p,n))).serial ≠ c.serial :=
+    admit_iff.mpr ⟨p,n,j,left,rfl,steps,budget,ok⟩
+  obtain ⟨q,k,last,eq,post⟩ := admitted yes
+  cases eq
+  have inserted : admit c h xs b rs (some (p,n)) = push c (p,j) := by
+    simp only [admit,steps,ite_eq_left budget,commitChecked,ite_eq_left ok.1,ok.2]
+  have found := post.found
+  rw [inserted,current] at found
+  cases found
+  exact post
+
+theorem skipped {c : Saved} {p : Zyme.Packet} {h xs : Tests} {i : Nat}
+    {seen : Option Answer} {next : Option Tests}
+    (miss : review (stage p h) xs = .miss i seen next) : commitChecked c p h xs = c := by
+  unfold commitChecked
+  split
+  · rw [miss]
+  · rfl
+
 end Refine

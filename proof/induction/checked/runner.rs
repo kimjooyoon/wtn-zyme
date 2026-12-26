@@ -1,4 +1,6 @@
 mod gate;
+#[cfg(kernel)]
+mod live;
 use gate::{Product, Reject, attempts, verify};
 use serde_json::{Value, json};
 use std::env;
@@ -172,10 +174,14 @@ fn main() {
     if selected.is_some_and(|i| i >= cases.len()) {
         std::process::exit(2)
     }
+    #[cfg(kernel)]
+    let mut proof = live::Proof::new();
     let mut tally = [0usize; 8];
     for (i, spec) in cases.iter().enumerate() {
         let trial = execute(&mut agent, &cfg, spec);
         let product = trial.validate(spec);
+        #[cfg(kernel)]
+        proof.compare(&trial, &cfg);
         if let Some(ref p) = product {
             tally[0] += 1;
             tally[1] += trial.xs.len();
@@ -214,6 +220,11 @@ fn main() {
         "training":training,"repairs":repairs,"controls":controls,"failures":failures,"null_miss":null_miss,
         "rejected":rejected,"ref_delta":0}});
     assert_eq!(summary["rust"], cfg["rust"]);
+    #[cfg(kernel)]
+    {
+        summary["kernel"] = proof.finish();
+        assert_eq!(summary["kernel"], cfg["kernel"]["expected"]);
+    }
     if let Some(v) = detail {
         summary["evidence"] = v
     }

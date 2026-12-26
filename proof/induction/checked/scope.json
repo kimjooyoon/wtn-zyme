@@ -99,6 +99,8 @@
   "origin":["issue:5","CommitChecked.lean","f733e415b0edbcc49eeef2a3297b7b97de0f7e37e5e1122dd8642e42c06e5757"],
   "state":"Cache (Zyme.Packet × Tests)",
   "coverage":["first_failure_index_and_observation","exact_single_new_example","positive_debits","fixed_checks_restart","candidate_count_bound","failure_no_insertion","success_one_push","retained_seed_preservation","all_training_and_holdout_job_and_stack"],
-  "theorems":{"CommitChecked":["committed","unissued"],"Repairs":["repair_iff","first_appended","rebuild_cons","accounting","replay_verified","replay_preserves"],"Admission":["checked_iff","no_finalist","admit_iff","unchanged","final_rejected","admitted"]}
+  "theorems":{"CommitChecked":["committed","unissued"],"Repairs":["repair_iff","first_appended","rebuild_cons","accounting","replay_verified","replay_preserves"],"Admission":["checked_iff","no_finalist","admit_iff","unchanged","final_rejected","admitted","confirmed","skipped"]},
+  "expected":{"live":86,"searches":26,"reports":23,"misses":16,"exhausted":3,"model_admissions":7},
+  "fixture":{"input":"op35","oracle":"op33","only_in_level":1,"source":"op19_module_and_inlined","artifact":"op12","labels":"op4","proof":"Lean.decide+kernel","cache":"abstract","compares":["remaining_budget","per_layer_counts","definition_id","terminal_result","training_order","integer_or_bit_output","arithmetic_node","first_mismatch","full_recheck"]}
  }
 }

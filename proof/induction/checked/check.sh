@@ -15,6 +15,11 @@ serde_json=$(artifact serde_json)
 zyme=$(artifact wtn_zyme)
 selected=${2:-}
 set --
+if test "$level" = 1; then
+    cp "$here/live.rs" "$out/"
+    export CHECKED_CASES="$out/LiveChecked.lean"
+    set -- --cfg kernel
+fi
 rustc --edition 2024 -Dwarnings -Coverflow-checks=yes -L "dependency=$(dirname "$serde_json")" \
     --extern "serde_json=$serde_json" --extern "wtn_zyme=$zyme" "$@" "$out/runner.rs" -o "$out/runner"
 "$out/runner" "$selected" > "$out/report.json"
@@ -41,4 +46,5 @@ grep -o '``[a-zA-Z0-9_]*' "$here/CheckedAudit.lean" | cut -c3- | cmp - "$out/all
 build proof Machine Validation Wire Closure Budget
 build proof/induction/refine Review Progress Verified Window
 build "$here" "$@" CheckedAudit
+lean "$toolchain" -j1 -DwarningAsError=true -R "$out" "$CHECKED_CASES" >&2
 jq -c --argjson count "$(awk 'END {print NR}' "$out/all")" '.kernel.theorems=$count' "$out/report.json"
