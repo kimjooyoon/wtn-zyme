@@ -21,7 +21,8 @@ jq -nc '
   call("zyme";{call:"ledger"}),t({op:"claim_issue"}),t({op:"daemon"}),t({op:"choice",args:["path"]}),
   t({op:"feedback",ref:106,verdict:"useful",capability:null}),t({op:"feedback",ref:106,verdict:"useful",capability:"0"}),
   t({op:"feedback",ref:106,verdict:"useful",capability:false}),t({op:"feedback",ref:106,verdict:"useful"}),
-  t({op:"feedback",ref:106,verdict:"useful",capability:0}),t({op:"tally"})' >in
+  t({op:"feedback",ref:106,verdict:"useful",capability:0}),t({op:"tally"}),
+  t({op:"next",ref:106}),t({op:"next",ref:4294967295}),t({op:"trial"}),t({op:"tally"})' >in
 env -i "$bin" <in >out
 if [ "${2-}" = isolated ]; then
     env -i /usr/bin/sandbox-exec -p '(version 1)(allow default)(deny network*)(deny file-write*)(deny process-fork)' "$bin" <in >restricted
@@ -33,7 +34,7 @@ jq -ces '
   def value: .result.content[0].text|fromjson;
   . as $r | ($r[1].result.tools[0].inputSchema.properties) as $schema |
   (.[4]|value|.data[0][3]) as $menu |
-  select(length==122 and (.[1].result.tools|map(.name))==["zyme_trial"] and
+  select(length==126 and (.[1].result.tools|map(.name))==["zyme_trial"] and
     $schema.capability.enum==([0]+($menu|map(.[0]))) and
     $schema.verdict.enum==["blocked","partial","useful"] and
     ($menu|length)==8 and ($menu|map(.[1])|unique|length)==8 and
@@ -49,5 +50,10 @@ jq -ces '
       ($r[$n+2]|value|.data[0])==[(if $cap==0 then 2 else 1 end),"choice",["blocked","partial","useful"][($i/9|floor)],$cap] and
       ($r[$n+3]|value|.data[0])==(if $cap==0 then ["done",$n-1] else ["done",$n-1,$menu[($i%9)-1]] end)) and
     all(.[112:120][];has("error")) and .[120].result.isError==true and
-    (.[111]|value|.data)==(.[121]|value|.data)) |
-    .[121]|value|.data[0]|select(.[2:4]==[27,3] and .[5]==[3,3,3,3,3,3,3,3])' out
+    (.[120]|value|.next)=={op:"next",ref:106} and
+    (.[122]|value|.data[0])==["done",106,[527,"resume_read"]] and
+    .[123].result.isError==true and (.[123]|value|.next)=={op:"trial"} and
+    (.[124]|value|.data)==(.[2]|value|.data) and
+    (.[111]|value|.data)==(.[121]|value|.data) and
+    (.[111]|value|.data)==(.[125]|value|.data)) |
+    .[125]|value|.data[0]|select(.[2:4]==[27,3] and .[5]==[3,3,3,3,3,3,3,3])' out

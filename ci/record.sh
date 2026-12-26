@@ -36,6 +36,9 @@ id=$(jq -er '.[0]|numbers' "$d/art")
         if git --no-replace-objects cat-file -e "$rev:ci/actions.sh" 2>/dev/null; then
             set -- "$@" 50.json
         fi
+        if git --no-replace-objects cat-file -e "$rev:ci/trial-reads.json" 2>/dev/null; then
+            set -- "$@" 54.json
+        fi
         for name do unzip -p "$d/a.zip" "$name" >"$d/$name"; done
         exit 0
     fi

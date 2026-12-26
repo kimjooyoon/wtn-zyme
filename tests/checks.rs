@@ -684,6 +684,40 @@ fn json_tool_requires_the_exact_program_and_read_set() {
     let mismatch = cli(&["audit"], &[], false);
     assert_eq!(mismatch["missing"], json!(["src/a.rs"]));
     assert_eq!(mismatch["extra"], json!(["src/b.rs"]));
+    let entry = "examples/wtn-zyme-trial.rs";
+    let policy = "ci/trial-reads.json";
+    let grant = serde_json::to_vec(
+        &json!({"source":"ci/reads.json","entry":entry,"exclude":["src/main.rs"]}),
+    )
+    .unwrap();
+    let edge = cli(&["emit", policy], &grant, true);
+    fs::create_dir(tmp.join("examples")).unwrap();
+    fs::write(tmp.join(entry), []).unwrap();
+    fs::create_dir(read.join("examples")).unwrap();
+    let trial = read.join("examples/wtn-zyme-trial.d");
+    let bind = |paths: &[&str]| {
+        let prefix = tree.display().to_string().replace(' ', "\\ ");
+        let mut body = format!(
+            "{prefix}/target/debug/examples/wtn-zyme-trial: {prefix}/{entry} {prefix}/src/lib.rs"
+        );
+        for item in paths {
+            body.push_str(&format!(" {prefix}/src/{item}"));
+        }
+        fs::write(&trial, body).unwrap();
+    };
+    bind(&["a.rs"]);
+    let row = cli(&["audit", "trial"], &[], true);
+    assert_eq!(row["projection"], json!([policy, edge[4], "trial"]));
+    assert_eq!(row["count"], 3);
+    for names in [&["a.rs", "main.rs"][..], &["b.rs"], &["a.rs", "a.rs"], &[]] {
+        bind(names);
+        cli(&["audit", "trial"], &[], false);
+    }
+    bind(&["a.rs"]);
+    cli(&["audit", "bundle"], &[], false);
+    cli(&["audit", "other"], &[], false);
+    fs::write(tmp.join(policy), grant).unwrap();
+    cli(&["audit", "trial"], &[], false);
 }
 
 #[test]

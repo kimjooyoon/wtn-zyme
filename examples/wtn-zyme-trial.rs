@@ -35,8 +35,16 @@ impl Surface {
         })
     }
     fn project(&self, args: &Value, mut reply: Value) -> Option<Value> {
-        if reply.get("fault").is_some() {
-            return Some(reply);
+        if let Some(reason) = reply.get("fault") {
+            let mut error = json!({"fault": reason, "at":reply["at"]});
+            match reason.as_str()? {
+                "integrity" if args["op"] == "feedback" => {
+                    error["next"] = json!({"op":"next","ref":args["ref"]});
+                }
+                "reference" => error["next"] = json!({"op":"trial"}),
+                _ => {}
+            }
+            return Some(error);
         }
         let rows = reply.get_mut("data")?.as_array_mut()?;
         match args["op"].as_str()? {

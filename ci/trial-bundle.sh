@@ -14,6 +14,7 @@ codesign --verify "$f"
 if grep -qF "$HOME/" "$f" || grep -qF "$PWD/" "$f"; then exit 1; fi
 d=$(mktemp -d "$PWD/target/zyme-bundle.XXXXXXXX")
 trap 'rm -r "$d"' EXIT
+"$z" 20 audit bundle >"$d/reads" || { cat "$d/reads" >&2; exit 1; }
 p=$d/p
 mkdir -p "$p/server" "$d/check"
 cp "$f" "$p/server/wtn-zyme-trial"
@@ -48,5 +49,5 @@ sha() { shasum -a 256 <"$1" | cut -d' ' -f1; }
 digest=$(sha "$d/trial.zip")
 out="target/wtn-zyme-trial-darwin-arm64-$digest.mcpb"
 if [ -e "$out" ]; then cmp "$d/trial.zip" "$out"; else mv "$d/trial.zip" "$out"; fi
-jq -nce --arg path "$out" --arg file "$digest" --arg manifest "$(sha "$p/manifest.json")" --arg bin "$(sha "$f")" --slurpfile check "$d/checked" '
-   {v:1,scope:"local",file:$path,fileSha256:$file,manifest:$manifest,binary:$bin,trial:$check[0],published:false}'
+jq -nce --arg path "$out" --arg file "$digest" --arg manifest "$(sha "$p/manifest.json")" --arg bin "$(sha "$f")" --slurpfile check "$d/checked" --slurpfile reads "$d/reads" '
+   {v:1,scope:"local",file:$path,fileSha256:$file,manifest:$manifest,binary:$bin,trial:$check[0],inputs:$reads[0],published:false}'

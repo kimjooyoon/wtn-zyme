@@ -32,6 +32,21 @@ jq -cej 'select(.==unique)' "$d/object" >"$d/deps"
 jq -e --arg digest "$(sha "$d/deps")" --slurpfile deps "$d/deps" '
     .ok==true and .missing==[] and .extra==[] and .digest==$digest and
     .count==($deps[0]|length) and .source=="ci/reads.json"' "$d/46.json" >/dev/null
+if git --no-replace-objects cat-file -e "$rev:ci/trial-reads.json" 2>/dev/null; then
+    blob "$rev" ci/trial-reads.json
+    jq -cej --slurpfile base "$d/deps" '
+        select(.source=="ci/reads.json" and .entry=="examples/wtn-zyme-trial.rs" and
+            .exclude==(.exclude|unique) and (.exclude-$base[0])==[] and
+            (.exclude|index("src/main.rs"))!=null) |
+        ($base[0]-.exclude+[.entry])|sort' "$d/object" >"$d/trial"
+    jq -ce --arg digest "$(sha "$d/trial")" --arg rule "$(sha "$d/object")" --slurpfile deps "$d/trial" '
+        select(.ok==true and .missing==[] and .extra==[] and .digest==$digest and
+            .count==($deps[0]|length) and .source=="ci/reads.json" and
+            .projection==["ci/trial-reads.json",$rule,"trial"]) |
+        [.count,.digest,.projection]' "$d/54.json" >"$d/isolated"
+else
+    : >"$d/isolated"
+fi
 if test -f "$d/50.json"; then
     for row in 0:ci/ops.json 1:ci/held.jq 2:ci/codec.jq; do
         match "$rev" "${row#*:}" "$(jq -er --argjson n "${row%%:*}" '.inputs[$n]' "$d/50.json")"
@@ -43,7 +58,8 @@ if test -f "$d/50.json"; then
         test "$(sha "$d/canonical")" = "$plan"
     done <"$d/actions"
 fi
-jq -nce --slurpfile source "$d/run" --slurpfile artifact "$d/art" --slurpfile graph "$d/45.json" \
+jq -nce --slurpfile source "$d/run" --slurpfile artifact "$d/art" --slurpfile graph "$d/45.json" --slurpfile trial "$d/isolated" \
     --slurpfile reads "$d/46.json" --slurpfile forms "$(if test -f "$d/50.json"; then echo "$d/50.json"; else echo /dev/null; fi)" '
     {v:1,source:$source[0][:3],artifact:$artifact[0],base:$graph[0].base,
-      reads:[$reads[0].count,$reads[0].digest],edges:$graph[0].edges,actions:($forms[0].products//[])}'
+      reads:[$reads[0].count,$reads[0].digest],edges:$graph[0].edges,actions:($forms[0].products//[])} +
+      (if ($trial|length)==1 then {trial:$trial[0]} else {} end)'

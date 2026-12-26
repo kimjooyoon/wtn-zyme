@@ -221,5 +221,6 @@ pub fn schema() -> Value {
         "set":[20,"set","path","/pointer","str|u64|i64|bool|null|array|object","value?"],
         "pipe":["emit","rows","render"],"rows":"ordered_fields","scan":"tracked","fault":["missing","stale","read","replay","bytes"],
         "actions":["sh","ci/actions.sh","check|emit"],"inputs_source":"ci/reads.json",
+        "isolated":[20,"audit","trial|bundle"],
         "edges":["path","program_sha256","reads","steps","output_sha256"],"graph":[63,["needs","diff"]]})
 }

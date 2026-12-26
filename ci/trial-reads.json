@@ -1,0 +1,5 @@
+{
+  "entry":"examples/wtn-zyme-trial.rs",
+  "exclude":["src/ledger.rs","src/main.rs","src/rpc.rs","src/transport.rs"],
+  "source":"ci/reads.json"
+}
