@@ -66,6 +66,7 @@ def test():
         pinned.ROOT = ci.parent
         try:
             assert pinned.pins() == pins and pinned.release_pins(True) == pins
+            assert list(pinned.release_pins(True)) == ["wtn", "deals", "lines", "needs"]
             assert pinned.release_pins() == {k: v for k, v in pins.items() if k != "needs"}
             for name in pins:
                 extra = root / name / "src/extra.rs"

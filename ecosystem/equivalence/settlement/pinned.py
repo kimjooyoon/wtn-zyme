@@ -54,9 +54,10 @@ def release_pins(include_needs=False):
             supplied = Path(os.environ["WTN"]).resolve()
             expected = build()
             assert supplied.samefile(expected) or supplied.read_bytes() == expected.read_bytes()
+    names = ("wtn", "deals", "lines")
     if include_needs:
-        return versions
-    return {name: versions[name] for name in ("wtn", "deals", "lines")}
+        names += ("needs",)
+    return {name: versions[name] for name in names}
 
 
 def options(binpath):

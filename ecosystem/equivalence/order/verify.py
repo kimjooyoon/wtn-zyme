@@ -424,7 +424,7 @@ def check_archive(records):
 
 def verify():
     results, receipts, samples = evidence()
-    assert results == json.loads((HERE / "expected.json").read_bytes())
+    assert packed(results) == packed(json.loads((HERE / "expected.json").read_bytes()))
     metrics = [measure(n, data) for n, data in zip(META["work"], samples)]
     summary = {
         "cases": len(results["cases"]),

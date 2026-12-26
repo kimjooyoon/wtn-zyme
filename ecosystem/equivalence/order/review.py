@@ -493,7 +493,7 @@ def evidence():
 
 def verify():
     results, receipts, seed, batches = evidence()
-    assert results == json.loads((HERE / "review_expected.json").read_bytes())
+    assert packed(results) == packed(json.loads((HERE / "review_expected.json").read_bytes()))
     metrics = [measure(seed, n, data) for n, data in zip(META["work"], batches)]
     totals = [sum(r[i] for r in results["cases"]) for i in range(1, 7)]
     summary = {
