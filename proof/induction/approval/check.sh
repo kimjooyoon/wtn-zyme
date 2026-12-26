@@ -93,8 +93,8 @@ kernel() {
     lean "$toolchain" -j1 -DwarningAsError=true -R "$out" "$1"
 }
 set -- Opening Authorize Dispatch Link
-printf '%s\n' "$@" > "$out/modules"
-jq -er '.kernel.static|keys_unsorted[]' "$spec" | cmp - "$out/modules"
+printf '%s\n' "$@" | LC_ALL=C sort > "$out/modules"
+jq -er '.kernel.static|keys[]' "$spec" | cmp - "$out/modules"
 for unit in "$@"; do
     awk '/^theorem /{print $2}' "$here/$unit.lean" > "$out/names"
     jq -er --arg unit "$unit" '.kernel.static[$unit][]' "$spec" | cmp - "$out/names"
