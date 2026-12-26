@@ -101,7 +101,7 @@ theorem chosen (cs : List Cost) (p : Cost) (h : admitted cs p) :
   have ordered := Nat.le_of_lt smaller
   rw [Nat.sub_eq_zero_of_le ordered, Nat.zero_add, Nat.mul_comm p.tolerance p.original]
   have outside : p.original * p.tolerance < (p.original - p.candidate) * 10000 := h.2
-  rw [if_neg (Nat.not_le.mpr outside), if_neg (Nat.not_lt_of_le ordered)]
+  simp [Nat.not_le.mpr outside, Nat.not_lt_of_le ordered]
 
 theorem veto (cs : List Cost) (p c : Cost) (mem : c ∈ cs)
     (up : c.original < c.candidate) : ¬ admitted cs p :=
