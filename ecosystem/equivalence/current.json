@@ -1,0 +1,16 @@
+{
+"v":1,
+"entry":["sh","ecosystem/equivalence/current.sh"],
+"argv":[25,1],
+"open":{"args":[1],"fd":3,"encoding":"hex","bytes":174,"selector":23,"hex_sha256":"9acbecde0243339f39d994adcf164e9932904474c4df041945435f440698c661"},
+"sample":0,
+"source":["0fd63573bc57e2f75ef7394a73b09c0ea7bf7387",51944901472,1],
+"artifact":[17910652420,"sha256:705de212bfb9ad44a6389d7f78828615e39e5a7013e163439945b544d7a9b125","z5-confirm-1"],
+"tree":"2cb93c02f02a8b8a2073704362a2f2b928c135fd",
+"wtn":{"source":"204b6226dd5500ad5ddf7f0f1b0e076866fafc0a","tree":"9c94afe1e0bcf7f716f8fc9c407f1eab5c110d91","lock":"79626921f82b48add5e915b53dc92a97167fbf39c11c0a05ec72b5dcf48852b7"},
+"reference":"src/checks/confirmation.json",
+"cost":"unmeasured",
+"scope":"temporary",
+"external_evidence":0,
+"link":"41df785246439e28c337e8b844ccb44d3840b5425fb50d450611ffad87bfbbc7"
+}

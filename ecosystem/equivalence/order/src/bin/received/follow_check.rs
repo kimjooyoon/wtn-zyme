@@ -1,5 +1,7 @@
 use super::*;
 use anchor::Anchor;
+#[path = "current_check.rs"]
+pub(crate) mod current;
 #[path = "sequence_check.rs"]
 pub(crate) mod sequence;
 use std::{

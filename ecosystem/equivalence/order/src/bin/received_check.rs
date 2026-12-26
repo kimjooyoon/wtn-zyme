@@ -775,8 +775,13 @@ fn main() {
     let lab = Lab::open();
     let mut selector = env::args_os().skip(1);
     let mode = selector.next();
+    let scope = selector.next();
     assert!(selector.next().is_none());
     let report = match mode {
+        Some(tag) if tag == "25" && scope.as_deref() == Some(std::ffi::OsStr::new("1")) => {
+            direct::reorder::route::current(&lab)
+        }
+        _ if scope.is_some() => panic!(),
         None => run(&lab),
         Some(tag) if tag == "18" => direct::reorder::route::verify(&lab, 18),
         Some(tag) if tag == "19" => direct::reorder::route::verify(&lab, 19),

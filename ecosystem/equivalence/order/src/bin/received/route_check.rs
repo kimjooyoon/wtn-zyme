@@ -319,6 +319,27 @@ fn rejects(market: &Market<'_>, seed: &Seed, base: Search<'_>, legacy: &str) -> 
     faults + 1
 }
 
+pub(crate) fn current(lab: &Lab) -> Value {
+    assert!(lab.linked.is_none());
+    let before = lab.stamp();
+    let config: Scenario = serde_json::from_slice(CASES).unwrap();
+    let format = serde_json::from_slice(FORMAT).unwrap();
+    let bound = candidate(&config.env).unwrap();
+    assert_eq!(bound.0, lab.wtn);
+    assert_eq!(bound.1, before[0]);
+    let market = Market {
+        lab,
+        linked: &lab.wtn,
+        pinned: Some(bound),
+        spec: &format,
+        cases: config,
+    };
+    let mut result = purchase::confirmation::follow::current::verify(&market);
+    assert_eq!(before, lab.stamp());
+    result["loaded"] = json!([before[0], before[1]]);
+    result
+}
+
 pub(crate) fn verify(lab: &Lab, mode: u8) -> Value {
     let before = lab.stamp();
     let cases: Trials = serde_json::from_slice(INPUT).unwrap();
