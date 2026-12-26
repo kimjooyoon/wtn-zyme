@@ -1,3 +1,4 @@
+use super::super::edge::{self, Selection};
 use super::{R, Value, policy, respond, word};
 use wtn_zyme::Plan;
 
@@ -10,13 +11,19 @@ pub(super) struct Series {
     step: u64,
     count: usize,
     plan: Plan,
+    selector: Option<u8>,
 }
 
 impl Series {
-    pub(super) fn decode(mut data: &[u8], count: usize) -> R<Self> {
+    pub(super) fn decode(mut data: &[u8], count: usize, version: u8) -> R<Self> {
         let first = word(&mut data, 0)?;
         let start = word(&mut data, 0)?;
         let step = word(&mut data, 0)?;
+        let selector = match version {
+            16 => None,
+            17 => Some(edge::selector(&mut data, count)?),
+            _ => return Err((27, 0)),
+        };
         if !data.is_empty() {
             return Err((27, count));
         }
@@ -40,6 +47,7 @@ impl Series {
             step,
             count,
             plan,
+            selector,
         })
     }
 
@@ -47,9 +55,18 @@ impl Series {
         let earned = result["structuredContent"]["earned"]
             .as_u64()
             .ok_or((26, 0))?;
+        let range = match self.selector {
+            None => 0..self.count,
+            Some(mode) => {
+                match edge::select(mode, self.first, self.count, earned, self.start, self.step)? {
+                    Selection::Counts(bytes) => return Ok(bytes),
+                    Selection::Rows(range) => range,
+                }
+            }
+        };
         let mut kernel = self.plan.kernel()?;
-        let mut reply = Vec::with_capacity(self.count * 256);
-        for i in 0..self.count {
+        let mut reply = Vec::with_capacity(range.len() * 256);
+        for i in range {
             let &[id, cost, negative, diff] =
                 kernel.apply(&[earned, self.start, self.step, i as u64, self.first])?
             else {
@@ -72,7 +89,7 @@ mod tests {
 
     fn series(n: usize, first: u64, cost: u64, step: u64) -> R<Series> {
         let bytes = [first, cost, step].map(u64::to_le_bytes).concat();
-        Series::decode(&bytes, n)
+        Series::decode(&bytes, n, 16)
     }
 
     #[test]

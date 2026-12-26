@@ -239,11 +239,11 @@ impl Account<'_> {
 
 pub(super) fn run(frame: Frame<'_>, actor: &str) -> R<Vec<u8>> {
     let indices;
-    let (batch, series) = if frame.version == 16 {
+    let (batch, series) = if matches!(frame.version, 16 | 17) {
         indices = std::array::from_fn::<u8, 256, _>(|i| i as u8);
         let mut data = frame.data;
         let keys = dictionary(&mut data)?;
-        let series = cost::Series::decode(data, frame.n)?;
+        let series = cost::Series::decode(data, frame.n, frame.version)?;
         let calls = vec![Call {
             id: series.first,
             op: 4,
