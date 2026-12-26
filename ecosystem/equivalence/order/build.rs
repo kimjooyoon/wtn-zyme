@@ -16,6 +16,7 @@ fn main() {
         (20, "received.pages.json"),
         (21, "received.purchase.json"),
         (22, "received.confirm.json"),
+        (24, "received.follow.json"),
     ] {
         println!("cargo:rerun-if-changed={path}");
         let mut spec: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();

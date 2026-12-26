@@ -75,6 +75,7 @@ fn envelope(bytes: &[u8]) -> R<Frame<'_>> {
         21 => purchase::SPEC,
         22 => confirm::SPEC,
         23 => confirm::span::SPEC,
+        24 => confirm::follow::SPEC,
         _ => return Err((27, 0)),
     };
     if head[..4] != ((data.len() + 8) as u32).to_le_bytes()
@@ -224,11 +225,12 @@ fn policy(spec: &Value, bytes: &[u8], inputs: usize, outputs: usize) -> R<Plan> 
     Ok(plan)
 }
 
-fn actor() -> R<(String, bool)> {
+fn actor() -> R<(String, u8)> {
     let args = env::args_os().skip(1).collect::<Vec<_>>();
     let (channel, index, bound) = match args.as_slice() {
-        [channel, index] => (channel, index, false),
-        [channel, index, mode] if mode == "1" => (channel, index, true),
+        [channel, index] => (channel, index, 0),
+        [channel, index, mode] if mode == "1" => (channel, index, 1),
+        [channel, index, mode] if mode == "2" => (channel, index, 2),
         _ => return Err((18, 0)),
     };
     let index = index
@@ -324,6 +326,9 @@ impl Reader<'_> {
 
 fn run(input: &[u8], caller: String, bound: bool) -> R<Vec<u8>> {
     let frame = envelope(input)?;
+    if frame.version == 24 {
+        return Err((27, 0));
+    }
     if matches!(frame.version, 15..=23) {
         if !bound {
             return Err((18, 0));
@@ -416,14 +421,17 @@ fn respond(reply: &mut Vec<u8>, call: u64, result: &Value, i: usize) -> R<()> {
 }
 
 fn execute() -> R<()> {
-    let (caller, bound) = actor()?;
+    let (caller, transport) = actor()?;
+    if transport == 2 {
+        return confirm::follow::serve(&caller, io::stdin().lock(), io::stdout().lock());
+    }
     let mut bytes = Vec::new();
     io::stdin()
         .lock()
         .take(FRAME as u64 + 1)
         .read_to_end(&mut bytes)
         .map_err(|_| (27, 0))?;
-    let output = run(&bytes, caller, bound)?;
+    let output = run(&bytes, caller, transport == 1)?;
     io::stdout().lock().write_all(&output).map_err(|_| (21, 0))
 }
 
@@ -455,6 +463,7 @@ mod tests {
             (pages::SPEC, pages::CODE, 7, 4),
             (purchase::SPEC, purchase::CODE, 6, 8),
             (confirm::SPEC, confirm::CODE, 12, 2),
+            (confirm::follow::SPEC, confirm::follow::CODE, 7, 2),
         ] {
             let spec: Value = serde_json::from_slice(data).unwrap();
             let packet = agent.request(&json!([19, spec["dag"]])).unwrap();

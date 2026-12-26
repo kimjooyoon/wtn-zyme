@@ -4,6 +4,8 @@ use super::{
 };
 use std::{borrow::Cow, collections::BTreeMap, fmt::Write as _};
 
+#[path = "follow.rs"]
+pub(super) mod follow;
 #[path = "span.rs"]
 pub(super) mod span;
 
@@ -200,7 +202,7 @@ impl<'a> Request<'a> {
         Ok(if confirmed { 0 } else { 7 })
     }
 
-    fn evaluate(&self, db: &Ledger, version: &str, mut rules: Rules<'_>) -> R<Vec<u8>> {
+    fn evaluate(&self, db: &Ledger, version: &str, mut rules: Rules<'_>) -> R<(Vec<u8>, u64)> {
         let mut lookup = db.claim_views();
         for (i, key) in self.names.iter().enumerate() {
             if !key.is_ascii() && lookup(key).is_none() {
@@ -287,7 +289,46 @@ impl<'a> Request<'a> {
                 rules.prior,
             )?;
         }
-        Ok(out)
+        Ok((out, status))
+    }
+}
+
+struct Policy {
+    spec: Value,
+    prior: Value,
+    reader: inspect::Policy,
+    plan: wtn_zyme::Plan,
+}
+
+impl Policy {
+    fn load() -> R<Self> {
+        let spec: Value = serde_json::from_slice(SPEC).map_err(|_| (27, 0))?;
+        let prior: Value = serde_json::from_slice(purchase::SPEC).map_err(|_| (27, 0))?;
+        if spec["base"][1] != deals::hash(purchase::SPEC)
+            || prior["base"][1] != deals::hash(earn::SPEC)
+        {
+            return Err((31, 2));
+        }
+        earn::verify()?;
+        let reader = inspect::Policy::load()?;
+        let plan = policy(&spec, CODE, 12, 2)?;
+        Ok(Self {
+            spec,
+            prior,
+            reader,
+            plan,
+        })
+    }
+
+    fn rules<'a>(&'a self, actor: &'a str, by_reference: bool) -> R<Rules<'a>> {
+        Ok(Rules {
+            actor,
+            spec: &self.spec,
+            prior: &self.prior,
+            reader: &self.reader,
+            kernel: self.plan.kernel()?,
+            by_reference,
+        })
     }
 }
 
@@ -306,15 +347,7 @@ pub(super) fn run(frame: Frame<'_>, actor: &str) -> R<Vec<u8>> {
         scope = Scope::open(true)?;
         Source::Full(query)
     };
-    let spec: Value = serde_json::from_slice(SPEC).map_err(|_| (27, 0))?;
-    let prior: Value = serde_json::from_slice(purchase::SPEC).map_err(|_| (27, 0))?;
-    if spec["base"][1] != deals::hash(purchase::SPEC) || prior["base"][1] != deals::hash(earn::SPEC)
-    {
-        return Err((31, 2));
-    }
-    earn::verify()?;
-    let reader = inspect::Policy::load()?;
-    let plan = policy(&spec, CODE, 12, 2)?;
+    let policy = Policy::load()?;
     scope.paired(&frame.versions, |_, db| {
         let rows;
         let expanded;
@@ -326,18 +359,13 @@ pub(super) fn run(frame: Frame<'_>, actor: &str) -> R<Vec<u8>> {
                 &expanded
             }
         };
-        request.evaluate(
-            db,
-            &frame.versions[1],
-            Rules {
-                actor,
-                spec: &spec,
-                prior: &prior,
-                reader: &reader,
-                kernel: plan.kernel()?,
-                by_reference: frame.version == 23,
-            },
-        )
+        Ok(request
+            .evaluate(
+                db,
+                &frame.versions[1],
+                policy.rules(actor, frame.version == 23)?,
+            )?
+            .0)
     })
 }
 

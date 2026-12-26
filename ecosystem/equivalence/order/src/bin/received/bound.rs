@@ -45,6 +45,13 @@ fn source(path: &Path, id: Id) -> R<File> {
     Ok(file)
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) struct Stamp {
+    pub(super) len: u64,
+    pub(super) modified: (i64, i64),
+    changed: (i64, i64),
+}
+
 pub(super) struct Binding {
     root: PathBuf,
     files: [File; 2],
@@ -86,6 +93,28 @@ impl Binding {
             deals: Store::with_keys(&deals, keys).with_only_marks(),
             bound: Some(bound),
         })
+    }
+
+    pub(super) fn stamps(&self) -> R<[Stamp; 2]> {
+        self.check()?;
+        let [a, b] = self.files.each_ref().map(|f| {
+            f.metadata()
+                .map(|m| Stamp {
+                    len: m.len(),
+                    modified: (m.mtime(), m.mtime_nsec()),
+                    changed: (m.ctime(), m.ctime_nsec()),
+                })
+                .map_err(fault)
+        });
+        Ok([a?, b?])
+    }
+
+    pub(super) fn release_reads(&self) -> R<()> {
+        #[cfg(target_os = "macos")]
+        for (i, file) in self.files.iter().enumerate() {
+            file.unlock().map_err(|_| (11, i))?;
+        }
+        Ok(())
     }
 
     pub(super) fn records(&self) -> R<File> {
