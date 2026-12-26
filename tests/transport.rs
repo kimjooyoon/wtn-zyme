@@ -243,3 +243,75 @@ fn packed_ledger_projection() {
     packet.pop();
     assert_eq!(p.send_raw(&packet), json!([-1, 25, 1]));
 }
+
+#[test]
+fn typed_event_replies_match_both_encodings() {
+    let mut a = wtn_zyme::Agent::open(None).unwrap();
+    let mut peer = Peer::start();
+    let schema = a.request(&json!([44])).unwrap();
+    let forms = schema[1].as_array().unwrap();
+    for v in [1, 2] {
+        for row in forms {
+            for signature in row[3].as_array().unwrap() {
+                let mut nodes = Vec::new();
+                let mut inputs = Vec::new();
+                let mut indices = Vec::new();
+                for kind in signature.as_array().unwrap() {
+                    let kind = kind.as_u64().unwrap();
+                    nodes.push(json!([1, kind.min(3)]));
+                    inputs.push(match kind {
+                        0 => json!(u64::MAX),
+                        1 | 2 => json!(b"a.9-Z"),
+                        _ => json!([0, 128, 255, 35]),
+                    });
+                    if kind >= 4 {
+                        nodes.push(json!([kind - 2, nodes.len() - 1]));
+                    }
+                    indices.push(nodes.len() - 1);
+                }
+                let i = nodes.len();
+                nodes.extend((0..4).map(|_| json!([5, row[0], indices])));
+                let src = json!([v, nodes]);
+                let pin = a.request(&json!([45, src])).unwrap()[1].clone();
+                let request = json!([46, pin, src, inputs]);
+                let expected = a.request(&request).unwrap();
+                let width = expected[1].as_array().unwrap().len() / 4;
+                for j in 0..4 {
+                    assert_eq!(expected[2][j], json!([i + j, width * j, width]));
+                }
+                let wire = peer.exchange(&rmp_serde::to_vec(&request).unwrap());
+                assert_eq!(wire, rmp_serde::to_vec(&expected).unwrap());
+                assert_eq!(
+                    serde_json::to_vec(&a.respond(Ok(request))).unwrap(),
+                    serde_json::to_vec(&expected).unwrap()
+                );
+                let wrong = json!([46, "", src, inputs]);
+                assert_eq!(peer.send(&wrong), json!([-1, 31, 0]));
+            }
+        }
+    }
+    for (args, code) in [(json!([]), 27), (json!([0]), 23), (json!(vec![0; 8]), 26)] {
+        assert_eq!(
+            peer.send(&json!([45, [2, [[5, 255, args]]]])),
+            json!([-1, code, 0])
+        );
+    }
+}
+
+#[test]
+fn event_hex_limit_includes_line_end() {
+    let mut a = wtn_zyme::Agent::open(None).unwrap();
+    let mut nodes = vec![json!([1, 3]), json!([1, 3])];
+    nodes.extend((0..7).map(|_| json!([5, 7, [0]])));
+    nodes.push(json!([5, 7, [1]]));
+    let src = json!([2, nodes]);
+    let pin = a.request(&json!([45, src])).unwrap()[1].clone();
+    let send = |a: &mut wtn_zyme::Agent, n: usize| {
+        let q = json!([46, pin, src, [vec![255u8; 65535], vec![0u8; n]]]);
+        serde_json::to_vec(&a.respond(Ok(q))).unwrap()
+    };
+    let valid = send(&mut a, 65515);
+    assert!(valid.starts_with(b"[46,[99,104,101,99,107,32,102,102,"));
+    assert!(valid.ends_with(b",[9,917539,131037]]]"));
+    assert_eq!(send(&mut a, 65516), b"[-1,4,9]");
+}

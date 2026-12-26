@@ -9,6 +9,20 @@ use std::{
     path::{Path, PathBuf},
 };
 
+pub(super) enum Reply {
+    Json(Value),
+    Events(Vec<u8>, Vec<[usize; 3]>),
+}
+
+impl serde::Serialize for Reply {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            Self::Json(value) => value.serialize(serializer),
+            Self::Events(bytes, offsets) => (46u8, bytes, offsets).serialize(serializer),
+        }
+    }
+}
+
 struct Store {
     dir: PathBuf,
     revision: String,
@@ -135,8 +149,19 @@ impl Agent {
         Ok(())
     }
     pub fn request(&mut self, frame: &Value) -> R<Value> {
+        match self.dispatch(frame)? {
+            Reply::Json(value) => Ok(value),
+            events => serde_json::to_value(events).map_err(|_| (13, 0)),
+        }
+    }
+    pub fn respond(&mut self, frame: R<Value>) -> impl serde::Serialize + use<> {
+        frame
+            .and_then(|f| self.dispatch(&f))
+            .unwrap_or_else(|(e, i)| Reply::Json(json!([-1, e, i])))
+    }
+    fn dispatch(&mut self, frame: &Value) -> R<Reply> {
         let a = frame.as_array().ok_or((12, 0))?;
-        match a.as_slice() {
+        let result = match a.as_slice() {
             [op, ..] if self.certified && (op == 16 || op == 21) => Err((26, 0)),
             [op, job, def] if op == 47 && self.certified => {
                 crate::extension::extend(&mut self.bank, &mut self.session.daemon, job, def)
@@ -313,10 +338,13 @@ impl Agent {
                 crate::flow::Flow::tune(&self.bank, spec, rows, objective, op == 43)
             }
             [op] if op == 44 => Ok(json!([44, crate::target::table()])),
-            [op, src] if op == 45 => crate::target::lower(src, None),
-            [op, key, src, args] if op == 46 => crate::target::lower(src, Some((key, args))),
+            [op, src] if op == 45 => return crate::target::lower(src, None),
+            [op, key, src, args] if op == 46 => {
+                return crate::target::lower(src, Some((key, args)));
+            }
             _ => self.session.request(frame),
-        }
+        };
+        result.map(Reply::Json)
     }
 }
 

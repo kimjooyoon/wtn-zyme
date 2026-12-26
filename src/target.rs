@@ -1,5 +1,7 @@
 use crate::{
-    R, compile,
+    R,
+    agent::Reply,
+    compile,
     library::{array, byte},
     session::bytes,
 };
@@ -10,6 +12,35 @@ use std::sync::OnceLock;
 pub(super) fn table() -> &'static Value {
     static SCHEMA: OnceLock<Value> = OnceLock::new();
     SCHEMA.get_or_init(|| serde_json::from_str(include_str!("../streams/target.json")).unwrap())
+}
+
+struct Command {
+    word: Vec<u8>,
+    signatures: Vec<Vec<u8>>,
+}
+
+fn commands() -> &'static [Command] {
+    static COMMANDS: OnceLock<Vec<Command>> = OnceLock::new();
+    COMMANDS.get_or_init(|| {
+        table()
+            .as_array()
+            .unwrap()
+            .iter()
+            .enumerate()
+            .map(|(i, row)| {
+                assert_eq!(row[0], i);
+                Command {
+                    word: bytes(&row[1]).unwrap(),
+                    signatures: row[3]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .map(|v| bytes(v).unwrap())
+                        .collect(),
+                }
+            })
+            .collect()
+    })
 }
 
 fn key(body: &[u8]) -> String {
@@ -60,7 +91,7 @@ fn field(kind: u8, v: &Value, i: usize, legacy: bool) -> R<Vec<u8>> {
     Ok(data)
 }
 
-pub(super) fn lower(src: &Value, run: Option<(&Value, &Value)>) -> R<Value> {
+pub(super) fn lower(src: &Value, run: Option<(&Value, &Value)>) -> R<Reply> {
     let [version, body] = array(src, 0)? else {
         return Err((27, 0));
     };
@@ -102,7 +133,9 @@ pub(super) fn lower(src: &Value, run: Option<(&Value, &Value)>) -> R<Value> {
                 .filter(|&n| n < i && types[n] != 6)
                 .ok_or((23, i))?;
             used[j] = true;
-            dependencies.push(j);
+            if run.is_none() {
+                dependencies.push(j);
+            }
             Ok(j)
         };
         let mut semantic = Value::Null;
@@ -186,42 +219,54 @@ pub(super) fn lower(src: &Value, run: Option<(&Value, &Value)>) -> R<Value> {
             }
             [op, id, refs] if op == 5 => {
                 let id = byte(id, i)? as usize;
-                let entry = &table()[id];
                 let args = array(refs, i)?;
                 if args.len() > 7 {
                     return Err((26, i));
                 }
                 let mut kinds = [0u8; 7];
+                let mut inputs = [0usize; 7];
                 for (k, v) in args.iter().enumerate() {
                     let n = reference(v)?;
                     kinds[k] = types[n];
+                    inputs[k] = n;
                 }
-                if !array(&entry[3], i)?.iter().any(|form| {
-                    form.as_array().is_some_and(|xs| {
-                        xs.len() == args.len() && xs.iter().zip(kinds).all(|(t, k)| *t == k)
-                    })
-                }) {
+                let entry = commands().get(id).ok_or((27, i))?;
+                if !entry
+                    .signatures
+                    .iter()
+                    .any(|form| form == &kinds[..args.len()])
+                {
                     return Err((26, i));
                 }
                 if run.is_some() {
                     let at = output.len();
-                    output.extend(bytes(&entry[1])?);
-                    for &j in &dependencies {
+                    let inputs = &inputs[..args.len()];
+                    let width = entry.word.len()
+                        + 1
+                        + inputs
+                            .iter()
+                            .map(|&j| 1 + (values[j].len() << usize::from(types[j] == 3)))
+                            .sum::<usize>();
+                    if at + width > 1 << 20 {
+                        return Err((4, i));
+                    }
+                    output.reserve(width);
+                    output.extend_from_slice(&entry.word);
+                    for &j in inputs {
                         output.push(b' ');
                         if types[j] == 3 {
-                            output.extend(hex::encode(&values[j]).bytes())
+                            let from = output.len();
+                            output.resize(from + values[j].len() * 2, 0);
+                            hex::encode_to_slice(&values[j], &mut output[from..])
+                                .map_err(|_| (27, i))?;
                         } else {
                             output.extend_from_slice(&values[j])
                         }
                     }
                     output.push(b'\n');
-                    if output.len() > 1 << 20 {
-                        return Err((4, i));
-                    }
-                    offsets.push([i, at, output.len() - at]);
-                }
-                if run.is_none() {
-                    semantic = json!([id, entry[2], roots.last()]);
+                    offsets.push([i, at, width]);
+                } else {
+                    semantic = json!([id, table()[id][2], roots.last()]);
                     roots.push(i);
                 }
                 used[i] = true;
@@ -243,12 +288,12 @@ pub(super) fn lower(src: &Value, run: Option<(&Value, &Value)>) -> R<Value> {
         if params_used.len() != params.len() {
             return Err((25, params.len()));
         }
-        Ok(json!([46, output, offsets]))
+        Ok(Reply::Events(output, offsets))
     } else {
-        Ok(Value::Array(vec![
+        Ok(Reply::Json(Value::Array(vec![
             45.into(),
             key.into(),
             Value::Array(vec![params_used.into(), Value::Array(edges), roots.into()]),
-        ]))
+        ])))
     }
 }

@@ -1,5 +1,5 @@
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::Value;
 use std::{
     io::{BufRead, Cursor, Read, Write},
     path::Path,
@@ -136,9 +136,7 @@ pub fn serve(
             }
             serde_json::from_slice(&buf).map_err(|_| (13, 0))
         };
-        let reply = frame
-            .and_then(|f| agent.request(&f))
-            .unwrap_or_else(|(e, i)| json!([-1, e, i]));
+        let reply = agent.respond(frame);
         if binary {
             let bytes = rmp_serde::to_vec(&reply).map_err(|_| (13, 0))?;
             out.write_all(&(bytes.len() as u32).to_le_bytes())
