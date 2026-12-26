@@ -1,3 +1,6 @@
+#[cfg(host)]
+mod host;
+
 use serde_json::{Value, from_value, json};
 use std::{
     env, fs,
@@ -361,6 +364,11 @@ fn main() {
         "rejected":counts.malformed,"complete_prefixes":counts.valid_prefixes}});
     assert_eq!(report["rust"], cfg["rust"]);
     assert_eq!(cfg["schema"]["record"], json!([0, counts.rows - 1]));
+    #[cfg(host)]
+    {
+        report["host"] = host::verify(&cfg, &cases, &queries, &sizes);
+        assert_eq!(report["host"], cfg["host"]["expected"]);
+    }
     if let Some(value) = evidence {
         report["evidence"] = value;
     }

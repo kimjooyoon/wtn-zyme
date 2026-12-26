@@ -2,7 +2,7 @@
  "v":1,
  "entry":["sh","proof/induction/tape/check.sh"],
  "args":["level?","record?","columns?"],
- "levels":["rust"],
+ "levels":["rust",null,"rust_temporary_bridge"],
  "requires":["cargo","rustc","jq","aarch64","neon","little-endian"],
  "source":["src/book/tape.rs","src/agent/packed.rs","src/agent/context/calls.rs","src/book.rs"],
  "schema":{
@@ -42,5 +42,15 @@
   "rejected":363,
   "status_bytes":43,
   "writes":22
+ },
+ "host":{
+  "source":["bridge/src/native/publish.rs","bridge/Cargo.toml","ci/peers.json"],
+  "access":[255,0,65535,0,65535,0,65535,1000000000000,1000000000,65536],
+  "split":[3,12,4],
+  "mask":[1,57,7],
+  "header":["revision:bytes32","remaining:u64le","writes:u64le","debit:u64le","count:u64le"],
+  "modes":[0,1,3],
+  "ledger":"mktemp/market.deals",
+  "expected":{"commits":6,"previews":6,"reads":9,"rejections":37,"writes":22}
  }
 }
