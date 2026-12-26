@@ -69,6 +69,11 @@ pub(super) fn for_writes(
     plan: Option<&crate::Plan>,
     mut emit: impl FnMut(usize, Event) -> R<()>,
 ) -> R<()> {
+    if plan.is_none()
+        && let Some(program) = super::series::Series::parse(events)?
+    {
+        return program.emit(emit);
+    }
     if events.len() > MAX_EVENTS {
         return Err((4, events.len()));
     }

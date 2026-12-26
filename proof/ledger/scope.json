@@ -117,8 +117,21 @@
         "CommitView.expanded_size",
         "CommitView.streamed",
         "CommitView.checked_prefix",
-        "CommitView.checked_view"
-      ]
+        "CommitView.checked_view",
+        "CommitView.field_bound",
+        "CommitView.checked_fold",
+        "CommitView.checked_writes",
+        "CommitView.checked_commit"
+      ],
+      "series":{
+        "admission":"all_emitted_events_equal_in_order",
+        "check":"src/book/series.rs",
+        "costs":"perf/protocol.json#/series",
+        "excludes":["discovery_completeness","hash","runtime_refinement"],
+        "fold":"arbitrary_left_fold",
+        "model":"Writes.check",
+        "op":[64,3]
+      }
     },
     "compact":{
       "model":[

@@ -32,6 +32,7 @@ fn bind(mode: u64, rev: &str, bytes: &[u8]) -> String {
 pub struct Plan {
     pub bytes: Vec<u8>,
     pub reads: Value,
+    pub writes: Value,
     cut: usize,
     sealed: [String; 2],
     rev: String,
@@ -45,6 +46,12 @@ impl Plan {
         let cut = data.len();
         let bytes = [data, text(questions)].concat();
         let asks: Vec<_> = questions.iter().map(|r| [r[1]]).collect();
+        let writes = c.call(&json!([64, 3, rows]));
+        assert_eq!(writes[0], 64);
+        assert_eq!(writes[2][0], 3);
+        assert_eq!(writes[1][0], rows.len());
+        assert_eq!(writes[1][3], serde_json::to_vec(rows).unwrap().len());
+        assert_eq!(writes[1][4], serde_json::to_vec(&writes[2]).unwrap().len());
         let selected = c.call(&json!([64, 1, asks]));
         let header = c.call(&json!([64, 2, asks]));
         let size = |v: &Value| serde_json::to_vec(v).unwrap().len();
@@ -76,8 +83,10 @@ impl Plan {
             );
             check_bytes(out[3].as_str().unwrap().as_bytes(), &bytes);
             assert_eq!(out, c.call(&json!([64, m, rev, rows, selected[2]])));
+            assert_eq!(out, c.call(&json!([64, m, rev, writes[2], selected[2]])));
             let summary = c.call(&json!([64, m, rev, rows, header[2]]));
             assert_eq!(summary, json!([64, out[1], out[2], null]));
+            assert_eq!(summary, c.call(&json!([64, m, rev, writes[2], header[2]])));
             sizes.push([size(&out), size(&summary)]);
             key
         });
@@ -89,6 +98,7 @@ impl Plan {
             sealed,
             rev,
             reads,
+            writes: writes[1].clone(),
         }
     }
     pub fn host(&self, root: &Path, mode: u64) -> Command {

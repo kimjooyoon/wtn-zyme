@@ -72,6 +72,7 @@ fn main() {
         "6" => ledger::run(&mut c, &args[1]),
         "7" => guards::check(&mut c),
         "8" if args.get(1).is_some_and(|x| x == "plan") => disk::plans(&mut c),
+        "8" if args.get(1).is_some_and(|x| x == "series") => disk::series(&mut c),
         "8" if args.get(1).is_some_and(|x| x == "append") => append::bench(&mut c),
         "8" => disk::bench(&mut c),
         "74" => joined::check(&mut c),

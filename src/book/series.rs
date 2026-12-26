@@ -1,0 +1,244 @@
+use super::{Event, MAX_EVENTS, R, Value, event, json, post::valid};
+
+const START: usize = 16;
+const PERIOD: usize = 64;
+const LIMITS: [u64; 4] = [7, 65535, 65535, 1_000_000_000];
+
+#[derive(Clone, Copy, Default)]
+struct Lane {
+    first: u64,
+    step: u64,
+    modulus: u64,
+}
+
+impl Lane {
+    fn parse(raw: &Value, field: usize, i: usize) -> R<Self> {
+        let cap = LIMITS[field];
+        let read = |v: &Value| v.as_u64().filter(|&x| x <= cap).ok_or((27, i));
+        let Some(a) = raw.as_array() else {
+            return Ok(Self {
+                first: read(raw)?,
+                step: 0,
+                modulus: 0,
+            });
+        };
+        if field == 0 {
+            return Err((27, i));
+        }
+        let (first, step, modulus) = match a.as_slice() {
+            [a, b] => (read(a)?, read(b)?, 0),
+            [a, b, m] => (
+                read(a)?,
+                read(b)?,
+                m.as_u64()
+                    .filter(|&n| (2..=cap + 1).contains(&n))
+                    .ok_or((27, i))?,
+            ),
+            _ => return Err((27, i)),
+        };
+        if step == 0 || modulus != 0 && first.max(step) >= modulus {
+            return Err((27, i));
+        }
+        Ok(Self {
+            first,
+            step,
+            modulus,
+        })
+    }
+
+    fn at(self, k: u64) -> u64 {
+        let x = self.first + self.step * k;
+        if self.modulus == 0 {
+            x
+        } else {
+            x % self.modulus
+        }
+    }
+}
+
+pub(super) struct Series<'a> {
+    pub(super) count: usize,
+    prefix: &'a [Value],
+    lanes: Vec<[Lane; 4]>,
+}
+
+impl<'a> Series<'a> {
+    pub(super) fn parse(raw: &'a [Value]) -> R<Option<Self>> {
+        let [op, n, start, cycle] = raw else {
+            return Ok(None);
+        };
+        if op != 3 {
+            return Ok(None);
+        }
+        let count = n
+            .as_u64()
+            .filter(|n| (1..=MAX_EVENTS as u64).contains(n))
+            .ok_or((4, 3))? as usize;
+        let prefix = start.as_array().ok_or((27, 3))?;
+        let rows = cycle.as_array().ok_or((27, 3))?;
+        if prefix.len() > START
+            || !(1..=PERIOD).contains(&rows.len())
+            || prefix.len() + rows.len() > count
+        {
+            return Err((4, 3));
+        }
+        let mut lanes = Vec::with_capacity(rows.len());
+        for (i, row) in rows.iter().enumerate() {
+            let at = prefix.len() + i;
+            let parts = row.as_array().filter(|v| v.len() == 4).ok_or((27, at))?;
+            let mut lane = [Lane::default(); 4];
+            for (j, value) in parts.iter().enumerate() {
+                lane[j] = Lane::parse(value, j, at)?;
+            }
+            lanes.push(lane);
+        }
+        Ok(Some(Self {
+            count,
+            prefix,
+            lanes,
+        }))
+    }
+
+    pub(super) fn emit(&self, mut put: impl FnMut(usize, Event) -> R<()>) -> R<()> {
+        for i in 0..self.count {
+            let e = if let Some(row) = self.prefix.get(i) {
+                event(row, i)?
+            } else {
+                let j = i - self.prefix.len();
+                let width = self.lanes.len();
+                self.lanes[j % width].map(|x| x.at((j / width) as u64))
+            };
+            if !valid(e) {
+                return Err((27, i));
+            }
+            put(i, e)?;
+        }
+        Ok(())
+    }
+}
+
+#[derive(Clone, Copy, Default)]
+struct Delta {
+    first: u64,
+    last: u64,
+    high: u64,
+    rise: Option<u64>,
+    fall: Option<u64>,
+}
+
+impl Delta {
+    fn feed(&mut self, x: u64) -> bool {
+        let delta = self.last.abs_diff(x);
+        let slot = if x >= self.last {
+            &mut self.rise
+        } else {
+            &mut self.fall
+        };
+        self.last = x;
+        self.high = self.high.max(x);
+        *slot.get_or_insert(delta) == delta
+    }
+
+    fn encode(self, cap: u64) -> Option<Value> {
+        let step = self.rise?;
+        Some(match (step, self.fall) {
+            (0, None) => json!(self.first),
+            (0, _) => return None,
+            (_, None) => json!([self.first, step]),
+            (_, Some(d)) if step + d <= cap + 1 && self.high < step + d => {
+                json!([self.first, step, step + d])
+            }
+            _ => return None,
+        })
+    }
+}
+
+fn infer(rows: &[Value], width: usize, budget: &mut usize) -> Option<Value> {
+    let mut lanes = Vec::with_capacity(width);
+    for (i, row) in rows.iter().enumerate() {
+        *budget = budget.checked_sub(1)?;
+        let values = event(row, i).ok()?;
+        if i < width {
+            lanes.push(values.map(|x| Delta {
+                first: x,
+                last: x,
+                high: x,
+                ..Default::default()
+            }));
+        } else {
+            let lane = &mut lanes[i % width];
+            if values[0] != lane[0].first
+                || !lane[1..]
+                    .iter_mut()
+                    .zip(&values[1..])
+                    .all(|(d, &x)| d.feed(x))
+            {
+                return None;
+            }
+        }
+    }
+    let mut cycle = Vec::with_capacity(width);
+    for [op, a, b, n] in lanes {
+        cycle.push(json!([
+            op.first,
+            a.encode(LIMITS[1])?,
+            b.encode(LIMITS[2])?,
+            n.encode(LIMITS[3])?
+        ]));
+    }
+    Some(Value::Array(cycle))
+}
+
+pub(crate) fn plan(raw: &Value) -> R<Value> {
+    let rows = raw.as_array().ok_or((27, 2))?;
+    let n = rows.len();
+    if !(1..=MAX_EVENTS).contains(&n) {
+        return Err((4, 2));
+    }
+    let mut bytes = 1;
+    for (i, row) in rows.iter().enumerate() {
+        let e = event(row, i)?;
+        if !valid(e) {
+            return Err((27, i));
+        }
+        bytes += 6 + e
+            .map(|x| x.max(1).ilog10() as usize + 1)
+            .iter()
+            .sum::<usize>();
+    }
+    let mut best = (bytes, 0, 0, None);
+    let mut budget = 4096 + n * 12;
+    'search: for offset in 0..=START.min(n) {
+        for width in 1..=PERIOD.min((n - offset) / 3) {
+            if budget == 0 {
+                break 'search;
+            }
+            let Some(cycle) = infer(&rows[offset..], width, &mut budget) else {
+                continue;
+            };
+            let program = json!([3, n, &rows[..offset], cycle]);
+            let size = serde_json::to_vec(&program).map_err(|_| (11, 0))?.len();
+            if size < best.0 {
+                best = (size, offset, width, Some(program));
+                break 'search;
+            }
+        }
+    }
+    let (cost, start, period, program) = best;
+    if let Some(p) = &program {
+        Series::parse(p.as_array().ok_or((31, 0))?)?
+            .ok_or((31, 0))?
+            .emit(|i, e| {
+                if e == event(&rows[i], i)? {
+                    Ok(())
+                } else {
+                    Err((31, i))
+                }
+            })?;
+    }
+    Ok(Value::Array(vec![
+        json!(64),
+        json!([n, start, period, bytes, cost]),
+        program.unwrap_or_else(|| raw.clone()),
+    ]))
+}

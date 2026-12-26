@@ -281,6 +281,7 @@ impl Agent {
             [op, req, page] if op == 66 => crate::checks::delivery::check(req, page),
             [op] if op == 65 => Ok(json!([19, crate::checks::supply::job()])),
             [op, args @ ..] if op == 65 => crate::checks::supply::review(args),
+            [op, kind, rows] if op == 64 && kind == 3 => crate::book::series::plan(rows),
             [op, kind, queries] if op == 64 => crate::book::post::plan_reads(kind, queries),
             [op, mode, rev, rows, queries] if op == 64 => {
                 crate::book::post::lower(mode, rev, rows, queries, None)

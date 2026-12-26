@@ -261,6 +261,9 @@ pub(crate) fn run(args: &[Value]) -> R<Value> {
         [op, guards, raw, kind] if op == 10 && kind == 3 => {
             Ok(json!([62, view::isolated(guards, raw)?]))
         }
+        [op, guards, raw, kind] if op == 10 && kind == 4 => {
+            Ok(json!([62, view::writes(guards, raw)?]))
+        }
         _ => Err((27, 0)),
     }
 }

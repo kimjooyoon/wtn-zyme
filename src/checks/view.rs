@@ -285,9 +285,66 @@ pub(super) fn isolated(guards: &Value, raw: &Value) -> R<Value> {
     ]))
 }
 
+fn crossover(flat: Series, fit: Series, reuse: Series) -> Option<u64> {
+    let mut times = 1;
+    for i in 0..5 {
+        let saved = (u128::from(flat[i]) * 97).checked_sub(u128::from(reuse[i]) * 100)?;
+        let k = (u128::from(fit[i]) * 100).checked_div(saved)? + 1;
+        times = times.max(u64::try_from(k).ok()?);
+    }
+    Some(times)
+}
+
+pub(super) fn writes(guards: &Value, raw: &Value) -> R<Value> {
+    replay(guards, raw, false)?;
+    let spec: Value =
+        serde_json::from_str(include_str!("../../perf/protocol.json")).map_err(|_| (31, 0))?;
+    let r = &raw["series"];
+    let plans = &raw["commit_view"]["writes"];
+    let stamp = &r["witness"];
+    if r["repeats"] != 5 || *stamp != spec["series"]["witness"] || *plans != spec["series"]["plans"]
+    {
+        return Err((31, 7));
+    }
+    let samples = |k| -> R<[Series; 2]> { Ok([series(r, k, 0)?, series(r, k, 1)?]) };
+    let flat = samples("literal")?;
+    let fit = samples("fit")?;
+    let reuse = samples("reuse")?;
+    let grades = [0, 1].map(|i| grade(flat[i], reuse[i]));
+    let mask = [0, 1].map(|i| regressions(flat[i], reuse[i]));
+    let permit = improvement(grades) != 0 && mask == [0; 2];
+    let fit_mask = regressions(flat[1], fit[1]);
+    let k = crossover(flat[0], fit[0], reuse[0]);
+    let with_fit = k.filter(|_| permit && fit_mask == 0 && median(fit[1]) <= median(flat[1]));
+    Ok(json!([
+        579,
+        [plans[0], plans[1], stamp[0]],
+        [
+            stamp[3],
+            stamp[4],
+            n(&stamp[3][0])? / n(&stamp[3][2])?.max(1) >= 1000
+        ],
+        grades[0],
+        grades[1],
+        mask,
+        permit,
+        [median(fit[0]), median(fit[1]), fit_mask],
+        [k, with_fit]
+    ]))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn initial_fit_must_be_recovered_in_every_pair() {
+        assert_eq!(crossover([100; 5], [94; 5], [50; 5]), Some(3));
+        assert_eq!(crossover([100; 5], [94; 5], [50, 50, 50, 96, 50]), Some(95));
+        assert_eq!(crossover([100; 5], [1; 5], [97; 5]), None);
+        assert_eq!(crossover([100; 5], [1; 5], [120; 5]), None);
+        assert_eq!(crossover([u64::MAX; 5], [u64::MAX; 5], [1; 5]), Some(2));
+    }
 
     #[test]
     fn isolated_view_requires_both_controls_and_all_paired_bounds() {

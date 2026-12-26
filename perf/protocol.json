@@ -391,6 +391,47 @@
   "sample":["run_ns","heap","rss","checksum","setup_ns","whole_heap","workspace_estimate"],
   "score":[5,"all_targets","sha256[7..11,14,16..18]","scores","plans","route","activation_pin","rss_floor"],
   "scores":["work","metric","baseline","candidate","target","achieved","zyme_trace"],
+  "series":{
+    "baseline":"literal",
+    "dispatch":false,
+    "excludes":["WTN runtime","filesystem","client_materialization","all-workload generalization"],
+    "guarded_uses":"time_uses and eligible and fit rss median<=literal and all pairs<=103%",
+    "host":"zyme.0",
+    "id":579,
+    "input":[62,10,"7.json","8.json",4],
+    "matched":"identical seal and counts, both modes and holdout",
+    "output":[
+      "id",
+      "plans",
+      ["input_B","reply_B","input_1000x"],
+      "time_grade",
+      "rss_grade",
+      "paired_masks",
+      "reuse_eligible",
+      ["fit_ns","fit_rss","rss_mask"],
+      ["time_uses?","guarded_uses?"]
+    ],
+    "pair":["literal","fit","reuse"],
+    "plans":[
+      [4096,0,6,50895,135],
+      [1028,3,6,12601,179]
+    ],
+    "retry":false,
+    "samples":5,
+    "scope":"compiler.plan.header.reuse",
+    "score":"12.json#/12",
+    "source":["8.json#/commit_view/writes","8.json#/series"],
+    "time_uses":"least k>=1: all 100*(fit_ns+k*reuse_ns)<97*k*literal_ns",
+    "unit":["jsonl_B_inc_lf","ns","peak_process_rss_B"],
+    "witness":[
+      [65536,0,6,839627,136],
+      "f5c7fd77b95989bf6201838051fb60209c00fa3e39a40e00e52ff2983331cde2",
+      [65536,2009801,65536,1025311,1801503],
+      [840025,839635,534],
+      [189,165]
+    ],
+    "witness_fields":["plan","seal","header","input_B","reply_B"]
+  },
   "source":"ci/4.json",
   "target":"score[1]",
   "v":5,

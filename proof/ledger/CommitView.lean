@@ -158,4 +158,72 @@ theorem checked_view (p : Nat) (pos : 0 < p) (bound : p ≤ qs.length)
       execute compact permit a s rev es claims qs := by
   rw [checked_prefix qs p pos bound agree qs.length (Nat.le_refl _), List.take_length]
 
+structure Field where
+  base : Nat
+  stride : Nat
+  period : Nat
+
+def Field.atIndex (f : Field) (i : Nat) := (f.base + f.stride * i) % f.period
+
+theorem field_bound (f : Field) (i : Nat)
+    (b : f.base ≤ cap) (d : f.stride ≤ cap) (k : i < limit) :
+    f.base + f.stride * i < 2^64 := by
+  have h := Nat.mul_le_mul d (Nat.le_of_lt k)
+  unfold cap limit at *
+  omega
+
+structure Slot where
+  op : Nat
+  who : Field
+  arg : Field
+  amount : Field
+
+structure Writes where
+  head : List Event
+  width : Nat
+  positive : 0 < width
+  slots : Fin width → Slot
+
+def Writes.atIndex (w : Writes) (i : Nat) : Event :=
+  if h : i < w.head.length then w.head[i]
+  else
+    let j := i - w.head.length
+    let slot := w.slots ⟨j % w.width, Nat.mod_lt _ w.positive⟩
+    let k := j / w.width
+    ⟨slot.op, slot.who.atIndex k, slot.arg.atIndex k, slot.amount.atIndex k⟩
+
+def Writes.check (w : Writes) (i : Nat) : List Event → Bool
+  | [] => true
+  | e :: tail => decide (w.atIndex i = e) && w.check (i+1) tail
+
+def Writes.fold {α : Type} (w : Writes) (step : α → Event → α) (x : α) (i : Nat) : Nat → α
+  | 0 => x
+  | n + 1 => w.fold step (step x (w.atIndex i)) (i + 1) n
+
+theorem checked_fold {α : Type} (w : Writes) (step : α → Event → α) (x : α) (i : Nat)
+    (ok : w.check i es = true) : w.fold step x i es.length = es.foldl step x := by
+  induction es generalizing x i with
+  | nil => rfl
+  | cons e es ih =>
+    simp only [Writes.check, Bool.and_eq_true, decide_eq_true_eq] at ok
+    simp only [List.length_cons, Writes.fold, ok.1, List.foldl_cons]
+    exact ih _ _ ok.2
+
+def Writes.emit (w : Writes) (n : Nat) := w.fold (fun xs e => xs ++ [e]) [] 0 n
+
+theorem checked_writes (w : Writes) (ok : w.check 0 es = true) : w.emit es.length = es := by
+  have app (xs : List Event) : es.foldl (fun ys e => ys ++ [e]) xs = xs ++ es := by
+    clear ok
+    induction es generalizing xs with
+    | nil => simp
+    | cons e es ih => simp [ih, List.append_assoc]
+  rw [Writes.emit, checked_fold w _ _ _ ok, app, List.nil_append]
+
+theorem checked_commit (w : Writes) (ok : w.check 0 es = true) (p : Nat)
+    (pos : 0 < p) (bound : p ≤ qs.length)
+    (agree : qs.drop p = qs.take (qs.length - p)) :
+    execute compact permit a s rev (w.emit es.length) claims (expand (qs.take p) qs.length) =
+      execute compact permit a s rev es claims qs := by
+  rw [checked_writes w ok, checked_view p pos bound agree]
+
 end Book.CommitView

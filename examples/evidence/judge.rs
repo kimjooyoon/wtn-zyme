@@ -279,6 +279,11 @@ pub(super) fn run(c: &mut Channel, dir: &str) -> Value {
         assert_eq!(row[2][4] == 1, score[5] == true);
     }
     let isolated = book.c.call(&json!([62, 10, check, raw, 3]));
+    let writes = book.c.call(&json!([62, 10, check, raw, 4]));
+    assert_eq!(writes[0], 62);
+    assert_eq!(writes[1][0], 579);
+    assert_eq!(writes[1][1][2], spec["series"]["witness"][0]);
+    assert_eq!(writes[1][2][0], spec["series"]["witness"][3]);
     assert_eq!(isolated[0], 62);
     assert_eq!(isolated[1][0], 575);
     assert_eq!(check["view_bin"], spec["view_bin"]["checks"]);
@@ -362,6 +367,7 @@ pub(super) fn run(c: &mut Channel, dir: &str) -> Value {
         view[1],
         peaks[1],
         append[1],
-        isolated[1]
+        isolated[1],
+        writes[1]
     ])
 }

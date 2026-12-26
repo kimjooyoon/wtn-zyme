@@ -215,12 +215,27 @@ pub(crate) fn lower(
     {
         return Err((4, 0));
     }
-    let mut text = String::with_capacity(16 * rows.len() + 14 * asks.len());
+    let mut text = String::with_capacity(if header {
+        4096
+    } else {
+        16 * rows.len() + 14 * asks.len()
+    });
+    let mut hash = header.then(|| Binding::new(m as u8, &pin, &[]));
     let mut debit = 0;
+    let mut writes = 0;
+    let mut flushed = 0;
     held::for_writes(rows, plan, |i, e| {
         statement(&mut text, e).ok_or((27, i))?;
         text.push('\n');
+        if text.len() >= 4032
+            && let Some(h) = hash.as_mut()
+        {
+            h.extend(text.as_bytes());
+            flushed += text.len();
+            text.clear();
+        }
         debit += e[3];
+        writes += 1;
         Ok(())
     })?;
     let cut = text.len();
@@ -239,9 +254,9 @@ pub(crate) fn lower(
     }
     let width = text.len() - cut;
     let copies = total / asks.len();
-    let bytes = cut + copies * width + tail;
-    let (digest, body) = if header {
-        let mut h = Binding::new(m as u8, &pin, text.as_bytes());
+    let bytes = flushed + cut + copies * width + tail;
+    let (digest, body) = if let Some(mut h) = hash {
+        h.extend(text.as_bytes());
         for _ in 1..copies {
             h.extend(&text.as_bytes()[cut..]);
         }
@@ -258,7 +273,7 @@ pub(crate) fn lower(
     Ok(Value::Array(vec![
         json!(64),
         json!([mode, 3, rev, hex::encode(digest)]),
-        json!([rows.len(), debit, total, cut, bytes]),
+        json!([writes, debit, total, flushed + cut, bytes]),
         body,
     ]))
 }

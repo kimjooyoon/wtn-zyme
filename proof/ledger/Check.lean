@@ -52,6 +52,8 @@ run_cmd do
       ``CommitView.pushed, ``CommitView.restored, ``CommitView.replay_exact,
       ``CommitView.expanded_size, ``CommitView.streamed,
       ``CommitView.checked_prefix, ``CommitView.checked_view,
+      ``CommitView.field_bound, ``CommitView.checked_fold,
+      ``CommitView.checked_writes, ``CommitView.checked_commit,
       ``Supply.retains, ``Supply.contains, ``Supply.fixed, ``Supply.bounded, ``Supply.least,
       ``Supply.unique, ``Supply.redundant, ``Supply.limits,
       ``Delivery.reference, ``Delivery.earlier, ``Delivery.reset, ``Delivery.withheld, ``Delivery.indirect,

@@ -181,6 +181,7 @@ fn holdout(c: &mut Channel, v: &mut Value, code: &[u8]) {
     let plan = super::joined::Plan::new(c, &rows, &questions);
     let result = run(&mut plan.host(&isolated, mode), &plan.bytes);
     v["commit_view"]["plans"][1] = plan.reads.clone();
+    v["commit_view"]["writes"][1] = plan.writes.clone();
     v["commit_view"]["holdout"] = json!([mode, plan.receipt(&result, &ack, &snap)]);
     let dedicated = stage.dir("view");
     let output = run(&mut plan.view(&dedicated), &plan.bytes);
@@ -372,7 +373,7 @@ pub(super) fn bench(c: &mut Channel) -> Value {
         assert_eq!(train[0], train[1]);
         let view_bin = plan.receipt(get("view.76"), ack, answer);
         assert_eq!(view_bin, train[0]);
-        let observed = json!({"view_bin":[view_bin,null],"commit_view":{"train":train,"plans":[plan.reads,null]},"n":rows.len(),"bytes":data.len(),"tape":[69,2047,packets[5].len(),queries[3].len(),all.len(),sha(&all)],"matched":[digest(&[&data,ack,&queries[0],answer]),null],"wtn":"wtn","zyme":"wtn-zyme"});
+        let observed = json!({"view_bin":[view_bin,null],"commit_view":{"train":train,"plans":[plan.reads,null],"writes":[plan.writes,null]},"n":rows.len(),"bytes":data.len(),"tape":[69,2047,packets[5].len(),queries[3].len(),all.len(),sha(&all)],"matched":[digest(&[&data,ack,&queries[0],answer]),null],"wtn":"wtn","zyme":"wtn-zyme"});
         if i > 0 {
             assert_eq!(record, observed);
         }
@@ -387,5 +388,47 @@ pub(super) fn bench(c: &mut Channel) -> Value {
     holdout(c, &mut record, &code);
     record["held"] = super::held::bench(c);
     record["append"] = super::append::bench(c);
+    record["series"] = series(c);
+    record
+}
+
+pub(super) fn series(c: &mut Channel) -> Value {
+    let rows = workload(65536);
+    let rev = sha(&[]);
+    let ask = json!([2, 65536, (0..64).map(|i| [i]).collect::<Vec<_>>()]);
+    let literal = json!([64, 76, rev, rows, ask]);
+    let fit = json!([64, 3, rows]);
+    let selected = c.call(&fit);
+    let program = json!([64, 76, rev, selected[2], ask]);
+    let answer = c.call(&literal);
+    assert_eq!(answer[0], 64);
+    assert_eq!(selected[0], 64);
+    assert_eq!(answer, c.call(&program));
+    assert_eq!(answer[3], Value::Null);
+    let expected = [line(&answer), line(&selected)];
+    let frames = [line(&literal), line(&fit), line(&program)];
+    let keys = ["literal", "fit", "reuse"];
+    let mut samples = Samples::default();
+    for i in 0..5 {
+        let mut order = [0, 1, 2];
+        order.rotate_left(i % 3);
+        for rss in [false, true] {
+            if rss {
+                order.reverse();
+            }
+            for j in order {
+                let output = samples.measure(keys[j], zyme().arg("0"), &frames[j], rss);
+                check_bytes(&output, &expected[usize::from(j == 1)]);
+            }
+        }
+    }
+    let mut record = samples.result(true);
+    record["witness"] = json!([
+        selected[1],
+        answer[1][3],
+        answer[2],
+        frames.each_ref().map(Vec::len),
+        expected.each_ref().map(Vec::len)
+    ]);
     record
 }

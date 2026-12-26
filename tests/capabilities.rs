@@ -575,7 +575,9 @@ fn discovery_uses_ascii_control_and_versioned_identifiers() {
 #[test]
 fn commit_view_links_both_host_grants_to_the_exact_trial_and_proof() {
     let mut a = fresh();
-    for id in [533, 538, 563, 564, 565, 567, 568, 572, 575] {
+    for id in [
+        533, 538, 563, 564, 565, 567, 568, 572, 575, 577, 578, 579, 582, 583,
+    ] {
         let page = a.tool(&json!({"call":"find","args":["show",id],"remaining": 16384}));
         assert!(page["next"].is_null(), "{page}");
         assert_eq!(page["data"][0][0], id);
@@ -591,6 +593,14 @@ fn commit_view_links_both_host_grants_to_the_exact_trial_and_proof() {
     assert_eq!(planner[0][1], "plan_reads");
     let rule = all(&mut a, json!(["show", planner[1]["check"]]));
     let proof = &scope["kernel"]["commit_view"];
+    let writes = all(&mut a, json!(["show", "plan_writes"]));
+    assert_eq!(
+        writes[1]["in"].as_array().unwrap()[..2],
+        proof["series"]["op"].as_array().unwrap()[..]
+    );
+    let costs = all(&mut a, json!(["show", writes[1]["cost"]]));
+    assert_eq!(costs[1]["in"], perf["series"]["input"]);
+    assert_eq!(costs[0][0], perf["series"]["id"]);
     assert_eq!(rule[0][1], "read_overlap");
     assert!(
         proof["proofs"]

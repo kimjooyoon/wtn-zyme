@@ -1071,6 +1071,141 @@ fn commit_view_is_a_pure_revision_bound_lowering_for_rows_and_kernels() {
 }
 
 #[test]
+fn one_commit_plan_seals_both_inputs_and_reuses_only_declared_rows() {
+    let mut a = Agent::open(None).unwrap();
+    let rev = "ab".repeat(32);
+    let mut rows = vec![json!([2, 65535, 0, 16])];
+    for i in 0..81 {
+        rows.extend([
+            json!([2, i % 7, 0, 12 + i]),
+            json!([5, i % 7, 4 + 2 * i, 3]),
+            json!([6, i % 7, 4 + 2 * i, 0]),
+        ]);
+    }
+    let events = Value::Array(rows);
+    let asks: Vec<_> = (0..2051).map(|i| [[0, 0], [1, 3], [2, 9]][i % 3]).collect();
+    let v = task(
+        &mut a,
+        json!(["run", "plan_commit", [76, rev, events, asks]]),
+    );
+    let r = &v["data"];
+    assert_eq!(v["n"], 5, "{v}");
+    assert_eq!(r[1][1], 1);
+    assert_eq!(r[1][2], 3);
+    assert_eq!(r[2][1], 3);
+    assert!(r[0][3].is_null());
+    let actual = drive(&mut a, json!([64, 76, rev, events, asks]));
+    assert_eq!(r[0], json!([64, actual[1], actual[2], null]));
+    let page = json!([[65535], [0, 1], [1, 2], [6]]);
+    assert_eq!(
+        drive(&mut a, json!([57, events, page])),
+        drive(&mut a, json!([57, r[3], page]))
+    );
+    let id = &v["ref"];
+    let args = json!([76,rev,{"2":[id,3]},{"2":[id,4]}]);
+    let grant = json!([[2, [id, 3]], [3, [id, 4]]]);
+    assert!(!task(&mut a, json!(["run", "commit_view", args]))["fault"].is_null());
+    assert_eq!(
+        task(&mut a, json!(["scoped", "commit_view", args, grant]))["data"][0],
+        r[0]
+    );
+    assert_eq!(
+        task(&mut a, json!(["run", "plan_writes", [events]]))["data"][0][2],
+        r[3]
+    );
+    let changed = drive(&mut a, json!([64, 76, "ff".repeat(32), r[3], r[4]]));
+    assert_ne!(changed[1][3], r[0][1][3]);
+    assert_eq!(changed[2], r[0][2]);
+}
+
+#[test]
+fn generated_writes_preserve_every_byte_and_recheck_late_faults() {
+    let mut a = Agent::open(None).unwrap();
+    let rev = "3a".repeat(32);
+    let rows: Vec<_> = (0..65536)
+        .map(|i| [2, (i + 65530) % 65536, 0, 1 + i])
+        .collect();
+    let planned = drive(&mut a, json!([64, 3, rows]));
+    assert_eq!(
+        planned[2],
+        json!([3, 65536, [], [[2, [65530, 1, 65536], 0, [1, 1]]]])
+    );
+    for mode in [74, 76] {
+        let reads = json!([[0], [65535, 65535], [4, 3]]);
+        let mut full = drive(&mut a, json!([64, mode, rev, rows, [1, 65536, reads]]));
+        assert_eq!(
+            full,
+            drive(
+                &mut a,
+                json!([64, mode, rev, planned[2], [1, 65536, reads]])
+            )
+        );
+        full[3] = Value::Null;
+        assert_eq!(
+            full,
+            drive(
+                &mut a,
+                json!([64, mode, rev, planned[2], [2, 65536, reads]])
+            )
+        );
+    }
+    let last = json!([3, 65536, [], [[2, [1, 1], 0, 4]]]);
+    assert_eq!(
+        a.request(&json!([64, 76, rev, last, [[0]]])).unwrap_err(),
+        (27, 65535)
+    );
+    let invalid = [
+        json!([3, 0, [], [[2, 0, 0, 1]]]),
+        json!([3, 65537, [], [[2, 0, 0, 1]]]),
+        json!([3, 1, [], []]),
+        json!([3, 1, [[2, 0, 0, 1]], [[2, 0, 0, 1]]]),
+        json!([3, 17, vec![[2, 0, 0, 1]; 17], [[2, 0, 0, 1]]]),
+        json!([3, 66, [], vec![[2, 0, 0, 1]; 65]]),
+        json!([3, 2, [], [[[2, 1], 0, 0, 1]]]),
+        json!([3, 2, [], [[2, [0, 0], 0, 1]]]),
+        json!([3, 2, [], [[2, [0, 1, 0], 0, 1]]]),
+        json!([3, 2, [], [[2, [0, 1, 65537], 0, 1]]]),
+        json!([3, 2, [], [[2, [0, u64::MAX], 0, 1]]]),
+        json!([3, 2, [], [[2, 0, 0, [999999999, 2]]]]),
+        json!([3, 2, [], [[7, 0, [1, 1, 2], 10]]]),
+    ];
+    for bad in invalid {
+        for op in [
+            json!([57, bad, [[0]]]),
+            json!([64, 76, rev, bad, [2, 1, [[0]]]]),
+        ] {
+            assert!(a.request(&op).is_err(), "{op}");
+        }
+    }
+}
+
+#[test]
+fn bounded_write_search_never_assumes_a_period_or_a_wrap() {
+    let mut agent = Agent::open(None).unwrap();
+    let rev = "55".repeat(32);
+    for len in [1, 2, 3, 4, 5, 7, 19, 63, 96, 255, 8193] {
+        for step in [0, 1, 2, 7, 13] {
+            let mut events: Vec<_> = (0..len).map(|i| [3, (i * step + 7) % 13, 0, 9]).collect();
+            if len > 3 {
+                events[len - 1][1] = 77;
+            }
+            let selected = drive(&mut agent, json!([64, 3, events]));
+            let raw = serde_json::to_vec(&events).unwrap().len();
+            let used = serde_json::to_vec(&selected[2]).unwrap().len();
+            assert!(used <= raw);
+            assert_eq!(selected[1][3], raw);
+            assert_eq!(selected[1][4], used);
+            assert_eq!(
+                drive(&mut agent, json!([64, 74, rev, selected[2], [[5]]])),
+                drive(&mut agent, json!([64, 74, rev, events, [[5]]]))
+            );
+        }
+    }
+    let ambiguous = json!([[2, 0, 0, 1], [2, 2, 0, 1], [2, 4, 0, 1], [2, 3, 0, 1]]);
+    assert_eq!(drive(&mut agent, json!([64, 3, ambiguous]))[2], ambiguous);
+}
+
+#[test]
 fn supply_ignores_stranded_outputs_but_keeps_spend_and_rejects_duplicate_lines() {
     let mut a = Agent::open(None).unwrap();
     let rev = "ab".repeat(32);
