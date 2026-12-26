@@ -12,6 +12,7 @@ use std::{
 pub(super) enum Reply {
     Json(Value),
     Events(Vec<u8>, Vec<[usize; 3]>),
+    Window(usize, Vec<u8>),
 }
 
 impl serde::Serialize for Reply {
@@ -19,6 +20,7 @@ impl serde::Serialize for Reply {
         match self {
             Self::Json(value) => value.serialize(serializer),
             Self::Events(bytes, offsets) => (46u8, bytes, offsets).serialize(serializer),
+            Self::Window(offset, bytes) => (58u8, offset, bytes).serialize(serializer),
         }
     }
 }
@@ -336,6 +338,10 @@ impl Agent {
             [op, spec, rows] if op == 41 => crate::flow::Flow::call(&self.bank, spec, rows),
             [op, spec, rows, objective] if op == 42 || op == 43 => {
                 crate::flow::Flow::tune(&self.bank, spec, rows, objective, op == 43)
+            }
+            [op, graph] if op == 58 => Ok(crate::target::Pattern::compile(graph, None)?.summary()),
+            [op, pin, graph, query] if op == 58 => {
+                return crate::target::Pattern::compile(graph, Some(pin))?.read(query, 1 << 20);
             }
             [op] if op == 44 => Ok(json!([44, crate::target::table()])),
             [op, src] if op == 45 => return crate::target::lower(src, None),

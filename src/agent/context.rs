@@ -19,6 +19,7 @@ struct Program {
 enum Retained {
     Program(Box<Program>),
     Feedback(Vec<Value>),
+    Pattern(Box<crate::target::Pattern>),
     Lookup,
     Image,
     Data,

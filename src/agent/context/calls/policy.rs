@@ -103,12 +103,16 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         (97,"src/book/index/sparse.rs",Check,"sparse bitmap eviction promotion"),
         (98,"proof/ledger/Sparse.lean",Check,"rank insert widen replay"),
         (99,"tests/codegen.rs",Check,"solver guided refinement"),
+        (180,"event_pattern",Wire(58),"metaprogram compressed sequence seek segment range literal 58"),
+        (181,"tests/pattern.rs",Check,"byte oracle"),
+        (182,"proof/pattern/Pattern.lean",Check,"rank interval induction"),
     ] {
         g.add(id,key,kind,tags)?;
     }
     for (key,tags) in [
         ("ledger","simulation simulate wtn ledger"),
         ("compile","compiler build codegen"),
+        ("pattern","repeat concatenate slice graph expand metaprogram macro seek virtual events window range"),
         ("graph","ir semantic dag meaning"),
         ("learn","inference induction examples"),
         ("improve","repair counterexample refine optimize"),
@@ -154,7 +158,12 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         ("english",CheckedBy,"tests/capabilities.rs"),
         ("localized_aliases",Because,"english bounded_context"),
         ("localized_aliases",Alternative,"find binary"),
-        ("wtn",Offers,"lower_events"),
+        ("wtn",Offers,"lower_events event_pattern"),
+        ("pattern",Uses,"event_pattern"),
+        ("pattern",Because,"bounded_context typed_dag"),
+        ("event_pattern",Uses,"lower_events"),
+        ("event_pattern",Requires,"typed_dag english"),
+        ("event_pattern",CheckedBy,"tests/pattern.rs proof/pattern/Pattern.lean"),
         ("lower_events",Requires,"typed_dag english"),
         ("lower_events",Uses,"bytes events"),
         ("lower_events",CheckedBy,"tests/capabilities.rs"),

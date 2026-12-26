@@ -132,6 +132,7 @@ impl Graph {
             Type => json!({"type":id-400}),
             Wire(30) => json!({"op":30,"native":[30,1],"next":"eval_reply",
                 "out":["op","dag","key","workflow"],"branch":"native/arm64"}),
+            Wire(58) => json!({"op":58,"example":[58,crate::target::Pattern::example()],"out":[58,"n","bytes","pin"],"read":[58,"pin","dag",[0,"event"]],"bytes":[1,"at","n"],"node":[2,"id"],"dispatch":false}),
             Wire(45) => json!({"op":45,"next":46,"program":[2,"nodes"],"names":["A-Z","a-z","0-9","-","."],"limits":[100,500],"legacy":1,"dispatch":false}),
             Wire(37) => json!({"op":37,"example":[37,[10,0,10,1,35,54],[[3,3],[0,1]],[],[40,35],100],
                 "in":["src","seed","constants","ops","limit"],

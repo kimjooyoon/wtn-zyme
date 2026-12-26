@@ -8,6 +8,7 @@ mod host;
 mod judge;
 mod ledger;
 mod lifecycle;
+mod pattern;
 mod scans;
 mod score;
 
@@ -75,6 +76,7 @@ fn main() {
         "18" => scans::holdings(&mut c),
         "17" => lifecycle::boundary(&mut c),
         "97" => judge::run(&mut c, &args[1]),
+        "34" => pattern::run(&mut c),
         "5" => {
             let mut request = vec![json!(37)];
             request.extend_from_slice(file("ci/3.json").as_array().unwrap());

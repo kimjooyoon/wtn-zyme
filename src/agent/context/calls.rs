@@ -32,7 +32,7 @@ const OPS: [&str; 15] = [
     "mask",
     "xor",
 ];
-const FLOW: [&str; 19] = [
+const FLOW: [&str; 20] = [
     "find",
     "price",
     "quote",
@@ -52,6 +52,7 @@ const FLOW: [&str; 19] = [
     "focus",
     "compare",
     "cost",
+    "pattern",
 ];
 const HOST: [&str; 4] = ["issues", "claim_issue", "release_issue", "daemon"];
 const EVENTS: [&str; 8] = [
@@ -128,6 +129,11 @@ fn needs_program(name: &str) -> bool {
 
 fn describe(name: &str, active: Option<(u32, &Program)>) -> R<Value> {
     let mut call = json!({"call":name});
+    if name == "pattern" {
+        return Ok(
+            json!({"example":{"call":"pattern","args":crate::target::Pattern::example()},"nodes":[[0,"v2","args"],[1,"a","b"],[2,"a","times"],[3,"a","first","n"]],"out":["events","bytes","pin"],"read":{"call":"pattern","ref":"id","args":[0,999999]},"dispatch":false}),
+        );
+    }
     if name == "find" {
         return Ok(
             json!({"example":{"call":"find","args":["append"]},"grammar":{"q":"?"},"why":{"q":"??comments"}}),
@@ -612,6 +618,24 @@ impl Context {
             return rows(hits);
         };
         let name = cmd.as_str().ok_or((27, 0))?;
+        if name == "pattern" {
+            if let Some(id) = q.get("ref") {
+                let Retained::Pattern(p) = &self.record(id)?.retained else {
+                    return Err((36, 0));
+                };
+                let result = p.read(&q["args"], 512)?;
+                return Ok((
+                    vec![serde_json::to_value(result).map_err(|_| (13, 0))?],
+                    Retained::Lookup,
+                ));
+            }
+            let plan = crate::target::Pattern::compile(&q["args"], None)?;
+            let summary = plan.summary();
+            return Ok((
+                vec![json!([summary[1], summary[2]]), summary[3].clone()],
+                Retained::Pattern(Box::new(plan)),
+            ));
+        }
         let program_call = needs_program(name);
         if (!program_call && q.get("ref").is_some())
             || (matches!(
