@@ -232,6 +232,24 @@ fn relative_queries_keep_shared_programs_and_independent_costs_separate() {
     assert_eq!(labels[1][0][0], 20);
     assert_eq!(labels[1][1][0], 21);
     assert_ne!(labels[1][0][2], labels[1][1][2]);
+    let decoder = drive(&mut a, json!([62, 4, 51942912686u64, "edges"]));
+    assert_eq!(decoder[1].as_array().unwrap().len(), 23);
+    for (case, expected) in [
+        (20, json!([20, "refused", 1, null])),
+        (21, json!([21, "refused", 1, null])),
+        (22, json!([22, "refused", 2, 2])),
+        (19, json!([19, "committed", 0, null])),
+    ] {
+        assert_eq!(
+            *decoder[1]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|row| row[0] == case)
+                .unwrap(),
+            expected
+        );
+    }
 }
 
 #[test]

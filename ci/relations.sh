@@ -58,3 +58,17 @@ jq -ces --slurpfile bindings "$d/aliases" --slurpfile spec "$spec" --slurpfile p
       ok:($verdict[0][1]==true and $edges==$spec[0].edits and $bindings[0]==$spec[0].bindings)}' "$d/changes" >"$out/38.json"
 jq -c '[.ok,.coverage,.resources,.edges,[.comparisons[3][]|select(.[1]!=0)]]' "$out/38.json"
 jq -e '.ok' "$out/38.json" >/dev/null
+printf '[62,7]\n' | "$z" 0 >"$d/selector"
+"$z" 0 <"$d/selector" | jq -cej 'select(.[0]==19 and .[2]==8 and .[3]==[] and .[4]==0 and .[5]==[])|.[1]' >"$d/program"
+jq -c '.choose[3][]|[62,6,.]' src/checks/graph.json | "$z" 0 >"$d/decisions"
+jq -ces --arg head "$head" --arg program "$(jq -cj '.[1]' "$d/selector"|sha)" --arg bytes "$(sha <"$d/program")" --slurpfile config src/checks/graph.json \
+    --slurpfile summary src/checks/confirmation.json '
+    $config[0].choose[3] as $ids |
+    [$summary[0][] as $c | $c.batch[4][] as $link |
+      $link[4].metrics | keys[] | [$link[0],.,$c.source[1],$link[1]]] as $scopes |
+    select(length==($ids|length) and ($scopes|length)>0 and
+      all(.[]; .[0]==62 and (.[1]|map(.[0:2]))==($scopes|map(.[0:2])) and
+        all(.[1][]; .[4]==0 or (.[4]==.[0] and .[5]==[])))) |
+    {v:1,source:$head,program:$program,bytes:$bytes,scope:$scopes,
+     metrics:[to_entries[]|[$ids[.key],(.value[1]|map(.[4:]))]]}' "$d/decisions" > "$out/43.json"
+jq -c '[.program,(.scope|length),[.metrics[]|[.[0],(.[1]|map(select(.[0]!=0))|length)]]]' "$out/43.json"

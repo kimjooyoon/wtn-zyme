@@ -115,4 +115,18 @@ theorem boundary (cs : List Cost) (p : Cost)
 theorem target (a b goal : Nat) (positive : 0 < b) :
     goal ≤ a / b ↔ goal * b ≤ a := Nat.le_div_iff_mul_le positive
 
+def persistent (wins total : Nat) : Prop := total + 1 < 2 * wins
+
+theorem survivesOmission (wins total removed : Nat)
+    (ok : persistent wins total) (size : wins ≤ total) (one : removed ≤ 1) :
+    total - 1 < 2 * (wins - removed) := by
+  unfold persistent at ok
+  omega
+
+theorem marginal (wins total : Nat) (win : 0 < wins) (size : wins ≤ total)
+    (fragile : ¬ persistent wins total) :
+    2 * (wins - 1) ≤ total - 1 := by
+  unfold persistent at fragile
+  omega
+
 end Checks

@@ -204,7 +204,7 @@ pub(crate) fn observed(args: &[Value]) -> R<Vec<Value>> {
     {
         choice::measured(key, &mut result)?;
     }
-    for r in list(log)?.iter().chain([choice::record()?]) {
+    for r in list(log)?.iter().chain(choice::records()?) {
         match args {
             [] => result.push(json!([r["source"], r["receipt"], r["coverage"]])),
             [id] if id.is_u64() => {

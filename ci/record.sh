@@ -6,6 +6,7 @@ d=$(mktemp -d "${TMPDIR:-/tmp}/zyme-receipt.XXXXXXXX")
 trap 'rm -r "$d"' EXIT
 gh api "$api/runs/$1" | jq -ce --arg run "$1" '
   select((.id|tostring)==$run and .event=="push" and ((.head_branch=="native/check" and .path==".github/workflows/2.yml") or
+    (.head_branch=="native/codec" and .path==".github/workflows/6.yml") or
     (.head_branch=="native/confirm" and .path==".github/workflows/5.yml") or
     (.head_branch=="native/held" and .path==".github/workflows/4.yml")) and .conclusion=="success" and (.head_sha|test("^[a-f0-9]{40}$"))) |
   [.head_sha,.id,.run_attempt,.head_branch]' >"$d/run"
@@ -13,6 +14,7 @@ gh api "$api/runs/$1/artifacts" | jq -ce --slurpfile run "$d/run" '
   [.artifacts[]|select(.expired==false and .size_in_bytes<1048576 and
       (if $run[0][3]=="native/held" then .name=="z5-held-\($run[0][2])"
        elif $run[0][3]=="native/confirm" then .name=="z5-confirm-\($run[0][2])"
+       elif $run[0][3]=="native/codec" then .name=="z5-codec-\($run[0][2])"
        else (.name=="z5-z0-\($run[0][2])" or .name=="z5-l0-\($run[0][2])") end))] |
   select(length==1)|.[0]|[.id,.digest,.name]' >"$d/art"
 id=$(jq -er '.[0]|numbers' "$d/art")
@@ -23,11 +25,33 @@ id=$(jq -er '.[0]|numbers' "$d/art")
     case "$(jq -r '.[3]' "$d/run")" in
         native/held) set -- 39.json 22.jsonl ;;
         native/confirm) set -- 40.json 21.json 22.jsonl ;;
+        native/codec) set -- 41.json 42.json 21.json 22.jsonl ;;
         native/check) set -- 37.json 38.json 22.jsonl ;;
         *) exit 1 ;;
     esac
     for name do unzip -p "$d/a.zip" "$name" >"$d/$name"; done
 )
+if [ -s "$d/42.json" ]; then
+    rev=$(jq -er '.[0]' "$d/run")
+    for name in decoder scope; do
+        git --no-replace-objects show "$rev:proof/induction/repack/$name.json" >"$d/$name"
+    done
+    jq -nce --slurpfile run "$d/run" --slurpfile zip "$d/art" --slurpfile report "$d/41.json" \
+        --slurpfile proof "$d/42.json" --slurpfile spec "$d/decoder" --slurpfile adapter "$d/scope" \
+        --slurpfile raw "$d/22.jsonl" --slurpfile host "$d/21.json" '
+      $report[0] as $r | $proof[0] as $v | $spec[0] as $s |
+      select(([$report,$proof,$spec,$adapter,$host,$raw]|all(length==1)) and $r.ok==true and
+        $raw[0][:3]==[1282,"codec",0] and $v[0]==$run[0][0] and $v[1]==$adapter[0].host.current and
+        ($r|del(.ok,.kernel,.settled,.evidence))==$s.expected and
+        $r.settled==($s.settled|.+{cases:(.ids|length),location:null}|del(.ids,.locations)) and
+        $v[3:]==[$r.checked,$r.settled.receipt_set,$r.kernel,$r.settled.cases,$r.settled.pins_rejected] and
+        $r.kernel.rejected==($s.kernel.reject|length)) |
+      {v:1,source:$run[0][:3],artifact:$zip[0],host:$host[0],receipt:$v[4],producer:$v[1:4],
+       group:$s.settled.ids,links:[["kernel",$v[5]],["rejected_pins",$v[7]],["calls",$r.calls],["stores",$r.settled.stores]],
+       coverage:"unpaired",observed:[range(2) as $i|[[504+$i,1282,$v[4]],$raw[0][3+$i]]],
+       edges:[$s.settled.locations[]|[.[0],(if .[2]==0 then "committed" else "refused" end),.[1],.[3]]]}'
+    exit
+fi
 if [ -s "$d/40.json" ]; then
     jq -nce --slurpfile run "$d/run" --slurpfile zip "$d/art" --slurpfile batch "$d/40.json" \
         --slurpfile raw "$d/22.jsonl" --slurpfile host "$d/21.json" '

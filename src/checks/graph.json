@@ -18,7 +18,8 @@
   [522,"purchase_calls","requests","ecosystem/equivalence/confirm.sh",62,0],
   [523,"purchase_request","B","ecosystem/equivalence/confirm.sh",62,0]
  ],
- "choose":[6,"metric?=520","selector?,case?",[520,521,522,523],["selector","case","orders","state","route","veto","goal_mask"],[[0,"wtn"],[22,"reviewed_bytes"],[23,"saved_anchor"]],["same_seed","MCP.after_initialize","preencoded","temporary","no_retry","median","no_regression"]],
+ "choose":[6,"metric?=520","selector?,case?",[520,521,522,523],["selector","case","orders","state","route","veto","goal_mask"],[[0,"wtn"],[22,"reviewed_bytes"],[23,"saved_anchor"],[24,"buyer_session"]],["same_seed","MCP.after_initialize","preencoded","temporary","no_retry","median","no_regression","observed_cases_only"]],
+ "samples":[["pair",["rpc","wire","reply","deals"],"raw"],["mad","metric",["wtn","candidate"],"over_margin","total","tolerance_bp","majority_after_any_one_omission"],["metric","index",["first_side","first_value","second_value"]],["unresolved",521,"launch_peak"],["launch_peak",521,"min_measured","max_idle","ordered_controls"],["median_only",520,521]],
  "selector":[7,"job:19","pairs:wtn,candidate","outputs:preferred_mask,target_mask","bits:choose[3]"],
  "relative":[5,"subject","reference","policy_slots","codec:node,8*opcode+port,parent","structural_only"],
  "observed":[4,"metric?|run,host|links|artifact|producer|edges"],
