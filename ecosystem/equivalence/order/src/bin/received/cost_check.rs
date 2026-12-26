@@ -11,24 +11,34 @@ struct Cases {
     expected: Value,
 }
 
-fn packet(seed: &Seed, ids: &[&str], [n, base, cost, step]: [u64; 4]) -> Vec<u8> {
-    let mut data = [hash(POLICY), hash(&seed[0]), hash(&seed[1])].concat();
+fn packet(seed: &Seed, ids: &[&str], trial: [u64; 4]) -> Vec<u8> {
+    assert!(ids.iter().all(|id| id.is_ascii()));
+    let mut result = wrap(&payload(POLICY, seed, ids, trial));
+    result[6] = 16;
+    result
+}
+
+pub(super) fn payload(
+    policy: &[u8],
+    seed: &Seed,
+    ids: &[&str],
+    [n, base, cost, step]: [u64; 4],
+) -> Vec<u8> {
+    let mut data = [hash(policy), hash(&seed[0]), hash(&seed[1])].concat();
     data.extend((n as u16).to_le_bytes());
     data.extend((ids.len() as u16).to_le_bytes());
     for key in ids {
-        assert!(key.is_ascii());
-        data.extend((key.len() as u16).to_le_bytes());
+        let legacy = u16::from(!key.is_ascii()) << 15;
+        data.extend((legacy | key.len() as u16).to_le_bytes());
         data.extend(key.as_bytes());
     }
     data.extend(base.to_le_bytes());
     data.extend(cost.to_le_bytes());
     data.extend(step.to_le_bytes());
-    let mut result = wrap(&data);
-    result[6] = 16;
-    result
+    data
 }
 
-fn median(samples: &mut [u64]) -> u64 {
+pub(super) fn median(samples: &mut [u64]) -> u64 {
     assert_eq!(samples.len() % 2, 1);
     samples.sort_unstable();
     samples[samples.len() / 2]

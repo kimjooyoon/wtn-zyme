@@ -3,6 +3,8 @@ use super::*;
 mod cost_check;
 #[path = "earn_check.rs"]
 mod earn_check;
+#[path = "edge_check.rs"]
+mod edge_check;
 
 const CASES: &[u8] = include_bytes!("../../../received.reorder.json");
 const BOUND: &[u8] = include_bytes!("../../../received.bound.json");
