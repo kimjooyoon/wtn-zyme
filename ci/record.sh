@@ -86,9 +86,29 @@ id=$(jq -er '.[0]|numbers' "$d/art")
 if [ "${2-}" = reuse ]; then
     rev=$(jq -er '.[0]' "$d/run")
     git --no-replace-objects show "$rev:ci/peers.json" >"$d/pins"
+    if git --no-replace-objects cat-file -e "$rev:perf/reuse.json" 2>/dev/null; then
+        git --no-replace-objects show "$rev:perf/reuse.json" >"$d/profile"
+        cmp -s "$d/profile" perf/reuse.json
+        jq -ce '.index.outsiders.series.raw | [62,11,.]' "$d/63.json" >"$d/request"
+        "${ZYME:-target/release/wtn-zyme}" 0 <"$d/request" >"$d/decision"
+    else
+        : >"$d/decision"
+        : >"$d/profile"
+    fi
     jq -nce --slurpfile run "$d/run" --slurpfile art "$d/art" --slurpfile trace "$d/22.jsonl" \
+        --slurpfile replay "$d/decision" --slurpfile profile "$d/profile" \
         --slurpfile obs "$d/63.json" --slurpfile pins "$d/pins" '
         def timing($n): (length==3 and .[0]==$n and all(.[]; type=="number" and .>0) and .[1]<=.[2]);
+        def checked:
+            if $profile==[] then (has("index")|not)
+            else .index as $i | $i.outsiders as $x | $x.series as $s |
+              $i.id==616 and $i.policies==31104 and $x.policies==432 and
+              $x.outside==130 and $x.pages==[64,64,5] and $x.pick==[6,148,24] and
+              ($i.compile|timing(72)) and ($i.fit|timing(1114)) and ($i.review|timing(1114)) and
+              $profile[0].peer==.peer and $profile[0].order==$s.order and
+              ($s.raw[2]|map([.[0],.[1],.[4]]))==$profile[0].witness and
+              $s.decision[0]==624 and $replay==[[62,$s.decision]]
+            end;
         ($trace|map(select(.[0]==1166 or .[1]=="reuse.fit"))) as $phase |
         $obs[0] as $o | $o.measurement as $m |
         select(($phase|length)==1 and $phase[0][:3]==[1166,"reuse.fit",0] and
@@ -101,7 +121,7 @@ if [ "${2-}" = reuse ]; then
             $o.cases==1728 and $o.subsets==442368 and $o.previews==1664 and $o.reviews==1114 and
             $m.unit==["n","p50_ns","p95_ns"] and $m.paired=="eligible_same_page_select_and_wtn_prepare" and
             ($m.exhaustive|timing($o.reviews)) and ($m.fit|timing($o.reviews)) and
-            ($m.review|timing($o.reviews)) and ($m.unpaired_prefix|timing($o.cases))) |
+            ($m.review|timing($o.reviews)) and ($m.unpaired_prefix|timing($o.cases)) and ($o|checked)) |
         {source:$run[0][:3],artifact:$art[0],phase:$phase[0],observed:$o}'
     exit
 fi

@@ -144,7 +144,7 @@ fn changes(old: &Value, new: &Value, expected: &Value) -> R<Value> {
 }
 
 include!("ops/custody.rs");
-mod reuse;
+pub(super) mod reuse;
 pub(super) fn run(frame: Value) -> R<Value> {
     let args = array(&frame, 0)?;
     match args {

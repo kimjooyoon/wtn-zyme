@@ -191,3 +191,6 @@ fn review_rejects_mismatched_replies_and_never_relays_a_ticket() {
         assert!(reply(&mut a, &bad).get("fault").is_some(), "{k}");
     }
 }
+
+#[path = "reuse/index.rs"]
+mod index;

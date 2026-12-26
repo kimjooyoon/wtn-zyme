@@ -1,0 +1,32 @@
+{
+  "cold":true,
+  "compile":true,
+  "dispatch":false,
+  "entry":616,
+  "excluded":["summary_from_full_choice","unverified_dispatch","payments"],
+  "gates":[
+    "verified_ci_only",
+    "equal_plans",
+    "wire_lt",
+    "median_le",
+    "gain_gt_3pct_median_and_4_of_5",
+    "each_le_103pct"
+  ],
+  "id":624,
+  "metrics":["ns","rss_B"],
+  "order":["full","index_with_compile","summary_with_compile"],
+  "output":["id","selected_or_zero","wire_B","grades","regressions"],
+  "peer":["wtn","wtn","e25740fe99f7447e15762a6a181f030563062232"],
+  "raw_columns":["input_B","output_B","ns5","rss_B5","data_sha256"],
+  "retry":false,
+  "scope":[133,3,24],
+  "scope_columns":["items","pages","policies"],
+  "summary":617,
+  "v":1,
+  "wire":[62,11],
+  "witness":[
+    [303264,6069,"92086e3ecd12f51998a6aeba66789a838bebee5b00d09ce737449615f4066b13"],
+    [16597,6332,"92086e3ecd12f51998a6aeba66789a838bebee5b00d09ce737449615f4066b13"],
+    [12818,609,"990a04316e0ae4ea24e82cb06f9ab044a8859680f82f3354a43fd8d2c4a131a6"]
+  ]
+}

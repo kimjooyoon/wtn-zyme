@@ -159,6 +159,7 @@ impl Context {
         };
         let calls = &self.history.calls;
         let rows = match args {
+            [op, rest @ ..] if op == "reuse" => return self.reuse(q, id, rest),
             [op] if op == "trial" => array(&catalog()["trial"], 0)?.to_vec(),
             [op] if op == "feedback" => calls.iter().filter_map(|c| c.feedback.clone()).collect(),
             [op] if op == "tally" => {

@@ -37,6 +37,7 @@ struct Program {
 }
 
 enum Retained {
+    Reuse(Box<tasks::Snapshot>),
     Task(Box<Value>),
     Program(Box<Program>),
     Feedback(Vec<Value>),

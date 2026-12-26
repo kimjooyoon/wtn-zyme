@@ -12,7 +12,7 @@ import Delivery
 import Budget
 import Transfer
 import Intake
-import Reuse
+import ReuseIndex
 import Incremental
 import Pages
 import Sparse
@@ -75,6 +75,9 @@ run_cmd do
       ``Intake.replay, ``Intake.stop_iff, ``Intake.unknown,
       ``Reuse.choices, ``Reuse.trans, ``Reuse.lift, ``Reuse.optimal, ``Reuse.budget,
       ``Reuse.threshold, ``Reuse.tie, ``Reuse.word_bounds, ``Reuse.bounded,
+      ``Reuse.member, ``Reuse.original, ``Reuse.discard, ``Reuse.retain, ``Reuse.replace,
+      ``Reuse.chosen, ``Reuse.empty_fit, ``Reuse.upper, ``Reuse.lower, ``Reuse.equivalent,
+      ``Reuse.packed, ``Reuse.layout,
       ``Budget.stop_safe, ``Budget.invariant, ``Budget.maximal,
       ``total_increment, ``held_increment, ``cached_audit, ``incremental_sound, ``incremental_empty,
       ``Book.Storage.required_fit, ``Book.Storage.minimal, ``Book.Storage.unchanged,

@@ -1132,7 +1132,19 @@
     ["resume","read_plan_only","renew_approval","no_dispatch","no_retry","no_consumption_claim"],
     ["trial","next","feedback","session_only","all_rows_delivered"],
     ["feedback",2,"none",0,"local_only"],
-    ["tally","session","option_hash","total","none","ids","counts"]
+    ["tally","session","option_hash","total","none","ids","counts"],
+    [
+      "reuse",
+      616,
+      ["open",0],
+      ["advance",1],
+      ["fit",2],
+      ["review",3],
+      ["sweep",4,617],
+      ["link","ref","sha256"],
+      ["limit",16,64,8,4096],
+      ["read_only","no_ticket"]
+    ]
   ],
   "trial":[
     ["scope","free","local","no_dispatch","no_upload"],

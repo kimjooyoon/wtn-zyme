@@ -70,53 +70,116 @@ fn stop(why: &str) -> Value {
     json!({"state":"hold","reason":why,"dispatch":false,"retry":false,"grant":false})
 }
 
-pub(super) fn fit(scope: &Value, allowed: &Value, terms: &Value, observations: &Value) -> R<Value> {
-    let [who, source, start] = array(scope, 0)? else {
-        return Err((27, 0));
-    };
-    let (who, source) = (word(who)?, word(source)?);
-    if start != "latest" && !pin(start, &[64]) {
-        return Err((27, 0));
+mod index;
+pub(in crate::agent::context) use index::Snapshot;
+use std::sync::Arc;
+
+#[derive(Clone, Copy)]
+struct Terms {
+    unit: u64,
+    minimum: u64,
+    limit: u64,
+    cap: u64,
+}
+
+impl Terms {
+    fn parse(terms: &Value) -> R<Self> {
+        let [unit, minimum, limit, cap] = array(terms, 2)? else {
+            return Err((27, 2));
+        };
+        Self::fields(unit, minimum, limit, cap)
     }
-    let ids = array(allowed, 1)?;
-    if !(1..=MAX).contains(&ids.len()) {
-        return Err((4, 1));
-    }
-    for (i, id) in ids.iter().enumerate() {
-        if word(id)? == source || ids[..i].contains(id) {
-            return Err((27, i));
+    fn fields(unit: &Value, minimum: &Value, limit: &Value, cap: &Value) -> R<Self> {
+        let unit = nat(unit, 256_000_000_000)?;
+        let minimum = nat(minimum, 32_768_000_000_000)?;
+        let limit = nat(limit, MAX as u64)?;
+        let cap = nat(cap, 1 << 20)?;
+
+        if limit == 0 || cap == 0 {
+            return Err((4, 2));
         }
+        Ok(Self {
+            unit,
+            minimum,
+            limit,
+            cap,
+        })
     }
-    let [unit, minimum, limit, cap] = array(terms, 2)? else {
-        return Err((27, 2));
-    };
-    let unit = nat(unit, 256_000_000_000)?;
-    let minimum = nat(minimum, 32_768_000_000_000)?;
-    let limit = nat(limit, MAX as u64)?;
-    let cap = nat(cap, 1 << 20)?;
-    let pages = array(observations, 3)?;
-    if limit == 0 || cap == 0 || pages.len() > PAGES {
-        return Err((4, 2));
+}
+
+#[derive(Clone)]
+struct Scan {
+    args: Value,
+    ids: Vec<Value>,
+    rows: [Offer; MAX],
+    seen: BTreeSet<Arc<str>>,
+    cursors: BTreeSet<Arc<str>>,
+    day: Option<u64>,
+    pages: usize,
+    done: bool,
+}
+
+impl Scan {
+    fn start(scope: &Value, allowed: &Value) -> R<Self> {
+        let [who, source, start] = array(scope, 0)? else {
+            return Err((27, 0));
+        };
+        let (who, source) = (word(who)?, word(source)?);
+        if start != "latest" && !pin(start, &[64]) {
+            return Err((27, 0));
+        }
+        let ids = array(allowed, 1)?;
+        if !(1..=MAX).contains(&ids.len()) {
+            return Err((4, 1));
+        }
+        for (i, id) in ids.iter().enumerate() {
+            if word(id)? == source || ids[..i].contains(id) {
+                return Err((27, i));
+            }
+        }
+
+        Ok(Self {
+            args: json!({"who":who,"source":source,"revision":start,"limit":64}),
+            ids: ids.to_vec(),
+            rows: [Offer::default(); MAX],
+            seen: BTreeSet::new(),
+            cursors: BTreeSet::new(),
+            day: None,
+            pages: 0,
+            done: false,
+        })
     }
-    let mut args = json!({"who":who,"source":source,"revision":start,"limit":64});
-    let mut rows = [Offer::default(); MAX];
-    let mut seen = BTreeSet::new();
-    let mut cursors = BTreeSet::new();
-    let mut day = None;
-    let mut done = false;
-    for (i, page) in pages.iter().enumerate() {
+    fn load(&mut self, observations: &Value) -> R<()> {
+        let pages = array(observations, 3)?;
+        if pages.len() > PAGES {
+            return Err((4, 2));
+        }
+        for page in pages {
+            self.advance(page)?;
+        }
+        Ok(())
+    }
+    fn advance(&mut self, page: &Value) -> R<()> {
+        let i = self.pages;
+        if self.done || i >= PAGES {
+            return Err((31, i));
+        }
+        let args = &mut self.args;
+        let (who, source) = (
+            args["who"].as_str().unwrap(),
+            args["source"].as_str().unwrap(),
+        );
         let [request, body] = array(page, i)? else {
             return Err((27, i));
         };
         let revision = &body["revision"];
         let today = nat(&body["day"], u64::MAX)?;
-        if done
-            || request != &args
+        if request != args
             || body["source"] != source
             || body["who"] != who
             || !pin(revision, &[64])
             || (args["revision"] != "latest" && args["revision"] != *revision)
-            || day.replace(today).is_some_and(|prior| prior != today)
+            || self.day.replace(today).is_some_and(|prior| prior != today)
         {
             return Err((31, i));
         }
@@ -131,15 +194,15 @@ pub(super) fn fit(scope: &Value, allowed: &Value, terms: &Value, observations: &
             let gross = nat(&item["gross"], 1_000_000_000)?;
             let fee = nat(&item["fee"], gross)?;
             let earned = nat(&item["earned"], gross - fee)?;
-            if !seen.insert(id) || !totals(item, gross, fee, earned) {
+            if !self.seen.insert(Arc::from(id)) || !totals(item, gross, fee, earned) {
                 return Err((31, i));
             }
             sum.gross += gross;
             sum.fee += fee;
             sum.earned += earned;
-            if let Some(at) = ids.iter().position(|v| v == id) {
+            if let Some(at) = self.ids.iter().position(|v| v == id) {
                 let bytes = ("reuse   \n".len() + id.len() + who.len() + source.len()) as u64;
-                rows[at] = Offer {
+                self.rows[at] = Offer {
                     bytes,
                     earned,
                     gross,
@@ -152,54 +215,89 @@ pub(super) fn fit(scope: &Value, allowed: &Value, terms: &Value, observations: &
         }
         args["revision"] = revision.clone();
         match body.get("next_cursor") {
-            Some(Value::Null) => done = true,
+            Some(Value::Null) => {
+                self.done = true;
+                self.seen.clear();
+                self.cursors.clear();
+            }
             Some(Value::String(cursor))
                 if (1..=512).contains(&cursor.len())
                     && !cursor.chars().any(char::is_control)
-                    && cursors.insert(cursor) =>
+                    && self.cursors.insert(Arc::from(cursor.as_str())) =>
             {
                 args["cursor"] = cursor.as_str().into();
             }
             _ => return Err((31, i)),
         }
+
+        self.pages += 1;
+        Ok(())
     }
-    if !done {
-        if pages.len() == PAGES {
-            return Ok(stop("scan_cap"));
+    fn pending(&self) -> Option<Value> {
+        if self.done {
+            return None;
         }
-        return Ok(
-            json!({"state":"read","next":{"name":"match_paid","arguments":args},
-            "grant":false,"dispatch":false,"retry":false}),
+        if self.pages == PAGES {
+            return Some(stop("scan_cap"));
+        }
+        Some(
+            json!({"state":"read","next":{"name":"match_paid","arguments":self.args},"grant":false,"dispatch":false,"retry":false}),
+        )
+    }
+    fn offers(&self) -> &[Offer] {
+        &self.rows[..self.ids.len()]
+    }
+    fn plan(&self, terms: Terms, best: Pick) -> Value {
+        let Terms {
+            minimum,
+            unit,
+            limit,
+            cap,
+        } = terms;
+        let args = &self.args;
+        let (ids, rows, day, who, source) = (
+            &self.ids,
+            &self.rows,
+            self.day,
+            &args["who"],
+            &args["source"],
         );
-    }
-    let best = choose(&rows[..ids.len()], unit, limit, cap);
-    if best.mask == 0 {
-        return Ok(stop("no_fit"));
-    }
-    if best.margin < minimum {
-        let mut v = stop("min_margin");
-        v["pick"] = json!([best.mask, best.margin, best.bytes]);
-        return Ok(v);
-    }
-    let revision = &args["revision"];
-    let mut chosen = Vec::new();
-    let (mut gross, mut fee) = (0, 0);
-    for (i, id) in ids.iter().enumerate() {
-        if (best.mask >> i) & 1 == 1 {
-            chosen.push(id);
-            gross += rows[i].gross;
-            fee += rows[i].fee;
+        if best.mask == 0 {
+            return stop("no_fit");
         }
-    }
-    let cost = unit * chosen.len() as u64;
-    Ok(
+        if best.margin < minimum {
+            let mut v = stop("min_margin");
+            v["pick"] = json!([best.mask, best.margin, best.bytes]);
+            return v;
+        }
+        let revision = &args["revision"];
+        let mut chosen = Vec::new();
+        let (mut gross, mut fee) = (0, 0);
+        for (i, id) in ids.iter().enumerate() {
+            if (best.mask >> i) & 1 == 1 {
+                chosen.push(id);
+                gross += rows[i].gross;
+                fee += rows[i].fee;
+            }
+        }
+        let cost = unit * chosen.len() as u64;
         json!({"state":"prepare","grant":false,"dispatch":false,"retry":false,
         "mask":best.mask,"source":source,"who":who,"day":day,"revision":revision,
         "gross":gross,"fee":fee,"earned":best.margin+cost,"event_bytes":best.bytes,"cost":cost,"margin":best.margin,
         "next":{"name":"reuse_exact","arguments":{"prepare":true,
             "if_revision":revision,"unit_cost":unit,"min_margin":minimum,"limit":limit,
-            "max_event_bytes":cap,"candidates":chosen}}}),
-    )
+            "max_event_bytes":cap,"candidates":chosen}}})
+    }
+}
+
+pub(super) fn fit(scope: &Value, allowed: &Value, terms: &Value, observations: &Value) -> R<Value> {
+    let mut scan = Scan::start(scope, allowed)?;
+    let t = Terms::parse(terms)?;
+    scan.load(observations)?;
+    if let Some(next) = scan.pending() {
+        return Ok(next);
+    }
+    Ok(scan.plan(t, choose(scan.offers(), t.unit, t.limit, t.cap)))
 }
 
 pub(super) fn review(plan: &Value, view: &Value) -> R<Value> {

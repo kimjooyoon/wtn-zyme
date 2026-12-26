@@ -1,3 +1,4 @@
+mod index;
 use super::{Channel, file, host, judge::sha};
 use serde_json::{Value, json};
 use std::{cmp::Reverse, fmt::Write, fs, process::Command, time::Instant};
@@ -119,6 +120,9 @@ struct Timing {
     fit: Vec<u128>,
     prefix: Vec<u128>,
     review: Vec<u128>,
+    compile: Vec<u128>,
+    indexed: Vec<u128>,
+    cached_review: Vec<u128>,
 }
 
 fn timed<T>(samples: &mut Vec<u128>, action: impl FnOnce() -> T) -> T {
@@ -137,6 +141,7 @@ struct Trial {
     a: Agent,
     lean: Channel,
     times: Timing,
+    compiled: index::Session,
 }
 
 impl Trial {
@@ -160,23 +165,40 @@ impl Trial {
         h.passed += usize::from(eligible);
         let expected = preview(f, &selected(&f[1], mask));
         let mut control = Value::Null;
+        let mut indexed = Value::Null;
         let mut fit = Value::Null;
-        let first = h.cases.is_multiple_of(2);
-        for is_fit in [first, !first] {
-            if is_fit {
+        for rank in 0..3 {
+            let mode = (rank + h.cases) % 3;
+            if mode != 0 {
                 let mut run = || {
-                    let plan = task(&mut self.a, "fit_reuse", f);
+                    let plan = if mode == 1 {
+                        task(&mut self.a, "fit_reuse", f)
+                    } else {
+                        self.compiled.plan(&f[2])
+                    };
                     assert_eq!(choice(&plan), oracle);
                     assert_eq!(plan["state"] == "prepare", eligible);
                     if eligible {
                         assert_eq!(plan["next"]["name"], "reuse_exact");
                         let args = &plan["next"]["arguments"];
                         assert_eq!(args, &expected);
-                        fit = read(w, "reuse_exact", args);
+                        let output = read(w, "reuse_exact", args);
+                        if mode == 1 {
+                            fit = output;
+                        } else {
+                            indexed = output;
+                        }
                     }
                 };
                 if eligible {
-                    timed(&mut self.times.fit, run)
+                    timed(
+                        if mode == 1 {
+                            &mut self.times.fit
+                        } else {
+                            &mut self.times.indexed
+                        },
+                        run,
+                    )
                 } else {
                     run()
                 }
@@ -198,6 +220,7 @@ impl Trial {
             }
         }
         assert_eq!(fit, control);
+        assert_eq!(indexed, control);
         if mask != 0 {
             h.previews += 1;
             let view = if eligible {
@@ -218,6 +241,10 @@ impl Trial {
                 let r = timed(&mut self.times.review, || {
                     task(&mut self.a, "check_reuse", &check)
                 });
+                let v = timed(&mut self.times.cached_review, || {
+                    self.compiled.review(&f[2], &check[4])
+                });
+                assert_eq!(v, r);
                 assert_eq!(r["state"], "review");
                 assert_eq!(r["mask"], mask);
                 assert!(r.get("next").is_none());
@@ -248,6 +275,7 @@ impl Trial {
         let page = read(&mut w, "match_paid", args);
         assert_eq!(page["next_cursor"], Value::Null);
         f[3] = json!([[args, page]]);
+        timed(&mut self.times.compile, || self.compiled.compile(&f));
         if let Some(c) = c {
             assert_eq!(self.compare(&mut w, &f, h), [93, 148, 24, 6]);
             let smoke = c.call(&json!([63, ["run", "fit_reuse", f]]));
@@ -257,6 +285,7 @@ impl Trial {
                 json!(["b", "c"])
             );
         } else {
+            self.compiled.grid(&f, &mut self.lean);
             for k in [1, 2, 4, 8] {
                 for b in [12, 24, 36, 48, 64, 96] {
                     f[2] = json!([2, 100, k, b]);
@@ -303,6 +332,7 @@ pub(super) fn run(c: &mut Channel) -> Value {
         a: Agent::open(None).unwrap(),
         lean,
         times: Timing::default(),
+        compiled: index::Session::new(),
     };
     t.ledger(
         &[
@@ -330,6 +360,7 @@ pub(super) fn run(c: &mut Channel) -> Value {
         previews += h.previews;
         reviews += h.passed;
     }
+    let other = index::outsiders(&mut t.lean);
     t.lean.finish();
     assert_eq!((cases, previews), (1728, 1664));
     let m = &mut t.times;
@@ -339,6 +370,8 @@ pub(super) fn run(c: &mut Channel) -> Value {
         "ledgers":73,"cases":cases,"subsets":cases*256,"previews":previews,"reviews":reviews,
         "columns":["cases","higher_margin","prefix_eligible","fit_eligible"],"shapes":shapes,
         "writes":0,"dispatch":false,"grant":false,"retry":false,"batches":1,
+        "index":{"id":616,"compile":stats(&mut m.compile),"fit":stats(&mut m.indexed),
+            "review":stats(&mut m.cached_review),"policies":t.compiled.policies,"outsiders":other},
         "measurement":{"unit":["n","p50_ns","p95_ns"],"paired":"eligible_same_page_select_and_wtn_prepare",
         "exhaustive":stats(&mut m.exhaustive),"fit":stats(&mut m.fit),"review":stats(&mut m.review),
         "unpaired_prefix":stats(&mut m.prefix)}})

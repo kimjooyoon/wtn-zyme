@@ -7,6 +7,7 @@ use std::{
 };
 
 mod ops;
+pub(super) use ops::reuse::Snapshot;
 
 fn catalog() -> &'static Value {
     static TABLE: OnceLock<Value> = OnceLock::new();

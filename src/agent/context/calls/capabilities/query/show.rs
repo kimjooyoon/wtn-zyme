@@ -68,6 +68,10 @@ impl Graph {
             Contract if n.key=="program_route"=>json!({
                 "in":[62,10,"7.json","8.json",6],"prior":"prior.78","scores":"12.json#/13","work":[37,38,39],
                 "control":[40,575],"row":["work","0|78","B","grades","masks"],"dispatch":false,"retry":false}),
+            Contract if n.key=="reuse_route"=>json!({
+                "in":[62,11,"observed.index.outsiders.series.raw"],
+                "out":[624,"616|0","wire_B","grades","masks"],"spec":"perf/reuse.json",
+                "record":["sh","ci/record.sh","run_id","reuse"],"dispatch":false,"retry":false}),
             Contract|Consumer=>json!({"call":"impact","args":[id]}),
             Rule if n.key=="ordered_reuse"=>json!({"call":"impact","args":[id]}),
             Rule if n.key=="fit_reuse"=>json!({
@@ -82,6 +86,18 @@ impl Graph {
                 "task":["run","check_reuse",["scope","ids","terms","pages","reuse_exact.structuredContent-ticket"]],
                 "from":610,"required":["if_revision","source","actor","totals","ids"],
                 "match":"review_only","grant":false,"dispatch":false,"retry":false}),
+            Rule if n.key=="reuse_index"=>json!({
+                "task":"reuse","0":["scope","ids","pages"],"1":["link","page"],
+                "2":["link","terms"],"3":["link","terms","preview-ticket"],"4":617,
+                "args":610,"route":624,"proof":619,"session":true,"grant":false,"retry":false,"dispatch":false}),
+            Rule if n.key=="reuse_grid"=>json!({
+                "task":["reuse",4,"link","terms[]|product"],
+                "product":["product","unit[]","min[]","limit[]","B[]"],
+                "row":["mask","margin","B","empty0|low1|ok2"],"max":4096,
+                "record":620,"dispatch":false}),
+            Check if n.key=="examples/evidence/reuse/index.rs"=>json!({
+                "task":616,"record":["sh","ci/record.sh","run_id","reuse"],"path":"observed/index",
+                "stats":["n","p50_ns","p95_ns"],"scope":["compile","fit+WTN","review","series"],"grant":false}),
             Rule if n.key=="source_graph"=>json!({
                 "build":["cargo","build","--locked","--target-dir","target","--manifest-path","source/Cargo.toml"],
                 "bin":"target/debug/wtn-zyme-source","argv":[0,".","../wtn"],

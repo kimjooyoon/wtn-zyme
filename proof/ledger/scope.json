@@ -729,6 +729,37 @@
       "evidence":[1166,"63.json"],
       "excludes":["rust_refinement","authenticity","future_orders","execution","payments"],
       "file":"proof/ledger/Reuse.lean",
+      "index":{
+        "actions":[616,617],
+        "check":["strict_width","strict_earned","witness_matches","all_subsets_covered"],
+        "evidence":"63.json#/index",
+        "excludes":["rust_refinement","authenticity","execution","payments"],
+        "file":"proof/ledger/ReuseIndex.lean",
+        "input":["ordered_scope","allowed_ids","paged_matched_replies"],
+        "limits":{
+          "byte_count_bits":16,
+          "bytes_per_event":777,
+          "mask_bits":8,
+          "policy_product":4096
+        },
+        "oracle":"proof/ledger/ReuseCheck.lean",
+        "proofs":[
+          "member",
+          "original",
+          "discard",
+          "retain",
+          "replace",
+          "chosen",
+          "empty_fit",
+          "upper",
+          "lower",
+          "equivalent",
+          "packed",
+          "layout"
+        ],
+        "row":["mask_lsb0","margin","event_B","no_fit0|min_margin1|prepare2"],
+        "slot":["session","ref","sha256(task.args)"]
+      },
       "limits":{
         "candidate_ids":8,
         "event_bytes":1048576,
