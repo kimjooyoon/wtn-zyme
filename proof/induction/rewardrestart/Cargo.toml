@@ -30,3 +30,7 @@ path = "../rewardsession/runner.rs"
 [[bin]]
 name = "target-ascii"
 path = "../targetascii/runner.rs"
+
+[[bin]]
+name = "target-history"
+path = "../targethistory/runner.rs"
