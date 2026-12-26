@@ -380,6 +380,139 @@ def exercise(root, channel, eligible, selected):
     return detail["review_id"], (notes, paid, done, trace.hexdigest(), len(answer), seen)
 
 
+def start(root, role, name):
+    (hello,) = rpc(root, role, [])
+    return hello["result"]["capabilities"]["experimental"][LINKS]["_links"][name]
+
+
+def follow(link):
+    assert link["method"] in ("tools/list", "tools/call") and link["params"]["_meta"][LINKS] is True
+    return link["method"], link["params"]
+
+
+def linked(root, selected, late, seed, eligible):
+    step = [0, 1, 1, PEOPLE[SPONSOR], BUDGET]
+    assert wtn(root, "batch", delivery.command(step)) == (0, b'{"added":1}\n')
+    status = []
+
+    def ask(record, expected):
+        key, author, text, consent = record
+        actor = ["--as", PEOPLE[author]]
+        request = follow(start(root, actor, "ask"))
+        (method,) = invoke(root, actor, request)["result"]["tools"]
+        assert method["name"] == "complain" and "public" in method["inputSchema"]["properties"]
+        form = method["_meta"][LINKS]["_links"]["form"]
+        assert form["requires_consent"] is True and form["params"]["arguments"] == {}
+        assert eligible(consent, author, SPONSOR) is True
+        form["params"]["arguments"].update(id=key, text=text, public=True)
+        result = invoke(root, actor, follow(form), 0)
+        assert ok(result) == {"author": PEOPLE[author], "id": key, "status": "published"}
+        check = follow(links(result)["status"])
+        reply = invoke(root, actor, check)
+        row = ok(reply)
+        assert row["status"] == expected and row["scope"] == "text"
+        assert row["receipt"] == receipt(text)
+        status.append((actor, check))
+
+    initial = QUESTIONS[:-1] if late else QUESTIONS
+    for record in initial:
+        ask(record, "pending")
+    queue = follow(start(root, POOL, "queue"))
+    active = invoke(root, POOL, queue)
+    assert [item["id"] for item in ok(active)["items"]] == [r[0] for r in initial]
+    reviews = links(active)["review"]
+    assert len(reviews) == len(initial)
+    authorizations = []
+    for proposal, (key, author, text, _) in zip(reviews, initial):
+        assert proposal["fields"][0]["path"] == "/params/arguments/reward"
+        proposal["params"]["arguments"]["reward"] = GROSS
+        result = invoke(root, POOL, follow(proposal))
+        info = ok(result)
+        assert (info["id"], info["author"], info["text"]) == (key, PEOPLE[author], text)
+        assert info["receipt"] == receipt(text)
+        pay = links(result)["review"]
+        assert pay["requires_review"] is True
+        assert pay["params"]["arguments"] == {"id": key, "review_id": info["review_id"], "reward": GROSS}
+        authorizations.append(follow(pay))
+    assert len({args["arguments"]["review_id"] for _, args in authorizations}) == len(initial)
+    swap = TWIN if selected == PRIMARY else PRIMARY
+    name, params = authorizations[selected]
+    changed = {**params, "arguments": {**params["arguments"], "id": QUESTIONS[swap][0]}}
+    assert refused(invoke(root, POOL, (name, changed))) == "reward changed, review again"
+    paid = ok(invoke(root, POOL, authorizations[selected], 1))
+    assert paid["status"] == "paid" and paid["id"] == QUESTIONS[selected][0]
+    assert paid["receipt"] == receipt(QUESTIONS[selected][2])
+    assert refused(invoke(root, POOL, authorizations[swap])).startswith(paid["receipt"])
+    if late:
+        ask(QUESTIONS[-1], "duplicate")
+    (a, read), (b, other), (c, third) = status
+    assert a == b == AUTHOR and c != a
+    before = review.read(root)
+    same = rpc(root, a, [read, other])[1:]
+    duplicate = invoke(root, c, third)
+    assert not set(links(duplicate)).intersection(
+        {"review", "order", "balance", "quote", "reward_demand"}
+    )
+    rows = list(map(ok, [*same, duplicate]))
+    assert rows == [ok(invoke(root, actor, query)) for actor, query in status]
+    assert [row["status"] for row in rows] == ["received", "received", "duplicate"]
+    assert all(row["scope"] == "text" and row["receipt"] == paid["receipt"] for row in rows)
+    assert [row["id"] for row in rows] == [record[0] for record in QUESTIONS]
+    assert [row["author"] for row in rows] == [PEOPLE[record[1]] for record in QUESTIONS]
+    for field, value in [
+        ("sponsor", PEOPLE[SPONSOR]),
+        ("gross", GROSS),
+        ("fee", EXPECTED["fees"][0]),
+        ("net", EXPECTED["paid"][BUYER - 1]),
+    ]:
+        assert rows[0][field] == rows[1][field] == paid[field] == value and field not in rows[2]
+    receipts = {
+        (row["sponsor"], row["receipt"]): row["net"] for row in rows if row["status"] == "received"
+    }
+    assert receipts == {(paid["sponsor"], paid["receipt"]): EXPECTED["paid"][BUYER - 1]}
+    empty = invoke(root, POOL, queue)
+    assert ok(empty)["items"] == [] and links(empty)["review"] == []
+    balances(root, "paid", EXPECTED["fees"][0])
+    assert review.read(root) == before == seed
+    return params["arguments"]["review_id"], digest(packed(rows))
+
+
+def candidate(seed):
+    setting = SPEC["linked"]
+    path, check = (os.environ.get(setting[key]) for key in ("exe", "sha256"))
+    if path is None and check is None:
+        return None
+    assert check and path and Path(path).is_absolute()
+    binary = Path(path).resolve(strict=True)
+    assert binary.is_file() and digest(binary.read_bytes()) == check
+    original = os.environ["WTN"]
+    try:
+        os.environ["WTN"] = str(binary)
+        results = []
+        with Channel(ZYME) as channel:
+            eligible = gate(channel)
+            for late in [False, True]:
+                for chosen in [PRIMARY, TWIN]:
+                    with TemporaryDirectory() as temp:
+                        results.append(linked(Path(temp), chosen, late, seed, eligible))
+        assert results[0][0] != results[1][0] and results[2][0] != results[3][0]
+        assert len({trace for _, trace in results}) == 1
+        assert digest(binary.read_bytes()) == check
+        return {
+            "sha256": check,
+            "runs": len(results),
+            "status_sha256": results[0][1],
+            "received": 2,
+            "duplicate": 1,
+            "receipts": 1,
+            "net": EXPECTED["paid"][BUYER - 1],
+            "queue": 0,
+            "unchanged_on_swap": True,
+        }
+    finally:
+        os.environ["WTN"] = original
+
+
 def main():
     pins = pinned.pins()
     origin = pinned.build()
@@ -403,6 +536,7 @@ def main():
     assert first != second and original == twin
     notes, paid, done, trace, commands, reads = original
     assert trace == SPEC["trace"]
+    linked_result = candidate([notes, paid])
     assert before == [digest(p.read_bytes()) for p in artifacts]
     assert pinned.pins() == pins
     report = {
@@ -411,6 +545,7 @@ def main():
         "case": digest(packed(SPEC)),
         "sha256": trace,
         "discovery": available,
+        "linked": linked_result,
         "scope": SPEC["scope"],
         "consent": "fixture",
         "authorization": "wtn",
@@ -420,7 +555,13 @@ def main():
         "unsupported": {
             "wtn": ["complain.public", "reward_status", "reward_queue"],
             "zyme_named_mcp": SPEC["verbs"],
-            "zyme_delivery": ["complain", "review_reward", "reward_demand", "reward_queue", "reward_status"],
+            "zyme_delivery": [
+                "complain",
+                "review_reward",
+                "reward_demand",
+                "reward_queue",
+                "reward_status",
+            ],
         },
         "pair": {
             "mcp_to_delivery": ["market.deals"],

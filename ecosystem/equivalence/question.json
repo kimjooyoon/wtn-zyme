@@ -9,6 +9,7 @@
 "review":[100,0,1],
 "order":["tax1",2,3,40,"starts TAX","bad","TAX 2026"],
 "gate":{"args":["public:u1","author:u16","sponsor:u16"],"output":["eligible:bool"],"dag":[1,0,[],[[10,0],[10,1],[10,2],[1,1],[40,0,3],[44,1,2],[35,5,3],[41,4,6],[54,7]]]},
+"linked":{"exe":"WTN_CANDIDATE","sha256":"WTN_CANDIDATE_SHA256","absolute":1,"other_author":["before","after"]},
 "roles":["public","as","sponsor"],
 "verbs":["complain","reward_status","reward_queue","review_reward","reward_demand","want","give","read"],
 "catalog":[[7],[0,5,6,7],[3,4,7]],
