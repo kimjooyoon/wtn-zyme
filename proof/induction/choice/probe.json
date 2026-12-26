@@ -1,0 +1,16 @@
+{
+ "v":1,
+ "entry":["sh","proof/induction/choice/probe.sh"],
+ "args":[["mode",22,25],["index",0,2]],
+ "rows":"observed.json#/rows",
+ "program":"scope.json#/program",
+ "requires":["ZYME","jq","openssl","file"],
+ "metrics":[520,521,522,523],
+ "detail_sha256":["8dd83be505a1c6252445c90b24d59a0fa5a72274e9a318506fe9fd5915f3366b","adda83694f4e869837a292bfeb8b0dc1b65fe0dd073ccdd8b000ae80d7836a7b","92099e528c7131a690f08294653ef5e9e79ab46f63bf48751900d38b1bc462ac","d740b07b7e006718fd66b8b6dbfe283b77f149a8a94d807da5b8b7747579ff9e","1e6a90445139c9dbb621002818fe0351d881f4a8442f18d90e5f0b7bfa1d24ff","2a663a9a368e5b29cb089154d23d54799180b05647843ca175e1f0a635f3deba","2b60f15a0056b53e38a98eef6a7cfb643b2c060a25b222e9c5cfaa32a6f7a2db","7659b25089f5e600e859a7f754b9d93ad8204d28131674ccebe5d7551e8a24f8","af5b77bfde1f49668bb0df9dbe679e50afe80df224f13d94b33ed54462c9d7aa"],
+ "bytes":"jsonl_lf_ordered_details",
+ "checks":["program_sha256","compiled_packet_sha256","four_details_sha256","source","scope","execution","routes","goals"],
+ "effects":["temporary"],
+ "kernel":false,
+ "fresh_measurement":false,
+ "build":false
+}
