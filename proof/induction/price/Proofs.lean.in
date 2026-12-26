@@ -1,0 +1,44 @@
+namespace Price
+theorem price_certificate : accepts bundle packet pricing = true := by decide +kernel
+
+theorem spend_certificate : conforms sample spending = true := by decide +kernel
+
+theorem price_semantics : Linked bundle packet pricing := linked price_certificate
+
+theorem spend_semantics : Projected sample spending := projected spend_certificate
+
+theorem data_paths (mode : Bool) (r : Request) :
+    respond (compiled pricing) (quote spending) mode r =
+      respond (source packet) (sourceCharge sample) mode r ∧
+    respond (compiled pricing) (quote spending) mode r =
+      respond Grouped.step charge mode r := refinement price_semantics spend_semantics mode r
+
+theorem observed : trials.all captured = true := by decide +kernel
+
+theorem checked : ∀ x ∈ trials, Matched packet sample pricing spending x :=
+  evidence price_semantics spend_semantics observed
+
+def repack (b : Source) := {packet with job := (link b).getD []}
+
+theorem selector_mutation :
+    let b := {bundle with select := bundle.select.set 2 [41,0,4]}
+    accepts b (repack b) pricing = false := by decide +kernel
+
+theorem argument_mutation :
+    let b := {bundle with main := bundle.main.set 7 [12,0,2,1,6]}
+    accepts b (repack b) pricing = false := by decide +kernel
+
+theorem source_mutation :
+    accepts bundle {packet with src := packet.src.set 3 1} pricing = false := by decide +kernel
+
+theorem output_mutation :
+    accepts bundle packet {pricing with roots := pricing.roots.set 1 [0,12,0]} = false :=
+  by decide +kernel
+
+theorem snapshot_mutation :
+    conforms sample {spending with code := spending.code.set 0 [10,2,0]} = false :=
+  by decide +kernel
+
+theorem graph_mutation :
+    accepts bundle {packet with graph := packet.graph.set 6 (2,40,1,0,0,[4,5])} pricing = false :=
+  by decide +kernel
