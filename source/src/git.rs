@@ -57,11 +57,44 @@ pub fn tracked(key: &str) -> bool {
 }
 
 pub fn name(root: &Path) -> Result<String> {
-    if read(root, &["rev-parse", "--show-prefix"])? != "\n" {
-        return Err("root".into());
-    }
+    let info = read(
+        root,
+        &[
+            "rev-parse",
+            "--show-prefix",
+            "--path-format=absolute",
+            "--git-common-dir",
+        ],
+    )?;
+    let common = info
+        .strip_prefix('\n')
+        .and_then(|s| s.strip_suffix('\n'))
+        .filter(|s| !s.contains(['\n', '\r']))
+        .ok_or("root")?;
     let path = root.canonicalize()?;
-    let name = path.file_name().and_then(|n| n.to_str()).ok_or("repo")?;
+    let owner = Path::new(common).parent().ok_or("owner")?;
+    let linked =
+        path.join(".git").is_file() && Path::new(common).ends_with(".git") && path != owner;
+    let named = if linked
+        && !read(
+            root,
+            &[
+                "ls-tree",
+                "-r",
+                "--name-only",
+                "HEAD",
+                "--",
+                "spec/graph.json",
+                "src/checks/graph.json",
+            ],
+        )?
+        .is_empty()
+    {
+        owner
+    } else {
+        path.as_path()
+    };
+    let name = named.file_name().and_then(|n| n.to_str()).ok_or("repo")?;
     if name.is_empty()
         || !name
             .bytes()
@@ -80,6 +113,10 @@ pub fn load(g: &mut Graph, root: &Path, staged: bool, revision: &str) -> Result<
     if g.repos.insert(repo.clone(), rev.clone()).is_some() {
         return Err("duplicate".into());
     }
+    let owner_graph = root
+        .join(".git")
+        .is_file()
+        .then(|| format!("{repo}/spec/graph.json"));
     let index = if staged {
         read(root, &["ls-files", "--stage", "-z"])?
     } else {
@@ -147,6 +184,11 @@ pub fn load(g: &mut Graph, root: &Path, staged: bool, revision: &str) -> Result<
                 return Err("frame".into());
             }
             let text = String::from_utf8(bytes)?;
+            if owner_graph.as_ref() == Some(&key)
+                && serde_json::from_str::<serde_json::Value>(&text)?["repo"] != repo
+            {
+                return Err("owner".into());
+            }
             let lines = text.lines().count();
             if g.files
                 .insert(
@@ -174,4 +216,73 @@ pub fn load(g: &mut Graph, root: &Path, staged: bool, revision: &str) -> Result<
         return Err("eof".into());
     }
     Ok(())
+}
+#[test]
+fn worktrees_bind_the_graph_owner_and_leave_unregistered_snapshots_separate() {
+    let base = std::env::temp_dir().join(format!("zyme-checkout-{}", std::process::id()));
+    std::fs::create_dir(&base).unwrap();
+    let repo = base.join("wtn");
+    let task = base.join("mcp-task");
+    let history = base.join("wtn-scale");
+    std::fs::create_dir(&repo).unwrap();
+    let run = |args: &[&str]| {
+        let result = git(&repo)
+            .args([
+                "-c",
+                "user.name=fixture",
+                "-c",
+                "user.email=fixture@example.invalid",
+                "-c",
+                "commit.gpgSign=false",
+            ])
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(result.status.success(), "{:?}", result.stderr);
+    };
+    run(&["init", "-q", "--template="]);
+    run(&["commit", "-qm", "empty", "--allow-empty"]);
+    run(&[
+        "worktree",
+        "add",
+        "--detach",
+        "-q",
+        history.to_str().unwrap(),
+        "HEAD",
+    ]);
+    std::fs::create_dir(repo.join("spec")).unwrap();
+    let graph = |id: &str| {
+        serde_json::json!({"repo":id,"nodes":[{"id":"balance","src":["lib.rs#fn read("]}]})
+            .to_string()
+    };
+    std::fs::write(repo.join("spec/graph.json"), graph("wtn")).unwrap();
+    std::fs::write(repo.join("lib.rs"), "fn read() {}").unwrap();
+    run(&["add", "lib.rs", "spec/graph.json"]);
+    run(&["commit", "-qm", "graph"]);
+    run(&[
+        "worktree",
+        "add",
+        "--detach",
+        "-q",
+        task.to_str().unwrap(),
+        "HEAD",
+    ]);
+    let mut g = Graph::build(&[task.clone(), history], "0").unwrap();
+    assert!(g.repos.contains_key("wtn-scale"));
+    assert!(g.data.nodes.contains("wtn#balance"));
+    assert!(g.data.faults.is_empty());
+    assert!(Graph::build(&[repo.clone(), task.clone()], "0").is_err());
+    g.compare(&task, "HEAD^").unwrap();
+    assert!(g.changed.contains("wtn/lib.rs"));
+    std::fs::write(task.join("spec/graph.json"), graph("other")).unwrap();
+    assert!(
+        git(&task)
+            .args(["add", "spec/graph.json"])
+            .status()
+            .unwrap()
+            .success()
+    );
+    assert!(Graph::build(std::slice::from_ref(&task), "0").is_ok());
+    assert!(Graph::build(&[task], "1").is_err());
+    std::fs::remove_dir_all(base).unwrap();
 }
