@@ -1,11 +1,11 @@
 {
  "v":1,
  "entry":["sh","proof/induction/direct/check.sh"],
- "requires":["leanprover/lean4:v4.34.1","python3","ZYME|target/release/wtn-zyme"],
+ "requires":["leanprover/lean4:v4.34.1","rustc","cargo","jq","ZYME|target/release/wtn-zyme"],
  "warningAsError":true,
  "axioms":["propext","Classical.choice","Quot.sound"],
  "namespace":"Adaptive.Direct",
- "imports":["proof/induction/Compiler.lean","proof/induction/Audit.lean","proof/induction/compare.py"],
+ "imports":["proof/induction/Compiler.lean","proof/induction/Audit.lean","proof/induction/rewards/Rewards.lean"],
  "scope":{
   "packet":"Zyme.check q = some ()",
   "selector":{"width":4,"seed":[],"mask":"nonzero","nodes":5,"root_tags":[9,0,0,0,0],"guard_ops":[35,40],"guard":"left=right","slots":[0,1,2,3],"register_order":"arbitrary"},
@@ -22,10 +22,13 @@
  },
  "evidence":{
   "frames":[39,19,12,4,41,40],
+  "generator":["proof/induction/frames/runner.rs","proof/induction/frames/cases.rs","proof/induction/frames/witness.rs"],
+  "select":{"argument":1,"evidence":["index","packet","reply"],"case":[0,33]},
+  "expected":{"counterexamples":4,"direct":10,"faults":21,"hidden_variants":256,"kernel_cases":34,"packets":14,"variants_checked":256},
+  "hidden":["same_dag","same_bundle","distinct_key","same_fault_or_summary","no_attempts","all_variants"],
   "views":[0,1,2,3],
   "variants":[0,1,2,3,4,5,6,7],
   "fixtures":["streams/0.json","streams/1.json","streams/5.json"],
-  "generator":"proof/induction/direct/verify.py",
   "kernel":"decide +kernel",
   "coverage":["guard_op_x_slot","crossed_thresholds","max_u64","invalid_op","masked_op","rollback","retirement","escrow","fees","withdrawals"],
   "counterexamples":[

@@ -1,4 +1,6 @@
 set -eu
+umask 077
+test "$#" -le 1 || exit 2
 out=$(mktemp -d "${TMPDIR:-/tmp}/zyme-direct.XXXXXXXX")
 trap 'rm -r "$out"' EXIT
 export LEAN_PATH="$out"
@@ -7,11 +9,13 @@ build() {
     dir=$1
     shift
     for unit in "$@"; do
-        lean "$toolchain" -DwarningAsError=true -R "$dir" -o "$out/$unit.olean" "$dir/$unit.lean"
+        lean "$toolchain" -DwarningAsError=true -R "$dir" -o "$out/$unit.olean" "$dir/$unit.lean" >&2
     done
 }
 build proof/ledger Book Transitions Assets Trace Bounds Frame Commit Compact Projection Incremental
 build proof Machine Validation Wire Closure
 build proof/induction Adaptive Publish Witness Simulation Guarded Compiler Audit
 build proof/induction/direct Direct Credits Evidence
-python3 -I -B proof/induction/direct/verify.py "${ZYME:-target/release/wtn-zyme}" "$toolchain" "$out"
+kind=1
+selected=${1:-}
+. proof/induction/frames/run.sh
