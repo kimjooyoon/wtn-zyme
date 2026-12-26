@@ -128,7 +128,7 @@ pub fn load(g: &mut Graph, root: &Path, staged: bool, revision: &str) -> Result<
         if !tracked(file)
             && !matches!(
                 file.rsplit('/').next(),
-                Some("lean-toolchain" | ".gitignore")
+                Some("lean-toolchain" | ".gitignore" | "plan.needs")
             )
             && !file.ends_with(".in")
         {

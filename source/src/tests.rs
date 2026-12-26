@@ -30,6 +30,87 @@ pub(crate) fn workspace() -> Graph {
 }
 
 #[test]
+fn projected_cases_use_the_first_literal_and_survive_a_bounded_query() {
+    let mut g = workspace();
+    let path = "wtn/spec/local-attacks.txt";
+    let target = "wtn/src/data.txt";
+    add(&mut g, target, "one\n  two\nthree\n  two\nthree\n");
+    add(
+        &mut g,
+        path,
+        "attack src/data.txt: both\n-   two\n- three\n+ new\nattack src/data.txt: more\n+ extra\nattack src/data.txt: one\n- one\n+ four\n",
+    );
+    g.connect().unwrap();
+    assert!(g.data.faults.is_empty());
+    let id = format!("{path}#1");
+    assert_eq!(
+        g.ask(&json!(["cases", [target, 3], 160])).unwrap()[3],
+        json!([[id, "edits_first", [2, 3]]])
+    );
+    assert_eq!(g.ask(&json!(["cases", [target, 4]])).unwrap()[1], 0);
+    let page = g.ask(&json!(["cases", [target], 160])).unwrap();
+    assert_eq!(page[1], 3);
+    assert!(page[2].is_array());
+    assert_eq!(
+        g.ask(&json!(["cases", [target], 160, page[2]])).unwrap()[3][0][1],
+        "appends"
+    );
+    assert!(
+        g.ask(&json!(["cases", [target, 2], 160, page[2]]))
+            .is_none()
+    );
+    for at in [0, 6] {
+        assert!(g.ask(&json!(["cases", [target, at]])).is_none());
+    }
+    assert_eq!(
+        g.ask(&json!(["where", id])).unwrap()[3],
+        json!([[path, 1, 4], [target, 2, 3]])
+    );
+    assert!(
+        g.impact(&BTreeSet::from([target.into()]))
+            .contains(&(path.into(), "case".into(), id))
+    );
+}
+
+#[test]
+fn stale_and_invalid_cases_cannot_borrow_a_match_from_a_different_file() {
+    let mut g = workspace();
+    let path = "wtn/spec/chain-attacks.txt";
+    add(
+        &mut g,
+        path,
+        "attack src/lib.rs: gone\n- proof\n+ new\nattack ../lines/src/lib.rs: escape\n+ extra\nattack src/lib.rs: same\n- read\n+ read\n",
+    );
+    g.connect().unwrap();
+    for (i, why) in [
+        (1, "stale_target"),
+        (4, "missing_target"),
+        (6, "unchanged_target"),
+    ] {
+        assert!(
+            g.data
+                .faults
+                .iter()
+                .any(|(key, rel, _)| key == &format!("{path}#{i}") && rel == why)
+        );
+    }
+    assert_eq!(g.data.faults.len(), 3);
+    assert!(g.ask(&json!(["cases", ["wtn/src/lib.rs"]])).is_none());
+}
+
+#[test]
+fn absent_metadata_is_not_an_empty_result() {
+    let mut g = workspace();
+    let source = "wtn/spec/attacks.txt";
+    add(&mut g, source, "attack src/lib.rs: edge\n- {}\n-\n+ { }\n");
+    g.connect().unwrap();
+    let q = json!(["cases", ["wtn/src/lib.rs", 1]]);
+    assert_eq!(g.ask(&q).unwrap()[3][0][2], json!([1, 1]));
+    g.data.edges.retain(|(src, _, _)| !src.starts_with(source));
+    assert!(g.ask(&q).is_none());
+}
+
+#[test]
 fn route_keeps_the_owner_and_reverse_impact_includes_its_test() {
     let mut g = workspace();
     g.connect().unwrap();

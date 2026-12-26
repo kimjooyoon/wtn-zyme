@@ -61,6 +61,11 @@ impl Graph {
                 json!(["slice", ["repo/path", "first", "last"], 400]),
                 json!(["route", ["from", "to"]]),
                 json!(["links|impact", "repo/path|repo#feature"]),
+                json!([
+                    "cases",
+                    ["repo/path", "line?"],
+                    ["manifest#row", "relation", "span"]
+                ]),
                 json!(["copies", "repo/path?", "review"]),
                 json!(["repos|hold|open|changed|large|file"]),
                 json!(["worktree", "graph=>common owner", "duplicate=>hold"]),
@@ -252,6 +257,7 @@ impl Graph {
             0
         };
         let rows = match op {
+            "cases" => self.cases(key)?,
             "route" => self.route(key)?,
             "slice" => self.slice(key)?,
             _ => self.rows(op, key.as_str()?)?,

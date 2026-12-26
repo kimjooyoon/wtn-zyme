@@ -3,6 +3,7 @@ mod git;
 mod obligations;
 mod order;
 mod partition;
+mod probes;
 mod query;
 mod relations;
 mod replay;

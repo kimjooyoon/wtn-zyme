@@ -158,6 +158,9 @@ impl Graph {
     pub fn connect(&mut self) -> Result<()> {
         self.data.files = self.files.keys().cloned().collect();
         for (file, body) in &self.files {
+            if file.ends_with("attacks.txt") {
+                crate::probes::index(&mut self.data, &self.files, file, &body.text)?;
+            }
             if file.ends_with(".rs") {
                 crate::syntax::scan(&mut self.data, file, &body.text);
             }
