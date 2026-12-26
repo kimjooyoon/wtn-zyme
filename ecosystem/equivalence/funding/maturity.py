@@ -514,6 +514,8 @@ def measure(row, pair, streams):
 
 
 def verify():
+    import terms
+
     settings = ref.pinned.conditions(ref.ORIGIN, BIN, ref.WTN)
     result, pages, benches = evidence()
     expected = json.loads((HERE / "maturity.expected.json").read_bytes())
@@ -529,6 +531,7 @@ def verify():
         "refused": len(result["refused"]),
         "faults": len(result["faults"]),
         "proof": result["proof"][0],
+        "terms": terms.verify(frame),
         "live": result["live"][:5],
         "sha256": digest(packed(result)),
     }
