@@ -276,8 +276,14 @@ impl Agent {
             }
             [op, rest @ ..] if op == 62 => crate::checks::run(rest),
             [op, rest @ ..] if op == 60 => self.project(rest),
-            [op, rest @ ..] if op == 56 || op == 59 => {
-                let name = if op == 56 { "find" } else { "impact" };
+            [op, rest @ ..] if op == 56 || op == 59 || op == 63 => {
+                let name = if op == 56 {
+                    "find"
+                } else if op == 59 {
+                    "impact"
+                } else {
+                    "task"
+                };
                 let mut q = json!({"call":name});
                 match rest {
                     [] => {}

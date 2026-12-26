@@ -33,7 +33,7 @@ const OPS: [&str; 15] = [
     "mask",
     "xor",
 ];
-const FLOW: [&str; 23] = [
+const FLOW: [&str; 24] = [
     "find",
     "price",
     "quote",
@@ -57,6 +57,7 @@ const FLOW: [&str; 23] = [
     "impact",
     "repack",
     "checks",
+    "task",
 ];
 const HOST: [&str; 5] = ["issues", "claim_issue", "release_issue", "daemon", "queue"];
 const EVENTS: [&str; 8] = [
@@ -133,6 +134,11 @@ fn needs_program(name: &str) -> bool {
 
 fn describe(name: &str, active: Option<(u32, &Program)>) -> R<Value> {
     let mut call = json!({"call":name});
+    if name == "task" {
+        return Ok(
+            json!({"example":{"call":"task","args":["catalog"]},"run":["run","name|ref|plan","args[]"],"read":["schema","needs","show","recent","edges","links"],"wire":63,"host":false}),
+        );
+    }
     if name == "repack" {
         return Ok(
             json!({"example":{"call":"repack","args":[[[0,[2,[[1,1],[1,0],[5,1,[0,1]]]],[[97],17]],[2,0,128]]]},"or":["source","args"],"out":["op","flat_B","packet_B"],"wire":[61,"ref"],"read":["byte","take<=512"],"dispatch":false}),

@@ -5,6 +5,7 @@ use std::collections::VecDeque;
 
 mod calls;
 mod image;
+mod tasks;
 
 impl Agent {
     pub(super) fn export_events(&self, id: &Value) -> R<Value> {
@@ -34,6 +35,7 @@ struct Program {
 }
 
 enum Retained {
+    Task(Box<Value>),
     Program(Box<Program>),
     Feedback(Vec<Value>),
     Pattern(Box<crate::target::Pattern>),
@@ -56,6 +58,7 @@ pub(super) struct Context {
     cache: VecDeque<Record>,
     lookups: VecDeque<Record>,
     impact: Option<Box<calls::impact::Index>>,
+    history: tasks::History,
 }
 
 impl Default for Context {
@@ -67,6 +70,7 @@ impl Default for Context {
             cache: VecDeque::new(),
             lookups: VecDeque::new(),
             impact: None,
+            history: tasks::History::default(),
         }
     }
 }
@@ -196,8 +200,14 @@ impl Context {
             return self.page(self.record(id)?, start, take, cap);
         }
         let id = self.serial.checked_add(1).ok_or((4, 0))?;
-        let (rows, retained) = self.dispatch(agent, q, id)?;
-        if rows.len() > 4096 || serde_json::to_vec(&rows).unwrap().len() > 1 << 18 {
+        let (rows, retained, pending) = if q["call"] == "task" {
+            self.task(q, id)?
+        } else {
+            let (rows, retained) = self.dispatch(agent, q, id)?;
+            (rows, retained, tasks::Pending::default())
+        };
+        let encoded = serde_json::to_vec(&rows).unwrap();
+        if rows.len() > 4096 || encoded.len() > 1 << 18 {
             return Err((4, rows.len()));
         }
         let rec = Record { id, rows, retained };
@@ -205,6 +215,7 @@ impl Context {
         if cost(&result) > cap {
             return Err((4, 0));
         }
+        self.history.publish(&rec, q, &encoded, pending);
         self.remember(rec);
         Ok(result)
     }
