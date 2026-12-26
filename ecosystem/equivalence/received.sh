@@ -6,7 +6,7 @@ src="$PWD/ecosystem/equivalence"
 build="$src/target"
 mkdir -p "$build"
 stage=$(mktemp -d "$build/received.XXXXXXXX")
-trap 'rm -rf "$stage"' EXIT
+trap 'rm -R "$stage"' EXIT
 trap 'exit 1' HUP INT TERM
 digest_file() {
     if command -v sha256sum >/dev/null; then
