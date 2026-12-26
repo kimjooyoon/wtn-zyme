@@ -1,6 +1,9 @@
 set -eu
 dir=ecosystem/equivalence
 export PYTHONOPTIMIZE=0
+if [ "${ZYME_PIN_SCOPE:-}" != 1 ] && { [ -e ../needs/.git ] || [ -e ../deals/.git ] || [ -e ../lines/.git ]; }; then
+    PYTHONOPTIMIZE=0 exec python3 -B "$dir/settlement/source_scope.py" 0 "$@"
+fi
 python3 -B "$dir/settlement/source_test.py" >/dev/null
 if [ -z "${WTN:-}" ]; then
     WTN=$(python3 -B "$dir/settlement/pinned.py")
