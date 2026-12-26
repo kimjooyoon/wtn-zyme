@@ -13,12 +13,100 @@ fn catalog() -> &'static Value {
     TABLE.get_or_init(|| serde_json::from_str(include_str!("tasks/catalog.json")).unwrap())
 }
 
-pub(super) fn install() -> R<&'static Value> {
-    let entry = &catalog()["install"];
-    if hash(entry) != "1a2c03585a2f002396353511d0ca43869cdb88587beebae6c0cf95804b9e865d" {
+fn checked_install(entry: &Value, proof: &Value) -> R<()> {
+    let valid_hex = |s: &str, n| {
+        s.len() == n
+            && s.bytes()
+                .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+    };
+    let Some(rev) = entry["argv"][5].as_str().filter(|s| valid_hex(s, 40)) else {
+        return Err((31, 0));
+    };
+    let [source, run, attempt] = array(&proof["source"], 0)? else {
+        return Err((31, 0));
+    };
+    let [id, digest, name] = array(&proof["artifact"], 0)? else {
+        return Err((31, 0));
+    };
+    let mut template = entry.clone();
+    template["argv"][5] = Value::Null;
+    if hash(&template) != "e462754d9dc364cc724aa85778aee1aa0075e1f5dd5738fd23f18be9f6faf0c3"
+        || proof["v"] != 1
+        || proof["descriptor"] != hash(entry)
+        || source != rev
+        || [run, attempt, id]
+            .iter()
+            .any(|v| v.as_u64().is_none_or(|n| n == 0))
+        || !["l0", "z0"]
+            .iter()
+            .any(|job| *name == format!("z5-{job}-{attempt}"))
+        || !digest
+            .as_str()
+            .and_then(|s| s.strip_prefix("sha256:"))
+            .is_some_and(|s| valid_hex(s, 64))
+        || ["read_set", "transcript"]
+            .iter()
+            .any(|k| !proof[k].as_str().is_some_and(|s| valid_hex(s, 64)))
+        || proof["lf_B"] != json!(Agent::TRIAL_FRAME_BYTES)
+        || proof["sessions"] != 780
+    {
         return Err((31, 0));
     }
-    Ok(entry)
+    Ok(())
+}
+
+pub(super) fn install_proof() -> R<&'static Value> {
+    static PROOF: OnceLock<Option<Value>> = OnceLock::new();
+    PROOF
+        .get_or_init(|| {
+            let proof = serde_json::from_str(include_str!("../../../ci/trial-pin.json")).ok()?;
+            checked_install(&catalog()["install"], &proof).ok()?;
+            Some(proof)
+        })
+        .as_ref()
+        .ok_or((31, 0))
+}
+
+pub(super) fn install() -> R<&'static Value> {
+    install_proof()?;
+    Ok(&catalog()["install"])
+}
+
+#[test]
+fn install_requires_one_bounded_source_and_its_separate_receipt() {
+    let entry = install().unwrap();
+    let proof = install_proof().unwrap();
+    for key in proof.as_object().unwrap().keys() {
+        let mut changes = proof.clone();
+        changes.as_object_mut().unwrap().remove(key);
+        assert!(checked_install(entry, &changes).is_err());
+    }
+    for (pointer, value) in [
+        ("/source/0", json!("c".repeat(40))),
+        ("/source/1", json!(0)),
+        ("/source/2", json!(2)),
+        ("/artifact/1", json!("sha256:")),
+        ("/artifact/2", json!("z5-z2-1")),
+        ("/lf_B/0", json!(4096)),
+        ("/sessions", json!(779)),
+    ] {
+        let mut changes = proof.clone();
+        *changes.pointer_mut(pointer).unwrap() = value;
+        assert!(checked_install(entry, &changes).is_err());
+    }
+    for (pointer, value) in [
+        ("/argv/5", json!("main")),
+        ("/argv/8", json!("wtn-zyme")),
+        ("/auto_run", json!(true)),
+        ("/network", json!("always")),
+    ] {
+        let mut changed = entry.clone();
+        *changed.pointer_mut(pointer).unwrap() = value;
+        let mut forged = proof.clone();
+        forged["descriptor"] = json!(hash(&changed));
+        forged["source"][0] = changed["argv"][5].clone();
+        assert!(checked_install(&changed, &forged).is_err());
+    }
 }
 
 fn number(v: &Value) -> R<usize> {

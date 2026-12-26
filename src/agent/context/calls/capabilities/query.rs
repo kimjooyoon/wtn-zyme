@@ -182,7 +182,13 @@ impl Graph {
             Rule if n.key=="trial_install"=>match crate::agent::context::tasks::install() {
                 Ok(entry)=>json!({"target":529,"source":"src/agent/context/tasks/catalog.json#/install",
                     "build_rev":entry["argv"][5],"tool":"zyme_trial","check":[63,["run","verify_install",["$install"]]],
-                    "dispatch":false,"publish":false}),
+                    "origin":586,"dispatch":false,"publish":false}),
+                Err(_)=>json!({"fault":31,"dispatch":false,"publish":false}),
+            },
+            Rule if n.key=="trial_origin"=>match crate::agent::context::tasks::install_proof(){
+                Ok(p)=>json!({"target":566,"scope":"source","frames":584,"sessions":p["sessions"],
+                    "verify":["sh","ci/trial-pin.sh",p["source"][1],p["source"][0]],
+                    "receipt":"ci/trial-pin.json","dispatch":false,"publish":false}),
                 Err(_)=>json!({"fault":31,"dispatch":false,"publish":false}),
             },
             Rule if n.key=="trial_arguments"=>json!({"target":529,"dispatch":false,

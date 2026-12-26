@@ -817,7 +817,7 @@
       "--git",
       "https://github.com/kimjooyoon/wtn-zyme",
       "--rev",
-      "1a517592ea8e16b87debfa26506ddbed420c4155",
+      "2b240eb96381d5dc90b983e4e4cdbc1e07c2a16b",
       "--locked",
       "--example",
       "wtn-zyme-trial",

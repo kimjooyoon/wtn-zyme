@@ -4,6 +4,7 @@
   "ci/6.json",
   "ci/7.json",
   "ci/ops.json",
+  "ci/trial-pin.json",
   "ecosystem/equivalence/order/received.approved.cases.json",
   "ecosystem/equivalence/order/received.approved.json",
   "ecosystem/equivalence/order/received.cases.json",

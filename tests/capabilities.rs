@@ -865,6 +865,7 @@ fn install_search_resolves_one_pinned_example_without_approving_a_build() {
             "src/agent/context/tasks/catalog.json#/install"
         );
         assert_eq!(rule["build_rev"], install["argv"][5]);
+        assert_eq!(rule["origin"], 586);
         assert_eq!(rule["dispatch"], false);
         assert_eq!(rule["publish"], false);
         assert_eq!(rule["tool"], "zyme_trial");
@@ -886,6 +887,18 @@ fn install_search_resolves_one_pinned_example_without_approving_a_build() {
         vec![json!([1, 2])]
     );
     let pin = install["argv"][5].as_str().unwrap();
+    let proof: Value = serde_json::from_str(include_str!("../ci/trial-pin.json")).unwrap();
+    let origin = agent.tool(&json!({"call":"find","args":["show",586],"remaining":4096}));
+    assert!(origin["next"].is_null(), "{origin}");
+    let spec = &origin["data"][1];
+    assert_eq!(spec["dispatch"], false);
+    assert_eq!(spec["publish"], false);
+    assert_eq!(spec["frames"], 584);
+    assert_eq!(
+        spec["verify"],
+        json!(["sh", "ci/trial-pin.sh", proof["source"][1], pin])
+    );
+    assert_eq!(spec["receipt"], "ci/trial-pin.json");
     assert!(pin.len() == 40 && pin.bytes().all(|b| b.is_ascii_hexdigit()));
     assert_eq!(
         install["argv"],
@@ -914,6 +927,7 @@ fn install_search_resolves_one_pinned_example_without_approving_a_build() {
         fresh().request(&frame).unwrap()[1].clone()
     };
     let ok = verify(install);
+    assert_eq!(ok["data"][0]["sha256"], proof["descriptor"]);
     assert_eq!(ok["data"][0]["launch"], json!(["./bin/wtn-zyme-trial"]));
     assert_eq!(ok["data"][0]["tool"], "zyme_trial");
     assert_eq!(ok["data"][0]["scope"], "descriptor_only");
