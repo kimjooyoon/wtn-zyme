@@ -682,8 +682,50 @@
           }
         ]
       ]
+    ],
+    [
+      "verify_install",
+      ["install"],
+      [
+        1,
+        1,
+        [
+          [
+            "install",
+            {
+              "1":[0]
+            }
+          ]
+        ],
+        [
+          {
+            "0":[0]
+          }
+        ]
+      ]
     ]
   ],
+  "install":{
+    "argv":[
+      "cargo",
+      "install",
+      "--git",
+      "https://github.com/kimjooyoon/wtn-zyme",
+      "--rev",
+      "1a517592ea8e16b87debfa26506ddbed420c4155",
+      "--locked",
+      "--example",
+      "wtn-zyme-trial",
+      "--root",
+      ".",
+      "wtn-zyme"
+    ],
+    "auto_run":false,
+    "cwd":"new empty isolated dir, no secrets",
+    "launch":["./bin/wtn-zyme-trial"],
+    "network":"build only",
+    "review_source":true
+  },
   "schema":[
     ["run","name|ref|plan","args[]"],
     ["plan",1,"arity","nodes[]","outputs[]"],

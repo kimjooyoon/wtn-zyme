@@ -13,6 +13,14 @@ fn catalog() -> &'static Value {
     TABLE.get_or_init(|| serde_json::from_str(include_str!("tasks/catalog.json")).unwrap())
 }
 
+pub(super) fn install() -> R<&'static Value> {
+    let entry = &catalog()["install"];
+    if hash(entry) != "1a2c03585a2f002396353511d0ca43869cdb88587beebae6c0cf95804b9e865d" {
+        return Err((31, 0));
+    }
+    Ok(entry)
+}
+
 fn number(v: &Value) -> R<usize> {
     v.as_u64()
         .and_then(|n| usize::try_from(n).ok())

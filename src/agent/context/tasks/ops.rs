@@ -191,6 +191,16 @@ pub(super) fn run(frame: Value) -> R<Value> {
             }
         }
         [op, x] if op == "digest" => Ok(json!(hash(x))),
+        [op, candidate] if op == "install" => {
+            let trusted = super::install()?;
+            if candidate != trusted {
+                return Err((31, 0));
+            }
+            Ok(
+                json!({"scope":"descriptor_only","sha256":hash(trusted),"launch":trusted["launch"],
+                "tool":"zyme_trial","dispatch":false,"publish":false}),
+            )
+        }
         [op, rest @ ..] if op == "checkpoint" => recovery(None, rest),
         [op, ticket, approval, opening]
             if op == "resume" && ticket[0] == "read" && ticket[1] == 1 =>

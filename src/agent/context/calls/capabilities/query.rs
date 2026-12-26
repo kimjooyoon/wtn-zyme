@@ -159,6 +159,12 @@ impl Graph {
             Rule if n.key=="local_trial"=>json!({"wire":[63,["trial"]],"tool":"zyme_trial","entry":{"op":"trial"},
                 "bundle":["sh","ci/trial-bundle.sh"],"target":"aarch64-apple-darwin","scope":"session",
                 "network":false,"publish":false,"dispatch":false,"verify":["sh","ci/trial.sh","binary"]}),
+            Rule if n.key=="trial_install"=>match crate::agent::context::tasks::install() {
+                Ok(entry)=>json!({"target":529,"source":"src/agent/context/tasks/catalog.json#/install",
+                    "build_rev":entry["argv"][5],"tool":"zyme_trial","check":[63,["run","verify_install",["$install"]]],
+                    "dispatch":false,"publish":false}),
+                Err(_)=>json!({"fault":31,"dispatch":false,"publish":false}),
+            },
             Rule if n.key=="trial_arguments"=>json!({"target":529,"dispatch":false,
                 "arguments":["sh","ci/trial-grid.sh","binary"],"integer":"unsigned_decimal_digits","evidence":"58.json",
                 "record":["sh","ci/record.sh","run_id","trial"]}),

@@ -781,3 +781,126 @@ fn trial_entry_and_schema_replay_fit_separate_default_queries() {
         vec![json!([1, 2])]
     );
 }
+
+#[test]
+fn install_search_resolves_one_pinned_example_without_approving_a_build() {
+    let mut agent = fresh();
+    let spec: Value =
+        serde_json::from_str(include_str!("../src/agent/context/tasks/catalog.json")).unwrap();
+    let install = &spec["install"];
+    let mut call = Value::Null;
+    for search in [
+        "trial install",
+        "install trial",
+        "wtn-zyme-trial",
+        "cargo install",
+    ] {
+        let found = agent.tool(&json!({"q":search,"remaining":4096}));
+        assert_eq!(found["n"], 1, "{found}");
+        let page = agent.tool(&found["data"][0]);
+        assert!(page["next"].is_null(), "{page}");
+        assert_eq!(page["data"][0][0], 566);
+        let rule = &page["data"][1];
+        assert_eq!(rule["target"], 529);
+        assert_eq!(
+            rule["source"],
+            "src/agent/context/tasks/catalog.json#/install"
+        );
+        assert_eq!(rule["build_rev"], install["argv"][5]);
+        assert_eq!(rule["dispatch"], false);
+        assert_eq!(rule["publish"], false);
+        assert_eq!(rule["tool"], "zyme_trial");
+        call = rule["check"].clone();
+    }
+    assert_eq!(
+        all(
+            &mut agent,
+            json!([
+                "guard",
+                "local_trial",
+                "offers",
+                "trial_install",
+                "trial_install",
+                "requires",
+                "host_authority"
+            ])
+        ),
+        vec![json!([1, 2])]
+    );
+    let pin = install["argv"][5].as_str().unwrap();
+    assert!(pin.len() == 40 && pin.bytes().all(|b| b.is_ascii_hexdigit()));
+    assert_eq!(
+        install["argv"],
+        json!([
+            "cargo",
+            "install",
+            "--git",
+            "https://github.com/kimjooyoon/wtn-zyme",
+            "--rev",
+            pin,
+            "--locked",
+            "--example",
+            "wtn-zyme-trial",
+            "--root",
+            ".",
+            env!("CARGO_PKG_NAME")
+        ])
+    );
+    assert_eq!(install["auto_run"], false);
+    assert_eq!(install["review_source"], true);
+    assert_eq!(install["network"], "build only");
+    assert_eq!(call, json!([63, ["run", "verify_install", ["$install"]]]));
+    let verify = |candidate: &Value| {
+        let mut frame = call.clone();
+        frame[1][2][0] = candidate.clone();
+        fresh().request(&frame).unwrap()[1].clone()
+    };
+    let ok = verify(install);
+    assert_eq!(ok["data"][0]["launch"], json!(["./bin/wtn-zyme-trial"]));
+    assert_eq!(ok["data"][0]["tool"], "zyme_trial");
+    assert_eq!(ok["data"][0]["scope"], "descriptor_only");
+    assert_eq!(ok["data"][0]["dispatch"], false);
+    assert_eq!(ok["data"][0]["publish"], false);
+    let deny = |v: &Value| {
+        let result = verify(v);
+        assert_eq!(result["fault"], "integrity", "{result}");
+        assert!(result["data"].is_null());
+    };
+    deny(&Value::Null);
+    for key in install.as_object().unwrap().keys() {
+        let mut v = install.clone();
+        v.as_object_mut().unwrap().remove(key);
+        deny(&v);
+    }
+    for (i, _) in install["argv"].as_array().unwrap().iter().enumerate() {
+        let mut v = install.clone();
+        v["argv"].as_array_mut().unwrap().remove(i);
+        deny(&v);
+    }
+    for (i, value) in [
+        (3, "https://invalid.example"),
+        (5, "main"),
+        (8, "wtn-zyme"),
+        (10, ".."),
+        (11, "deals"),
+    ] {
+        let mut v = install.clone();
+        v["argv"][i] = json!(value);
+        deny(&v);
+    }
+    let mut v = install.clone();
+    v["argv"].as_array_mut().unwrap().push(json!("--force"));
+    deny(&v);
+    for (key, value) in [
+        ("launch", json!(["./bin/wtn-zyme"])),
+        ("auto_run", json!(true)),
+        ("review_source", json!(false)),
+        ("publish", json!(true)),
+        ("network", json!(true)),
+        ("cwd", json!(".")),
+    ] {
+        let mut v = install.clone();
+        v[key] = value;
+        deny(&v);
+    }
+}
