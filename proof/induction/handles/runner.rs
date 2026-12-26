@@ -1,5 +1,7 @@
 use serde_json::{Value, from_value, json};
 use std::{env, fs};
+#[cfg(kernel)]
+mod live;
 use wtn_zyme::Agent;
 
 #[repr(u8)]
@@ -25,6 +27,7 @@ struct Step {
     kind: Kind,
     serial: usize,
     live: Vec<usize>,
+    programs: Vec<usize>,
     guard: Option<[bool; 2]>,
 }
 
@@ -137,6 +140,7 @@ impl Session {
 
     fn probe(&mut self, kind: Kind, guard: Option<[bool; 2]>) {
         let mut live = vec![];
+        let mut programs = vec![];
         for key in 1..=self.log.len() + 1 {
             let page = self.get(key);
             let image = self.agent.program_image(key as u32);
@@ -150,7 +154,10 @@ impl Session {
                 self.stale += usize::from(key <= self.log.len());
                 continue;
             }
-            live.push(key);
+            live.push(id(&page));
+            if batch.is_ok() {
+                programs.push(key)
+            }
             let row = &self.log[key - 1];
             assert_eq!(page["ref"], key);
             assert_eq!(page["data"], row.rows);
@@ -174,6 +181,7 @@ impl Session {
             kind,
             serial: self.log.len(),
             live,
+            programs,
             guard,
         });
     }
@@ -393,6 +401,11 @@ fn main() {
     s.mixed(&cfg);
     let mut report = json!({"v":1,"scope":"handles","rust":s.report()});
     assert_eq!(report["rust"], cfg["rust"]);
+    #[cfg(kernel)]
+    {
+        report["kernel"] = live::verify(&s.steps);
+        assert_eq!(report["kernel"], cfg["kernel"]["expected"]);
+    }
     assert_eq!(cfg["contract"]["selector"], json!([0, s.steps.len() - 1]));
     if let Some(selection) = env::args().nth(1).filter(|v| !v.is_empty()) {
         let n = selection
@@ -404,7 +417,7 @@ fn main() {
             .checked_sub(1)
             .map(|i| s.steps[i].row())
             .unwrap_or(json!([0, 0, [], null]));
-        report["evidence"] = json!({"step":n,"before":before,"after":s.steps[n].row()});
+        report["evidence"] = json!({"step":n,"before":before,"after":s.steps[n].row(),"programs":s.steps[n].programs});
     }
     println!("{report}");
 }

@@ -1,4 +1,4 @@
-import HandleProjection
+import HandleChecks
 
 namespace Handles
 
@@ -9,6 +9,9 @@ run_cmd Refine.inspectProofs [
   ``aged,``placed,``room,``lane,
   ``find_hits,``lifetime,``projected_insert,``projected_fold,
   ``projected,``untouched,``no_future,``final_slot,
-  ``serial_gap]
+  ``serial_gap,``old_or_new,``subset_insert,``key_bound,
+  ``unique_insert,``unique_step,``unique_run,``found_iff,
+  ``put_mem,``order_mem,``lookup_effect,``ids_iff,
+  ``guard_iff,``verify_append,``sample_correct]
 
 end Handles

@@ -53,8 +53,10 @@
   "imports":["proof/induction/refine/Window.lean"],
   "state":["serial:Nat<=4294967295","queue:Bool->List(Nat×α)"],
   "changes":"List(Option(Bool×α))",
-  "claim":["oldest_first_enqueue","age_by_class_only","lookup_exact_identity_or_expired","ignore_aborted_and_excess_requests","saturate_without_wrap","dense_record_projection","lookup_only_noninterference","future_reference_missing"],
+  "claim":["oldest_first_enqueue","age_by_class_only","lookup_exact_identity_or_expired","ignore_aborted_and_excess_requests","saturate_without_wrap","dense_record_projection","lookup_only_noninterference","future_reference_missing","unique_key_value","guard_iff_queue_availability","all_measured_steps_match_record_lookup","all_measured_program_ids"],
   "counterexample":["serial_gap",["record","lookup*8"],"record_still_live"],
-  "theorems":{"HandleStore":["empty_valid","positive","newest","remember_valid","step_valid","run_valid","saturated","clip","raw_count","serial"],"HandleAge":["before_serial","shrink","aged","placed","room","lane","find_hits","lifetime"],"HandleProjection":["projected_insert","projected_fold","projected","untouched","no_future","final_slot","serial_gap"]}
+  "theorems":{"HandleStore":["empty_valid","positive","newest","remember_valid","step_valid","run_valid","saturated","clip","raw_count","serial"],"HandleAge":["before_serial","shrink","aged","placed","room","lane","find_hits","lifetime"],"HandleProjection":["projected_insert","projected_fold","projected","untouched","no_future","final_slot","serial_gap"],"HandleIdentity":["old_or_new","subset_insert","key_bound","unique_insert","unique_step","unique_run","found_iff"],"HandleChecks":["put_mem","order_mem","lookup_effect","ids_iff","guard_iff","verify_append","sample_correct"]},
+  "expected":{"guards":19,"live":2,"programs":88,"resident":623,"steps":74},
+  "dynamic":{"source":"Rust_Agent","assumption":"event_kind_given_by_test_case","live":"sorted_ids_of_successful_get","programs":"sorted_ids_of_successful_program_batch","guards":"op56_guard_exact_success","theorems":["observed","indexed"]}
  }
 }

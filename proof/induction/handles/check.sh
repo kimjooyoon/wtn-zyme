@@ -15,6 +15,11 @@ serde_json=$(artifact serde_json)
 zyme=$(artifact wtn_zyme)
 selected=${2:-}
 set --
+if test "$level" = 1; then
+    cp "$here/live.rs" "$out/"
+    export HANDLE_CASES="$out/LiveHandles.lean"
+    set -- --cfg kernel
+fi
 rustc --edition 2024 -Dwarnings -Coverflow-checks=yes -L "dependency=$(dirname "$serde_json")" \
     --extern "serde_json=$serde_json" --extern "wtn_zyme=$zyme" "$@" "$out/runner.rs" -o "$out/runner"
 "$out/runner" "$selected" > "$out/report.json"
@@ -31,7 +36,7 @@ build() {
         lean "$toolchain" -DwarningAsError=true -R "$dir" -o "$out/$unit.olean" "$dir/$unit.lean" >&2
     done
 }
-set -- HandleStore HandleAge HandleProjection
+set -- HandleStore HandleAge HandleProjection HandleIdentity HandleChecks
 for unit in "$@"; do
     awk '/^theorem / {print $2}' "$here/$unit.lean" > "$out/names"
     jq -er --arg unit "$unit" '.kernel.theorems[$unit][]' "$out/scope.json" | cmp - "$out/names"
@@ -41,4 +46,5 @@ grep -o '``[a-zA-Z0-9_]*' "$here/HandleAudit.lean" | cut -c3- | cmp - "$out/all"
 build proof Machine Validation Wire Closure Budget
 build proof/induction/refine Review Progress Verified Window
 build "$here" "$@" HandleAudit
+lean "$toolchain" -j1 -DwarningAsError=true -R "$out" "$HANDLE_CASES" >&2
 jq -c --argjson count "$(awk 'END {print NR}' "$out/all")" '.kernel.theorems=$count' "$out/report.json"
