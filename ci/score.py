@@ -71,18 +71,30 @@ def verify(c, root):
     assert equivalence["events"] == 19 and equivalence["forms"][1] == 28
     assert len(equivalence["totals"]) >= 4
     assert all(x >= y for x, y in zip(equivalence["totals"], [41, 32, 82, 1253]))
-    scan = equivalence["offers"]
-    spec = json.loads(Path("ecosystem/equivalence/offers.json").read_bytes())
-    assert scan["cases"] == spec["expected"] and c(19, spec["job"])[1] == scan["program"]
-    metrics = scan["metrics"]
-    for metric, key in [(1, "ns"), (4, "rss")]:
-        a, b = map(median, metrics[key + "_samples"])
-        assert metrics[key] == [a, b, 1000, a >= b * 1000]
-        assess(15, metric, a, b)
-    assert metrics["adaptive"] == [105, 1, 100, True] and metrics["static"] == [1, 1, 100, False]
-    assess(15, 5, *metrics["adaptive"][:2], 100)
-    assess(16, 5, *metrics["static"][:2], 100)
-    files = [sha256(Path(root, f"{i}.json").read_bytes()).hexdigest() for i in [7,8,9,10,11,14,16]]
+    boundaries = read(root, 17)
+    assert boundaries["phases"] == 11
+    histories = boundaries["runs"]
+    assert [r[:4] for r in histories] == [[17,442,45,4], [45,1170,45,0], [1,26,45,0]]
+    fixtures = Path("ecosystem/equivalence")
+    final = json.loads((fixtures / "boundaries.json").read_bytes())["expected"]
+    assert all(r[-2:] == final for r in histories)
+    holdings = read(root, 18)
+    assert len(set(holdings["proof"])) == 3 and all(len(x) == 64 for x in holdings["proof"])
+    for work, scan, name, field, pages in [(15, equivalence["offers"], "offers", "cases", 105),
+                                             (17, holdings, "holdings", "samples", 110)]:
+        spec = json.loads((fixtures / (name + ".json")).read_bytes())
+        assert scan[field] == spec["expected"] and c(19, spec["job"])[1] == scan["program"]
+        metrics = scan["metrics"]
+        for metric, key, n in [(1, "ns", 5), (4, "rss", 3)]:
+            left, right = metrics[key + "_samples"]
+            assert len(left) == len(right) == n
+            a, b = median(left), median(right)
+            assert metrics[key] == [a, b, 1000, a >= b * 1000]
+            assess(work, metric, a, b)
+        assert metrics["adaptive"] == [pages, 1, 100, True] and metrics["static"] == [1, 1, 100, False]
+        assess(work, 5, *metrics["adaptive"][:2], 100)
+        assess(work + 1, 5, *metrics["static"][:2], 100)
+    files = [sha256(Path(root, f"{i}.json").read_bytes()).hexdigest() for i in [7, 8, 9, 10, 11, 14, 16, 17, 18]]
     return [5, all(r[5] for r in scores), files, scores, plans, raw["route"], pin]
 
 

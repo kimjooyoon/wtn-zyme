@@ -18,8 +18,9 @@ fn workflows_are_compiled() {
     assert_eq!(full[1][2][1], json!([]));
     assert_eq!(
         full[1][2][3],
-        json!([0, 1, 2, 18, 3, 10, 11, 12, 15, 19, 21, 16, 17, 13])
+        json!([0, 1, 2, 18, 3, 10, 11, 12, 15, 19, 21, 22, 16, 17, 13])
     );
+    assert_eq!(full[1][1][3], json!([0, 1, 8, 3, 9, 14, 20, 23, 13]));
     assert_eq!(full[3]["permissions"], json!({"contents":"read"}));
     assert_eq!(a.request(&json!([30, [128, 48], []])), Err((26, 0)));
     for steps in [

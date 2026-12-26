@@ -318,3 +318,43 @@ fn pinned_activation_is_atomic() {
         assert_eq!(a.request(&json!([38, id, [[2, 0, 0, 1]]])), Err((27, 1)));
     }
 }
+
+#[test]
+fn wider_pages_preserve_neighbors() {
+    let mut b = Book::<64, true>::default();
+    let mut oracle = Book::<64>::default();
+    let mut steps = vec![];
+    for who in [2, 3, 63, 64, 255, 65535] {
+        steps.extend([[2, who, 0, 65535], [3, who, 0, 11]]);
+    }
+    steps.extend([
+        [2, 2, 0, 1],
+        [4, 2, 0, 2],
+        [7, 3, 63, 43],
+        [3, 64, 0, 65525],
+    ]);
+    for id in [2, 64, 65535] {
+        for amount in [
+            1_000_000_000,
+            1_000_000_000,
+            1_000_000_000,
+            1_000_000_000,
+            295_000_000,
+        ] {
+            steps.push([2, id, 0, amount]);
+        }
+        steps.extend([[4, id, 0, 1_000_000_000], [3, id, 0, 7]]);
+    }
+    for e in steps {
+        assert_eq!(b.apply(e), oracle.apply(e));
+        for i in [0, 1, 2, 3, 4, 62, 63, 64, 65, 255, 65534, 65535] {
+            assert_eq!(b.balance(i), oracle.balance(i));
+        }
+    }
+    let mut small = Book::<64, true>::default();
+    let fixed = small.memory();
+    for i in 0..64 {
+        small.apply([2, i, 0, 65535]).unwrap();
+    }
+    assert!(small.memory() - fixed <= 288);
+}

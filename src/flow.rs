@@ -155,7 +155,13 @@ impl Flow {
             1 => self.evaluate::<8, false, _, _, _>(rows, emit, true, false, None),
             2 => self.evaluate::<64, false, _, _, _>(rows, emit, true, false, None),
             3 => self.evaluate::<256, false, _, _, _>(rows, emit, true, false, None),
-            4 if self.direct => self.credits(rows, emit),
+            4 if self.direct => self.scan(
+                rows,
+                emit,
+                0u64,
+                |t, e| Ok(Self::credit(t, e)),
+                std::mem::size_of_val,
+            ),
             4 => self.evaluate::<64, false, _, _, _>(rows, emit, true, true, None),
             5 => self.evaluate::<0, false, _, _, _>(rows, emit, true, false, None),
             6 => self.evaluate::<64, true, _, _, _>(rows, emit, true, false, None),
@@ -170,14 +176,20 @@ impl Flow {
         }
         [u64::from(ok), *total, *total, 0, 0, 0, 0, 1]
     }
-    fn credits<I, F, T: AsRef<[u64]>>(&self, rows: I, mut emit: F) -> R<Outcome>
+    fn scan<I, F, T: AsRef<[u64]>, S, const W: usize>(
+        &self,
+        rows: I,
+        mut emit: F,
+        mut state: S,
+        mut step: impl FnMut(&mut S, Event) -> R<[u64; W]>,
+        footprint: impl FnOnce(&S) -> usize,
+    ) -> R<Outcome>
     where
         I: IntoIterator<Item = R<T>>,
         F: FnMut(usize, Option<Event>, &[u64]) -> R<()>,
     {
         let mut consumed = 0;
-        let mut total = 0;
-        let mut last = [0; 8];
+        let mut last = [0; W];
         for (i, row) in rows.into_iter().enumerate() {
             if i >= MAX_EVENTS {
                 return Err((4, i));
@@ -186,7 +198,7 @@ impl Flow {
             if event[0] > 7 || self.mask & (1 << event[0]) == 0 {
                 return Err((26, i));
             }
-            last = Self::credit(&mut total, event);
+            last = step(&mut state, event)?;
             if self.view < 2 {
                 emit(i, Some(event), &last)?
             }
@@ -201,7 +213,7 @@ impl Flow {
             emitted: consumed,
             consumed,
             memory: 2 * std::mem::size_of_val(&last)
-                + std::mem::size_of_val(&total)
+                + footprint(&state)
                 + std::mem::size_of::<Outcome>(),
         })
     }
@@ -230,6 +242,14 @@ impl Flow {
         F: FnMut(usize, Option<Event>, &[u64]) -> R<()>,
     {
         let direct = fast && self.direct;
+        if direct && step.is_none() && !project {
+            let book = Book::<N, COMPACT>::default();
+            return if self.view % 2 == 1 {
+                self.scan(rows, emit, book, Book::apply_audit, Book::memory)
+            } else {
+                self.scan(rows, emit, book, Book::apply, Book::memory)
+            };
+        }
         let mut kernel = if direct {
             None
         } else {

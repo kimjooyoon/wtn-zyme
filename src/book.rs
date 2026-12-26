@@ -1,3 +1,4 @@
+mod balances;
 use crate::R;
 use serde_json::{Value, json};
 
@@ -133,6 +134,7 @@ pub struct Book<const N: usize = 64, const COMPACT: bool = false> {
     retired: Retired,
     accounts: Pages<Purse, N>,
     narrow: Pages<[u32; 2], N>,
+    packed: balances::Balances<N>,
     claims: Pages<Claim, N>,
     fees: Purse,
     withdrawn: u64,
@@ -147,6 +149,7 @@ impl<const N: usize, const COMPACT: bool> Default for Book<N, COMPACT> {
             retired: Retired::default(),
             accounts: Pages::empty(),
             narrow: Pages::empty(),
+            packed: balances::Balances::default(),
             claims: Pages::empty(),
             fees: [0, 0],
             withdrawn: 0,
@@ -178,6 +181,9 @@ impl<const N: usize, const COMPACT: bool> Book<N, COMPACT> {
     }
     pub fn balance(&self, who: u16) -> [u64; 2] {
         if COMPACT {
+            if N > 0 {
+                return self.packed.get(who as usize);
+            }
             let small = self.narrow.get(who as usize);
             if small != [u32::MAX; 2] {
                 return small.map(u64::from);
@@ -187,6 +193,9 @@ impl<const N: usize, const COMPACT: bool> Book<N, COMPACT> {
     }
     fn put_balance(&mut self, who: usize, p: Purse) {
         if COMPACT {
+            if N > 0 {
+                return self.packed.put(who, p);
+            }
             if p[0] < u32::MAX as u64 && p[1] < u32::MAX as u64 {
                 self.narrow.put(who, p.map(|x| x as u32));
                 return;
@@ -239,16 +248,25 @@ impl<const N: usize, const COMPACT: bool> Book<N, COMPACT> {
         std::mem::size_of::<Self>()
             + self.accounts.footprint()
             + self.narrow.footprint()
+            + self.packed.bytes()
             + self.claims.footprint()
             + 8 * self.retired.bits.capacity()
     }
     pub fn apply(&mut self, event: Event) -> R<Receipt> {
+        Ok(self.advance(event)?.map_or([0; 11], |d| d.receipt()))
+    }
+    pub(super) fn apply_audit(&mut self, event: Event) -> R<[u64; 8]> {
+        let ok = self.advance(event)?.is_some();
+        Ok(self.audit(u64::from(ok)))
+    }
+    #[inline(always)]
+    fn advance(&mut self, event: Event) -> R<Option<Delta>> {
         if self.cursor >= MAX_EVENTS {
             return Err((4, self.cursor));
         }
         self.cursor += 1;
         let Some(d) = self.prepare(event) else {
-            return Ok([0; 11]);
+            return Ok(None);
         };
         let [op, who, arg, _] = event;
         if op >= 2 {
@@ -263,7 +281,7 @@ impl<const N: usize, const COMPACT: bool> Book<N, COMPACT> {
             self.held = d.held;
             self.withdrawn = d.withdrawn;
         }
-        Ok(d.receipt())
+        Ok(Some(d))
     }
     pub fn accepts(&self, event: Event) -> bool {
         self.cursor < MAX_EVENTS && self.prepare(event).is_some()
