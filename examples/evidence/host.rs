@@ -170,11 +170,14 @@ pub fn observe(cmd: &mut Command, input: &[u8], rss: bool) -> (Vec<u8>, u64) {
         let out = run(cmd, input);
         return (out, start.elapsed().as_nanos().try_into().unwrap());
     }
+    let stage = Stage::new();
+    let meter = stage.0.join("rss");
     let mut timed = Command::new("/usr/bin/time");
+    timed.env("LC_ALL", "C").arg("-o").arg(&meter);
     #[cfg(target_os = "macos")]
     timed.arg("-l");
     #[cfg(target_os = "linux")]
-    timed.args(["-f", "%M"]);
+    timed.args(["-q", "-f", "rss %M"]);
     if let Some(cwd) = cmd.get_current_dir() {
         timed.current_dir(cwd);
     }
@@ -183,8 +186,8 @@ pub fn observe(cmd: &mut Command, input: &[u8], rss: bool) -> (Vec<u8>, u64) {
         .args(cmd.get_args())
         .envs(cmd.get_envs().map(|(k, v)| (k, v.unwrap())));
     let out = pipe(&mut timed, input);
-    let stats = String::from_utf8(out.stderr).unwrap();
-    assert!(out.status.success(), "{stats}");
+    assert!(out.status.success(), "{:?}", out.status);
+    let stats = fs::read_to_string(meter).unwrap();
     #[cfg(target_os = "macos")]
     let bytes = stats
         .lines()
@@ -196,7 +199,12 @@ pub fn observe(cmd: &mut Command, input: &[u8], rss: bool) -> (Vec<u8>, u64) {
         .parse::<u64>()
         .unwrap();
     #[cfg(target_os = "linux")]
-    let bytes = stats.trim().parse::<u64>().unwrap() * 1024;
+    let bytes = stats
+        .trim()
+        .strip_prefix("rss ")
+        .and_then(|s| s.parse::<u64>().ok())
+        .and_then(|n| n.checked_mul(1024))
+        .unwrap_or_else(|| panic!("rss {stats:?}"));
     assert!(bytes > 0);
     (out.stdout, bytes)
 }
