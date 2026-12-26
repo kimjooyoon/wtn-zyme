@@ -17,9 +17,10 @@ maybe() {
 }
 maybe "$out/21.json" "$p/cpu"
 maybe "$out/12.json" "$p/score"
+maybe "$out/24.json" "$p/daemon"
 maybe "$history/last.json" "$p/previous"
-jq -cs --arg run "$GITHUB_RUN_ID" --arg job "$GITHUB_JOB" --arg refs "${ZYME_REFS:-none}" --slurpfile cpu "$p/cpu" --slurpfile score "$p/score" '
-[1,$run,$job,$cpu[0],$refs,.,[($score[0][3]//[])[]|.[0:6]]]' "$out/22.jsonl" >"$p/now"
+jq -cs --arg run "$GITHUB_RUN_ID" --arg job "$GITHUB_JOB" --arg refs "${ZYME_REFS:-none}" --slurpfile cpu "$p/cpu" --slurpfile score "$p/score" --slurpfile daemon "$p/daemon" '
+[1,$run,$job,$cpu[0],$refs,.,[($score[0][3]//[])[]|.[0:6]],$daemon[0]]' "$out/22.jsonl" >"$p/now"
 jq -c --slurpfile old "$p/previous" '
 . as $n | $old[0] as $o |
 if ($o[0]==1 and $o[2]==$n[2] and ($n[3]|length)==7 and $o[3]==$n[3] and ($o[1]|type)=="string" and ($o[1]|test("^[0-9]+$")) and ($o[5]|type)=="array")

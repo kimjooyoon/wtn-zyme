@@ -1,4 +1,6 @@
 {
+ "daemon":{"file":"24.json","columns":["v","loads","median_ns[]","stats[]","samples_ns[][]"],"order":["cyclic","grouped"],"graphs":32,"loads_per_graph":32,"repeats":5,"proof":"proof/Daemon.lean","scope":["abstract_clock","valid_entry_assumption","exact_key_reuse","serialized_owner_transition"],"excludes":["OS_lock","rust_memory_model","compiler_refinement","production_IO"]},
+ "extended":{"workflow_dispatch":{"extended":true},"25":"proof/induction/bundle.sh 1","26":"ecosystem/equivalence/integration.sh"},
  "layout":{"file":"20.json","entry":["target/release/examples/layout"],"format":[1,"case[]"],"columns":["op","depth","rows","compile_ns","kernel_ns","warm_batch_ns","compile_peak_B","plan_live_B","kernel_peak_B","kernel_live_B","warm_increment_B","io_B","sha256_output_le"],"scope":["allocator_requested","relative_to_stage","kernel_excludes_plan_and_io","local_Zyme","excluded_from_WTN_target"]},
  "v":5,
  "cpu":{"build":["aarch64-apple-darwin","neon","-Ctarget-cpu=native"],"observed":"21.json","fields":["v","target","brand","os","rust","line_B","page_B"],"runner":"macos-15","block":[64,8,128],"test":"tests/batch.rs","proof":"proof/Layout.lean","native_binary":"rebuild_per_cpu"},

@@ -6,9 +6,9 @@
 [4,1,16,{"phases":[["fmt","cargo fmt --check"],["clippy","cargo clippy --all-targets --locked -- -D warnings"]]}],
 [5,5,32,{"phases":[["test","cargo test --locked"]]}],
 [6,13,64,{"phases":[["replay","python3 -B ci/check.py 1 >target/evidence/0.json"],["refine","python3 -B verification/refine.py <ci/3.json >target/evidence/5.json"],["refinement","jq -e '.[1]==1 and (.[2]|length)==2' target/evidence/5.json"],["cost.test","sh ci/test.sh"]]}],
-[7,77,128,{"phases":[["throughput","python3 -B ci/check.py 2 >target/evidence/1.json"],["replay.perf","python3 -B ci/check.py 3 target/evidence"],["layout","target/release/examples/layout >target/evidence/20.json"]]}],
+[7,77,128,{"phases":[["throughput","python3 -B ci/check.py 2 >target/evidence/1.json"],["replay.perf","python3 -B ci/check.py 3 target/evidence"],["layout","target/release/examples/layout >target/evidence/20.json"],["daemon","target/release/examples/daemon >target/evidence/24.json"]]}],
 [8,1,256,{"phases":[["arch","test $(uname -m) = arm64"],["lean.z3","brew install elan-init z3"],["lean.install","elan toolchain install leanprover/lean4:v4.34.1"]]}],
-[9,265,512,{"phases":[["proof.bounds","lean +leanprover/lean4:v4.34.1 -DwarningAsError=true verification/Bounds.lean"],["proof.compiler","sh proof/check.sh >target/evidence/2.json"]]}],
+[9,265,512,{"phases":[["proof.bounds","lean +leanprover/lean4:v4.34.1 -DwarningAsError=true verification/Bounds.lean"],["proof.compiler","sh proof/check.sh >target/evidence/2.json"],["proof.daemon","lean +leanprover/lean4:v4.34.1 -DwarningAsError=true proof/Daemon.lean"]]}],
 [10,1,1024,{"phases":[["sources","python3 -B ci/peers.py 0"],["wtn.release","python3 -B ci/peers.py 1"]]}],
 [11,1037,2048,{"phases":[["wtn.read","sh tests/wtn.sh \"$WTN\""],["wtn.write","sh tests/write.sh \"$WTN\""],["wtn.transfer","python3 -B tests/transfer.py \"$ZYME\" \"$WTN\""],["proof.events","python3 -B verification/ledger.py >target/evidence/3.jsonl"]]}],
 [12,1033,4096,{"phases":[["ecosystem","sh ecosystem/check.sh >target/evidence/4.json"]]}],
@@ -28,5 +28,7 @@
 [26,33554432,67108864,{"name":"ref.cache","uses":"actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9","with":{"path":"target/refs","key":"zyme-ref-v1-${{ steps.refs.outputs.key }}"}}],
 [27,67108864,134217728,{"name":"ref.validate","run":"sh ci/refs.sh check"}],
 [28,9,268435456,{"name":"cost","if":"always()","run":"sh ci/summary.sh"}],
-[29,33554432,536870912,{"name":"rust.cache","uses":"actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9","with":{"path":"bridge/target/release/build\nbridge/target/release/.fingerprint\nbridge/target/release/deps\nbridge/target/debug/build\nbridge/target/debug/.fingerprint\nbridge/target/debug/deps","key":"zyme-crates-v1-${{ steps.refs.outputs.key }}-${{ hashFiles('Cargo.lock','Cargo.toml','bridge/Cargo.*','ecosystem/equivalence/Cargo.*','perf/Cargo.*') }}"}}]
+[29,33554432,536870912,{"name":"rust.cache","uses":"actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9","with":{"path":"bridge/target/release/build\nbridge/target/release/.fingerprint\nbridge/target/release/deps\nbridge/target/debug/build\nbridge/target/debug/.fingerprint\nbridge/target/debug/deps","key":"zyme-crates-v1-${{ steps.refs.outputs.key }}-${{ hashFiles('Cargo.lock','Cargo.toml','bridge/Cargo.*','ecosystem/equivalence/Cargo.*','perf/Cargo.*') }}"}}],
+[30,8388608,1073741824,{"extended":true,"phases":[["proof.bundle","sh proof/induction/bundle.sh 1 >target/evidence/25.json"]]}],
+[31,2228224,2147483648,{"extended":true,"phases":[["ecosystem.deps","sh ci/integration.sh"],["ecosystem.bundle","sh ecosystem/equivalence/integration.sh >target/evidence/26.json"]]}]
 ]

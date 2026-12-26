@@ -76,7 +76,12 @@ pub(super) fn emit(src: &Value, params: &Value) -> R<Value> {
                         cmd
                     };
                     let key = id * 32 + j as u64;
-                    steps.push(json!({"name":tag,"env":{"ZYME_PHASE":cmd},"run":format!("sh ci/observe.sh {key} {tag}")}));
+                    let mut step = json!({"name":tag,"env":{"ZYME_PHASE":cmd},"run":format!("sh ci/observe.sh {key} {tag}")});
+                    if spec[3]["extended"] == true {
+                        step["if"] =
+                            json!("github.event_name == 'workflow_dispatch' && inputs.extended");
+                    }
+                    steps.push(step);
                 }
             } else {
                 steps.push(spec[3].clone());
@@ -100,9 +105,9 @@ pub(super) fn emit(src: &Value, params: &Value) -> R<Value> {
     }
     let workflow = json!({
         "name":"z5",
-        "on":{"push":{"branches":["main"]},"pull_request":{},"workflow_dispatch":{}},
+        "on":{"push":{"branches":["main"]},"pull_request":{},"workflow_dispatch":{"inputs":{"extended":{"type":"boolean","default":false,"description":"25+26"}}}},
         "permissions":{"contents":"read"},
-        "concurrency":{"group":"z5-${{ github.workflow }}-${{ github.ref }}","cancel-in-progress":true},
+        "concurrency":{"group":"z5-${{ github.workflow }}-${{ github.ref }}-${{ inputs.extended && 'extended' || 'regular' }}","cancel-in-progress":true},
         "env":{"ZYME":"target/release/wtn-zyme","WTN":"../wtn/target/release/wtn","CARGO_TERM_COLOR":"never","RUSTFLAGS":"-Ctarget-cpu=native","HOMEBREW_NO_INSTALL_CLEANUP":"1","CARGO_PROFILE_DEV_DEBUG":"0","CARGO_PROFILE_TEST_DEBUG":"0","CARGO_INCREMENTAL":"0"},
         "jobs":jobs
     });

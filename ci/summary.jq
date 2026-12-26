@@ -5,7 +5,7 @@ def signed: if .>0 then "+\(.)" else tostring end;
 def delta($v;$m): if $v==null then "–" elif $m==0 then ($v[0]-$v[2])|signed else ($v[1]-$v[3])|mib|signed end;
 def work($i): $schema[0].work[$i];
 def worst($rows;$field): $rows|max_by(.[$field])|.[1];
-.[0] as [$v,$run,$job,$host,$cache,$rows,$scores] |
+.[0] as [$v,$run,$job,$host,$cache,$rows,$scores,$daemon] |
 .[1] as [$old,$oc,$previous,$prior] |
 .[2] as $cost |
 ($cost[1]//[]|map({key:(.[0]|tostring),value:.[3]})|from_entries) as $diff |
@@ -23,6 +23,16 @@ def peak($i;$fallback): if ($cost[0]==55) then high($i) else worst($rows;$fallba
 ($rows | sort_by(-.[3],.[0])[] | $diff[(.[0]|tostring)] as $d | "|\(.[1])|\(.[3])|\(delta($d;0))|\(.[4]|mib)|\(delta($d;1))|\(.[2])|"),
 "",
 "`time -lp` · 10 ms · process high-water mark · commands only · 22.jsonl / 23.json",
+(if $daemon[0]==1 then
+ "",
+ "### Zyme · build cache",
+ "",
+ "|loads|order|median ms|hits|builds|evictions|",
+ "|--:|:--|--:|--:|--:|--:|",
+ ([0,1][] as $i | "|\($daemon[1])|\(["cyclic","grouped"][$i])|\($daemon[2][$i]|ms)|\($daemon[3][$i][4])|\($daemon[3][$i][5])|\($daemon[3][$i][9])|"),
+ "",
+ "32 graphs × 32 loads · 5 samples · same multiset · idle TTL \($daemon[3][1][0]) s · 24.json"
+else empty end),
 (if ($scores|length)>0 then
  "",
  "### WTN → Zyme · \([$scores[]|select(.[5])]|length)/\($scores|length) targets",

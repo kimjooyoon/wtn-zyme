@@ -19,17 +19,41 @@ fn workflows_are_compiled() {
     assert_eq!(
         full[1][2][3],
         json!([
-            0, 1, 24, 25, 26, 27, 29, 2, 18, 3, 10, 11, 12, 15, 19, 21, 22, 16, 17, 28, 13
+            0, 1, 24, 25, 26, 27, 29, 2, 18, 3, 10, 11, 12, 15, 19, 21, 22, 16, 17, 31, 28, 13
         ])
     );
     assert_eq!(
         full[1][1][3],
-        json!([0, 1, 24, 8, 3, 9, 14, 20, 23, 28, 13])
+        json!([0, 1, 24, 8, 3, 9, 14, 20, 23, 30, 28, 13])
     );
     for job in full[3]["jobs"].as_object().unwrap().values() {
         assert_eq!(job["runs-on"], "macos-15");
     }
     assert_eq!(full[3]["env"]["RUSTFLAGS"], "-Ctarget-cpu=native");
+    let extra = full[3]["jobs"]
+        .as_object()
+        .unwrap()
+        .values()
+        .flat_map(|job| job["steps"].as_array().unwrap())
+        .filter(|step| {
+            step["if"]
+                .as_str()
+                .is_some_and(|v| v.contains("inputs.extended"))
+        })
+        .map(|s| s["name"].clone())
+        .collect::<Vec<_>>();
+    assert_eq!(
+        extra,
+        vec![
+            json!("proof.bundle"),
+            json!("ecosystem.deps"),
+            json!("ecosystem.bundle")
+        ]
+    );
+    assert_eq!(
+        full[3]["on"]["workflow_dispatch"]["inputs"]["extended"]["default"],
+        false
+    );
     assert_eq!(full[3]["permissions"], json!({"contents":"read"}));
     assert_eq!(a.request(&json!([30, [128, 48], []])), Err((26, 0)));
     for steps in [
