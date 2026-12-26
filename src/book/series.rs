@@ -1,8 +1,72 @@
 use super::{Event, MAX_EVENTS, R, Value, event, json, post::valid};
+use crate::agent::Reply;
+use serde::{Deserialize, Serialize, de::SeqAccess};
 
 const START: usize = 16;
 const PERIOD: usize = 64;
 const LIMITS: [u64; 4] = [7, 65535, 65535, 1_000_000_000];
+
+#[derive(Clone, Copy)]
+pub(crate) struct Word(u64);
+
+impl Word {
+    fn encode(e @ [op, who, arg, n]: Event) -> Option<Self> {
+        if !valid(e) {
+            return None;
+        }
+        let (kind, lo) = if op <= 4 { (0, op) } else { (op - 4, arg) };
+        let code = Self((n << 34) | (kind << 32) | (who << 16) | lo);
+        (code.decode() == e).then_some(code)
+    }
+    fn decode(self) -> Event {
+        let kind = self.0 >> 32 & 3;
+        let lo = self.0 & 65535;
+        let (op, arg) = if kind == 0 { (lo, 0) } else { (kind + 4, lo) };
+        [op, self.0 >> 16 & 65535, arg, self.0 >> 34]
+    }
+}
+impl Serialize for Word {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        self.decode().serialize(s)
+    }
+}
+struct Words(Vec<Word>);
+impl<'de> Deserialize<'de> for Words {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        struct Events;
+        impl<'de> serde::de::Visitor<'de> for Events {
+            type Value = Words;
+            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+                f.write_str("events")
+            }
+            fn visit_seq<M: SeqAccess<'de>>(self, mut seq: M) -> Result<Words, M::Error> {
+                let mut rows = Vec::new();
+                while let Some(e) = seq.next_element::<Event>()? {
+                    if rows.len() >= MAX_EVENTS {
+                        return Err(serde::de::Error::custom("limit"));
+                    }
+                    rows.push(Word::encode(e).ok_or_else(|| serde::de::Error::custom("event"))?);
+                }
+                Ok(Words(rows))
+            }
+        }
+        d.deserialize_seq(Events)
+    }
+}
+
+pub(crate) fn wire(input: &[u8]) -> Option<Reply> {
+    if !input.starts_with(b"[64,3,[") {
+        return None;
+    }
+    let (64, 3, Words(rows)) = serde_json::from_slice::<(u8, u8, Words)>(input).ok()? else {
+        return None;
+    };
+    let (bytes, program) = fit(&rows, |row, _| Ok(row.decode())).ok()?;
+    Some(match program {
+        Some(value) => Reply::Json(value),
+        None => Reply::WriteRows(bytes, rows),
+    })
+}
 
 #[derive(Clone, Copy, Default)]
 struct Lane {
@@ -153,11 +217,16 @@ impl Delta {
     }
 }
 
-fn infer(rows: &[Value], width: usize, budget: &mut usize) -> Option<Value> {
+fn infer<T>(
+    rows: &[T],
+    width: usize,
+    budget: &mut usize,
+    read: impl Fn(&T, usize) -> R<Event>,
+) -> Option<Value> {
     let mut lanes = Vec::with_capacity(width);
     for (i, row) in rows.iter().enumerate() {
         *budget = budget.checked_sub(1)?;
-        let values = event(row, i).ok()?;
+        let values = read(row, i).ok()?;
         if i < width {
             lanes.push(values.map(|x| Delta {
                 first: x,
@@ -191,13 +260,27 @@ fn infer(rows: &[Value], width: usize, budget: &mut usize) -> Option<Value> {
 
 pub(crate) fn plan(raw: &Value) -> R<Value> {
     let rows = raw.as_array().ok_or((27, 2))?;
+    let (bytes, program) = fit(rows, event)?;
+    Ok(program.unwrap_or_else(|| {
+        Value::Array(vec![
+            json!(64),
+            json!([rows.len(), 0, 0, bytes, bytes]),
+            raw.clone(),
+        ])
+    }))
+}
+
+fn fit<T: Serialize>(
+    rows: &[T],
+    read: impl Fn(&T, usize) -> R<Event> + Copy,
+) -> R<(usize, Option<Value>)> {
     let n = rows.len();
     if !(1..=MAX_EVENTS).contains(&n) {
         return Err((4, 2));
     }
     let mut bytes = 1;
     for (i, row) in rows.iter().enumerate() {
-        let e = event(row, i)?;
+        let e = read(row, i)?;
         if !valid(e) {
             return Err((27, i));
         }
@@ -213,7 +296,7 @@ pub(crate) fn plan(raw: &Value) -> R<Value> {
             if budget == 0 {
                 break 'search;
             }
-            let Some(cycle) = infer(&rows[offset..], width, &mut budget) else {
+            let Some(cycle) = infer(&rows[offset..], width, &mut budget, read) else {
                 continue;
             };
             let program = json!([3, n, &rows[..offset], cycle]);
@@ -229,16 +312,15 @@ pub(crate) fn plan(raw: &Value) -> R<Value> {
         Series::parse(p.as_array().ok_or((31, 0))?)?
             .ok_or((31, 0))?
             .emit(|i, e| {
-                if e == event(&rows[i], i)? {
+                if e == read(&rows[i], i)? {
                     Ok(())
                 } else {
                     Err((31, i))
                 }
             })?;
     }
-    Ok(Value::Array(vec![
-        json!(64),
-        json!([n, start, period, bytes, cost]),
-        program.unwrap_or_else(|| raw.clone()),
-    ]))
+    Ok((
+        bytes,
+        program.map(|p| Value::Array(vec![json!(64), json!([n, start, period, bytes, cost]), p])),
+    ))
 }

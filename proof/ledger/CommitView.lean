@@ -172,6 +172,38 @@ theorem field_bound (f : Field) (i : Nat)
   unfold cap limit at *
   omega
 
+def wordDomain (e : Event) : Prop :=
+  2 ≤ e.op ∧ e.op ≤ 7 ∧ e.who < limit ∧ e.arg < limit ∧ e.n ≤ cap ∧
+    (e.op ≤ 4 → e.arg = 0)
+
+def toWord (e : Event) : Nat :=
+  let kind := if e.op ≤ 4 then 0 else e.op - 4
+  let lo := if e.op ≤ 4 then e.op else e.arg
+  (e.n * 4 + kind) * 4294967296 + e.who * 65536 + lo
+
+def fromWord (x : Nat) : Event :=
+  let kind := x / 4294967296 % 4
+  let lo := x % 65536
+  ⟨if kind = 0 then lo else kind + 4, x / 65536 % 65536,
+    if kind = 0 then 0 else lo, x / 17179869184⟩
+
+theorem word_bound (e : Event) (h : wordDomain e) : toWord e < 2^64 := by
+  unfold wordDomain cap limit at h
+  simp only [toWord]
+  split <;> omega
+
+theorem word_exact (e : Event) (h : wordDomain e) : fromWord (toWord e) = e := by
+  rcases e with ⟨op, who, arg, n⟩
+  simp only [wordDomain, cap, limit] at h
+  simp only [fromWord, toWord, Event.mk.injEq]
+  by_cases lo : op ≤ 4 <;> simp only [lo, ite_true, ite_false] <;> split <;> omega
+
+theorem words_exact (h : ∀ e ∈ es, wordDomain e) : (es.map toWord).map fromWord = es := by
+  calc
+    _ = es.map (fromWord ∘ toWord) := List.map_map
+    _ = es.map id := List.map_congr_left fun e he => word_exact e (h e he)
+    _ = es := List.map_id _
+
 structure Slot where
   op : Nat
   who : Field

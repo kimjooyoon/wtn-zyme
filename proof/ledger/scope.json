@@ -121,7 +121,10 @@
         "CommitView.field_bound",
         "CommitView.checked_fold",
         "CommitView.checked_writes",
-        "CommitView.checked_commit"
+        "CommitView.checked_commit",
+        "CommitView.word_bound",
+        "CommitView.word_exact",
+        "CommitView.words_exact"
       ],
       "series":{
         "admission":"all_emitted_events_equal_in_order",
@@ -130,7 +133,16 @@
         "excludes":["discovery_completeness","hash","runtime_refinement"],
         "fold":"arbitrary_left_fold",
         "model":"Writes.check",
-        "op":[64,3]
+        "op":[64,3],
+        "word":{
+          "bits":[30,2,16,16],
+          "fallback":"value",
+          "guard":"valid_and_unpack_pack_eq_event",
+          "kind":"0_if_op_le_4_else_op_minus_4",
+          "node":590,
+          "order":["amount","kind","who","op_if_kind_0_else_arg"],
+          "scope":"jsonl.fit"
+        }
       }
     },
     "compact":{

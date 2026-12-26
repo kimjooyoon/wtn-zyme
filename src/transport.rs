@@ -80,7 +80,21 @@ pub fn serve(
     let mut buf = Vec::new();
     while !input.fill_buf().map_err(ioerr)?.is_empty() {
         buf.clear();
-        let frame = if binary {
+        if !binary {
+            let n = (&mut input)
+                .take(MAX as u64)
+                .read_until(b'\n', &mut buf)
+                .map_err(ioerr)?;
+            if n == MAX {
+                return Err((4, n));
+            }
+            let reply = agent.respond_json(&buf);
+            serde_json::to_writer(&mut out, &reply).map_err(|_| (11, 0))?;
+            out.write_all(b"\n").map_err(ioerr)?;
+            out.flush().map_err(ioerr)?;
+            continue;
+        }
+        let frame = {
             let mut len = [0; 4];
             input.read_exact(&mut len).map_err(|_| (9, 0))?;
             let n = u32::from_le_bytes(len) as usize;
@@ -126,26 +140,12 @@ pub fn serve(
             } else {
                 decode(&buf)
             }
-        } else {
-            let n = (&mut input)
-                .take(MAX as u64)
-                .read_until(b'\n', &mut buf)
-                .map_err(ioerr)?;
-            if n == MAX {
-                return Err((4, n));
-            }
-            serde_json::from_slice(&buf).map_err(|_| (13, 0))
         };
         let reply = agent.respond(frame);
-        if binary {
-            let bytes = rmp_serde::to_vec(&reply).map_err(|_| (13, 0))?;
-            out.write_all(&(bytes.len() as u32).to_le_bytes())
-                .map_err(ioerr)?;
-            out.write_all(&bytes).map_err(ioerr)?;
-        } else {
-            serde_json::to_writer(&mut out, &reply).map_err(|_| (11, 0))?;
-            out.write_all(b"\n").map_err(ioerr)?;
-        }
+        let bytes = rmp_serde::to_vec(&reply).map_err(|_| (13, 0))?;
+        out.write_all(&(bytes.len() as u32).to_le_bytes())
+            .map_err(ioerr)?;
+        out.write_all(&bytes).map_err(ioerr)?;
         out.flush().map_err(ioerr)?;
     }
     Ok(())

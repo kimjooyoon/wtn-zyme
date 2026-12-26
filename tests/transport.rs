@@ -6,6 +6,68 @@ use std::{
 };
 use wtn_zyme::{compile, frontier};
 
+#[test]
+fn direct_write_plans_match_the_value_path_including_faults_and_literal_rows() {
+    let mut typed = wtn_zyme::Agent::open(None).unwrap();
+    let mut generic = wtn_zyme::Agent::open(None).unwrap();
+    let mut check = |wire: &[u8]| {
+        let old = generic.respond(serde_json::from_slice(wire).map_err(|_| (13, 0)));
+        let actual = typed.respond_json(wire);
+        assert_eq!(
+            serde_json::to_vec(&old).unwrap(),
+            serde_json::to_vec(&actual).unwrap()
+        );
+    };
+    let mut rows = Vec::new();
+    for i in 0..=65536u64 {
+        let who = (65535 + i) % 65536;
+        let other = (who + 1) % 65536;
+        rows.push(match i % 6 {
+            0 => [2, who, 0, 1],
+            1 => [3, who, 0, 1_000_000_000],
+            2 => [4, who, 0, 1_000_000_000 - i],
+            3 => [5, who, 65535, 2],
+            4 => [6, who, other, 0],
+            _ => [7, who, other, 1_000_000_000],
+        });
+        if matches!(i, 0 | 5 | 17 | 66 | 511 | 65535 | 65536) {
+            check(&serde_json::to_vec(&(64, 3, &rows)).unwrap());
+        }
+    }
+    rows.truncate(257);
+    for (i, row) in rows.iter_mut().enumerate() {
+        row[1] = (i * i % 65536) as u64;
+    }
+    check(&serde_json::to_vec(&(64, 3, &rows)).unwrap());
+    for bad in [
+        [1, 0, 0, 0],
+        [2, 0, 1, 1],
+        [5, 0, 65536, 2],
+        [6, 0, 0, 1],
+        [7, 9, 9, 2],
+        [4, 0, 0, 1_000_000_001],
+        [u64::MAX, 0, 0, 0],
+    ] {
+        *rows.last_mut().unwrap() = bad;
+        check(&serde_json::to_vec(&(64, 3, &rows)).unwrap());
+    }
+    for text in [
+        "[64,3,[]]",
+        "[64,3,[[2,1,0,2.0]]]",
+        "[64,3,[[2,-0,0,2]]]",
+        "[64,3,[[2,1,0,2]]]0",
+        "[64,3,[[2,1,0,2]],[]]",
+        "[64,3,[[2,1,0,2]]",
+        "[64,3,[[2,1,0,2,3]]]",
+        "[64,3,[[]]]",
+        "[64,3,[[2,1,0,2]]]\r\n",
+        " [64,3,[[2,1,0,2]]]\n",
+        "[]",
+    ] {
+        check(text.as_bytes())
+    }
+}
+
 struct Peer(Child);
 impl Peer {
     fn start() -> Self {

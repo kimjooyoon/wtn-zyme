@@ -259,8 +259,11 @@ impl Graph {
                 "check":568,"next":533,"dispatch":false}),
             Wire(64) if n.key=="plan_writes"=>json!({"in":[64,3,"events"],"task":"plan_writes",
                 "out":[64,["count","prefix","period","plain_B","selected_B"],"events|program"],
-                "program":582,"next":[578,533,65],
+                "program":582,"word":590,"next":[578,533,65],
                 "cost":579,"dispatch":false}),
+            Rule if n.key=="write_word"=>json!({
+                "in":"jsonl:[64,3,[","bits":["amount:30","kind:2","who:16","arg_or_op:16"],
+                "scope":"fit","proof":"CommitView.words_exact","fallback":"value","cost":579,"dispatch":false}),
             Rule if n.key=="write_program"=>json!({
                 "in":[3,"n<=65536","prefix[0..16]","[op,x,y,z][1..64]"],
                 "j":"i-prefix.len","p":"cycle.len","lane":"j%p","field":"u64|[b,d,m?]",

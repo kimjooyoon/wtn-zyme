@@ -12,6 +12,7 @@ use std::{
 pub(super) enum Reply {
     Json(Value),
     Events(Vec<u8>, Vec<[usize; 3]>),
+    WriteRows(usize, Vec<crate::book::series::Word>),
     Window(usize, Vec<u8>),
 }
 
@@ -20,6 +21,9 @@ impl serde::Serialize for Reply {
         match self {
             Self::Json(value) => value.serialize(serializer),
             Self::Events(bytes, offsets) => (46u8, bytes, offsets).serialize(serializer),
+            Self::WriteRows(bytes, rows) => {
+                (64u8, (rows.len(), 0, 0, bytes, bytes), rows).serialize(serializer)
+            }
             Self::Window(offset, bytes) => (58u8, offset, bytes).serialize(serializer),
         }
     }
@@ -169,6 +173,13 @@ impl Agent {
         }
     }
     pub fn respond(&mut self, frame: R<Value>) -> impl serde::Serialize + use<> {
+        self.response(frame)
+    }
+    pub fn respond_json(&mut self, bytes: &[u8]) -> impl serde::Serialize + use<> {
+        crate::book::series::wire(bytes)
+            .unwrap_or_else(|| self.response(serde_json::from_slice(bytes).map_err(|_| (13, 0))))
+    }
+    fn response(&mut self, frame: R<Value>) -> Reply {
         frame
             .and_then(|f| self.dispatch(&f))
             .unwrap_or_else(|(e, i)| Reply::Json(json!([-1, e, i])))
