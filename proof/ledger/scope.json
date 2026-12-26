@@ -770,7 +770,31 @@
       "oracle":"proof/ledger/ReuseCheck.lean",
       "order":["max_margin","min_bytes","min_mask_lsb0"],
       "peer":"ci/peers.json#/0",
-      "proofs":["choices","trans","lift","optimal","budget","threshold","tie","word_bounds","bounded"]
+      "proofs":["choices","trans","lift","optimal","budget","threshold","tie","word_bounds","bounded"],
+      "read":{
+        "actions":[627],
+        "evidence":"63.json#/probe",
+        "excludes":["rust_refinement","authenticity","other_revisions","commit","payment"],
+        "file":"proof/ledger/ReuseRead.lean",
+        "floor":[
+          "min",
+          ["+",1,"unit_cost"],
+          1000000000
+        ],
+        "max_pages":16,
+        "module":"Book.Reuse.Read",
+        "oracle":"proof/ledger/ReuseCheck.lean",
+        "proofs":["missing","filtered","found","projected","selection"],
+        "requires":[
+          "one_fixed_revision",
+          "trusted_match_paid_page_chain",
+          "unique_ids",
+          "same_actor_and_source",
+          "complete_cursor_or_allowed_covered"
+        ],
+        "route":[632,"perf/probe.json"],
+        "scan_per_page":256
+      }
     },
     "rss":{
       "assumes":"resident>=page",

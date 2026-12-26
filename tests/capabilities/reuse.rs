@@ -194,3 +194,5 @@ fn review_rejects_mismatched_replies_and_never_relays_a_ticket() {
 
 #[path = "reuse/index.rs"]
 mod index;
+#[path = "reuse/probe.rs"]
+mod probe;

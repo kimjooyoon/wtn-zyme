@@ -145,27 +145,29 @@ fn changes(old: &Value, new: &Value, expected: &Value) -> R<Value> {
 
 include!("ops/custody.rs");
 pub(super) mod reuse;
-pub(super) fn run(frame: Value) -> R<Value> {
-    let args = array(&frame, 0)?;
+pub(super) fn run(frame: &[&Value]) -> R<Value> {
+    let (&op, args) = frame.split_first().ok_or((26, 0))?;
+    let owned = |v: &[&Value]| v.iter().map(|x| (*x).clone()).collect::<Vec<_>>();
+    let dispatch = || Agent::open(None)?.request(&Value::Array(owned(frame)));
     match args {
-        [op, scope, ids, terms, pages] if op == "fit_reuse" => {
+        [scope, ids, terms, pages] if op == "fit_reuse" => {
             reuse::fit(scope, ids, terms, pages).map(reuse::compact)
         }
-        [op, scope, ids, terms, pages, preview] if op == "check_reuse" => {
+        [scope, ids, terms, pages, preview] if op == "check_reuse" => {
             reuse::review(&reuse::fit(scope, ids, terms, pages)?, preview)
         }
-        [op, x, y] if op == "same" => {
+        [x, y] if op == "same" => {
             if x == y {
                 Ok(json!(true))
             } else {
                 Err((31, 0))
             }
         }
-        [op, x] if op == "digest" => Ok(json!(hash(x))),
-        [op, observed, bytes] if op == "trial_live" => {
+        [x] if op == "digest" => Ok(json!(hash(x))),
+        [observed, bytes] if op == "trial_live" => {
             let n = number(bytes)?;
             let [limit, ceiling] = Agent::TRIAL_FRAME_BYTES;
-            let status = if n == 0 || observed != &json!(Agent::trial_frames()) {
+            let status = if n == 0 || *observed != &json!(Agent::trial_frames()) {
                 "unknown"
             } else if n <= limit {
                 "fits"
@@ -176,9 +178,9 @@ pub(super) fn run(frame: Value) -> R<Value> {
             };
             Ok(json!({"status":status,"hold":status!="fits","dispatch":false,"retry":false}))
         }
-        [op, candidate] if op == "install" => {
+        [candidate] if op == "install" => {
             let trusted = super::install()?;
-            if candidate != trusted {
+            if *candidate != trusted {
                 return Err((31, 0));
             }
             Ok(
@@ -186,34 +188,30 @@ pub(super) fn run(frame: Value) -> R<Value> {
                 "tool":"zyme_trial","dispatch":false,"publish":false}),
             )
         }
-        [op, bound, saved, observed] if op == "transfer" => recover_reward(bound, saved, observed),
-        [op, bound, files, reply] if op == "custody" => recover_intake(bound, files, reply),
-        [op, rest @ ..] if op == "checkpoint" => recovery(None, rest),
-        [op, ticket, approval, opening]
-            if op == "resume" && ticket[0] == "read" && ticket[1] == 1 =>
-        {
+        [bound, saved, observed] if op == "transfer" => recover_reward(bound, saved, observed),
+        [bound, files, reply] if op == "custody" => recover_intake(bound, files, reply),
+        rest if op == "checkpoint" => recovery(None, &owned(rest)),
+        [ticket, approval, opening] if op == "resume" && ticket[0] == "read" && ticket[1] == 1 => {
             recovery(
                 Some(ticket),
-                &[ticket[2].clone(), approval.clone(), opening.clone()],
+                &[ticket[2].clone(), (*approval).clone(), (*opening).clone()],
             )
         }
-        [op, a, b] if op == "diff" => Ok(Value::Array(crate::author::diff(a, b)?)),
-        [op, a, b, c] if op == "changes" => changes(a, b, c),
-        [op, job, mode, sample] if op == "selector" => selector(job, mode, sample),
-        [op, rest @ ..] if op == 62 && !rest.is_empty() => crate::checks::run(rest),
-        [op, command] if op == "emit" && command[0] == 30 && command[2] == json!([]) => {
+        [a, b] if op == "diff" => Ok(Value::Array(crate::author::diff(a, b)?)),
+        [a, b, c] if op == "changes" => changes(a, b, c),
+        [job, mode, sample] if op == "selector" => selector(job, mode, sample),
+        rest if op == 62 && !rest.is_empty() => crate::checks::run(&owned(rest)),
+        [command] if op == "emit" && command[0] == 30 && command[2] == json!([]) => {
             let mut a = Agent::open(None)?;
             let mode = command.get(3).cloned().unwrap_or(json!(1));
-            if *command != a.request(&json!([30, mode]))? {
+            if **command != a.request(&json!([30, mode]))? {
                 return Err((31, 0));
             }
             a.request(command)
         }
-        [op, _] if op == 19 || op == 30 => Agent::open(None)?.request(&frame),
-        [op, ..] if op.as_u64().is_some_and(|n| matches!(n, 64..=68 | 70)) => {
-            Agent::open(None)?.request(&frame)
-        }
-        [op, _, _] if op == 55 || op == 57 => Agent::open(None)?.request(&frame),
+        [_] if op == 19 || op == 30 => dispatch(),
+        [..] if op.as_u64().is_some_and(|n| matches!(n, 64..=68 | 70)) => dispatch(),
+        [_, _] if op == 55 || op == 57 => dispatch(),
         _ => Err((26, 0)),
     }
 }

@@ -219,6 +219,9 @@ impl Snapshot {
 
 impl Context {
     pub(in crate::agent::context) fn reuse(&self, q: &Value, id: u32, args: &[Value]) -> R<Answer> {
+        if matches!(args.first().and_then(Value::as_u64), Some(5 | 6)) {
+            return self.probe(q, id, args);
+        }
         let mut pending = Pending {
             count: 1,
             ..Pending::default()

@@ -46,12 +46,15 @@ impl Channel {
         }
     }
     fn call(&mut self, request: &Value) -> Value {
+        self.measured(request).0
+    }
+    fn measured(&mut self, request: &Value) -> (Value, usize) {
         let mut frame = serde_json::to_vec(request).unwrap();
         frame.push(b'\n');
         self.input.write_all(&frame).unwrap();
         let mut row = String::new();
         assert_ne!(self.output.read_line(&mut row).unwrap(), 0);
-        serde_json::from_str(&row).unwrap()
+        (serde_json::from_str(&row).unwrap(), frame.len() + row.len())
     }
     fn finish(mut self) {
         drop(self.input);
@@ -99,6 +102,7 @@ fn main() {
         "97" => judge::run(&mut c, &args[1]),
         "34" => pattern::run(&mut c),
         "610" => reuse::run(&mut c),
+        "627" => reuse::probe::run(&mut c),
         "5" => {
             let mut request = vec![json!(37)];
             request.extend_from_slice(file("ci/3.json").as_array().unwrap());

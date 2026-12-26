@@ -49,9 +49,10 @@ impl Context {
         if required.next().is_some() {
             return Err((36, args.len()));
         }
+        let mut inputs=Vec::with_capacity(args.len());
+        let mut results=Vec::with_capacity(nodes.len());
+        let mut scratch=Vec::new();
         let mut b = Build {
-            inputs: Vec::new(),
-            results: Vec::new(),
             used_inputs: BTreeSet::new(),
             used_nodes: BTreeSet::new(),
             budget: 1 << 20,
@@ -78,19 +79,14 @@ impl Context {
                 v
             };
             b.pending.edges.push(json!(["arg", slot, hash(value)]));
-            b.inputs.push(value);
+            inputs.push(value);
         }
         for (index, expr) in nodes.iter().enumerate() {
             let (op, fields) = array(expr, index)?.split_first().ok_or((27, index))?;
             if fields.len() > 12 || !(op.is_u64() || op.as_str().is_some_and(|s| s.len() <= 16)) {
                 return Err((27, index));
             }
-            let mut frame = vec![op.clone()];
-            for (port, arg) in fields.iter().enumerate() {
-                frame.push(b.resolve(arg, index, port, false)?)
-            }
-            let frame = Value::Array(frame);
-            let key = hash(&frame);
+            let (frame,key)=b.bind(Ports{inputs:&inputs,results:&results},op,fields,&mut scratch)?;
             let hit = b
                 .pending
                 .novel
@@ -107,11 +103,12 @@ impl Context {
                     .push(json!(["reuse", index, memo.owner, memo.node]));
                 (memo.value.clone(), memo.digest.clone())
             } else {
-                let value = Arc::new(ops::run(frame).map_err(|(c, _)| (c, index))?);
-                let encoded = serde_json::to_vec(&*value).unwrap();
-                let bytes = encoded.len();
+                let value = Arc::new(ops::run(&frame).map_err(|(c, _)| (c, index))?);
+                scratch.clear();
+                serde_json::to_writer(&mut scratch,&*value).unwrap();
+                let bytes = scratch.len();
                 b.budget = b.budget.checked_sub(bytes).ok_or((4, index))?;
-                let digest = hex::encode(Sha256::digest(encoded));
+                let digest = hex::encode(Sha256::digest(&scratch));
                 b.pending.novel.push(Memo {
                     key: key.clone(),
                     value: value.clone(),
@@ -126,20 +123,21 @@ impl Context {
             b.pending
                 .edges
                 .push(json!(["step", index, op, key, digest]));
-            b.results.push(value);
+            results.push(value);
         }
+        let ports=Ports{inputs:&inputs,results:&results};
         let mut rows = Vec::new();
         for (slot, root) in roots.iter().enumerate() {
             if let Some([tag, arg]) = root.as_array().map(Vec::as_slice)
                 && tag == "spread"
             {
-                let values = b.resolve(arg, nodes.len(), slot, true)?;
+                let values = b.output(ports,arg,slot)?;
                 let Value::Array(values) = values else {
                     return Err((27, slot));
                 };
                 rows.extend(values);
             } else {
-                rows.push(b.resolve(root, nodes.len(), slot, true)?);
+                rows.push(b.output(ports,root,slot)?);
             }
         }
         if b.used_nodes.len() != nodes.len() || b.used_inputs.len() != args.len() {

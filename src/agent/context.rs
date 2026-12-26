@@ -37,6 +37,7 @@ struct Program {
 }
 
 enum Retained {
+    Probe(Box<tasks::Probe>),
     Reuse(Box<tasks::Snapshot>),
     Task(Box<Value>),
     Program(Box<Program>),

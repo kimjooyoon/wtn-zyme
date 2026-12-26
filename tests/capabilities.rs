@@ -308,6 +308,8 @@ include!("capabilities/wire.rs");
 include!("capabilities/program.rs");
 include!("capabilities/trial.rs");
 include!("capabilities/recovery.rs");
+#[path = "capabilities/bind.rs"]
+mod bind;
 #[path = "capabilities/program_scope.rs"]
 mod program_scope;
 #[path = "capabilities/reuse.rs"]

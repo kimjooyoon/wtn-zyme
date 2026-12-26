@@ -95,10 +95,28 @@ if [ "${2-}" = reuse ]; then
         : >"$d/decision"
         : >"$d/profile"
     fi
+    if git --no-replace-objects cat-file -e "$rev:perf/probe.json" 2>/dev/null; then
+        git --no-replace-objects show "$rev:perf/probe.json" >"$d/projection"
+        cmp -s "$d/projection" perf/probe.json
+        jq -ce '.probe.raw | [62,12,.]' "$d/63.json" >"$d/req2"
+        "${ZYME:-target/release/wtn-zyme}" 0 <"$d/req2" >"$d/choice"
+    else
+        : >"$d/choice"
+        : >"$d/projection"
+    fi
     jq -nce --slurpfile run "$d/run" --slurpfile art "$d/art" --slurpfile trace "$d/22.jsonl" \
+        --slurpfile projection "$d/projection" --slurpfile choice "$d/choice" \
         --slurpfile replay "$d/decision" --slurpfile profile "$d/profile" \
         --slurpfile obs "$d/63.json" --slurpfile pins "$d/pins" '
         def timing($n): (length==3 and .[0]==$n and all(.[]; type=="number" and .>0) and .[1]<=.[2]);
+        def scoped:
+            if $projection==[] then (has("probe")|not)
+            else .probe as $p | $projection[0] as $spec |
+              $spec.peer==.peer and $p.id==627 and $p.writes==0 and $p.oracle==$spec.oracle and
+              $p.edge==$spec.edge and $p.decision[0]==632 and $choice==[[62,$p.decision]] and
+              ($p.raw[1]|length)==4 and ($p.decision[1]|length)==4 and
+              all($p.decision[1][]; .[1]==0 or (.[1]==627 and .[3]==[0,0,0]))
+            end;
         def checked:
             if $profile==[] then (has("index")|not)
             else .index as $i | $i.outsiders as $x | $x.series as $s |
@@ -121,7 +139,7 @@ if [ "${2-}" = reuse ]; then
             $o.cases==1728 and $o.subsets==442368 and $o.previews==1664 and $o.reviews==1114 and
             $m.unit==["n","p50_ns","p95_ns"] and $m.paired=="eligible_same_page_select_and_wtn_prepare" and
             ($m.exhaustive|timing($o.reviews)) and ($m.fit|timing($o.reviews)) and
-            ($m.review|timing($o.reviews)) and ($m.unpaired_prefix|timing($o.cases)) and ($o|checked)) |
+            ($m.review|timing($o.reviews)) and ($m.unpaired_prefix|timing($o.cases)) and ($o|checked and scoped)) |
         {source:$run[0][:3],artifact:$art[0],phase:$phase[0],observed:$o}'
     exit
 fi

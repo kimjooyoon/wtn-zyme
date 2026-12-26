@@ -7,7 +7,7 @@ use std::{
 };
 
 mod ops;
-pub(super) use ops::reuse::Snapshot;
+pub(super) use ops::reuse::{Probe, Snapshot};
 
 fn catalog() -> &'static Value {
     static TABLE: OnceLock<Value> = OnceLock::new();
@@ -255,29 +255,34 @@ fn reference<'a>(v: &'a Value, key: &str) -> R<Option<&'a [Value]>> {
     Ok(None)
 }
 
-fn copy_value(value: &Value, budget: &mut usize) -> R<Value> {
-    let cost = serde_json::to_vec(value).unwrap().len();
-    *budget = budget.checked_sub(cost).ok_or((4, 0))?;
-    Ok(value.clone())
+#[derive(Clone, Copy)]
+struct Ports<'a> {
+    inputs: &'a [&'a Value],
+    results: &'a [Arc<Value>],
 }
 
-struct Build<'a> {
-    inputs: Vec<&'a Value>,
-    results: Vec<Arc<Value>>,
+struct Build {
     used_inputs: BTreeSet<usize>,
     used_nodes: BTreeSet<usize>,
     budget: usize,
     pending: Pending,
 }
 
-impl Build<'_> {
-    fn resolve(&mut self, arg: &Value, to: usize, port: usize, output: bool) -> R<Value> {
+impl Build {
+    fn resolve<'a>(
+        &mut self,
+        ports: Ports<'a>,
+        arg: &'a Value,
+        to: usize,
+        port: usize,
+        output: bool,
+    ) -> R<&'a Value> {
         let (kind, fields) = if let Some(r) = reference(arg, "0")? {
             ("node", r)
         } else if !output && let Some(r) = reference(arg, "1")? {
             ("input", r)
         } else if !output {
-            return copy_value(arg, &mut self.budget);
+            return Ok(arg);
         } else {
             return Err((27, to));
         };
@@ -285,10 +290,10 @@ impl Build<'_> {
         let index = number(first)?;
         let value = if kind == "node" {
             self.used_nodes.insert(index);
-            self.results.get(index).ok_or((36, to))?.as_ref()
+            ports.results.get(index).ok_or((36, to))?.as_ref()
         } else {
             self.used_inputs.insert(index);
-            *self.inputs.get(index).ok_or((36, to))?
+            *ports.inputs.get(index).ok_or((36, to))?
         };
         let value = path(value, tail)?;
         self.pending.edges.push(json!([
@@ -299,7 +304,41 @@ impl Build<'_> {
             index,
             tail
         ]));
-        copy_value(value, &mut self.budget)
+        Ok(value)
+    }
+
+    fn output(&mut self, ports: Ports<'_>, arg: &Value, slot: usize) -> R<Value> {
+        let v = self.resolve(ports, arg, ports.results.len(), slot, true)?;
+        let n = serde_json::to_vec(v).unwrap().len();
+        self.budget = self.budget.checked_sub(n).ok_or((4, 0))?;
+        Ok(v.clone())
+    }
+
+    fn bind<'a>(
+        &mut self,
+        ports: Ports<'a>,
+        op: &'a Value,
+        fields: &'a [Value],
+        scratch: &mut Vec<u8>,
+    ) -> R<(Vec<&'a Value>, String)> {
+        scratch.clear();
+        scratch.push(b'[');
+        serde_json::to_writer(&mut *scratch, op).unwrap();
+        let mut frame = Vec::with_capacity(1 + fields.len());
+        frame.push(op);
+        for (port, arg) in fields.iter().enumerate() {
+            let value = self.resolve(ports, arg, ports.results.len(), port, false)?;
+            scratch.push(b',');
+            let start = scratch.len();
+            serde_json::to_writer(&mut *scratch, value).unwrap();
+            self.budget = self
+                .budget
+                .checked_sub(scratch.len() - start)
+                .ok_or((4, 0))?;
+            frame.push(value);
+        }
+        scratch.push(b']');
+        Ok((frame, hex::encode(Sha256::digest(scratch))))
     }
 }
 

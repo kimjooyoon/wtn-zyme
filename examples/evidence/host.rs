@@ -177,8 +177,14 @@ pub fn observe(cmd: &mut Command, input: &[u8], rss: bool) -> (Vec<u8>, u64) {
     }
     let stage = Stage::new();
     let meter = stage.0.join("rss");
+    let mut timed = meter_command(cmd, &meter);
+    let out = pipe(&mut timed, input);
+    assert!(out.status.success(), "{:?}", out.status);
+    (out.stdout, peak(&meter))
+}
+pub fn meter_command(cmd: &Command, meter: &Path) -> Command {
     let mut timed = Command::new("/usr/bin/time");
-    timed.env("LC_ALL", "C").arg("-o").arg(&meter);
+    timed.env("LC_ALL", "C").arg("-o").arg(meter);
     #[cfg(target_os = "macos")]
     timed.arg("-l");
     #[cfg(target_os = "linux")]
@@ -190,8 +196,9 @@ pub fn observe(cmd: &mut Command, input: &[u8], rss: bool) -> (Vec<u8>, u64) {
         .arg(cmd.get_program())
         .args(cmd.get_args())
         .envs(cmd.get_envs().map(|(k, v)| (k, v.unwrap())));
-    let out = pipe(&mut timed, input);
-    assert!(out.status.success(), "{:?}", out.status);
+    timed
+}
+pub fn peak(meter: &Path) -> u64 {
     let stats = fs::read_to_string(meter).unwrap();
     #[cfg(target_os = "macos")]
     let bytes = stats
@@ -211,7 +218,7 @@ pub fn observe(cmd: &mut Command, input: &[u8], rss: bool) -> (Vec<u8>, u64) {
         .and_then(|n| n.checked_mul(1024))
         .unwrap_or_else(|| panic!("rss {stats:?}"));
     assert!(bytes > 0);
-    (out.stdout, bytes)
+    bytes
 }
 pub fn add(root: &Path, body: &[u8]) -> Vec<u8> {
     let reply = run(&mut wtn(root, "add"), body);

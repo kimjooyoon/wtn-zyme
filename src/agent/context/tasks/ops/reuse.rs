@@ -71,7 +71,9 @@ fn stop(why: &str) -> Value {
 }
 
 mod index;
+mod probe;
 pub(in crate::agent::context) use index::Snapshot;
+pub(in crate::agent::context) use probe::Probe;
 use std::sync::Arc;
 
 #[derive(Clone, Copy)]
@@ -185,7 +187,14 @@ impl Scan {
         }
         let items = array(&body["items"], i)?;
         let scanned = nat(&body["scanned"], 256)?;
-        if items.len() > 64 || items.len() as u64 + nat(&body["skipped_programs"], 256)? > scanned {
+        let skipped = nat(&body["skipped_programs"], 256)?;
+        let floor = args["min_earned"].as_u64().unwrap_or(0);
+        if items.len() > 64
+            || items.len() as u64 + skipped > scanned
+            || (floor > 0
+                && (skipped != 0
+                    || (!body["next_cursor"].is_null() && items.len() < 64 && scanned != 256)))
+        {
             return Err((31, i));
         }
         let mut sum = Offer::default();
@@ -194,7 +203,10 @@ impl Scan {
             let gross = nat(&item["gross"], 1_000_000_000)?;
             let fee = nat(&item["fee"], gross)?;
             let earned = nat(&item["earned"], gross - fee)?;
-            if !self.seen.insert(Arc::from(id)) || !totals(item, gross, fee, earned) {
+            if earned < floor
+                || !self.seen.insert(Arc::from(id))
+                || !totals(item, gross, fee, earned)
+            {
                 return Err((31, i));
             }
             sum.gross += gross;

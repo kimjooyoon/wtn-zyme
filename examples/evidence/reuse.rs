@@ -1,10 +1,15 @@
 mod index;
+pub(super) mod probe;
 use super::{Channel, file, host, judge::sha};
 use serde_json::{Value, json};
 use std::{cmp::Reverse, fmt::Write, fs, process::Command, time::Instant};
 use wtn_zyme::Agent;
 
 fn read(w: &mut Channel, name: &str, args: &Value) -> Value {
+    measured(w, name, args).0
+}
+
+fn measured(w: &mut Channel, name: &str, args: &Value) -> (Value, usize) {
     match name {
         "match_paid" => assert_eq!(args["source"], "s"),
         "reuse_exact" => {
@@ -15,7 +20,7 @@ fn read(w: &mut Channel, name: &str, args: &Value) -> Value {
         }
         _ => unreachable!(),
     }
-    let mut frame = w.call(&json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{
+    let (mut frame,bytes) = w.measured(&json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{
         "_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28",
             "io.modelcontextprotocol/clientCapabilities":{},"io.github.kimjooyoon/structuredOnly":true},
         "name":name,"arguments":args}}));
@@ -27,7 +32,7 @@ fn read(w: &mut Channel, name: &str, args: &Value) -> Value {
         assert_eq!(v["revision"], args["if_revision"]);
         assert_eq!(v["eligible"], ticket);
     }
-    v
+    (v, bytes)
 }
 
 fn task(a: &mut Agent, name: &str, input: &Value) -> Value {
@@ -361,6 +366,7 @@ pub(super) fn run(c: &mut Channel) -> Value {
         reviews += h.passed;
     }
     let other = index::outsiders(&mut t.lean);
+    let projected = probe::bench(c, &mut t.lean);
     t.lean.finish();
     assert_eq!((cases, previews), (1728, 1664));
     let m = &mut t.times;
@@ -370,7 +376,7 @@ pub(super) fn run(c: &mut Channel) -> Value {
         "ledgers":73,"cases":cases,"subsets":cases*256,"previews":previews,"reviews":reviews,
         "columns":["cases","higher_margin","prefix_eligible","fit_eligible"],"shapes":shapes,
         "writes":0,"dispatch":false,"grant":false,"retry":false,"batches":1,
-        "index":{"id":616,"compile":stats(&mut m.compile),"fit":stats(&mut m.indexed),
+        "probe":projected,"index":{"id":616,"compile":stats(&mut m.compile),"fit":stats(&mut m.indexed),
             "review":stats(&mut m.cached_review),"policies":t.compiled.policies,"outsiders":other},
         "measurement":{"unit":["n","p50_ns","p95_ns"],"paired":"eligible_same_page_select_and_wtn_prepare",
         "exhaustive":stats(&mut m.exhaustive),"fit":stats(&mut m.fit),"review":stats(&mut m.review),

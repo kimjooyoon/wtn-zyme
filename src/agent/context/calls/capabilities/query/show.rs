@@ -68,6 +68,11 @@ impl Graph {
             Contract if n.key=="program_route"=>json!({
                 "in":[62,10,"7.json","8.json",6],"prior":"prior.78","scores":"12.json#/13","work":[37,38,39],
                 "control":[40,575],"row":["work","0|78","B","grades","masks"],"dispatch":false,"retry":false}),
+            Contract if n.key=="probe_route"=>json!({
+                "in":[62,12,"observed.probe.raw"],"out":[632,"rows"],
+                "row":["scope","627|0","grades","masks"],
+                "record":["sh","ci/record.sh","run_id","reuse"],
+                "spec":"perf/probe.json","dispatch":false,"retry":false}),
             Contract if n.key=="reuse_route"=>json!({
                 "in":[62,11,"observed.index.outsiders.series.raw"],
                 "out":[624,"616|0","wire_B","grades","masks"],"spec":"perf/reuse.json",
@@ -86,6 +91,10 @@ impl Graph {
                 "task":["run","check_reuse",["scope","ids","terms","pages","reuse_exact.structuredContent-ticket"]],
                 "from":610,"required":["if_revision","source","actor","totals","ids"],
                 "match":"review_only","grant":false,"dispatch":false,"retry":false}),
+            Rule if n.key=="reuse_probe"=>json!({
+                "task":"reuse","5":["scope","ids","terms"],"6":["link",["next.arguments","body-ticket"]],
+                "args":610,"stop":["end","covered"],"hold":16,"route":632,"proof":629,
+                "session":true,"grant":false,"retry":false,"dispatch":false}),
             Rule if n.key=="reuse_index"=>json!({
                 "task":"reuse","0":["scope","ids","pages"],"1":["link","page"],
                 "2":["link","terms"],"3":["link","terms","preview-ticket"],"4":617,

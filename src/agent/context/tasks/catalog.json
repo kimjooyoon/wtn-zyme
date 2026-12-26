@@ -1141,6 +1141,8 @@
       ["fit",2],
       ["review",3],
       ["sweep",4,617],
+      ["probe",5,627],
+      ["observe",6,627],
       ["link","ref","sha256"],
       ["limit",16,64,8,4096],
       ["read_only","no_ticket"]
