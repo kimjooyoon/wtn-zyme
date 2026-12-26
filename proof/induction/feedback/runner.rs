@@ -1,4 +1,5 @@
 mod fixtures;
+mod stream;
 mod verify;
 mod witness;
 

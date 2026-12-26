@@ -42,7 +42,7 @@
   "harness_items":[[0,"u64[]"],[1,["code","position"]]],
   "frames":[39,19,4,12],
   "fixture":"streams/2.json",
-  "generator":["proof/induction/feedback/fixtures.rs","proof/induction/feedback/verify.rs","proof/induction/feedback/witness.rs"],
+  "generator":["proof/induction/feedback/stream.rs","proof/induction/feedback/fixtures.rs","proof/induction/feedback/verify.rs","proof/induction/feedback/witness.rs"],
   "expected":{"cases":50,"decisive":29,"empty_extensions":14,"faults":30,"first_faults":324,"max_arity":139,"packets":11,"pin_rejections":11,"prefix_success":736,"rejected_callbacks":3,"restored_variants":368,"suffix_equal":3008,"variants_checked":368},
   "first_fault":[[88,72],[25,0]],
   "suffix":["truncate","iterator_fault","empty_row","first_row"],
