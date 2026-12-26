@@ -40,7 +40,7 @@ build() {
         lean "$toolchain" -DwarningAsError=true -R "$dir" -o "$out/$unit.olean" "$dir/$unit.lean" >&2
     done
 }
-set -- TapeWire
+set -- TapeWire TapeBounds TapeColumns TapeStatus
 for unit in "$@"; do
     awk '/^theorem / {print $2}' "$here/$unit.lean" > "$out/names"
     jq -er --arg unit "$unit" '.kernel.theorems[$unit][]' "$out/scope.json" | cmp - "$out/names"
@@ -49,6 +49,6 @@ done
 sed -n '/^run_cmd audit /,/]/p' "$here/TapeAudit.lean" | grep -o '``[a-zA-Z0-9_]*' | cut -c3- | cmp - "$out/all"
 build proof Machine Validation Wire Encoding
 build proof/induction/bytes Octets
-build proof/ledger Book
+build proof/ledger Book Transitions Assets Trace Bounds Frame Commit Compact Streaming
 build "$here" "$@" TapeAudit
 jq -c --argjson count "$(awk 'END {print NR}' "$out/all")" '.kernel.theorems=$count' "$out/report.json"
