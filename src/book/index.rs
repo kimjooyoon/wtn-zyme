@@ -1,9 +1,11 @@
-use super::{Pages, Purse};
+mod sparse;
+use super::Purse;
+use sparse::Sparse;
 
 #[derive(Clone)]
 pub(super) enum Index {
     Run(Run),
-    Dense(Pages<[u32; 2], 0>),
+    Sparse(Sparse),
 }
 
 impl Default for Index {
@@ -135,61 +137,34 @@ impl Index {
     pub(super) fn footprint(&self) -> usize {
         match self {
             Self::Run(r) => r.pattern.capacity() * 2,
-            Self::Dense(d) => d.footprint(),
+            Self::Sparse(d) => d.bytes(),
         }
     }
 
     #[inline(always)]
-    pub(super) fn get<const N: usize>(&self, who: u16, wide: &Pages<Purse, N>) -> Purse {
+    pub(super) fn get(&self, who: u16) -> Purse {
         match self {
             Self::Run(r) => r.get(who),
-            Self::Dense(d) => {
-                let p = d.get(who as usize);
-                if p == [u32::MAX; 2] {
-                    wide.get(who as usize)
-                } else {
-                    p.map(u64::from)
-                }
-            }
+            Self::Sparse(s) => s.get(who),
         }
     }
 
     #[inline(always)]
-    pub(super) fn put<const N: usize>(&mut self, who: u16, p: Purse, wide: &mut Pages<Purse, N>) {
+    pub(super) fn put(&mut self, who: u16, p: Purse) {
         match self {
             Self::Run(r) => {
                 if !r.put(who, p) {
-                    self.spill(who, p, wide);
+                    self.spill(who, p);
                 }
             }
-            Self::Dense(d) => Self::write(d, who as usize, p, wide),
-        }
-    }
-
-    #[inline(always)]
-    fn write<const N: usize>(
-        table: &mut Pages<[u32; 2], 0>,
-        key: usize,
-        p: Purse,
-        wide: &mut Pages<Purse, N>,
-    ) {
-        if p[0].max(p[1]) < u64::from(u32::MAX) {
-            table.put(key, p.map(|x| x as u32));
-        } else {
-            table.put(key, [u32::MAX; 2]);
-            wide.put(key, p);
+            Self::Sparse(s) => s.put(who, p),
         }
     }
 
     #[cold]
-    fn spill<const N: usize>(&mut self, who: u16, p: Purse, wide: &mut Pages<Purse, N>) {
+    fn spill(&mut self, who: u16, p: Purse) {
         let Self::Run(r) = self else { unreachable!() };
-        let mut d = Pages::empty();
-        for i in 0..r.len {
-            Self::write(&mut d, r.key(i) as usize, r.at(i), wide);
-        }
-        Self::write(&mut d, who as usize, p, wide);
-        *self = Self::Dense(d);
+        *self = Self::Sparse(Sparse::from_run(r, who, p));
     }
 }
 
@@ -232,7 +207,6 @@ mod tests {
     fn interrupted_period_wrap_and_old_writes() {
         for step in [1u16, 2, 3, 24, 5521, 32768, 65535] {
             let mut balances = Index::default();
-            let mut wide = Pages::<Purse, 0>::empty();
             let mut reference = vec![[0, 0]; 65536];
             let key = |i: usize| 65531u16.wrapping_add(step.wrapping_mul(i as u16));
             let len = 65536 >> step.trailing_zeros();
@@ -242,29 +216,26 @@ mod tests {
                 } else {
                     [(i % 5) as u64, (i % 7) as u64]
                 };
-                balances.put(key(i), p, &mut wide);
+                balances.put(key(i), p);
                 reference[key(i) as usize] = p;
-                assert_eq!(balances.get(key(i), &wide), p);
+                assert_eq!(balances.get(key(i)), p);
                 if i > 0 {
-                    assert_eq!(
-                        balances.get(key(i - 1), &wide),
-                        reference[key(i - 1) as usize]
-                    );
+                    assert_eq!(balances.get(key(i - 1)), reference[key(i - 1) as usize]);
                 }
                 if i > 0 && i % 991 == 0 {
-                    balances.put(key(i - 1), [20, 1], &mut wide);
+                    balances.put(key(i - 1), [20, 1]);
                     reference[key(i - 1) as usize] = [20, 1];
                 }
             }
             assert!(matches!(balances, Index::Run(_)));
             for p in [[0, u64::MAX], [u32::MAX as u64, 0], [0, 0]] {
                 for (i, &expected) in reference.iter().enumerate() {
-                    assert_eq!(balances.get(i as u16, &wide), expected);
+                    assert_eq!(balances.get(i as u16), expected);
                 }
-                balances.put(key(0), p, &mut wide);
+                balances.put(key(0), p);
                 reference[key(0) as usize] = p;
             }
-            assert_eq!(balances.get(key(0), &wide), [0, 0]);
+            assert_eq!(balances.get(key(0)), [0, 0]);
         }
     }
 }

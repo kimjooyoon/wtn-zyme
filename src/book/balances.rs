@@ -1,7 +1,7 @@
 use super::Purse;
 
 #[derive(Clone)]
-enum Page<const N: usize> {
+pub(super) enum Page<const N: usize> {
     Empty,
     Short(Box<[[u16; 2]; N]>),
     Medium(Box<[[u32; 2]; N]>),
@@ -9,7 +9,7 @@ enum Page<const N: usize> {
 }
 
 impl<const N: usize> Page<N> {
-    fn get(&self, i: usize) -> Purse {
+    pub(super) fn get(&self, i: usize) -> Purse {
         match self {
             Self::Empty => [0, 0],
             Self::Short(v) => v[i].map(u64::from),
@@ -17,7 +17,7 @@ impl<const N: usize> Page<N> {
             Self::Full(v) => v[i],
         }
     }
-    fn bytes(&self) -> usize {
+    pub(super) fn bytes(&self) -> usize {
         match self {
             Self::Empty => 0,
             Self::Short(_) => 4 * N,
@@ -25,7 +25,7 @@ impl<const N: usize> Page<N> {
             Self::Full(_) => 16 * N,
         }
     }
-    fn set(&mut self, i: usize, p: Purse) {
+    pub(super) fn set(&mut self, i: usize, p: Purse) {
         let top = p[0].max(p[1]);
         match self {
             Self::Short(v) if top <= u16::MAX as u64 => v[i] = p.map(|x| x as u16),

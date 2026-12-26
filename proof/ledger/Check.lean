@@ -8,6 +8,7 @@ import Matched
 import Held
 import Incremental
 import Pages
+import Sparse
 import Lean.Data.Json
 import Lean.Elab.Command
 import Lean.Util.CollectAxioms
@@ -26,6 +27,13 @@ run_cmd do
       ``Book.Index.first, ``Book.Index.checked_append, ``Book.Index.unique, ``Book.Index.lookup,
       ``Book.Index.predecessor, ``Book.Index.recent, ``Book.Index.previous,
       ``Book.Index.update, ``Book.Index.grow, ``Book.Index.expanded, ``Book.Index.fallback,
+      ``Book.Sparse.ordered, ``Book.Sparse.strict, ``Book.Sparse.shifted,
+      ``Book.Sparse.replace, ``Book.Sparse.insert, ``Book.Sparse.read_write,
+      ``Book.Sparse.fits_seven, ``Book.Sparse.unpack_read, ``Book.Sparse.packed,
+      ``Book.Sparse.fits_decoded, ``Book.Sparse.widen, ``Book.Sparse.widen_small,
+      ``Book.Sparse.bounds, ``Book.Sparse.split_key, ``Book.Sparse.set_read,
+      ``Book.Sparse.single_bucket, ``Book.Sparse.layout, ``Book.Sparse.distinct,
+      ``Book.Sparse.coherent, ``Book.Sparse.trace, ``Book.Sparse.spill,
       ``Streaming.replay_aligned, ``Streaming.lookup, ``Streaming.stream,
       ``Streaming.snapshot, ``Streaming.receipts, ``Streaming.committed_view,
       ``Streaming.projection, ``Streaming.projection_aligned, ``Streaming.publish,

@@ -44,6 +44,11 @@ def examples():
     yield [[2, 1, 0, 123], [0, 1, 0, 0], [1, 1, 0, 0], [8, 1, 0, 0],
            [MAX, 1, 0, 0], [5, 1, MAX, 5], [6, 1, MAX, 0], [7, 1, 65536, 3],
            [2, MAX, 0, CAP], [3, 1, 0, MAX], [4, 1, 1, 1], [0, 1, 0, 0]]
+    keys = [63, 0, 7, 31, 62, 1, 32, 40, 64, 65535]
+    yield ([[2, k, 0, k % 64 + 1] for k in keys] +
+           [[3, 63, 0, 32], [3, 64, 0, 1], [2, 1, 0, 5]] +
+           [[2, 0, 0, CAP]] * 5 + [[7, 0, 64, 3], [4, 62, 0, 1], [4, 1, 0, CAP]] +
+           [[0, k, 0, 0] for k in [0, 1, 62, 63, 64, 65535, 2]])
     for i, n in enumerate([2, 19, 20, 21, 39, 40, 41, CAP - 1, CAP]):
         w, a = 64 * i, 65535 - i
         f = (n + 19) // 20
@@ -80,6 +85,12 @@ def extended():
         n = 0 if op in (0, 1, 6) else (seed >> 13) % CAP + 1
         events.append([op, w, a, n])
     yield events + [[op, i, i if op else 0, 0] for i in keys for op in (0, 1)]
+    keys = [int.from_bytes(((40503 * i + 65535) % LIMIT).to_bytes(2, "little"), "big")
+            for i in range(4096)]
+    yield ([[2, k, 0, k % 511 + 22] for k in keys] +
+           [[op, k, k, n] for op, n in [(5, 20), (6, 0)] for k in reversed(keys)] +
+           [[7, k, keys[i - 1], 11] for i, k in enumerate(keys)] +
+           [[0, k, 0, 0] for k in keys])
     yield [[2, 65535, 0, CAP]] * LIMIT
     keys = [(i * 40503) % LIMIT for i in range(LIMIT // 4)]
     yield [[op, i, i if op in (5, 6) else 0, CAP if op in (3, 5) else 0]

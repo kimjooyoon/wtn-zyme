@@ -189,7 +189,7 @@ impl<const N: usize, const COMPACT: bool> Book<N, COMPACT> {
             if N > 0 {
                 return self.packed.get(who as usize);
             }
-            return self.narrow.get(who, &self.accounts);
+            return self.narrow.get(who);
         }
         self.accounts.get(who as usize)
     }
@@ -198,7 +198,7 @@ impl<const N: usize, const COMPACT: bool> Book<N, COMPACT> {
             if N > 0 {
                 return self.packed.put(who, p);
             }
-            return self.narrow.put(who as u16, p, &mut self.accounts);
+            return self.narrow.put(who as u16, p);
         }
         self.accounts.put(who, p)
     }

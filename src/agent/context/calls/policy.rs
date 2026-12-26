@@ -68,7 +68,7 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         (64,"rss_floor",Rule,"rss page memory lower bound granularity process 1000x 메모리 페이지 하한 한계"),
         (65,"balance_page",Wire(57),"wtn balance held escrow offered pending claim page cursor next 57 잔액 보류 제안 다음 커서 조회"),
         (66,"tune_stream",Wire(42),"flow autotune choose optimizer memory workspace receipts speed audit heap book 42 43 최적화 후보 메모리 영수증 비교"),
-        (67,"compact_index",Wire(38),"lossless stride pattern account balances compact index storage 7 원장 압축 계정 인덱스 메모리"),
+        (67,"compact_index",Wire(38),"lossless stride pattern account balances compact index storage sparse bitmap 7 원장 압축 계정 인덱스 메모리 희소 비트맵 잔액"),
         (70,"unchecked_text_drift",Rule,"untyped stale prose unchecked meaning drift 설명 불일치"),
         (71,"rounding_breaks_conservation",Rule,"inexact rounding residual conservation 잔액 오차"),
         (72,"duplicate_debit",Rule,"unknown receipt duplicate payment debit 중복 차감"),
@@ -96,6 +96,8 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         (94,"src/book/index.rs",Check,"compact wrap spill"),
         (95,"src/flow/compare.rs",Check,"stream equality"),
         (96,"src/flow/source.rs",Check,"source graph image"),
+        (97,"src/book/index/sparse.rs",Check,"sparse bitmap eviction promotion"),
+        (98,"proof/ledger/Sparse.lean",Check,"rank insert widen replay"),
     ] {
         g.add(id,key,kind,tags)?;
     }
@@ -156,7 +158,7 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         ("tune_stream",Uses,"feedback compact_index"),
         ("tune_stream",CheckedBy,"src/flow/compare.rs src/flow/source.rs tests/flows.rs ci/score.py"),
         ("compact_index",Requires,"exact_ledger"),
-        ("compact_index",CheckedBy,"src/book/index.rs proof/ledger/check.sh"),
+        ("compact_index",CheckedBy,"src/book/index.rs proof/ledger/check.sh src/book/index/sparse.rs proof/ledger/Sparse.lean"),
         ("lossy_money",Alternative,"compact_index"),
         ("feedback",Requires,"verify_before_commit"),
         ("verify_before_commit",Uses,"proof trace"),

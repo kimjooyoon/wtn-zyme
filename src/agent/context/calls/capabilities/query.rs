@@ -116,7 +116,8 @@ impl Graph {
             Type => json!({"type":id-400}),
             Wire(38) => json!({"op":38,"variant":7,"in":["event[4][]"],"out":["receipt[11][]"],
                 "example":[38,7,[[2,1,0,50],[7,1,3,10],[0,3,0,0]]],
-                "keys":"u16_stride","fallback":"exact","persist":false}),
+                "keys":"u16_stride","fallback":"exact","persist":false,
+                "sparse":{"key":[10,6],"mask":64,"inline":7,"tail":2,"width":[16,32,64]}}),
             Wire(42) => {
                 let spec: Value=serde_json::from_str(include_str!(concat!(
                     env!("CARGO_MANIFEST_DIR"),"/streams/1.json"

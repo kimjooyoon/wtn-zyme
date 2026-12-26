@@ -26,7 +26,29 @@ fn all(a: &mut Agent, args: Value) -> Vec<Value> {
 #[test]
 fn discover_verify_and_replay_stream() {
     let mut a = fresh();
-    let index = all(&mut a, json!(["show", "compact_index"]));
+    let hits = all(&mut a, json!(["search", "희소 잔액"]));
+    assert_eq!(hits[0][1], "compact_index");
+    let index = all(&mut a, json!(["show", hits[0][0]]));
+    let spec: Value = serde_json::from_str(include_str!("../streams/protocol.json")).unwrap();
+    let scope: Value = serde_json::from_str(include_str!("../proof/ledger/scope.json")).unwrap();
+    let layout = &spec["constraints"]["7"];
+    let sparse = &scope["kernel"]["sparse"];
+    for field in ["key", "mask", "tail", "inline"] {
+        assert_eq!(index[1]["sparse"][field], layout["sparse"][field]);
+    }
+    assert_eq!(index[1]["sparse"]["width"], layout["width"]);
+    for field in ["tail", "inline"] {
+        assert_eq!(layout["sparse"][field], sparse[field]);
+    }
+    assert_eq!(layout["sparse"]["packed"], sparse["lanes"]);
+    let lean = include_str!("../proof/ledger/Check.lean");
+    for name in sparse["proofs"].as_array().unwrap() {
+        let name = name.as_str().unwrap();
+        assert!(lean.contains(&format!("``Book.Sparse.{name},")));
+    }
+    for name in layout["sparse"]["proofs"].as_array().unwrap() {
+        assert!(lean.contains(&format!("``{},", name.as_str().unwrap())));
+    }
     let tune = all(&mut a, json!(["show", "tune_stream"]));
     let frame = &tune[1]["example"];
     assert_eq!(frame[2], index[1]["example"][2]);
@@ -45,11 +67,14 @@ fn discover_verify_and_replay_stream() {
             assert_eq!(v[5][i][2], receipts[1][i]);
         }
     }
-    assert!(
-        all(&mut a, json!(["why", "compact_index"]))
-            .iter()
-            .any(|v| v[3] == "proof/ledger/check.sh")
-    );
+    let checks = all(&mut a, json!(["why", hits[0][0]]));
+    for path in [
+        "proof/ledger/check.sh",
+        "proof/ledger/Sparse.lean",
+        "src/book/index/sparse.rs",
+    ] {
+        assert!(checks.iter().any(|v| v[3] == path));
+    }
 }
 
 #[test]
