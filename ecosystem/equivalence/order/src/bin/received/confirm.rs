@@ -4,6 +4,8 @@ use super::{
 };
 use std::{borrow::Cow, collections::BTreeMap, fmt::Write as _};
 
+#[path = "approved.rs"]
+pub(super) mod approved;
 #[path = "follow.rs"]
 pub(super) mod follow;
 #[path = "span.rs"]
@@ -36,6 +38,7 @@ struct Rules<'a> {
     reader: &'a inspect::Policy,
     kernel: Kernel<'a>,
     by_reference: bool,
+    scope: Option<(&'a str, &'a str)>,
 }
 
 fn calls(data: &mut &[u8], n: usize) -> R<(u64, u8)> {
@@ -132,7 +135,7 @@ impl<'a> Request<'a> {
         })
     }
 
-    fn confirmed(&self, spec: &Value) -> R<bool> {
+    fn confirmed(&self, spec: &Value, scope: Option<(&str, &str)>) -> R<bool> {
         let domain: Vec<u8> =
             serde_json::from_value(spec["domain"].clone()).map_err(|_| (27, 0))?;
         let mut preimage = String::from_utf8(domain).map_err(|_| (27, 0))?;
@@ -141,7 +144,13 @@ impl<'a> Request<'a> {
             preimage.push('\n');
             preimage.push_str(line);
         }
-        Ok(deals::hash(preimage.as_bytes()) == self.quote)
+        let terms = deals::hash(preimage.as_bytes());
+        let quote = if let Some((domain, approval)) = scope {
+            deals::hash(&serde_json::to_vec(&(domain, approval, terms)).map_err(|_| (27, 0))?)
+        } else {
+            terms
+        };
+        Ok(quote == self.quote)
     }
 
     fn approve<'b>(
@@ -210,7 +219,7 @@ impl<'a> Request<'a> {
             }
         }
         let mut terms = BTreeMap::new();
-        let confirmed = self.confirmed(rules.spec)?;
+        let confirmed = self.confirmed(rules.spec, rules.scope)?;
         if rules.by_reference && !confirmed {
             return Err((31, 5));
         }
@@ -270,6 +279,9 @@ impl<'a> Request<'a> {
         }
         let mut result = page.result(db.day, version, rules.prior);
         let mut binding = rules.spec["binding"].clone();
+        if rules.scope.is_some() {
+            binding["v"] = 2.into();
+        }
         let label = rules.spec["status"][status as usize]
             .as_str()
             .ok_or((26, 0))?;
@@ -328,17 +340,22 @@ impl Policy {
             reader: &self.reader,
             kernel: self.plan.kernel()?,
             by_reference,
+            scope: None,
         })
     }
 }
 
-pub(super) fn run(frame: Frame<'_>, actor: &str) -> R<Vec<u8>> {
+pub(super) fn run(mut frame: Frame<'_>, actor: &str) -> R<Vec<u8>> {
     enum Source<'a> {
         Full(Request<'a>),
         Stored(span::Span<'a>, std::fs::File),
     }
+    let grant = (frame.version == 26)
+        .then(|| approved::Approval::decode(&mut frame.data))
+        .transpose()?;
+    let stored = frame.version == 23 || grant.as_ref().is_some_and(|g| g.stored);
     let mut scope;
-    let source = if frame.version == 23 {
+    let source = if stored {
         let reference = span::Span::decode(&frame)?;
         scope = Scope::open(true)?;
         Source::Stored(reference, scope.bound.as_ref().ok_or((18, 0))?.records()?)
@@ -359,13 +376,18 @@ pub(super) fn run(frame: Frame<'_>, actor: &str) -> R<Vec<u8>> {
                 &expanded
             }
         };
-        Ok(request
-            .evaluate(
-                db,
-                &frame.versions[1],
-                policy.rules(actor, frame.version == 23)?,
-            )?
-            .0)
+        let mut rules = policy.rules(actor, stored)?;
+        let extra = if let Some(grant) = &grant {
+            rules.scope = Some((&grant.domain, &grant.binding));
+            grant.extra
+        } else {
+            0
+        };
+        let (reply, status) = request.evaluate(db, &frame.versions[1], rules)?;
+        if extra != 0 && status >= 2 {
+            return Err((18, 0));
+        }
+        follow::sequence::batch(reply, request.first, frame.n, request.mode, extra)
     })
 }
 

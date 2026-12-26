@@ -77,6 +77,7 @@ fn envelope(bytes: &[u8]) -> R<Frame<'_>> {
         23 => confirm::span::SPEC,
         24 => confirm::follow::SPEC,
         25 => confirm::follow::sequence::SPEC,
+        26 => confirm::approved::SPEC,
         _ => return Err((27, 0)),
     };
     if head[..4] != ((data.len() + 8) as u32).to_le_bytes()
@@ -331,11 +332,11 @@ fn run(input: &[u8], caller: String, bound: bool) -> R<Vec<u8>> {
     if matches!(frame.version, 24 | 25) {
         return Err((27, 0));
     }
-    if matches!(frame.version, 15..=23) {
+    if matches!(frame.version, 15..=23 | 26) {
         if !bound {
             return Err((18, 0));
         }
-        if matches!(frame.version, 22 | 23) {
+        if matches!(frame.version, 22 | 23 | 26) {
             return confirm::run(frame, &caller);
         }
         if frame.version == 21 {

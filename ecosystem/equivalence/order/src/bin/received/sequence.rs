@@ -98,6 +98,66 @@ impl Sequence {
     }
 }
 
+fn digits(mut first: u64, rows: u64) -> usize {
+    let end = first + rows;
+    let mut width = first.ilog10() + 1;
+    let mut next = 10u64.pow(width);
+    let mut total = 0;
+    while first < end {
+        let stop = next.min(end);
+        total += (stop - first) as usize * width as usize;
+        first = stop;
+        width += 1;
+        next *= 10;
+    }
+    total
+}
+
+pub(in super::super) fn batch(
+    opening: Vec<u8>,
+    mut first: u64,
+    n: usize,
+    mode: u8,
+    extra: u8,
+) -> R<Vec<u8>> {
+    if extra == 0 {
+        return Ok(opening);
+    }
+    let sequence = Sequence::decode(&mut [extra, 1].as_slice())?;
+    let mut cursor = sequence.plan.kernel()?;
+    let saved = Replies::index(&opening, first)?;
+    let rows = saved.0.len() as u64;
+    let fixed = opening.len() - digits(first, rows);
+    let start = first;
+    let mut total = opening.len();
+    for _ in 0..extra {
+        let &[next, remaining, reuse] = cursor.apply(&[first, rows, n as u64, mode.into(), 1])?
+        else {
+            return Err((26, 0));
+        };
+        if next == 0 || reuse != 1 {
+            return Err((26, remaining as usize));
+        }
+        if next != first + rows {
+            return Err((31, 2));
+        }
+        total += fixed + digits(next, rows);
+        if total > 1 << 18 {
+            return Err((4, 0));
+        }
+        first = next;
+    }
+    let mut result = Vec::with_capacity(total);
+    result.extend_from_slice(&opening);
+    for step in 1..=extra {
+        saved.render(start + u64::from(step) * rows, &mut result)?;
+    }
+    if result.len() != total {
+        return Err((27, 0));
+    }
+    Ok(result)
+}
+
 fn count(out: &[u8]) -> u64 {
     out.iter().filter(|&&b| b == b'\n').count() as u64
 }
@@ -106,6 +166,40 @@ fn count(out: &[u8]) -> u64 {
 mod tests {
     use super::*;
     use crate::{json, respond};
+
+    #[test]
+    fn atomic_batch() {
+        let row = |first, width, n| {
+            let mut out = Vec::new();
+            for i in 0..n {
+                respond(
+                    &mut out,
+                    first + i,
+                    &json!({"value":"a".repeat(width)}),
+                    i as usize,
+                )
+                .unwrap();
+            }
+            out
+        };
+        for first in [1, 8, 98, 999, 9999, 999999999999999, (1u64 << 53) - 512] {
+            let out = batch(row(first, 7, 3), first, 1, 2, 127).unwrap();
+            assert_eq!(out, row(first, 7, 384));
+            assert_eq!(out.capacity(), out.len());
+        }
+        let limit = 1u64 << 53;
+        assert_eq!(
+            batch(row(limit - 1, 2, 1), limit - 1, 1, 0, 1),
+            Err((26, 0))
+        );
+        assert_eq!(
+            batch(row(limit - 5, 2, 3), limit - 5, 1, 2, 1),
+            Err((26, 2))
+        );
+        let room = (1 << 17) - row(1, 0, 1).len();
+        assert_eq!(batch(row(1, room, 1), 1, 1, 0, 1).unwrap().len(), 1 << 18);
+        assert_eq!(batch(row(9, room, 1), 9, 1, 0, 1), Err((4, 0)));
+    }
 
     #[test]
     fn cursor() {
