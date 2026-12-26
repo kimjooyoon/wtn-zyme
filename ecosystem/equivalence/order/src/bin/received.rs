@@ -12,6 +12,8 @@ use wtn_zyme::{Fault, Kernel, Plan, compile};
 
 #[path = "received/bound.rs"]
 mod bound;
+#[path = "received/earn.rs"]
+mod earn;
 #[path = "received/inspect.rs"]
 mod inspect;
 
@@ -20,6 +22,13 @@ const CODE: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/13"));
 const HOST: &[u8] = include_bytes!("../../../question.json");
 const FRAME: usize = 65536;
 type R<T> = Result<T, Fault>;
+
+struct Frame<'a> {
+    version: u8,
+    versions: [String; 2],
+    n: usize,
+    data: &'a [u8],
+}
 
 struct Query<'a> {
     versions: [String; 2],
@@ -37,7 +46,7 @@ fn length(data: &mut &[u8]) -> R<usize> {
     Ok(u16::from_le_bytes([bytes[0], bytes[1]]) as usize)
 }
 
-fn decode(bytes: &[u8]) -> R<Query<'_>> {
+fn envelope(bytes: &[u8]) -> R<Frame<'_>> {
     if bytes.len() > FRAME {
         return Err((4, 0));
     }
@@ -45,6 +54,7 @@ fn decode(bytes: &[u8]) -> R<Query<'_>> {
     let spec = match head[6] {
         13 => SPEC,
         14 => inspect::SPEC,
+        15 => earn::SPEC,
         _ => return Err((27, 0)),
     };
     if head[..4] != ((data.len() + 8) as u32).to_le_bytes()
@@ -64,13 +74,28 @@ fn decode(bytes: &[u8]) -> R<Query<'_>> {
     if !(1..=128).contains(&n) {
         return Err((4, 0));
     }
+    Ok(Frame {
+        version: head[6],
+        versions,
+        n,
+        data,
+    })
+}
+
+fn decode(frame: Frame<'_>) -> R<Query<'_>> {
+    let Frame {
+        version,
+        versions,
+        n,
+        mut data,
+    } = frame;
     let mut ids = Vec::with_capacity(n);
     for i in 0..n {
         let call = u64::from_le_bytes(take(&mut data, 8)?.try_into().map_err(|_| (27, i))?);
         if !(1..1 << 53).contains(&call) || ids.iter().any(|(seen, _, _)| *seen == call) {
             return Err((26, i));
         }
-        let op = if head[6] == 13 {
+        let op = if version == 13 {
             0
         } else {
             take(&mut data, 1)?[0]
@@ -278,7 +303,14 @@ impl Reader<'_> {
 }
 
 fn run(input: &[u8], caller: String, bound: bool) -> R<Vec<u8>> {
-    let request = decode(input)?;
+    let frame = envelope(input)?;
+    if frame.version == 15 {
+        if !bound {
+            return Err((18, 0));
+        }
+        return earn::run(frame, &caller);
+    }
+    let request = decode(frame)?;
     if bound && input[6] != 14 {
         return Err((18, 0));
     }
@@ -322,15 +354,20 @@ fn run(input: &[u8], caller: String, bound: bool) -> R<Vec<u8>> {
             } else {
                 delivery.as_mut().ok_or((26, i))?.row(op, id, i)?
             };
-            let data = json!({"id":call,"jsonrpc":"2.0","result":result});
-            serde_json::to_writer(&mut reply, &data).map_err(|_| (27, i))?;
-            reply.push(b'\n');
-            if reply.len() > 1 << 18 {
-                return Err((4, i));
-            }
+            respond(&mut reply, call, result, i)?;
         }
         Ok(reply)
     })
+}
+
+fn respond(reply: &mut Vec<u8>, call: u64, result: Value, i: usize) -> R<()> {
+    let data = json!({"id":call,"jsonrpc":"2.0","result":result});
+    serde_json::to_writer(&mut *reply, &data).map_err(|_| (27, i))?;
+    reply.push(b'\n');
+    if reply.len() > 1 << 18 {
+        return Err((4, i));
+    }
+    Ok(())
 }
 
 fn execute() -> R<()> {
@@ -362,9 +399,11 @@ mod tests {
     #[test]
     fn generated_bytes() {
         let mut agent = wtn_zyme::Agent::certified().unwrap();
-        for (data, code, inputs, outputs) in
-            [(SPEC, CODE, 10, 4), (inspect::SPEC, inspect::CODE, 7, 7)]
-        {
+        for (data, code, inputs, outputs) in [
+            (SPEC, CODE, 10, 4),
+            (inspect::SPEC, inspect::CODE, 7, 7),
+            (earn::SPEC, earn::CODE, 10, 8),
+        ] {
             let spec: Value = serde_json::from_slice(data).unwrap();
             let packet = agent.request(&json!([19, spec["dag"]])).unwrap();
             assert_eq!(packet, json!([19, code, inputs, [], 0, []]));
