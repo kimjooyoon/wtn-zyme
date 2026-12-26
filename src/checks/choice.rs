@@ -5,12 +5,15 @@ use sha2::{Digest, Sha256};
 macro_rules! order {
     ($file:literal) => {
         include_str!(concat!(
-            "../../ecosystem/equivalence/order/received.",
+            env!("CARGO_MANIFEST_DIR"),
+            "/ecosystem/equivalence/order/received.",
             $file,
             ".json"
         ))
     };
 }
+
+pub mod purchase;
 
 fn parse(data: &str) -> R<Value> {
     serde_json::from_str(data).map_err(|_| (27, 0))
@@ -85,6 +88,7 @@ struct Sample {
     trace: Vec<Value>,
     resolved: bool,
     fragile: u64,
+    sequence: Option<purchase::Evidence>,
 }
 
 struct Trials {
@@ -368,6 +372,11 @@ fn read(raw: &Value) -> R<Trials> {
                 state,
                 chosen: chosen & accepted & !fragile,
                 fragile,
+                sequence: if sequence {
+                    Some(purchase::Evidence::read(m, label, &refs[2])?)
+                } else {
+                    None
+                },
                 reached: reached & accepted,
                 resolved,
                 veto,

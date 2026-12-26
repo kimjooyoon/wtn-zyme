@@ -6,6 +6,7 @@ use std::{
 };
 
 pub(crate) mod choice;
+pub use choice::purchase;
 pub mod queue;
 
 pub(crate) fn schema() -> &'static Value {
@@ -245,6 +246,7 @@ pub(crate) fn run(args: &[Value]) -> R<Value> {
         [op, subject, reference] if op == 5 => Ok(json!([62, relative(subject, reference)?])),
         [op, rest @ ..] if op == 6 => Ok(json!([62, choice::choose(rest)?])),
         [op] if op == 7 => Ok(json!([19, choice::job()?])),
+        [op, request @ ..] if op == 8 => Ok(json!([62, purchase::lower(request)?])),
         _ => Err((27, 0)),
     }
 }

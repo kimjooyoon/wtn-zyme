@@ -270,6 +270,112 @@ fn interrupted(
     writer(&root);
 }
 
+fn approved(
+    market: &Market<'_>,
+    seed: &Seed,
+    kit: &Kit,
+    saved: &Approval,
+    source: &str,
+    scenario: &Value,
+    stats: &Value,
+) {
+    use wtn_zyme::checks::purchase::{Approval as Grant, execute};
+
+    let [orders, steps, action]: [u64; 3] = serde_json::from_value(scenario.clone()).unwrap();
+    let anchor = saved.anchor.as_ref().unwrap();
+    let opening = anchor.frame(pins(seed), 1, 2, &[]).unwrap();
+    let revision = deals::hash(&seed[1]);
+    let mut original = Vec::new();
+    for n in 0..steps {
+        let first = original.len() as u64 + 1;
+        if n == 0 || action == 1 {
+            original.extend(metadata(
+                &saved.args,
+                first,
+                &revision,
+                kit,
+                orders as usize,
+            ));
+        } else {
+            original.push((first, "ledger_head", json!({"since":revision})));
+        }
+    }
+    let bytes = rpc(original);
+    assert_eq!(deals::hash(&bytes), stats["pair"][0]);
+    let grant = Grant {
+        wtn: source,
+        buyer: 2,
+        steps,
+        action,
+        opening: &opening,
+    };
+    let root = Root::new(seed);
+    let mut calls = 0;
+    let answer = execute(520, &grant, &bytes, |argv, wire| {
+        calls += 1;
+        assert_eq!(deals::hash(wire), stats["pair"][1]);
+        let argv = argv.map(|k| k.to_string());
+        Ok(held(
+            &root,
+            &market.lab.program,
+            &argv.each_ref().map(String::as_str),
+            wire,
+        ))
+    })
+    .unwrap();
+    assert_eq!(calls, action);
+    if action == 1 {
+        assert_eq!(deals::hash(&answer.unwrap()), stats["pair"][2]);
+        assert_eq!(
+            execute(520, &grant, &bytes, |_, _| Ok(Vec::new())),
+            Err((31, 3))
+        );
+        assert_eq!(
+            execute(520, &grant, &bytes, |_, _| Err((21, 0))),
+            Err((21, 0))
+        );
+    } else {
+        assert!(answer.is_none());
+    }
+    assert_eq!(execute(521, &grant, &bytes, |_, _| panic!()), Ok(None));
+    assert!(execute(520, &grant, &bytes[1..], |_, _| panic!()).is_err());
+    if action == 1 {
+        let mut altered = opening.clone();
+        for i in 0..altered.len() {
+            altered[i] ^= 1;
+            let invalid = Grant {
+                opening: &altered,
+                ..grant
+            };
+            assert!(execute(520, &invalid, &bytes, |_, _| panic!()).is_err());
+            altered[i] ^= 1;
+        }
+        for invalid in [
+            Grant {
+                wtn: "0000000000000000000000000000000000000000",
+                ..grant
+            },
+            Grant {
+                buyer: grant.buyer + 1,
+                ..grant
+            },
+            Grant {
+                steps: grant.steps - 1,
+                ..grant
+            },
+            Grant { action: 0, ..grant },
+        ] {
+            assert!(execute(520, &invalid, &bytes, |_, _| panic!()).is_err());
+        }
+    }
+    assert_eq!(&root.read(), seed);
+    writer(&root);
+    eprintln!(
+        "{}",
+        json!([62, 8, 520, action, steps, calls, stats["size"][4]])
+    );
+}
+
 pub(crate) fn verify(market: &Market<'_>) -> Value {
     let cfg: Value = serde_json::from_slice(CONFIG25).unwrap();
     let base: Value = serde_json::from_slice(CONFIG).unwrap();
@@ -293,6 +399,15 @@ pub(crate) fn verify(market: &Market<'_>) -> Value {
     let mut metrics = Vec::new();
     for (i, scenario) in cfg["bench"].as_array().unwrap().iter().enumerate() {
         let (pair, stats) = repeat(market, &seed, &kit, &saved, scenario, true);
+        approved(
+            market,
+            &seed,
+            &kit,
+            &saved,
+            base["source"].as_str().unwrap(),
+            scenario,
+            &stats,
+        );
         assert_eq!(stats["raw"], cfg["raw"][i]);
         assert_eq!(stats["size"][1], 1);
         if i == 0 {

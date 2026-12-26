@@ -133,6 +133,7 @@ impl Graph {
             Wire(30) => json!({"op":30,"main":[30,3],"main_branch":"main","native":[30,1],"checks":[30,2],"check_branch":"native/check","next":"eval_reply",
                 "out":["op","dag","key","workflow"],"branch":"native/arm64"}),
             Contract if n.key=="purchase_selection"=>json!({"call":"checks","args":["choose"],"job":[62,7],"dispatch":false}),
+            Contract if n.key=="purchase_lowering"=>json!({"call":"checks","args":["lower"],"wire":[62,8],"dispatch":false}),
             Contract|Consumer=>json!({"call":"impact","args":[id]}),
             Rule if n.key=="ordered_reuse"=>json!({"call":"impact","args":[id]}),
             Wire(62)=>json!({"op":62,"schema":[62],"tool":{"q":"checks"},"queue":{"q":"queue"}}),
