@@ -12,7 +12,7 @@ def worst($rows;$field): $rows|max_by(.[$field])|.[1];
 ($rows|map({key:(.[0]|tostring),value:.[1]})|from_entries) as $names |
 def high($i): if (($cost[2][$i]//[])|length)==0 then "–" else $names[($cost[2][$i][0][1]|tostring)] end;
 def peak($i;$fallback): if ($cost[0]==55) then high($i) else worst($rows;$fallback) end;
-"### \($job) · \($host[2]//"arm64") · refs \($cache)",
+"### \($job) · \($host[1]//"arm64") · \($host[2]//"unknown") · refs \($cache)",
 "",
 "wall **\(peak(0;3))** · peak RSS **\(peak(1;4))** · failed \([$rows[]|select(.[2]!=0)|.[1]]|join(", ")|if .=="" then "0" else . end)",
 "",
@@ -22,7 +22,7 @@ def peak($i;$fallback): if ($cost[0]==55) then high($i) else worst($rows;$fallba
 "|:--|--:|--:|--:|--:|--:|",
 ($rows | sort_by(-.[3],.[0])[] | $diff[(.[0]|tostring)] as $d | "|\(.[1])|\(.[3])|\(delta($d;0))|\(.[4]|mib)|\(delta($d;1))|\(.[2])|"),
 "",
-"`time -lp` · 10 ms · process high-water mark · commands only · 22.jsonl / 23.json",
+"\(if $host[1]=="aarch64-unknown-linux-gnu" then "GNU time · KiB × 1024" else "time -lp · bytes" end) · 10 ms · process high-water mark · commands only · 22.jsonl / 23.json",
 (if $daemon[0]==1 then
  "",
  "### Zyme · build cache",

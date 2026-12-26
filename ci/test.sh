@@ -38,3 +38,26 @@ test "$(tail -1 "$GITHUB_ENV")" = ZYME_REFS=hit
 echo x >>target/refs/release
 sh ci/refs.sh check 2>/dev/null
 test "$(tail -1 "$GITHUB_ENV")" = ZYME_REFS=miss
+route() {
+    found=$(jq -nr --arg label "$1" --arg state "$2" --arg end "$3" --arg name "$4" --argjson lag "$5" '
+      {jobs:[{name:"z1",labels:[$label],status:$state,conclusion:$end,runner_name:$name,
+      created_at:((now-$lag)|todateiso8601),started_at:(if $name=="" then null else (now|todateiso8601) end),
+      completed_at:(if $state=="completed" then (now|todateiso8601) else null end)}]}' | jq -er -f ci/route.jq)
+    test "$found" = "$6"
+}
+route macos-15 completed cancelled "" 902 capacity
+route macos-15 queued "" "" 121 queue
+route macos-15 queued "" "" 10 empty
+route macos-15 completed failure apple 1 acquired
+route macos-15 completed success apple 180 queue
+route ubuntu-24.04-arm completed success hosted 500 empty
+export GITHUB_OUTPUT="$d/route"
+for choice in ubuntu-24.04-arm macos-15; do
+    ZYME_HOST=$choice sh ci/route.sh
+    grep -qx "host=$choice" "$GITHUB_OUTPUT"
+done
+ZYME_HOST=unknown sh ci/route.sh && exit 1 || test "$?" = 2
+echo '[1,"aarch64-unknown-linux-gnu","host","15","rust",128,16384]' >target/evidence/21.json
+sh ci/summary.sh >/dev/null
+jq -e '.[1][0]==null and .[2][2][2]==[]' target/evidence/23.json >/dev/null
+grep -q 'GNU time' "$GITHUB_STEP_SUMMARY"

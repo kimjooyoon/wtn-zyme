@@ -1,0 +1,27 @@
+set -eu
+choose() {
+    printf 'host=%s\nreason=%s\n' "$1" "$2" >>"$GITHUB_OUTPUT"
+    printf '### %s · %s\n' "$1" "$2" >>"$GITHUB_STEP_SUMMARY"
+    exit 0
+}
+case "${ZYME_HOST:-auto}" in
+    macos-15|ubuntu-24.04-arm) choose "$ZYME_HOST" explicit ;;
+    ''|auto) ;;
+    *) exit 2 ;;
+esac
+base="repos/$GITHUB_REPOSITORY/actions"
+runs=$(gh api "$base/workflows/0.yml/runs?branch=main&event=push&per_page=10" --jq '.workflow_runs|map({id,created_at,conclusion})') || choose ubuntu-24.04-arm history_unavailable
+ids=$(printf '%s' "$runs" | jq -er --arg id "$GITHUB_RUN_ID" '
+    [ .[] | select((.id|tostring)!=$id and .conclusion!="cancelled" and (now-(.created_at|fromdateiso8601))<3600) | .id ][:6] | join(" ")') || choose ubuntu-24.04-arm history_invalid
+for id in $ids; do
+    case "$id" in ''|*[!0-9]*) exit 2 ;; esac
+    jobs=$(gh api "$base/runs/$id/jobs?per_page=30") || choose ubuntu-24.04-arm jobs_unavailable
+    verdict=$(printf '%s' "$jobs" | jq -er -f ci/route.jq) || choose ubuntu-24.04-arm jobs_invalid
+    case "$verdict" in
+        capacity|queue) choose ubuntu-24.04-arm "$verdict.$id" ;;
+        acquired) choose macos-15 "acquired.$id" ;;
+        empty) ;;
+        *) exit 2 ;;
+    esac
+done
+choose macos-15 preferred

@@ -38,8 +38,9 @@ if __name__ == "__main__":
         exe.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2("target/refs/release", exe)
     else:
+        host = subprocess.check_output(["sh", "ci/arm.sh", "target"], text=True).strip()
         for directory in roots[:4]:
-            subprocess.check_call(["cargo", "fetch", "--locked", "--target", "aarch64-apple-darwin"], cwd=directory)
+            subprocess.check_call(["cargo", "fetch", "--locked", "--target", host], cwd=directory)
         subprocess.check_call(["cargo", "build", "--locked", "--release", "--bin", "wtn"], cwd=roots[0])
         if os.getenv("ZYME_REFS") == "miss":
             shutil.copy2(exe, "target/refs/release")

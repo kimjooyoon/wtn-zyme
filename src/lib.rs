@@ -1,10 +1,10 @@
 #[cfg(not(all(
     target_arch = "aarch64",
-    target_os = "macos",
+    any(target_os = "macos", all(target_os = "linux", target_env = "gnu")),
     target_feature = "neon",
     target_endian = "little"
 )))]
-compile_error!("aarch64-apple-darwin:neon");
+compile_error!("aarch64:neon:darwin|linux-gnu");
 
 use serde_json::{Value, json};
 use std::sync::OnceLock;

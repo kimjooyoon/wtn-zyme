@@ -71,7 +71,10 @@ fn download(url: &str) -> R<Value> {
         .strip_prefix("https://api.github.com/")
         .filter(|_| url.starts_with(API))
         .ok_or((11, 1))?;
+    #[cfg(target_os = "macos")]
     let gh = "/opt/homebrew/bin/gh";
+    #[cfg(target_os = "linux")]
+    let gh = "/usr/bin/gh";
     if std::path::Path::new(gh).is_file() {
         let mut cmd = Command::new(gh);
         cmd.args(["api", "--hostname", "github.com", "--method", "GET", path])
@@ -130,10 +133,14 @@ fn number(n: &Value) -> R<u32> {
 
 impl Work {
     pub(super) fn local() -> Self {
+        #[cfg(target_os = "macos")]
+        let base = "Library/Application Support/io.github.kimjooyoon.wtn-zyme";
+        #[cfg(target_os = "linux")]
+        let base = ".local/state/io.github.kimjooyoon.wtn-zyme";
         let root = std::env::var_os("HOME")
             .map(PathBuf::from)
             .filter(|s| s.is_absolute())
-            .map(|s| s.join("Library/Application Support/io.github.kimjooyoon.wtn-zyme"));
+            .map(|s| s.join(base));
         Self {
             root,
             recent: Mutex::default(),

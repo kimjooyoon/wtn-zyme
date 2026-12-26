@@ -26,15 +26,41 @@ fn workflows_are_compiled() {
         full[1][1][3],
         json!([0, 1, 24, 8, 3, 9, 14, 20, 23, 30, 28, 13])
     );
-    for job in full[3]["jobs"].as_object().unwrap().values() {
-        assert_eq!(job["runs-on"], "macos-15");
+    let jobs = &full[3]["jobs"];
+    assert_eq!(jobs.as_object().unwrap().len(), 7);
+    assert_eq!(jobs["host"]["runs-on"], "ubuntu-24.04-arm");
+    assert_eq!(
+        jobs["host"]["permissions"],
+        json!({"contents":"read","actions":"read"})
+    );
+    assert_eq!(
+        full[3]["on"]["workflow_dispatch"]["inputs"]["runner"]["options"],
+        json!(["auto", "macos-15", "ubuntu-24.04-arm"])
+    );
+    assert_eq!(quick[3]["jobs"]["z2"]["needs"], json!(["host", "z0"]));
+    for i in 0..3 {
+        let z = &jobs[format!("z{i}")];
+        let l = &jobs[format!("l{i}")];
+        assert_eq!(z["needs"], json!(["host"]));
+        assert_eq!(
+            z["runs-on"],
+            "${{ needs.host.outputs.runner == 'macos-15' && 'macos-15' || 'ubuntu-24.04-arm' }}"
+        );
+        assert_eq!(l["runs-on"], "ubuntu-24.04-arm");
+        assert_eq!(l["needs"], json!(["host", format!("z{i}")]));
+        assert_eq!(l["steps"], z["steps"]);
+        assert_eq!(z["steps"][0]["id"], "acquired");
+        let guard = l["if"].as_str().unwrap();
+        assert!(guard.contains(&format!("needs.z{i}.outputs.ready != '1'")));
+        assert!(guard.contains("!cancelled()"));
     }
     assert_eq!(full[3]["env"]["RUSTFLAGS"], "-Ctarget-cpu=native");
     let extra = full[3]["jobs"]
         .as_object()
         .unwrap()
-        .values()
-        .flat_map(|job| job["steps"].as_array().unwrap())
+        .iter()
+        .filter(|(id, _)| id.starts_with('z'))
+        .flat_map(|(_, job)| job["steps"].as_array().unwrap())
         .filter(|step| {
             step["if"]
                 .as_str()

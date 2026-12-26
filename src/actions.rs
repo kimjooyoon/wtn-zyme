@@ -96,18 +96,47 @@ pub(super) fn emit(src: &Value, params: &Value) -> R<Value> {
             return Err((35, i));
         }
         let edges: Vec<_> = (0..i).filter(|j| mask & (1 << j) != 0).collect();
-        let mut job = json!({"runs-on":"macos-15","timeout-minutes":minutes,"steps":steps});
-        if !edges.is_empty() {
-            job["needs"] = json!(edges.iter().map(|i| format!("z{i}")).collect::<Vec<_>>());
-        }
-        jobs.insert(format!("z{i}"), job);
+        let name = format!("z{i}");
+        let mut needs = vec!["host".to_owned()];
+        needs.extend(edges.iter().map(|i| format!("z{i}")));
+        steps.insert(
+            0,
+            json!({"id":"acquired","run":"echo ready=1 >> \"$GITHUB_OUTPUT\""}),
+        );
+        let mut job = json!({
+            "needs":needs,
+            "runs-on":"${{ needs.host.outputs.runner == 'macos-15' && 'macos-15' || 'ubuntu-24.04-arm' }}",
+            "outputs":{"ready":"${{ steps.acquired.outputs.ready }}"},
+            "timeout-minutes":minutes,
+            "steps":steps
+        });
+        jobs.insert(name.clone(), job.clone());
+        job["runs-on"] = json!("ubuntu-24.04-arm");
+        job["needs"] = json!(["host", name]);
+        job["if"] = json!(format!(
+            "needs.host.outputs.runner == 'macos-15' && !cancelled() && inputs.runner != 'macos-15' && (needs.{name}.result == 'cancelled' || needs.{name}.result == 'failure') && needs.{name}.outputs.ready != '1'"
+        ));
+        jobs.insert(format!("l{i}"), job);
         dag.push(json!([i, edges, minutes, actions, state, code]));
     }
+    jobs.insert(
+        "host".into(),
+        json!({
+            "runs-on":"ubuntu-24.04-arm",
+            "timeout-minutes":3,
+            "permissions":{"contents":"read","actions":"read"},
+            "outputs":{"runner":"${{ steps.route.outputs.host }}"},
+            "steps":[ops()[0][3],{
+                "id":"route","run":"sh ci/route.sh",
+                "env":{"GH_TOKEN":"${{ github.token }}","ZYME_HOST":"${{ inputs.runner || 'auto' }}"}
+            }]
+        }),
+    );
     let workflow = json!({
         "name":"z5",
-        "on":{"push":{"branches":["main"]},"pull_request":{},"workflow_dispatch":{"inputs":{"extended":{"type":"boolean","default":false,"description":"25+26"}}}},
+        "on":{"push":{"branches":["main"]},"pull_request":{},"workflow_dispatch":{"inputs":{"runner":{"type":"choice","options":["auto","macos-15","ubuntu-24.04-arm"],"default":"auto","description":"arm64"},"extended":{"type":"boolean","default":false,"description":"25+26"}}}},
         "permissions":{"contents":"read"},
-        "concurrency":{"group":"z5-${{ github.workflow }}-${{ github.ref }}-${{ inputs.extended && 'extended' || 'regular' }}","cancel-in-progress":true},
+        "concurrency":{"group":"z5-${{ github.workflow }}-${{ github.ref }}-${{ inputs.runner || 'auto' }}-${{ inputs.extended && 'extended' || 'regular' }}","cancel-in-progress":true},
         "env":{"ZYME":"target/release/wtn-zyme","WTN":"../wtn/target/release/wtn","CARGO_TERM_COLOR":"never","RUSTFLAGS":"-Ctarget-cpu=native","HOMEBREW_NO_INSTALL_CLEANUP":"1","CARGO_PROFILE_DEV_DEBUG":"0","CARGO_PROFILE_TEST_DEBUG":"0","CARGO_INCREMENTAL":"0"},
         "jobs":jobs
     });
