@@ -1296,3 +1296,6 @@ fn intake_observations_bind_equal_outputs_to_their_own_costs() {
         }
     }
 }
+
+#[path = "capabilities/program_scope.rs"]
+mod program_scope;
