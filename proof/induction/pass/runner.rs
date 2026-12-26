@@ -1,6 +1,7 @@
 #[path = "../matched/fixture.rs"]
 pub mod fixture;
 mod image;
+mod live;
 
 use image::Layout;
 use serde_json::{Value, from_value, json};
@@ -130,7 +131,9 @@ fn main() {
     let mut samples = vec![];
     let mut sources = vec![];
     let mut images = 0;
-    for test in tests {
+    let extended = env::args().nth(2).as_deref() == Some("1");
+    let mut captures = vec![];
+    for &test in &tests {
         for slot in 0..4 {
             let (plan, src, job, layout) = image::source(&mut agent, test, slot);
             for (j, &profile) in profiles.iter().enumerate() {
@@ -150,6 +153,9 @@ fn main() {
         let sample = &samples[i % samples.len()];
         for &v in &sample.variants {
             let flow = layout.load(sample.profile, v);
+            if extended && v == 0 {
+                captures.push(live::capture(layout, &flow.image(v).unwrap(), &tests));
+            }
             sample.compare(&flow, v);
             images += 1;
         }
@@ -167,6 +173,10 @@ fn main() {
             std::process::exit(2)
         };
         report["selected"] = samples[i % samples.len()].evidence(i, layout);
+    }
+    if extended {
+        assert_eq!(captures.len(), layouts.len());
+        live::write(&sources, &captures, &samples);
     }
     println!("{report}");
 }
