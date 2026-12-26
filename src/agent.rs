@@ -171,6 +171,11 @@ impl Agent {
                 }
                 Ok(json!([25, self.bank.len()]))
             }
+            [op, l, r] if op == 27 => {
+                let a = crate::compile(&crate::session::bytes(l)?)?;
+                let b = crate::compile(&crate::session::bytes(r)?)?;
+                Ok(json!([27, a.arity(), a.comparison(&b)?]))
+            }
             [op] if op == 28 => Ok(Catalog::get()?.index.clone()),
             [op, i] if op == 29 => {
                 let idx = crate::library::byte(i, 1)? as usize;

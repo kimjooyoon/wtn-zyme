@@ -186,3 +186,74 @@ fn generated_code_has_no_dispatch_or_imports() {
         assert_eq!(compile(&src).unwrap().wasm().unwrap_err().0, 26);
     }
 }
+
+#[test]
+fn program_equivalence_and_fault_domains() {
+    let solve = |a: &[u8], b: &[u8]| {
+        let p = compile(a).unwrap();
+        let q = p.comparison(&compile(b).unwrap()).unwrap();
+        pipe("z3", &["-T:15", "-in"], q.as_bytes())
+    };
+    let sum = &[10, 0, 10, 1, 32, 48];
+    let max = &[10, 0, 10, 1, 37, 48];
+    assert_eq!(solve(sum, &[10, 1, 10, 0, 32, 48]), b"unsat\n");
+    assert_eq!(solve(max, sum), b"sat\n");
+    assert_eq!(
+        solve(&[10, 0, 4, 38, 48], &[10, 0, 10, 0, 40, 129, 45, 48]),
+        b"sat\n"
+    );
+    assert_eq!(
+        solve(&[10, 0, 4, 38, 48], &[10, 0, 4, 38, 128, 32, 48]),
+        b"unsat\n"
+    );
+    for src in matrix() {
+        if !src.contains(&18) {
+            assert_eq!(solve(&src, &src), b"unsat\n")
+        }
+    }
+    let p = compile(max).unwrap();
+    assert_eq!(
+        p.comparison(&compile(&[10, 0, 10, 1, 35, 54]).unwrap()),
+        Err((3, 0))
+    );
+    assert_eq!(p.comparison(&compile(&[10, 0, 48]).unwrap()), Err((25, 1)));
+    assert_eq!(p.comparison(&compile(&[18, 48]).unwrap()), Err((26, 0)));
+}
+
+#[test]
+fn solver_guided_refinement() {
+    let run = |v: Value| {
+        let mut p = Command::new("python3")
+            .args(["-B", "verification/refine.py"])
+            .env("ZYME", env!("CARGO_BIN_EXE_wtn-zyme"))
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        serde_json::to_writer(p.stdin.take().unwrap(), &v).unwrap();
+        let r = p.wait_with_output().unwrap();
+        assert!(r.status.success());
+        serde_json::from_slice::<Value>(&r.stdout).unwrap()
+    };
+    let fixture = serde_json::from_str::<Value>(include_str!("../ci/3.json")).unwrap();
+    let result = run(fixture.clone());
+    assert_eq!(result[1], 1);
+    assert_eq!(result[2].as_array().unwrap().len(), 2);
+    let witness = &result[2][0][3];
+    assert_ne!(witness[1], witness[2]);
+    assert!(result[2][1][3].is_null());
+    assert_eq!(result[3][2][3], fixture[0]);
+    assert_eq!(result[4].as_str().unwrap().len(), 64);
+    let mut bounded = fixture;
+    bounded[4] = json!(3);
+    assert_eq!(run(bounded)[1], 0);
+    let bool_fn = run(json!([
+        [10, 0, 10, 1, 35, 54],
+        [[3, 3], [0, 1]],
+        [],
+        [40, 35],
+        100
+    ]));
+    assert_eq!(bool_fn[1], 1);
+    assert_eq!(bool_fn[3][2][3], json!([10, 0, 10, 1, 35, 54]));
+}

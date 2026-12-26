@@ -1,3 +1,4 @@
+import hashlib
 import json
 import subprocess
 import sys
@@ -145,11 +146,79 @@ def run(ask, certify):
     return dict(jobs=count, certificates=count * 2, rejected=rejects, rows=trials, faults=faults)
 
 
-if __name__ == "__main__":
-    binary, toolchain, directory = sys.argv[1:]
+def expand(spec, definitions):
+    _, mask, deps, body = spec
+    equal(mask, 0)
+    nodes = []
+
+    def inline(imports, cells, ids):
+        for row in cells:
+            op = row[0]
+            if op == 12:
+                _, _, _, fx, refs, tree, _ = definitions[imports[row[1]]]
+                equal(fx, 0)
+                ids.append(inline(refs, tree, [ids[i] for i in row[2:]]))
+            else:
+                if len(nodes) >= 2048 or op not in (1, 10, 48, 54, *range(32, 47)):
+                    raise ValueError(26)
+                args = row[1:] if op in (1, 10) else [ids[i] for i in row[1:]]
+                ids.append(len(nodes))
+                nodes.append([op, *args])
+        return ids[-1]
+
+    inline(deps, body, [])
+    return nodes
+
+
+def bundle_proof(ask, certify, bundle):
+    op, key, (version, spec, definitions, src) = bundle
+    equal([op, version], [20, 1])
+    equal(ask(21, key, bundle[2]), [21, src, [k for k, _ in definitions]])
+    cells = expand(spec, dict(definitions))
+    n = 1 + max((cell[1] for cell in cells if cell[0] == 10), default=-1)
+    q = packet(ask, cells, src, n)
+    if certify(*q, []) is None:
+        raise ValueError(23)
+    return [36, key, hashlib.sha256(encode(q).encode()).hexdigest(), q]
+
+
+def verify_catalog(ask, certify):
+    _, catalog, _ = ask(28)
+    keys = [bundle_proof(ask, certify, ask(29, i))[1:3]
+            for i, _, _, _, fx, _ in catalog if fx == 0]
+    equal(len(keys), 8)
+    script = json.loads(Path("ci/2.json").read_bytes())
+    _, _, trace = ask(31, script)
+    keys.append(bundle_proof(ask, certify, trace[3][4])[1:3])
+    return keys
+
+
+def main():
+    binary, toolchain, directory, mode = sys.argv[1:]
     log = Path(directory, "Instances.lean")
     lean = ["lean", toolchain, "-DwarningAsError=true"]
     with channel(binary, "0") as ask, channel(*lean, "-R", "proof", "--run", "proof/Check.lean", log) as certify:
-        summary = run(ask, certify)
+        if mode == "0":
+            summary = run(ask, certify)
+            summary["bundles"] = verify_catalog(ask, certify)
+            replies = [summary]
+        elif mode == "1":
+            raw = sys.stdin.buffer.read(1048577)
+            if len(raw) > 1048576:
+                raise ValueError(4)
+            replies = [bundle_proof(ask, certify, json.loads(raw))]
+        else:
+            raise ValueError(12)
     subprocess.run([*lean, "-R", directory, log], check=True)
-    print(encode(summary))
+    for reply in replies:
+        print(encode(reply))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (ValueError, KeyError, AssertionError, IndexError, TypeError, RecursionError, subprocess.CalledProcessError):
+        if sys.argv[-1] != "1":
+            raise
+        print("[-1,23,0]")
+        sys.exit(1)

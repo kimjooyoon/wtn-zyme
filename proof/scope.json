@@ -37,5 +37,6 @@
   "observed":["compiled_bytes","artifact","typed_dag","arity","ordered_tagged_values","kernel_words","fault_code","fault_register","fault_row"],
   "cases":["u64_boundaries","folding","sharing","duplicate_nodes","sparse_slots","multiple_roots","reordering","mutations"]
  },
+ "bundle":{"argv":["sh","proof/check.sh",1],"stdin":[20,"hash","bundle"],"stdout":[36,"hash","packet_sha256","packet"],"bytes_max":1048576,"scope":["effect=0","expanded_nodes<=2048","proof/check.py::expand","Zyme.check_sound"],"fault":[-1,23,0],"trusted":["bundle_hash","module_expansion","parser"],"ci":["catalog.effect=0","ci/2.json[3]"],"unproved":["module_expansion","externals","sample_generalization"]},
  "unproved":["rust_source_refinement","compiler_acceptance_completeness","resource_limits_rust","fault_positions","json_transport","module_linking","effects","wasm","host"]
 }

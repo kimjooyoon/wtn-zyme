@@ -5,7 +5,7 @@
  "tx":"0100000090",
  "rx":[255,4,"protocol.json"],
  "abi":[8],
- "build":["cargo","build","--release","--locked"],
+ "build":["cargo","build","--release","--locked","--bins","--examples"],
  "verify":[["cargo","test","--locked"],["sh","tests/wtn.sh","$WTN"],["sh","tests/write.sh","$WTN"],["python3","-B","tests/transfer.py","$ZYME","$WTN"],["sh","proof/check.sh"],["sh","verification/check.sh"],["sh","ecosystem/check.sh"],["python3","-B","ci/check.py",1]],
  "std":"std.json",
  "evidence":"checks.json",
@@ -14,6 +14,7 @@
  "hash":"sha256",
  "bindings":"bindings/zyme.py",
  "proof":"proof/scope.json",
+ "attest":[["sh","proof/check.sh",1],[20,"hash","bundle"]],
  "ci":"protocol.json#/actions",
  "replay":[31,"ci/2.json"],
  "compatibility":{"v":4,"legacy_argv":false}

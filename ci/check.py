@@ -50,18 +50,42 @@ def verify(c):
     return [evidence, [chain, digest, rows]]
 
 
+def evaluate(c, measurements):
+    [[compile_count, compile_ns, eval_ns]], [[rows, elapsed, checksum]], pairs = measurements
+    assert compile_count == 100000 and min(compile_ns, eval_ns) > 0
+    assert rows == 1000000 and checksum == 15156250 and elapsed > 0
+    assert len(pairs) == 3
+    gate = c(19, read(1))[1]
+    medians = []
+    for i, (index, n, total, trials) in enumerate(pairs):
+        assert i == index and len(trials) == 7 and all(len(pair) == 2 for pair in trials)
+        assert all(type(v) is int and 0 < v < 1 << 60 for pair in trials for v in pair)
+        times = [int(statistics.median(x)) for x in zip(*trials)]
+        trace = c(34, gate, times, [])
+        assert n == 524288 and total == [75644, 177339, 15329083][i]
+        medians.append([i, n, times, trace])
+    return all(r[3][-1] == [1, [[5, True]]] for r in medians), medians
+
+
+def replay(c, directory):
+    root = Path(directory)
+    evidence = json.loads((root / "0.json").read_bytes())
+    assert encode(verify(c)) == encode(evidence)
+    perf = json.loads((root / "1.json").read_bytes())
+    ok, measurements, gates, (rows, ns) = perf
+    assert encode(evaluate(c, measurements)) == encode([ok, gates])
+    assert rows == 1048576 and len(ns) == 5 and all(type(v) is int and v > 0 for v in ns)
+    metrics = [[i, scalar, batch] for i, _, (scalar, batch), _ in gates]
+    return [ok, [v[1] for v in evidence], hashlib.sha256(encode(perf)).hexdigest(),
+            metrics, [rows, statistics.median(ns)]]
+
+
 def timing(c):
     root = Path(z).parent / "examples"
     programs = ["bench", "kernel", "throughput"]
     measurements = [[json.loads(line) for line in subprocess.check_output([root / p]).splitlines()]
                     for p in programs]
-    gate = c(19, read(1))[1]
-    medians = []
-    for i, n, total, trials in measurements[2]:
-        times = [int(statistics.median(x)) for x in zip(*trials)]
-        trace = c(34, gate, times, [])
-        assert n == 524288 and total == [75644, 177339, 15329083][i]
-        medians.append([i, n, times, trace])
+    ok, medians = evaluate(c, measurements)
     fmt = "<" + "Q" * 256
     raw = struct.pack(fmt, *range(256)) * 4096
     expected = struct.pack(fmt, *(max(10, min(20, v)) for v in range(256))) * 4096
@@ -74,7 +98,6 @@ def timing(c):
             out = subprocess.check_output([z, "2", src], input=raw)
             samples.append(time.perf_counter_ns() - t)
             assert out == expected
-    ok = medians[0][3][-1] == [1, [[5, True]]]
     return [ok, measurements, medians, [len(raw)//8, samples]]
 
 
@@ -85,10 +108,13 @@ if __name__ == "__main__":
         mode = int(sys.argv[1])
         if mode == 0:
             sys.stdout.buffer.write(generate(agent)[0])
-        elif mode in (1, 2):
-            result = verify(agent) if mode == 1 else timing(agent)
+        elif mode in (1, 2, 3):
+            if mode == 3:
+                result = replay(agent, sys.argv[2])
+            else:
+                result = verify(agent) if mode == 1 else timing(agent)
             sys.stdout.buffer.write(encode(result) + b"\n")
-            if mode == 2 and not result[0]:
+            if mode in (2, 3) and not result[0]:
                 sys.exit(1)
         else:
             sys.exit(2)

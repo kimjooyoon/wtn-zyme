@@ -33,7 +33,7 @@ impl Query {
         v
     }
 
-    fn source(&mut self, p: &Plan) -> Vec<Step> {
+    fn source(&mut self, p: &Plan, cuts: bool) -> Vec<Step> {
         let mut vars: Vec<String> = vec![];
         let mut steps = vec![];
         for (i, &Op(op, a, b)) in p.graph.code.iter().enumerate() {
@@ -71,18 +71,19 @@ impl Query {
                     }
                 }
             };
-            writeln!(self.text, "(declare-const r{i} {BV})").unwrap();
-            let state = if matches!(op, 35 | 40..=42 | 46) {
+            let expr = self.bind(expr);
+            if cuts {
+                writeln!(self.text, "(declare-const r{i} {BV})").unwrap();
+            }
+            let state = if !cuts {
+                expr.clone()
+            } else if matches!(op, 35 | 40..=42 | 46) {
                 self.bind(format!("(bvand r{i} {ONE})"))
             } else {
                 format!("r{i}")
             };
             vars.push(state.clone());
-            steps.push(Step {
-                expr: self.bind(expr),
-                fail,
-                state,
-            });
+            steps.push(Step { expr, fail, state });
         }
         steps
     }
@@ -263,6 +264,47 @@ impl Query {
 }
 
 impl Plan {
+    pub fn comparison(&self, other: &Plan) -> R<String> {
+        if self.effects() != 0 || other.effects() != 0 {
+            return Err((26, 0));
+        }
+        if self.arity() != other.arity() {
+            return Err((25, other.arity()));
+        }
+        if self
+            .graph
+            .roots
+            .iter()
+            .map(|r| r[0])
+            .ne(other.graph.roots.iter().map(|r| r[0]))
+        {
+            return Err((3, 0));
+        }
+        if self.graph.code.len() + other.graph.code.len() > 1024 || self.graph.roots.len() > 64 {
+            return Err((4, 0));
+        }
+        let mut q = Query::new(self.arity());
+        let a = q.source(self, false);
+        let b = q.source(other, false);
+        for (id, steps) in [a.as_slice(), b.as_slice()].iter().enumerate() {
+            let guards = steps
+                .iter()
+                .filter(|s| s.fail != "false")
+                .map(|s| s.fail.as_str())
+                .collect::<Vec<_>>()
+                .join(" ");
+            writeln!(q.text, "(define-fun f{id} () Bool (or false {guards}))").unwrap();
+        }
+        q.bad.push("(xor f0 f1)".into());
+        for (left, right) in self.graph.roots.iter().zip(&other.graph.roots) {
+            q.bad.push(format!(
+                "(and (not f0) (not f1) (distinct {} {}))",
+                a[left[1]].expr, b[right[1]].expr
+            ))
+        }
+        Ok(q.finish())
+    }
+
     pub fn obligation(&self, bytes: &[u8]) -> R<String> {
         let n = self.arity() + self.reads().len();
         if self.graph.code.len() > 4096 || bytes.len() > 1 << 20 {
@@ -271,6 +313,20 @@ impl Plan {
         if self.graph.roots.iter().any(|r| !matches!(r[0], 0 | 9)) {
             return Err((26, self.effects() as usize));
         }
+        let mut q = Query::new(n);
+        let source = q.source(self, true);
+        let machine = q.machine(bytes, n, self.graph.roots.len(), &source)?;
+        q.bad.push(format!("(distinct {} {ZERO})", machine[0]));
+        for (&[_, i, _], b) in self.graph.roots.iter().zip(&machine[1..]) {
+            let a = &source[i].state;
+            q.bad.push(format!("(distinct {a} {b})"))
+        }
+        Ok(q.finish())
+    }
+}
+
+impl Query {
+    fn new(n: usize) -> Self {
         let mut q = Query {
             text: "(set-logic QF_BV)\n".into(),
             count: 0,
@@ -279,14 +335,15 @@ impl Plan {
         for i in 0..n {
             writeln!(q.text, "(declare-const p{i} {BV})").unwrap()
         }
-        let source = q.source(self);
-        let machine = q.machine(bytes, n, self.graph.roots.len(), &source)?;
-        q.bad.push(format!("(distinct {} {ZERO})", machine[0]));
-        for (&[_, i, _], b) in self.graph.roots.iter().zip(&machine[1..]) {
-            let a = &source[i].state;
-            q.bad.push(format!("(distinct {a} {b})"))
-        }
-        writeln!(q.text, "(assert (or {}))\n(check-sat)", q.bad.join(" ")).unwrap();
-        Ok(q.text)
+        q
+    }
+    fn finish(mut self) -> String {
+        writeln!(
+            self.text,
+            "(assert (or {}))\n(check-sat)",
+            self.bad.join(" ")
+        )
+        .unwrap();
+        self.text
     }
 }
