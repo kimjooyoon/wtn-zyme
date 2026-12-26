@@ -1,100 +1,13 @@
 mod batch;
+mod store;
 #[path = "../ordered/wire.rs"]
 mod wire;
 
-use batch::{Batch, View, preview};
-use serde_json::{Value, from_slice, json, to_vec};
-use std::{
-    env,
-    fmt::Write as _,
-    fs,
-    io::{BufRead, BufReader, Write},
-    path::PathBuf,
-    process::{Child, ChildStdout, Command, Stdio},
-};
+use batch::{Batch, preview};
+use serde_json::{Value, json, to_vec};
+use std::{env, fmt::Write as _, fs};
+use store::{Store, adapt, verify_reads};
 use wire::{Wire, sha};
-
-struct Store {
-    process: Child,
-    reply: BufReader<ChildStdout>,
-    file: PathBuf,
-}
-
-impl Store {
-    fn open(label: &str) -> Self {
-        let tmp = env::temp_dir();
-        let dir = tmp.join(label);
-        fs::create_dir(&dir).unwrap();
-        let mut process = Command::new(env::var_os("REPLAY").unwrap())
-            .arg("3")
-            .current_dir(&dir)
-            .env_clear()
-            .env("TMPDIR", &tmp)
-            .env("HOME", &dir)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .spawn()
-            .unwrap();
-        let reply = BufReader::new(process.stdout.take().unwrap());
-        Self {
-            process,
-            reply,
-            file: dir.join("market.deals"),
-        }
-    }
-
-    fn submit(&mut self, packet: &Value) -> Value {
-        let input = self.process.stdin.as_mut().unwrap();
-        writeln!(input, "{packet}").unwrap();
-        input.flush().unwrap();
-        let mut line = Vec::new();
-        assert!(self.reply.read_until(b'\n', &mut line).unwrap() > 0);
-        from_slice(&line).unwrap()
-    }
-
-    fn verify(&self, data: &[u8]) {
-        assert_eq!(fs::read(&self.file).unwrap(), data);
-    }
-}
-
-impl Drop for Store {
-    fn drop(&mut self) {
-        drop(self.process.stdin.take());
-        if std::thread::panicking() {
-            let _ = self.process.kill();
-            let _ = self.process.wait();
-        } else {
-            assert!(self.reply.fill_buf().unwrap().is_empty());
-            assert!(self.process.wait().unwrap().success());
-        }
-    }
-}
-
-fn adapt(packet: &Value) -> Value {
-    let q = json!([[0, []], [1, [b"alpha"]], [1, [b"beta"]]]);
-    if packet[0] == 46 {
-        json!([packet[1], packet[2], packet[3], q])
-    } else {
-        json!([packet[1], [58, packet[2]], packet[3][1], q])
-    }
-}
-
-fn verify_reads(rows: &Value, [fa, ea, fb, eb, ff, ef, w]: View, issued: u64) {
-    let people = fa + ea + fb + eb;
-    assert_eq!(people + ff + ef + w, issued);
-    assert_eq!(
-        rows[0],
-        json!({"adds_up":true,"issued":issued,"places":{
-        "people":people,"held":0,"expired":0,"fees":ff+ef,"withdrawn":w}})
-    );
-    for (i, who, free, earned) in [(1, "alpha", fa, ea), (2, "beta", fb, eb)] {
-        assert_eq!(
-            rows[i],
-            json!({"who":who,"has":free+earned,
-            "can_withdraw":(free>0).then_some(earned),"today":0,"held":[]})
-        );
-    }
-}
 
 fn witness(
     live: &mut String,
