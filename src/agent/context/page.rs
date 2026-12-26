@@ -79,16 +79,16 @@ impl Context {
         let mut stop = start;
         let mut body = 0;
         let mut need = 0;
-        for i in start..end {
-            let after = i + 1;
-            body += u64::from(i > start) + weight(&r.rows[i]);
+        for (offset, row) in r.rows[start..end].iter().enumerate() {
+            let after = start + offset + 1;
+            body += u64::from(offset != 0) + weight(row);
             let charge = body
                 + if after == n {
                     base
                 } else {
                     with_cursor + u64::from(after.ilog10())
                 };
-            if i == start {
+            if offset == 0 {
                 need = charge;
             }
             if charge <= cap {
