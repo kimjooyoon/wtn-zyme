@@ -206,23 +206,11 @@ fn execute(input: &mut impl BufRead, out: &mut impl Write, live: bool) -> R<Exit
                 walk::View::Full(ledger)
             }
         };
-        walk::Scan {
-            q: &q,
-            book: &mut book,
-            steer: &mut steer,
-            output: &mut output,
-        }
-        .run(&view)?;
+        walk::Scan::new(&q, &mut book, &mut steer, &mut output).run(&view)?;
         output.select(|cursor, bytes| {
             let query = cursor.query(&q)?;
             let mut page = Output::new(bytes, Target::Stream);
-            walk::Scan {
-                q: &query,
-                book: &mut book,
-                steer: &mut steer,
-                output: &mut page,
-            }
-            .run(&view)?;
+            walk::Scan::new(&query, &mut book, &mut steer, &mut page).run(&view)?;
             if page.count != 1 {
                 return Err((31, 0));
             }

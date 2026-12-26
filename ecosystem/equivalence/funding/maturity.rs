@@ -82,26 +82,45 @@ fn credit(book: &mut Kernel<'_>, earned: u64) -> Option<u64> {
     Some(value)
 }
 
+struct Decisions<'a, 'k> {
+    kernel: &'a mut Kernel<'k>,
+    last: Option<([u64; 11], [u64; 6])>,
+}
+
+impl Decisions<'_, '_> {
+    fn apply(&mut self, args: [u64; 11]) -> Option<[u64; 6]> {
+        if let Some((prior, value)) = &self.last
+            && args == *prior
+        {
+            return Some(*value);
+        }
+        let value = self.kernel.apply(&args).ok()?.try_into().ok()?;
+        self.last = Some((args, value));
+        Some(value)
+    }
+}
+
 impl Group {
-    fn decide(&self, rights: &mut Kernel<'_>, day: u64, flags: [bool; 5]) -> Option<[u64; 6]> {
+    fn decide(
+        &self,
+        rights: &mut Decisions<'_, '_>,
+        day: u64,
+        flags: [bool; 5],
+    ) -> Option<[u64; 6]> {
         let [maker, independent, active, payer, evidence] = flags.map(u64::from);
-        rights
-            .apply(&[
-                day,
-                self.fund.closes,
-                self.fund.due,
-                u64::from(self.fund.right.is_some()),
-                self.counted,
-                self.fund.target,
-                maker,
-                independent,
-                active,
-                payer,
-                evidence,
-            ])
-            .ok()?
-            .try_into()
-            .ok()
+        rights.apply([
+            day,
+            self.fund.closes,
+            self.fund.due,
+            u64::from(self.fund.right.is_some()),
+            self.counted,
+            self.fund.target,
+            maker,
+            independent,
+            active,
+            payer,
+            evidence,
+        ])
     }
     fn cancel(&mut self, book: &mut Kernel<'_>, hit: &Hit) -> Option<()> {
         let net = credit(book, hit.earned)?;
@@ -161,7 +180,7 @@ impl Post<'_> {
         &mut self,
         s: &mut State,
         book: &mut Kernel<'_>,
-        rights: &mut Kernel<'_>,
+        rights: &mut Decisions<'_, '_>,
         line: &str,
     ) -> Option<()> {
         if line == "day" {
@@ -244,6 +263,10 @@ impl State {
         book: &mut Kernel<'_>,
         rights: &mut Kernel<'_>,
     ) -> Option<()> {
+        let mut decisions = Decisions {
+            kernel: rights,
+            last: None,
+        };
         let mut ends = Vec::with_capacity(self.groups.len());
         for (name, g) in &self.groups {
             ends.push((g.blocks.last()?.last.clone(), name.clone()));
@@ -275,7 +298,7 @@ impl State {
                 }
                 part.extend_from_slice(fragment);
                 if let Some(line) = part.strip_suffix(b"\n") {
-                    post.event(self, book, rights, std::str::from_utf8(line).ok()?)?;
+                    post.event(self, book, &mut decisions, std::str::from_utf8(line).ok()?)?;
                     part.clear();
                 }
             }
@@ -286,7 +309,8 @@ impl State {
         self.suffix = 0;
         self.active.clear();
         for (name, g) in &mut self.groups {
-            let [open, reserved, _, _, _, visible] = g.decide(rights, self.day, [false; 5])?;
+            let [open, reserved, _, _, _, visible] =
+                g.decide(&mut decisions, self.day, [false; 5])?;
             g.phase = if open == 1 {
                 "funding"
             } else if reserved == 1 {
@@ -311,6 +335,30 @@ impl State {
 mod tests {
     use super::*;
     use std::{fs, io::Write, os::unix::fs::OpenOptionsExt};
+
+    #[test]
+    fn every_argument_participates_in_the_decision() {
+        let post: serde_json::Value = serde_json::from_slice(crate::MATURITY).unwrap();
+        let code: Vec<u8> = serde_json::from_value(post["code"].clone()).unwrap();
+        let plan = wtn_zyme::compile(&code).unwrap();
+        let mut gate = plan.kernel().unwrap();
+        let mut raw = plan.kernel().unwrap();
+        let mut rights = Decisions {
+            kernel: &mut gate,
+            last: None,
+        };
+        let base = [1, 2, 4, 1, 34, 34, 1, 1, 1, 1, 1];
+        for i in 0..base.len() {
+            for value in [0, 1, 2, 3, 4, 33, 34, 35, u64::MAX] {
+                let mut args = base;
+                args[i] = value;
+                let expected = raw.apply(&args).ok().and_then(|v| v.try_into().ok());
+                assert_eq!(rights.apply(args), expected);
+                assert_eq!(rights.apply(args), expected);
+                assert_eq!(rights.last.map(|(key, _)| key), Some(args));
+            }
+        }
+    }
 
     fn run(mutation: u8) {
         let base: serde_json::Value = serde_json::from_slice(crate::SPEC).unwrap();

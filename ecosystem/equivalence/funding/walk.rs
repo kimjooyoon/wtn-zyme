@@ -157,14 +157,50 @@ impl View<'_> {
     }
 }
 
-pub struct Scan<'a, 'b, 'w> {
-    pub q: &'a Program<'a>,
-    pub book: &'a mut Kernel<'b>,
-    pub steer: &'a mut Kernel<'b>,
-    pub output: &'a mut Output<'w>,
+struct Credits<'a, 'k> {
+    kernel: &'a mut Kernel<'k>,
+    table: [Option<(u64, u64)>; 32],
 }
 
-impl Scan<'_, '_, '_> {
+impl Credits<'_, '_> {
+    fn counted(&mut self, earned: u64) -> R<u64> {
+        let slot = &mut self.table[(earned % 32) as usize];
+        if let Some((amount, counted)) = *slot
+            && earned == amount
+        {
+            return Ok(counted);
+        }
+        let counted = self.kernel.apply(&[0, earned, earned, earned])?[3];
+        *slot = Some((earned, counted));
+        Ok(counted)
+    }
+}
+
+pub struct Scan<'a, 'b, 'w> {
+    q: &'a Program<'a>,
+    credits: Credits<'a, 'b>,
+    steer: &'a mut Kernel<'b>,
+    output: &'a mut Output<'w>,
+}
+
+impl<'a, 'b, 'w> Scan<'a, 'b, 'w> {
+    pub fn new(
+        q: &'a Program<'a>,
+        book: &'a mut Kernel<'b>,
+        steer: &'a mut Kernel<'b>,
+        output: &'a mut Output<'w>,
+    ) -> Self {
+        Self {
+            q,
+            credits: Credits {
+                kernel: book,
+                table: [None; 32],
+            },
+            steer,
+            output,
+        }
+    }
+
     fn decide(&mut self, more: bool, terms: Option<&Terms>) -> R<(bool, bool)> {
         let (counted, target, ends, state) = terms.map_or((0, 0, 0, 0), |t| {
             (
@@ -195,7 +231,7 @@ impl Scan<'_, '_, '_> {
             records.clear();
             for row in entries.by_ref().take(PAGE) {
                 let e = row?;
-                let counted = self.book.apply(&[0, e.earned, e.earned, e.earned])?[3];
+                let counted = self.credits.counted(e.earned)?;
                 records.push(Order {
                     amount: e.amount,
                     counted,
@@ -269,6 +305,48 @@ impl Scan<'_, '_, '_> {
             if !self.decide(items.peek().is_some(), None)?.0 {
                 return Ok(());
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn equal_slots_do_not_equate_distinct_credits() {
+        let spec: serde_json::Value = serde_json::from_slice(crate::SPEC).unwrap();
+        let code: Vec<u8> = serde_json::from_value(spec["code"][0].clone()).unwrap();
+        let plan = wtn_zyme::compile(&code).unwrap();
+        let mut actual = plan.kernel().unwrap();
+        let mut reference = plan.kernel().unwrap();
+        let mut credits = Credits {
+            kernel: &mut actual,
+            table: [None; 32],
+        };
+        let cases = [
+            0,
+            32,
+            0,
+            1_000_000_000,
+            32,
+            64,
+            96,
+            127,
+            31,
+            63,
+            127,
+            u64::MAX,
+            31,
+            1,
+            20,
+            21,
+            40,
+            41,
+        ];
+        for amount in cases.into_iter().chain(0..1024).flat_map(|x| [x, x]) {
+            let want = reference.apply(&[0, amount, amount, amount]).map(|v| v[3]);
+            assert_eq!(credits.counted(amount), want);
         }
     }
 }
