@@ -11,8 +11,10 @@ build() {
     done
 }
 here=proof/induction/snapshot
-build proof/ledger Book Transitions Grouped
-build proof Machine Validation Wire
+build proof/ledger Book Transitions Assets Trace Bounds Frame Commit Compact Streaming Grouped
+build proof Machine Validation Wire Encoding
+build proof/induction/bytes Octets
+build proof/induction/tape TapeWire TapeBounds TapeColumns
 build "$here" Slot Quote Spend Bridge SnapshotCheck
 if test -z "${ZYME:-}"; then
     cargo build --locked --quiet --target-dir "$out/rust" --bin wtn-zyme

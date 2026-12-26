@@ -5,14 +5,14 @@
  "namespace":"Snapshot",
  "axioms":["propext","Classical.choice","Quot.sound"],
  "warningAsError":true,
- "imports":["proof/Wire.lean","proof/ledger/Transitions.lean","proof/ledger/Grouped.lean"],
+ "imports":["proof/Wire.lean","proof/ledger/Transitions.lean","proof/ledger/Grouped.lean","proof/induction/tape/TapeColumns.lean"],
  "kernel":{
   "Slot":["single","replace","substitution","parse_reg","parse_code","parse_project","capture"],
   "Quote":["free_slot","strip","stack_graph","read_slot","compiled"],
   "Spend":["concrete_quote","no_sum","no_free","complete","bounded_min","shortfall","full_quote","spend_exact"],
   "Bridge":["snapshot_exact","priced_exact","grouped","offer_quote","partial_cover"],
   "SnapshotCheck":["sound","stale","offer_live","observed"],
-  "Live":["certificate","semantics","captured","answers","reject_owner","reject_read","reject_slot","reject_type","reject_effect","reject_edge","reject_sink"]
+  "Live":["certificate","semantics","captured","answers","reject_owner","reject_read","reject_slot","reject_type","reject_effect","reject_edge","reject_sink","ledger0","fromLedger0","ledger1","fromLedger1","ledger2","fromLedger2","ledger3","fromLedger3","ledger4","fromLedger4","ledger5","fromLedger5","ledger6","fromLedger6","ledger7","fromLedger7"]
  },
  "contract":{
   "catalog":4,
@@ -33,7 +33,9 @@
   "argv":[],
   "transport":["u32le","msgpack"],
   "binary_tags":[196,197,198],
-  "frames":[[51],[29,4],[12,"src"],[4,"src"],[34,"src","args","observed"],[51,4,"bin"],[51,68,"bin"],[38,"events"]],
+  "frames":[[51],[29,4],[12,"src"],[4,"src"],[34,"src","args","observed"],[51,4,"bin"],[51,68,"bin"],[38,"events"],[51,69],[51,69,"bin"]],
+  "discovery":{"source":"ecosystem/protocol.json","keys":["rx","exchange"]},
+  "packed":{"id":69,"reference":38,"mask":63,"width":[1,6,6,1,4,4],"kernel":["TapeProof.parse","Book.run","TapeProof.emit","Snapshot.computeQuote","Snapshot.Responds"]},
   "host_negative":["wrong_owner","error","negative_balance"],
   "lanes":64,
   "fault_positions":[0,1,62,63,64,65,126,127,128],

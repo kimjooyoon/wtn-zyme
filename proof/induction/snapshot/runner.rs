@@ -99,10 +99,22 @@ fn fetch(agent: &mut Agent, cases: &mut File) -> (Vec<u8>, Value) {
         .map(|b| format!("{b:02x}"))
         .collect::<String>();
     assert_eq!(bundle[1], key);
-    assert_eq!(
-        catalog,
-        json!([51, 1, 16777215, catalog[3], [[67, 3], [68, 3, 4]]])
-    );
+    let schema: Value =
+        serde_json::from_str(include_str!("../../../ecosystem/protocol.json")).unwrap();
+    let mut declared = schema["rx"].clone();
+    assert_eq!(declared[3], "jobs");
+    declared[3] = catalog[3].clone();
+    assert_eq!(catalog, declared);
+    assert_eq!(catalog, json!([51, 1, 16777215, catalog[3], catalog[4]]));
+    let groups = catalog[4].as_array().unwrap();
+    assert!(groups.starts_with(&[json!([67, 3]), json!([68, 3, 4]), json!([69, 38])]));
+    let tape = schema["exchange"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item[0] == json!([51, 69]))
+        .unwrap();
+    assert_eq!(agent.ask(tape[0].clone()), tape[1]);
     assert_eq!(desc, &json!([4, 4, 5, 0, 4, 1, digest]));
     let plan = agent.ask(json!([12, src]));
     let code: Vec<[u64; 3]> = from_value(plan[1][2].clone()).unwrap();
@@ -114,7 +126,11 @@ fn fetch(agent: &mut Agent, cases: &mut File) -> (Vec<u8>, Value) {
     assert_eq!(dag[2][0], json!([0, 0, 8, 1, "balance p", []]));
     let nodes: Vec<Label> = from_value(json!(&dag[2].as_array().unwrap()[1..])).unwrap();
     let sinks: Vec<u64> = from_value(dag[3].clone()).unwrap();
-    writeln!(cases, "import SnapshotCheck\nnamespace Snapshot").unwrap();
+    writeln!(
+        cases,
+        "import SnapshotCheck\nimport TapeColumns\nnamespace Snapshot"
+    )
+    .unwrap();
     writeln!(
         cases,
         "def live : Sample := ⟨{src:?},{code:?},{roots:?},{nodes:?},{sinks:?}⟩"
@@ -419,7 +435,69 @@ fn groups(agent: &mut Agent) -> (usize, usize) {
     (rows.len() / 32, count)
 }
 
-fn escrow(agent: &mut Agent) -> usize {
+fn tape(
+    agent: &mut Agent,
+    cases: &mut File,
+    index: usize,
+    events: &[Input],
+    rows: &[[u64; 11]],
+    quote: Input,
+    quoted: &[u8],
+) {
+    let mut request = 63u16.to_le_bytes().to_vec();
+    let mut terms = Vec::new();
+    for &[op, who, arg, n] in events {
+        request.push(u8::try_from(op).unwrap());
+        request.extend(u16::try_from(who).unwrap().to_le_bytes());
+        request.extend(u16::try_from(arg).unwrap().to_le_bytes());
+        request.extend(u32::try_from(n).unwrap().to_le_bytes());
+        terms.push(format!("⟨{op},{who},{arg},{n}⟩"));
+    }
+    let bytes = agent.packed(69, &request).unwrap();
+    let mut expected = Vec::new();
+    for row in rows {
+        for (value, width) in row.iter().zip([1, 6, 6, 1, 4, 4]) {
+            let word = value.to_le_bytes();
+            assert!(word[width..].iter().all(|&x| x == 0));
+            expected.extend_from_slice(&word[..width]);
+        }
+    }
+    assert_eq!(bytes, expected);
+    let [cost, stake, earned, has] = quote;
+    let computed: Vec<_> = quoted
+        .chunks_exact(8)
+        .map(|part| u64::from_le_bytes(part.try_into().unwrap()))
+        .collect();
+    assert_eq!(computed, oracle(quote).unwrap());
+    let pre = rows.len() - 5;
+    let claim = pre + 2;
+    writeln!(
+        cases,
+        "def events{index} : List Book.Event := [{}]",
+        terms.join(",")
+    )
+    .unwrap();
+    writeln!(cases, "def receipts{index} : List Book.Row := {rows:?}").unwrap();
+    writeln!(cases,"def request{index} : Observation :=
+      let prior := receipts{index}[{pre}]?.getD []
+      let earned := prior[2]?.getD 0
+      ⟨{cost},{stake},UInt64.ofNat earned,UInt64.ofNat (prior[1]?.getD 0 + earned),some {computed:?}⟩").unwrap();
+    writeln!(
+        cases,
+        "theorem ledger{index} : TapeProof.parse {request:?} = .inr (63,events{index}) ∧
+      (Book.run {{}} events{index}).2 = receipts{index} ∧
+      TapeProof.emit 63 receipts{index} = {bytes:?} ∧
+      request{index}.earned = {earned} ∧ request{index}.has = {has} ∧
+      words (computeQuote {cost} {stake} {earned} {has}) = request{index}.reply ∧
+      request{index}.reply.map (List.drop 2) =
+        receipts{index}[{claim}]?.map (fun row => (row.drop 3).take 3) := by decide +kernel
+theorem fromLedger{index} : Responds live request{index} :=
+    observed (xs:=[request{index}]) semantics (by decide +kernel) _ (by simp)"
+    )
+    .unwrap();
+}
+
+fn escrow(agent: &mut Agent, cases: &mut File) -> (usize, usize) {
     let tests = [
         [7, 3, 9, 4],
         [0, 9, 9, 0],
@@ -430,7 +508,8 @@ fn escrow(agent: &mut Agent) -> usize {
         [999999999, 1, 1000000000, 1],
         [1000000000, 1000000000, 1000000000, 1000000000],
     ];
-    for [free, earned, cost, stake] in tests {
+    let mut count = 0;
+    for (index, [free, earned, cost, stake]) in tests.into_iter().enumerate() {
         let mut events = Vec::new();
         if free > 0 {
             events.push([3, 65535, 0, free]);
@@ -454,9 +533,11 @@ fn escrow(agent: &mut Agent) -> usize {
         let e = rows[n][2];
         let has = rows[n][1] + e;
         let row = [cost, stake, e, has];
+        count += events.len();
         let [_, _, ok, paid, due] = oracle(row).unwrap();
         let quoted = agent.packed(4, &encode(&row)).unwrap();
         assert_eq!(quoted, encode(&oracle(row).unwrap()));
+        tape(agent, cases, index, &events, &rows, row, &quoted);
         let mut full = encode(&[cost, stake]);
         full.extend(quoted);
         assert_eq!(
@@ -476,7 +557,7 @@ fn escrow(agent: &mut Agent) -> usize {
         );
         assert_eq!(rows[n + 4], rows[n]);
     }
-    tests.len()
+    (tests.len(), count)
 }
 
 fn main() {
@@ -485,14 +566,14 @@ fn main() {
     let (src, dag) = fetch(&mut agent, &mut cases);
     let samples = observations(&mut agent, &mut cases, &src, &dag);
     let mutations = reject(&mut cases);
-    let proofs = audit(&mut cases);
     let (rows, row_faults) = batches(&mut agent);
     let (groups, group_faults) = groups(&mut agent);
-    let ledgers = escrow(&mut agent);
+    let (ledgers, packed_rows) = escrow(&mut agent, &mut cases);
+    let proofs = audit(&mut cases);
     println!(
         "{}",
         json!({"v":1,"scope":"snapshot","proofs":proofs,"observations":samples,"mutations":mutations,
         "rows":rows,"row_faults":row_faults,"groups":groups,"group_faults":group_faults,
-        "ledgers":ledgers,"frames":agent.close()})
+        "ledgers":ledgers,"packed_rows":packed_rows,"frames":agent.close()})
     );
 }
