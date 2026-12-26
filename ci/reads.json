@@ -64,6 +64,7 @@
   "src/checks/observations.json",
   "src/checks/queue.rs",
   "src/checks/reference.json",
+  "src/checks/supply.rs",
   "src/checks/view.rs",
   "src/daemon.rs",
   "src/equivalence.rs",

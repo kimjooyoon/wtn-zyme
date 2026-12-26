@@ -12,6 +12,7 @@ mod lifecycle;
 mod pattern;
 mod scans;
 mod score;
+mod supply;
 
 use serde_json::{Value, json};
 use std::{
@@ -65,6 +66,7 @@ fn main() {
         "7" => guards::check(&mut c),
         "8" => disk::bench(&mut c),
         "74" => joined::check(&mut c),
+        "65" => supply::check(&mut c),
         "9" => bench::run(&mut c, &z, &args[1]),
         "12" => score::run(&mut c, &args[1]),
         "10" => feedback::loopback(),

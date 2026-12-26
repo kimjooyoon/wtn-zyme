@@ -134,6 +134,12 @@ impl Graph {
                 "out":["op","dag","key","workflow"],"branch":"native/arm64"}),
             Contract if n.key=="purchase_selection"=>json!({"call":"checks","args":["choose"],"job":[62,7],"dispatch":false}),
             Contract if n.key=="purchase_lowering"=>json!({"call":"checks","args":["lower"],"wire":[62,8],"dispatch":false}),
+            Contract if n.key=="supply_decision"=>json!({
+                "out":[65,["covered0|review1|stop2","index?",false],["committed","reachable","blocked","missing"],
+                    ["i,faults,cost,stake,redundant[]"],["rev","seal"]],
+                "faults":[[1,"stale"],[2,"seller"],[4,"limit"],[8,"blocked"],[16,"redundant"]],
+                "rank":["cost","stake","i"],"consumed":false,"dispatch":false,"retry":false,"evidence":"55.json",
+                "record":["sh","ci/record.sh","run_id","supply"]}),
             Contract if n.key=="view_route"=>json!({
                 "record":["sh","ci/record.sh","run_id","view"],"local":[62,10,"7.json","8.json"],
                 "head":[533,"eligible_or_0","winner","stable","met"],
@@ -178,6 +184,9 @@ impl Graph {
                 "kernel":[57,"job","inputs","queries"],
                 "out":["free","earned","next?","[claim,free,earned][]"],
                 "page":crate::book::held::PAGE,"order":"decimal_lex","from":"inclusive"}),
+            Wire(65) => json!({"op":65,"job":[65],"task":"supply_review","host":"verified_current_payer_need",
+                "in":["rev64","have,want,cap,balance,reserve,max_cost,max_stake,sellers","[id,paid01,cost,takes,gives][]","[rev64,quote64,[id,seller,cost,stake,takes,gives][]][]"],
+                "masks":"u64","rows":64,"quotes":16,"out":545,"dispatch":false,"retry":false}),
             Wire(64) => json!({"op":64,"modes":[74,76],"in":["mode","rev_hex","job?","events|inputs","[actor,cursor?][]"],
                 "task":["commit_view","compile_commit_view"],"out":["op",["mode",3,"rev_hex","seal"],["writes","debit","reads","split","bytes"],"stdin"],"dispatch":false,
                 "retry":false,"schema":"bridge/protocol.json#/matched/view","evidence":["8.json#/commit_view","12.json",[31,32]],"route":538}),

@@ -325,6 +325,13 @@
           "run":"sh ci/observe.sh 1094 proof.pattern"
         },
         {
+          "env":{
+            "ZYME_PHASE":"sh ci/supply.sh >target/evidence/55.json"
+          },
+          "name":"recovery.pair",
+          "run":"sh ci/observe.sh 1095 recovery.pair"
+        },
+        {
           "if":"always()",
           "name":"cost",
           "run":"sh ci/summary.sh"
@@ -1005,6 +1012,13 @@
           },
           "name":"proof.pattern",
           "run":"sh ci/observe.sh 1094 proof.pattern"
+        },
+        {
+          "env":{
+            "ZYME_PHASE":"sh ci/supply.sh >target/evidence/55.json"
+          },
+          "name":"recovery.pair",
+          "run":"sh ci/observe.sh 1095 recovery.pair"
         },
         {
           "if":"always()",

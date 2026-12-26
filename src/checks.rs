@@ -8,6 +8,7 @@ use std::{
 pub(crate) mod choice;
 pub use choice::purchase;
 pub mod queue;
+pub(crate) mod supply;
 mod view;
 
 pub(crate) fn schema() -> &'static Value {

@@ -262,6 +262,21 @@
       "queries":"op<=1||!allowed",
       "source":"Streaming.lean",
       "state":"Aligned"
+    },
+    "supply":{
+      "assumes":["verified_current_payer_need","exact_inputs","scan_to_stability","checked_u64"],
+      "excludes":["host_projection","digest","settlement","consumption","implementation_refinement"],
+      "file":"Supply.lean",
+      "proofs":[
+        "Supply.retains",
+        "Supply.contains",
+        "Supply.fixed",
+        "Supply.bounded",
+        "Supply.least",
+        "Supply.unique",
+        "Supply.redundant",
+        "Supply.limits"
+      ]
     }
   },
   "ops":[

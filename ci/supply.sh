@@ -1,0 +1,57 @@
+set -eu
+umask 077
+z=${ZYME:-target/release/wtn-zyme}
+if [ "${1-}" = replay ]; then
+    d=$2
+    jq -ce '.rows[]|.frame|select(length==5 and .[0]==65)' "$d/55.json" >"$d/review"
+    "$z" 0 <"$d/review" >"$d/answers"
+    jq -nce --slurpfile run "$d/run" --slurpfile art "$d/art" --slurpfile cpu "$d/21.json" \
+        --slurpfile expected "$d/binding" --slurpfile src "$d/55.json" --slurpfile reply "$d/answers" '
+        $src[0] as $s | $s.rows as $r |
+        select(([$run,$art,$cpu,$expected,$src]|all(length==1)) and
+            ($cpu[0][1]=="aarch64-apple-darwin" or $cpu[0][1]=="aarch64-unknown-linux-gnu") and
+            $s.v==1 and $s.peer==$expected[0] and $s.graph==[541,545,544,546] and
+            ($r|map(.case))==["repair","repair","repair","raw","raw","raw","cap","pending","paid"] and
+            ($r|map(.extra))==[0,64,4096,0,64,4096,0,0,0] and
+            ($r|map(.review))==$reply and ($r|map(.input)|unique|length)==9 and
+            all($r[]; .input==.frame[1] and .review[0]==65 and .review[1][2]==false and
+                (.same==(.out[0]==.out[1])) and .same==(.case=="raw" or .case=="cap")) and
+            all($r[:3][];.cost==[11,7] and .review[1]==[1,1,false] and .review[3][0][4]==2) and
+            all($r[3:6][];.cost==[2,2] and .review[1]==[1,0,false]) and
+            $r[6].review[1]==[2,null,false] and all($r[7:][];.review[1]==[0,null,false])) |
+        {v:1,source:$run[0][:3],artifact:$art[0],host:$cpu[0],peer:$s.peer,graph:$s.graph,
+         delta:[$r[]|[.case,.extra,.cost,.review[1][:2]]],scope:$s.scope,samples:$s.samples,units:$s.units,
+         matched:[$r[]|select(.same and .pair!=null)|[.case,.extra,.pair]],dispatch:false,retry:false}'
+    exit
+fi
+test "$#" = 0
+spec=ci/supply.json
+jq -e '.v==1 and .repo=="kimjooyoon/wtn" and (.source|length==2) and
+  all(.source[][];test("^[0-9a-f]{40}$")) and (.lock|test("^[0-9a-f]{64}$"))' "$spec" >/dev/null
+base=$(jq -er '.source[0][0]' "$spec")
+next=$(jq -er '.source[1][0]' "$spec")
+d=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/zyme-pair.XXXXXXXX")
+trap 'rm -r "$d"' EXIT
+git -C "$d" init -q
+git -C "$d" fetch -q --no-tags --depth=1 https://github.com/kimjooyoon/wtn.git "$base" "$next"
+test "$(git -C "$d" cat-file -p "$next" | awk '$1=="parent"{print $2}')" = "$base"
+for i in 0 1; do
+    rev=$(jq -er --argjson i "$i" '.source[$i][0]' "$spec")
+    tree=$(jq -er --argjson i "$i" '.source[$i][1]' "$spec")
+    test "$(git -C "$d" rev-parse "$rev^{tree}")" = "$tree"
+    mkdir "$d/$i"
+    git -C "$d" archive -o "$d/src.tar" "$rev"
+    tar -xf "$d/src.tar" -C "$d/$i"
+    test "$(shasum -a 256 <"$d/$i/Cargo.lock" | cut -d' ' -f1)" = "$(jq -er .lock "$spec")"
+done
+cargo fetch --locked --manifest-path "$d/0/Cargo.toml" --target "$(sh ci/arm.sh target)"
+for i in 0 1; do
+    cargo build --release --locked --offline --manifest-path "$d/$i/Cargo.toml" --target-dir "$d/build" --bin wtn
+    cp "$d/build/release/wtn" "$d/wtn-$i"
+    sh ci/arm.sh bin "$d/wtn-$i"
+    if [ "$i" = 0 ]; then
+        cargo clean --offline --locked --manifest-path "$d/0/Cargo.toml" --target-dir "$d/build" --release -p wtn
+    fi
+done
+WTN_BASE="$d/wtn-0" WTN_NEW="$d/wtn-1" ZYME="$z" "${ZYME_EVIDENCE:-target/release/examples/evidence}" 65 >"$d/raw"
+jq -ce --slurpfile peer "$spec" 'select((.rows|length)==9)|.peer=$peer[0]' "$d/raw"

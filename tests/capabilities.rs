@@ -630,3 +630,40 @@ fn commit_view_links_both_host_grants_to_the_exact_trial_and_proof() {
         );
     }
 }
+
+#[test]
+fn supply_review_connects_only_to_evidence_and_read_only_decisions() {
+    let mut a = fresh();
+    let spec = all(&mut a, json!(["show", "supply_review"]));
+    assert_eq!(spec[0][0], 541);
+    assert_eq!(spec[1]["job"], json!([65]));
+    let decision = all(&mut a, json!(["show", spec[1]["out"]]));
+    assert_eq!(decision[1]["dispatch"], false);
+    assert_eq!(decision[1]["retry"], false);
+    assert_eq!(decision[1]["faults"][4][0], 16);
+    assert_eq!(
+        all(
+            &mut a,
+            json!([
+                "guard",
+                "task_graph",
+                "offers",
+                "supply_review",
+                "supply_review",
+                "excludes",
+                "retry_uncertain_write",
+                "supply_review",
+                "checked_by",
+                "proof/ledger/Supply.lean"
+            ])
+        ),
+        vec![json!([1, 3])]
+    );
+    let s: Value = serde_json::from_str(include_str!("../proof/ledger/scope.json")).unwrap();
+    for p in s["kernel"]["supply"]["proofs"].as_array().unwrap() {
+        assert!(
+            include_str!("../proof/ledger/Check.lean")
+                .contains(&format!("``{},", p.as_str().unwrap()))
+        );
+    }
+}

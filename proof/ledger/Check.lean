@@ -7,6 +7,7 @@ import Streaming
 import Matched
 import Held
 import CommitView
+import Supply
 import Incremental
 import Pages
 import Sparse
@@ -45,6 +46,8 @@ run_cmd do
       ``Held.indexed, ``Held.same_page, ``Held.resume, ``Held.terminal,
       ``CommitView.same, ``CommitView.denied, ``CommitView.atomic_reject,
       ``CommitView.exact_commit, ``CommitView.stale,
+      ``Supply.retains, ``Supply.contains, ``Supply.fixed, ``Supply.bounded, ``Supply.least,
+      ``Supply.unique, ``Supply.redundant, ``Supply.limits,
       ``total_increment, ``held_increment, ``cached_audit, ``incremental_sound, ``incremental_empty,
       ``Book.Storage.required_fit, ``Book.Storage.minimal, ``Book.Storage.unchanged,
       ``Book.Storage.roundtrip, ``Book.Storage.read_promote, ``Book.Storage.from_empty] do
