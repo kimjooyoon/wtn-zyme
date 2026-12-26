@@ -77,11 +77,71 @@ impl Tree {
         }
     }
 }
+fn decimal(s: &str) -> R<(bool, String, i64)> {
+    let (body, exp) = match s.split_once(['e', 'E']) {
+        Some((body, exponent)) => (body, exponent.parse::<i64>().map_err(|_| (13, 0))?),
+        None => (s, 0),
+    };
+    let (whole, fraction) = body
+        .trim_start_matches('-')
+        .split_once('.')
+        .unwrap_or((body.trim_start_matches('-'), ""));
+    let digits = format!("{whole}{fraction}");
+    let short = digits.trim_end_matches('0');
+    let coefficient = short.trim_start_matches('0');
+    let scale = if coefficient.is_empty() {
+        0
+    } else {
+        exp.checked_add((digits.len() - short.len()) as i64 - fraction.len() as i64)
+            .ok_or((13, 0))?
+    };
+    Ok((s.starts_with('-'), coefficient.to_owned(), scale))
+}
+
+fn exact_numbers(bytes: &[u8]) -> R<()> {
+    let mut i = 0;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'"' => {
+                i += 1;
+                while i < bytes.len() && bytes[i] != b'"' {
+                    i += if bytes[i] == b'\\' { 2 } else { 1 };
+                }
+                i += 1;
+            }
+            b'-' | b'0'..=b'9' => {
+                let start = i;
+                while i < bytes.len()
+                    && matches!(bytes[i], b'-' | b'+' | b'.' | b'e' | b'E' | b'0'..=b'9')
+                {
+                    i += 1;
+                }
+                let raw = std::str::from_utf8(&bytes[start..i]).map_err(|_| (13, start))?;
+                if raw.contains(['.', 'e', 'E']) {
+                    let value: serde_json::Number =
+                        serde_json::from_str(raw).map_err(|_| (13, start))?;
+                    if decimal(raw)? != decimal(&value.to_string())? {
+                        return Err((13, start));
+                    }
+                } else if raw.len() >= 19
+                    && raw.parse::<u64>().is_err()
+                    && raw.parse::<i64>().is_err()
+                {
+                    return Err((13, start));
+                }
+            }
+            _ => i += 1,
+        }
+    }
+    Ok(())
+}
+
 pub(super) fn parse(bytes: &[u8]) -> R<Tree> {
     if bytes.len() > super::MAX {
         return Err((4, 0));
     }
     let tree: Tree = serde_json::from_slice(bytes).map_err(|_| (13, 0))?;
+    exact_numbers(bytes)?;
     Ok(tree)
 }
 

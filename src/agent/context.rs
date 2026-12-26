@@ -197,7 +197,12 @@ impl Context {
         let take = count(q, "take", 12, 64)? as usize;
         if let Some(id) = q.get("get") {
             let start = count(q, "from", 0, 4096)? as usize;
-            return self.page(self.record(id)?, start, take, cap);
+            let rec = self.record(id)?;
+            let page = self.page(rec, start, take, cap)?;
+            if cost(&page) <= cap {
+                self.history.delivered(rec.id, start, &page);
+            }
+            return Ok(page);
         }
         let id = self.serial.checked_add(1).ok_or((4, 0))?;
         let (rows, retained, pending) = if q["call"] == "task" {
@@ -216,6 +221,7 @@ impl Context {
             return Err((4, 0));
         }
         self.history.publish(&rec, q, &encoded, pending);
+        self.history.delivered(id, 0, &result);
         self.remember(rec);
         Ok(result)
     }

@@ -12,6 +12,9 @@ set -- src .cargo Cargo.toml Cargo.lock abi.json protocol.json context.json std.
     ecosystem/equivalence/Cargo.toml ecosystem/equivalence/Cargo.lock ecosystem/equivalence/replay.rs \
     ecosystem/equivalence/cases.json ecosystem/equivalence/protocol.json ecosystem/equivalence/receipts.json \
     examples/evidence proof/pattern tests/pattern.rs tests/impact.rs ci .github/workflows/2.yml
+jq -er '.[]' ci/reads.json >"$out/inputs"
+while IFS= read -r file; do set -- "$@" "$file"; done <"$out/inputs"
+rm "$out/inputs"
 if [ "${#base}" = 40 ] &&
     (git cat-file -e "$base^{commit}" 2>/dev/null || git fetch --quiet --no-tags --depth=1 origin "$base") &&
     git diff --quiet "$base" HEAD -- "$@"; then

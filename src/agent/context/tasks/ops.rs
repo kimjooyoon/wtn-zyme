@@ -143,6 +143,43 @@ fn changes(old: &Value, new: &Value, expected: &Value) -> R<Value> {
     Ok(json!(["matched", pack, prior, next, paths]))
 }
 
+fn recovery(saved: Option<&Value>, args: &[Value]) -> R<Value> {
+    let [metric, approval, opening] = args else {
+        return Err((27, 0));
+    };
+    let rows = crate::checks::purchase::lower(args)?;
+    let digest = hash(&json!(["zyme.read", 1, metric, approval, opening, rows]));
+    let ticket = json!(["read", 1, metric, digest]);
+    let Some(saved) = saved else {
+        return Ok(ticket);
+    };
+    if saved != &ticket {
+        return Err((31, 0));
+    }
+    match rows.as_slice() {
+        [choice, scope, expect, frame]
+            if choice[0] == 25
+                && choice[1] == 25
+                && scope[0] == "scope"
+                && expect[0] == "expect"
+                && frame[0] == "frame"
+                && frame[1] == json!([3, approval[1], 3]) =>
+        {
+            Ok(json!(["inspect", scope, expect, frame]))
+        }
+        [choice, scope, retain]
+            if choice[0] == 0
+                && scope[0] == "scope"
+                && retain[0] == "retain"
+                && retain[1][0] == 62
+                && retain[1][1] == 6 =>
+        {
+            Ok(json!(["retain", scope, retain[1]]))
+        }
+        _ => Err((36, 0)),
+    }
+}
+
 pub(super) fn run(frame: Value) -> R<Value> {
     let args = array(&frame, 0)?;
     match args {
@@ -154,6 +191,15 @@ pub(super) fn run(frame: Value) -> R<Value> {
             }
         }
         [op, x] if op == "digest" => Ok(json!(hash(x))),
+        [op, rest @ ..] if op == "checkpoint" => recovery(None, rest),
+        [op, ticket, approval, opening]
+            if op == "resume" && ticket[0] == "read" && ticket[1] == 1 =>
+        {
+            recovery(
+                Some(ticket),
+                &[ticket[2].clone(), approval.clone(), opening.clone()],
+            )
+        }
         [op, a, b] if op == "diff" => Ok(Value::Array(crate::author::diff(a, b)?)),
         [op, a, b, c] if op == "changes" => changes(a, b, c),
         [op, job, mode, sample] if op == "selector" => selector(job, mode, sample),

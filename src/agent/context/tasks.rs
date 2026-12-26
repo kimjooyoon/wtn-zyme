@@ -38,6 +38,8 @@ struct Call {
     edges: Vec<Value>,
     count: usize,
     reused: usize,
+    delivered: Vec<bool>,
+    feedback: Option<Value>,
 }
 
 #[derive(Default)]
@@ -54,13 +56,32 @@ pub(super) struct Pending {
     novel: Vec<Memo>,
     count: usize,
     reused: usize,
+    feedback: Option<(u32, Value)>,
 }
 
 impl History {
+    pub(super) fn delivered(&mut self, id: u32, from: usize, page: &Value) {
+        if let Some(data) = page["data"].as_array()
+            && let Some(call) = self.calls.iter_mut().rev().find(|c| c.id == id)
+        {
+            let end = from + data.len().max(1);
+            if let Some(span) = call.delivered.get_mut(from..end) {
+                span.fill(true)
+            }
+        }
+    }
+
     pub(super) fn publish(&mut self, rec: &Record, q: &Value, encoded: &[u8], mut p: Pending) {
         let Some(name) = q["call"].as_str() else {
             return;
         };
+        if let Some((prior, report)) = p.feedback
+            && let Some(call) = self.calls.iter_mut().find(|c| c.id == prior)
+        {
+            call.edges.push(json!(["feedback", rec.id, prior, report]));
+            call.feedback = Some(report);
+            return;
+        }
         if name == "find" || (name == "task" && p.count == 0) {
             return;
         }
@@ -93,6 +114,12 @@ impl History {
             self.calls.pop_front();
         }
         self.calls.push_back(Call {
+            delivered: if p.count > 0 {
+                vec![false; rec.rows.len().max(1)]
+            } else {
+                vec![]
+            },
+            feedback: None,
             id,
             name: name.to_owned(),
             parents: p.parents,
@@ -342,6 +369,63 @@ impl Context {
         };
         let calls = &self.history.calls;
         let rows = match args {
+            [op] if op == "trial" => array(&catalog()["trial"], 0)?.to_vec(),
+            [op] if op == "feedback" => calls.iter().filter_map(|c| c.feedback.clone()).collect(),
+            [op, which, rest @ ..] if op == "next" || op == "feedback" => {
+                let rec = self.record(which)?;
+                let Retained::Task(plan) = &rec.retained else {
+                    return Err((36, 0));
+                };
+                let name = array(&catalog()["catalog"], 0)?
+                    .iter()
+                    .find(|r| r[2] == **plan)
+                    .map(|r| &r[0])
+                    .ok_or((36, 0))?;
+                let call = calls.iter().find(|c| c.id == rec.id).ok_or((36, 0))?;
+                let missing = call.delivered.iter().position(|b| !*b);
+                if op == "next" && rest.is_empty() {
+                    if let Some(report) = &call.feedback {
+                        vec![json!({"call":"find","args":["show",report[3]]})]
+                    } else if let Some(from) = missing {
+                        vec![json!({"get":rec.id,"from":from})]
+                    } else {
+                        vec![json!([
+                            "feedback",
+                            rec.id,
+                            catalog()["verdicts"],
+                            catalog()["capabilities"]
+                        ])]
+                    }
+                } else if op == "feedback"
+                    && let [verdict, capability] = rest
+                {
+                    if missing.is_some()
+                        || !array(&catalog()["verdicts"], 0)?.contains(verdict)
+                        || !array(&catalog()["capabilities"], 0)?.contains(capability)
+                        || super::count(q, "take", 12, 64)? == 0
+                    {
+                        return Err((36, 0));
+                    }
+                    let report = json!([1, name, verdict, capability]);
+                    if let Some(previous) = &call.feedback {
+                        if *previous != report {
+                            return Err((31, 0));
+                        }
+                        vec![report]
+                    } else {
+                        return Ok((
+                            vec![report.clone()],
+                            Retained::Lookup,
+                            Pending {
+                                feedback: Some((rec.id, report)),
+                                ..Pending::default()
+                            },
+                        ));
+                    }
+                } else {
+                    return Err((27, 0));
+                }
+            }
             [op, key, params] if op == "run" => return self.execute_task(id, key, params, &[]),
             [op, key, params, scope] if op == "scoped" => {
                 return self.execute_task(id, key, params, array(scope, 3)?);

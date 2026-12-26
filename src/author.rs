@@ -212,10 +212,14 @@ fn replay(name: &str, base: Option<&[u8]>, bytes: &[u8]) -> R<(Bytes, Value)> {
     Ok((out, json!([name, pin(bytes), deps, steps.len(), expect])))
 }
 
+pub fn render(doc: &Value) -> R<Vec<u8>> {
+    layout::render(doc, &None)
+}
 pub fn schema() -> Value {
     json!({"argv":[20],"base":BASE,"scope":["git_root","*.json"],"source":"ci/inputs/<path>.z",
         "read":["need","check","diff","steps","audit"],"inputs":[20,"audit"],"bind":[20,"bind","audit.digest"],"write":["set","del","emit","rows","format","restore"],
         "set":[20,"set","path","/pointer","str|u64|i64|bool|null|array|object","value?"],
-        "pipe":["emit","rows"],"rows":"ordered_fields","fault":["missing","stale","read","replay","bytes"],
+        "pipe":["emit","rows","render"],"rows":"ordered_fields","fault":["missing","stale","read","replay","bytes"],
+        "actions":["sh","ci/actions.sh","check|emit"],"inputs_source":"ci/reads.json",
         "edges":["path","program_sha256","reads","steps","output_sha256"],"graph":[63,["needs","diff"]]})
 }

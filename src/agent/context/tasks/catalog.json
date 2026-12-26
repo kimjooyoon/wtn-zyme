@@ -1,4 +1,5 @@
 {
+  "capabilities":[43,55,56,516,517,519,525,527],
   "catalog":[
     [
       "buyer",
@@ -395,6 +396,60 @@
           ]
         ]
       ]
+    ],
+    [
+      "checkpoint",
+      ["metric","approval","opening_hex"],
+      [
+        1,
+        3,
+        [
+          [
+            "checkpoint",
+            {
+              "1":[0]
+            },
+            {
+              "1":[1]
+            },
+            {
+              "1":[2]
+            }
+          ]
+        ],
+        [
+          {
+            "0":[0]
+          }
+        ]
+      ]
+    ],
+    [
+      "resume",
+      ["ticket","approval","opening_hex"],
+      [
+        1,
+        3,
+        [
+          [
+            "resume",
+            {
+              "1":[0]
+            },
+            {
+              "1":[1]
+            },
+            {
+              "1":[2]
+            }
+          ]
+        ],
+        [
+          {
+            "0":[0]
+          }
+        ]
+      ]
     ]
   ],
   "schema":[
@@ -418,7 +473,22 @@
         "2":["ref","row","path..."]
       }
     ],
-    ["ops",19,30,55,57,62,"same","digest","changes","emit","selector","diff"],
+    [
+      "ops",
+      19,
+      30,
+      55,
+      57,
+      62,
+      "same",
+      "digest",
+      "changes",
+      "emit",
+      "selector",
+      "diff",
+      "checkpoint",
+      "resume"
+    ],
     [
       "changes",
       ["pack_sha256","revision_sha","object"],
@@ -442,6 +512,31 @@
         ]
       ]
     ],
-    ["read","exact","ordered","all_required","run_no_refs"]
-  ]
+    ["read","exact","ordered","all_required","run_no_refs"],
+    ["resume","read_plan_only","renew_approval","no_dispatch","no_retry","no_consumption_claim"],
+    ["trial","next","feedback","session_only","all_rows_delivered"]
+  ],
+  "trial":[
+    ["scope","free","local","no_dispatch","no_upload"],
+    [
+      "entry",
+      [
+        "run",
+        "choice",
+        [25,1]
+      ]
+    ],
+    [
+      "own",
+      ["needs","diff"]
+    ],
+    [
+      "advance",
+      ["next","ref"]
+    ],
+    ["feedback","ref","verdict","capability"],
+    ["disclose",1,"catalog_key","verdict","capability"],
+    ["claim","self_report","delivery_only"]
+  ],
+  "verdicts":["blocked","partial","useful"]
 }

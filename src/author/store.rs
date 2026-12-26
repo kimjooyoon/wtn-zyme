@@ -427,6 +427,17 @@ pub fn run(args: &[String], stdin: impl Read, out: &mut impl Write) -> R<()> {
     let result = match args {
         [] => super::schema(),
         [op] if op == "base" => json!(BASE),
+        [op] if op == "render" => {
+            let mut bytes = Vec::new();
+            stdin
+                .take(MAX as u64 + 1)
+                .read_to_end(&mut bytes)
+                .map_err(|_| (11, 0))?;
+            let doc = layout::parse(&bytes)?;
+            return out
+                .write_all(&super::render(&doc.data)?)
+                .map_err(|_| (11, 0));
+        }
         [op, a, b] if op == "diff" => {
             validate(a)?;
             validate(b)?;

@@ -198,7 +198,7 @@ fn main_is_composed_from_the_native_and_correctness_graphs() {
     let mut request = a.request(&json!([30, 3])).unwrap();
     let out = a.request(&request).unwrap();
     let file = include_str!("../.github/workflows/0.yml");
-    assert_eq!(format!("{}\n", out[3]), file);
+    assert_eq!(wtn_zyme::author::render(&out[3]).unwrap(), file.as_bytes());
     assert!(!file.contains("python"));
     assert_eq!(out[3]["on"]["push"]["branches"], json!(["main"]));
     assert_eq!(out[3]["on"]["pull_request"], json!({}));

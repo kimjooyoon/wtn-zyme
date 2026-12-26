@@ -1,1 +1,64 @@
-{"name":"z10","on":{"push":{"branches":["native/confirm"]}},"permissions":{"contents":"read"},"concurrency":{"group":"z9-confirm","cancel-in-progress":true},"env":{"CARGO_INCREMENTAL":"0","CARGO_PROFILE_DEV_DEBUG":"0","CARGO_PROFILE_TEST_DEBUG":"0","CARGO_TERM_COLOR":"never","HOMEBREW_NO_INSTALL_CLEANUP":"1","RUSTFLAGS":"-Ctarget-cpu=native","WTN":"../wtn/target/release/wtn","ZYME":"target/release/wtn-zyme"},"jobs":{"confirm":{"runs-on":"ubuntu-24.04-arm","timeout-minutes":20,"steps":[{"uses":"actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1","with":{"persist-credentials":false}},{"uses":"actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9","with":{"key":"z5-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-${{ hashFiles('Cargo.lock','bridge/Cargo.lock','perf/Cargo.lock','ecosystem/equivalence/Cargo.lock','ci/peers.json') }}","path":"~/.cargo/registry/index\n~/.cargo/registry/cache\n~/.cargo/git/db"}},{"name":"arch","run":"sh ci/arm.sh native"},{"name":"confirm","run":"sh ci/held.sh confirm 25"},{"if":"always()","uses":"actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9","with":{"if-no-files-found":"error","name":"z5-${{ github.job }}-${{ github.run_attempt }}","path":"target/evidence","retention-days":14}}]}}}
+{
+  "concurrency":{
+    "cancel-in-progress":true,
+    "group":"z9-confirm"
+  },
+  "env":{
+    "CARGO_INCREMENTAL":"0",
+    "CARGO_PROFILE_DEV_DEBUG":"0",
+    "CARGO_PROFILE_TEST_DEBUG":"0",
+    "CARGO_TERM_COLOR":"never",
+    "HOMEBREW_NO_INSTALL_CLEANUP":"1",
+    "RUSTFLAGS":"-Ctarget-cpu=native",
+    "WTN":"../wtn/target/release/wtn",
+    "ZYME":"target/release/wtn-zyme"
+  },
+  "jobs":{
+    "confirm":{
+      "runs-on":"ubuntu-24.04-arm",
+      "steps":[
+        {
+          "uses":"actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "with":{
+            "persist-credentials":false
+          }
+        },
+        {
+          "uses":"actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+          "with":{
+            "key":"z5-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-${{ hashFiles('Cargo.lock','bridge/Cargo.lock','perf/Cargo.lock','ecosystem/equivalence/Cargo.lock','ci/peers.json') }}",
+            "path":"~/.cargo/registry/index\n~/.cargo/registry/cache\n~/.cargo/git/db"
+          }
+        },
+        {
+          "name":"arch",
+          "run":"sh ci/arm.sh native"
+        },
+        {
+          "name":"confirm",
+          "run":"sh ci/held.sh confirm 25"
+        },
+        {
+          "if":"always()",
+          "uses":"actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+          "with":{
+            "if-no-files-found":"error",
+            "name":"z5-${{ github.job }}-${{ github.run_attempt }}",
+            "path":"target/evidence",
+            "retention-days":14
+          }
+        }
+      ],
+      "timeout-minutes":20
+    }
+  },
+  "name":"z10",
+  "on":{
+    "push":{
+      "branches":["native/confirm"]
+    }
+  },
+  "permissions":{
+    "contents":"read"
+  }
+}

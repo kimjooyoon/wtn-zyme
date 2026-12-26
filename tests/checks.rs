@@ -640,6 +640,21 @@ fn json_tool_requires_the_exact_program_and_read_set() {
     fs::remove_file(&code).unwrap();
     cli(&["check", file], &[], false);
     cli(&["emit", "bad.json"], br#"{"a":0,"a":1}"#, false);
+    for value in [
+        "18446744073709551616",
+        "18446744073709551617",
+        "-9223372036854775809",
+        "1e-999",
+        "1.000000000000000001",
+    ] {
+        cli(&["emit", "bad.json"], value.as_bytes(), false);
+    }
+    assert!(!tmp.join("bad.json").exists());
+    cli(
+        &["emit", "bounds.json"],
+        br#"[-9223372036854775808,18446744073709551615,0.500,5e-1,"18446744073709551617"]"#,
+        true,
+    );
     cli(&["set", "../outer.json", "", "object"], &[], false);
     std::os::unix::fs::symlink(&target, tmp.join("link.json")).unwrap();
     cli(&["set", "link.json", "", "object"], &[], false);
@@ -688,4 +703,140 @@ fn semantic_paths_distinguish_absence_null_and_array_insertion() {
         a.tool(&json!({"call":"find","args":["json_writer"],"remaining":4096}))["data"][0][0],
         525
     );
+}
+
+#[test]
+fn new_sessions_can_recover_only_the_pinned_read_or_retain() {
+    let receipts: Value =
+        serde_json::from_str(include_str!("../src/checks/confirmation.json")).unwrap();
+    let batch = &receipts
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["batch"][2][3] == json!([25]))
+        .unwrap()["batch"][4][0];
+    let opening = hex::encode(include_bytes!("../fixtures/buyer-open-25.bin"));
+    let mut issued = vec![];
+    for (i, action) in [1, 0].into_iter().enumerate() {
+        let grant = json!([
+            batch[2][2],
+            2,
+            16,
+            action,
+            batch[4]["metrics"][i]["pair"][0]
+        ]);
+        let ticket = {
+            let mut a = Agent::open(None).unwrap();
+            task(&mut a, json!(["run", "checkpoint", [520, grant, opening]]))["data"][0].clone()
+        };
+        assert_eq!(ticket[0], "read");
+        assert!(ticket.to_string().len() <= 96);
+        let mut a = Agent::open(None).unwrap();
+        let next = task(&mut a, json!(["run", "resume", [ticket, grant, opening]]));
+        let result = &next["data"][0];
+        let expected = drive(&mut a, json!([62, 8, 520, grant, opening]));
+        if i == 0 {
+            assert_eq!(
+                result,
+                &json!(["inspect", expected[1][1], expected[1][2], expected[1][3]])
+            );
+        } else {
+            assert_eq!(
+                result,
+                &json!(["retain", expected[1][1], expected[1][2][1]])
+            );
+        }
+        for k in 0..4 {
+            let mut invalid = ticket.clone();
+            invalid[k] = json!(0);
+            let s = task(&mut a, json!(["run", "resume", [invalid, grant, opening]]));
+            assert!(s.get("fault").is_some() && s.get("data").is_none());
+        }
+        let mut buyer = grant.clone();
+        buyer[1] = json!(3);
+        let s = task(&mut a, json!(["run", "resume", [ticket, buyer, opening]]));
+        assert!(s.get("fault").is_some() && s.get("data").is_none());
+        let s = task(&mut a, json!(["run", "resume", [ticket, grant, "00"]]));
+        assert!(s.get("fault").is_some() && s.get("data").is_none());
+        assert_eq!(task(&mut a, json!(["recent"]))["n"], 1);
+        issued.push((ticket, grant));
+    }
+    let mut a = Agent::open(None).unwrap();
+    let denied = task(
+        &mut a,
+        json!(["run", "resume", [issued[0].0, issued[1].1, opening]]),
+    );
+    assert!(denied.get("fault").is_some() && denied.get("data").is_none());
+    assert_eq!(task(&mut a, json!(["recent"]))["n"], 0);
+}
+
+#[test]
+fn feedback_only_follows_delivered_rows_and_cannot_export_their_payload() {
+    let mut a = Agent::open(None).unwrap();
+    let values = json!(["run","diff",[{"secret-path":1,"x":2},{"secret-path":2,"x":0}]]);
+    let handle = a.tool(&json!({"call":"task","args":values,"take":0}));
+    let id = &handle["ref"];
+    let feedback = |status: &str, num: Value| json!(["feedback", id, status, num]);
+    let submit = feedback("partial", json!(527));
+    for offset in [1, 0] {
+        assert!(task(&mut a, submit.clone()).get("fault").is_some());
+        let command = task(&mut a, json!(["next", id]))["data"][0].clone();
+        assert_eq!(command, json!({"get":id,"from":0}));
+        assert_eq!(
+            a.tool(&json!({"get":id,"from":offset,"take":1}))["data"]
+                .as_array()
+                .unwrap()
+                .len(),
+            1
+        );
+    }
+    let options = task(&mut a, json!(["next", id]));
+    assert_eq!(options["data"][0][0], "feedback");
+    for cap in options["data"][0][3].as_array().unwrap() {
+        assert_eq!(
+            drive(&mut a, json!([56, ["show", cap], 1024]))[1]["data"][0][0],
+            *cap
+        );
+    }
+    assert!(
+        task(&mut a, feedback("secret-path", json!(527)))
+            .get("fault")
+            .is_some()
+    );
+    assert!(
+        task(&mut a, feedback("partial", json!("private")))
+            .get("fault")
+            .is_some()
+    );
+    assert!(
+        task(&mut a, feedback("partial", json!(999)))
+            .get("fault")
+            .is_some()
+    );
+    assert_eq!(task(&mut a, json!(["feedback"]))["n"], 0);
+    for _ in 0..2 {
+        let report = task(&mut a, submit.clone());
+        assert_eq!(report["data"], json!([[1, "diff", "partial", 527]]));
+        assert!(!report.to_string().contains("secret-path"));
+    }
+    assert!(
+        task(&mut a, feedback("useful", json!(527)))
+            .get("fault")
+            .is_some()
+    );
+    assert_eq!(task(&mut a, json!(["feedback"]))["n"], 1);
+    let next = task(&mut a, json!(["next", id]))["data"][0].clone();
+    assert_eq!(a.tool(&next)["data"][0][0], 527);
+    let edges = task(&mut a, json!(["edges", id]));
+    assert_eq!(
+        edges["data"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|v| v[0] == "feedback")
+            .count(),
+        1
+    );
+    let mut b = Agent::open(None).unwrap();
+    assert!(task(&mut b, submit).get("fault").is_some());
 }

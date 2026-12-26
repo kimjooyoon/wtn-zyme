@@ -10,3 +10,4 @@ test "$(git --no-replace-objects rev-parse --verify "$base^{commit}")" = "$base"
 jq -ce --arg base "$base" 'select(.ok and .base==$base and .faults==[])|[.base,(.edges|length),[.edges[][3]]]' "$dest"
 "$z" 20 audit >"$(dirname "$dest")/46.json" || { cat "$(dirname "$dest")/46.json"; exit 1; }
 cat "$(dirname "$dest")/46.json"
+ZYME="$z" sh ci/actions.sh check >"$(dirname "$dest")/50.json"

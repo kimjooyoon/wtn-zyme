@@ -1,6 +1,8 @@
 set -eu
 umask 077
 case "$1" in ''|*[!0-9]*) exit 2 ;; esac
+case "${2-}" in ''|author) ;; *) exit 2 ;; esac
+test "$#" -le 2
 api=repos/kimjooyoon/wtn-zyme/actions
 d=$(mktemp -d "${TMPDIR:-/tmp}/zyme-receipt.XXXXXXXX")
 trap 'rm -r "$d"' EXIT
@@ -23,6 +25,15 @@ id=$(jq -er '.[0]|numbers' "$d/art")
     ulimit -f 4096
     gh api "$api/artifacts/$id/zip" > "$d/a.zip"
     test "sha256:$(shasum -a 256 "$d/a.zip"|cut -d' ' -f1)" = "$(jq -er '.[1]' "$d/art")"
+    if [ "${2-}" = author ]; then
+        rev=$(jq -er 'select(.[3]=="main" or .[3]=="native/check")|.[0]' "$d/run")
+        set -- 45.json 46.json
+        if git --no-replace-objects cat-file -e "$rev:ci/actions.sh" 2>/dev/null; then
+            set -- "$@" 50.json
+        fi
+        for name do unzip -p "$d/a.zip" "$name" >"$d/$name"; done
+        exit 0
+    fi
     case "$(jq -r '.[3]' "$d/run")" in
         native/held) set -- 39.json 22.jsonl ;;
         native/confirm) set -- 40.json 21.json 22.jsonl ;;
@@ -32,6 +43,10 @@ id=$(jq -er '.[0]|numbers' "$d/art")
     esac
     for name do unzip -p "$d/a.zip" "$name" >"$d/$name"; done
 )
+if [ "${2-}" = author ]; then
+    sh ci/witness.sh "$d"
+    exit
+fi
 if [ -s "$d/42.json" ]; then
     rev=$(jq -er '.[0]' "$d/run")
     for name in decoder scope; do

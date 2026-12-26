@@ -136,7 +136,7 @@ fn describe(name: &str, active: Option<(u32, &Program)>) -> R<Value> {
     let mut call = json!({"call":name});
     if name == "task" {
         return Ok(
-            json!({"example":{"call":"task","args":["catalog"]},"run":["run","name|ref|plan","args[]"],"read":["schema","needs","show","recent","edges","links"],"wire":63,"host":false}),
+            json!({"example":{"call":"task","args":["catalog"]},"run":["run","name|ref|plan","args[]"],"read":["schema","needs","show","recent","edges","links","trial","next","feedback"],"wire":63,"host":false}),
         );
     }
     if name == "repack" {
