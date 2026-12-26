@@ -10,22 +10,9 @@ cargo build --quiet --locked --manifest-path bridge/Cargo.toml --bin wtn-zyme-br
 MATCH_HOST=$(jq -ser '[.[]|select(.reason=="compiler-artifact" and .target.name=="wtn-zyme-bridge")|.executable|select(.!=null)]|unique|if length==1 then .[0] else error("bridge") end' "$out/artifacts")
 test -x "$MATCH_HOST"
 export MATCH_HOST MATCH_ROOT="$out"
-artifact() {
-    jq -ser --arg name "$1" '[.[]|select(.reason=="compiler-artifact" and .target.name==$name)|.filenames[]|select(endswith(".rlib"))]|unique|if length==1 then .[0] else error($name) end' "$out/artifacts"
-}
-serde_json=$(artifact serde_json)
-zyme=$(artifact wtn_zyme)
-sha2=$(artifact sha2)
-rustc --edition 2024 -Dwarnings -Coverflow-checks=yes -L "dependency=$(dirname "$serde_json")" \
-    --extern "serde_json=$serde_json" --extern "wtn_zyme=$zyme" --extern "sha2=$sha2" proof/induction/rewardflow/runner.rs -o "$out/capture"
-export FLOW_CASES="$out/LiveRewardFlow.lean" FLOW_CAPTURE="$out/capture" REVISION_CASES="$out/LiveRevision.lean"
-rmp=$(artifact rmp_serde)
-rustc --edition 2024 -Dwarnings -Coverflow-checks=yes -L "dependency=$(dirname "$serde_json")" \
-    --extern "serde_json=$serde_json" --extern "wtn_zyme=$zyme" --extern "rmp_serde=$rmp" proof/induction/rewardresume/runner.rs -o "$out/worker"
-export RESUME_WORKER="$out/worker"
-rustc --edition 2024 -Dwarnings -Coverflow-checks=yes -L "dependency=$(dirname "$serde_json")" \
-    --extern "serde_json=$serde_json" --extern "wtn_zyme=$zyme" --extern "sha2=$sha2" --extern "hex=$(artifact hex)" --extern "rmp_serde=$(artifact rmp_serde)" "$here/runner.rs" -o "$out/runner"
-"$out/runner" "${2:-}" "$level" > "$out/report.json"
+CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-bridge/target}" sh ci/rewards/build.sh "$out" --bin reward-capture --bin reward-resume --bin reward-revision
+export FLOW_CASES="$out/LiveRewardFlow.lean" FLOW_CAPTURE="$out/reward-capture" REVISION_CASES="$out/LiveRevision.lean" RESUME_WORKER="$out/reward-resume"
+"$out/reward-revision" "${2:-}" "$level" > "$out/report.json"
 jq -e --slurpfile scope "$here/scope.json" '.rust == $scope[0].rust' "$out/report.json" > /dev/null
 if test "$level" = 0; then
     cat "$out/report.json"

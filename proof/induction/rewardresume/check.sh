@@ -6,20 +6,9 @@ test "$#" -le 2 || exit 2
 here=proof/induction/rewardresume
 out=$(mktemp -d "${TMPDIR:-/tmp}/zyme-rewardresume.XXXXXXXX")
 trap 'rm -r "$out"' EXIT
-cargo build --quiet --locked --lib --message-format=json-render-diagnostics --target-dir "${CARGO_TARGET_DIR:-target}" > "$out/artifacts"
-artifact() {
-    jq -ser --arg name "$1" '[.[]|select(.reason=="compiler-artifact" and .target.name==$name)|.filenames[]|select(endswith(".rlib"))]|unique|if length==1 then .[0] else error($name) end' "$out/artifacts"
-}
-serde_json=$(artifact serde_json)
-zyme=$(artifact wtn_zyme)
-sha2=$(artifact sha2)
-rustc --edition 2024 -Dwarnings -Coverflow-checks=yes -L "dependency=$(dirname "$serde_json")" \
-    --extern "serde_json=$serde_json" --extern "wtn_zyme=$zyme" --extern "sha2=$sha2" proof/induction/rewardflow/runner.rs -o "$out/capture"
-export FLOW_CASES="$out/LiveRewardFlow.lean" FLOW_CAPTURE="$out/capture" RESTART_CASES="$out/LiveResume.lean"
-rmp=$(artifact rmp_serde)
-rustc --edition 2024 -Dwarnings -Coverflow-checks=yes -L "dependency=$(dirname "$serde_json")" \
-    --extern "serde_json=$serde_json" --extern "wtn_zyme=$zyme" --extern "rmp_serde=$rmp" "$here/runner.rs" -o "$out/runner"
-"$out/runner" "${2:-}" "$level" > "$out/report.json"
+sh ci/rewards/build.sh "$out" --bin reward-capture --bin reward-resume
+export FLOW_CASES="$out/LiveRewardFlow.lean" FLOW_CAPTURE="$out/reward-capture" RESTART_CASES="$out/LiveResume.lean"
+"$out/reward-resume" "${2:-}" "$level" > "$out/report.json"
 jq -e --slurpfile scope "$here/scope.json" '.rust == $scope[0].rust' "$out/report.json" > /dev/null
 if test "$level" = 0; then
     cat "$out/report.json"

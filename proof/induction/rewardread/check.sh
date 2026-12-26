@@ -7,17 +7,9 @@ for arg in "$@"; do case "$arg" in ''|*[!0-9]*) exit 2 ;; esac; done
 here=proof/induction/rewardread
 out=$(mktemp -d "${TMPDIR:-/tmp}/zyme-rewardread.XXXXXXXX")
 trap 'rm -r "$out"' EXIT
-cargo build --quiet --locked --lib --message-format=json-render-diagnostics --target-dir "${CARGO_TARGET_DIR:-target}" > "$out/artifacts"
-artifact() {
-    jq -ser --arg name "$1" '[.[]|select(.reason=="compiler-artifact" and .target.name==$name)|.filenames[]|select(endswith(".rlib"))]|unique|if length==1 then .[0] else error($name) end' "$out/artifacts"
-}
-serde_json=$(artifact serde_json)
-zyme=$(artifact wtn_zyme)
-sha2=$(artifact sha2)
-rustc --edition 2024 -Dwarnings -Coverflow-checks=yes -L "dependency=$(dirname "$serde_json")" \
-    --extern "serde_json=$serde_json" --extern "wtn_zyme=$zyme" --extern "sha2=$sha2" --extern "hex=$(artifact hex)" "$here/runner.rs" -o "$out/runner"
+sh ci/rewards/build.sh "$out" --bin reward-read
 export READ_CASES="$out/LiveRead.lean"
-"$out/runner" "$@" > "$out/report.json"
+"$out/reward-read" "$@" > "$out/report.json"
 jq -e --slurpfile scope "$here/scope.json" '.rust == $scope[0].rust' "$out/report.json" > /dev/null
 if test "$level" = 0; then
     cat "$out/report.json"

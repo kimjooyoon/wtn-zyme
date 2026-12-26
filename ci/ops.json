@@ -33,7 +33,7 @@
 [31,2228224,2147483648,{"extended":true,"phases":[["ecosystem.deps","sh ci/integration.sh"],["ecosystem.bundle","sh ecosystem/equivalence/integration.sh >target/evidence/26.json"]]}],
 [32,9,4294967296,{"phases":[["manifest","sh ci/arm.sh bin \"$ZYME_EVIDENCE\""]],"job":[1,2,[],[[1,25],[3,[48,128,48,128,48,129,48,152,48,130,48,132,48,133,48,131,48,160,48,161,48,156,48,141,48]],[51,0,1],[3,[48,128,48,128,48,129,48,152,48,136,48,131,48,160,48,162,48,156,48,141,48]],[51,0,3],[3,[48,128,48,128,48,129,48,152,48,131,48,160,48,163,48,164,48,156,48,141,48]],[51,0,5],[3,[48,128,48,128,48,129,48,152,48,136,48,131,48,160,48,163,48,165,48,166,48,156,48,141,48]],[51,0,7]]]}],
 [33,4294967337,8589934592,{"phases":[["refine","\"$ZYME_EVIDENCE\" 5 >target/evidence/5.json"],["cost.test","sh ci/test.sh"]]}],
-[34,4294967561,17179869184,{"phases":[["proof.ledger","sh proof/ledger/check.sh >target/evidence/6.json"],["proof.resume","sh proof/induction/rewardresume/check.sh 1 >target/evidence/27.json"]]}],
+[34,4294967561,17179869184,{"phases":[["proof.ledger","sh proof/ledger/check.sh >target/evidence/6.json"],["proof.resume","sh proof/induction/rewardresume/check.sh 1 >target/evidence/27.json"],["proof.read","sh proof/induction/rewardread/check.sh 1 >target/evidence/30.json"]]}],
 [35,4294967305,34359738368,{"phases":[["sources","sh ci/native.sh sources"]]}],
 [36,38654705673,68719476736,{"phases":[["ledger.native","sh perf/check.sh >target/evidence/9.json"],["score","\"$ZYME_EVIDENCE\" 12 target/evidence >target/evidence/12.json"]]}],
 [37,38654705673,137438953472,{"phases":[["deps","sh ci/native.sh deps"],["received","sh ci/native.sh received >target/evidence/28.json"],["ledger.io","sh ci/native.sh ledger"]]}],
