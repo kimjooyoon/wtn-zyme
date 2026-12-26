@@ -17,6 +17,22 @@ fn decode(buf: &[u8]) -> R<Value> {
     }
     Ok(packet)
 }
+fn packed(agent: &Agent, frame: &[u8]) -> R<(u8, Vec<u8>)> {
+    let [0x93, 51, id @ 0..=127, rest @ ..] = frame else {
+        return Err((13, 0));
+    };
+    let (len, data) = match rest {
+        [0xc4, n, data @ ..] => (*n as usize, data),
+        [0xc5, a, b, data @ ..] => (u16::from_be_bytes([*a, *b]) as usize, data),
+        [0xc6, a, b, c, d, data @ ..] => (u32::from_be_bytes([*a, *b, *c, *d]) as usize, data),
+        _ => return Err((13, 3)),
+    };
+    if data.len() != len {
+        return Err((13, frame.len() - data.len() + len.min(data.len())));
+    }
+    Ok((*id, agent.packed(*id, data)?))
+}
+
 fn ioerr(_: std::io::Error) -> Fault {
     (11, 0)
 }
@@ -45,7 +61,22 @@ pub fn serve(
             }
             buf.resize(n, 0);
             input.read_exact(&mut buf).map_err(|_| (9, n))?;
-            decode(&buf)
+            if buf.starts_with(&[0x93, 51]) {
+                match packed(&agent, &buf) {
+                    Ok((id, bytes)) => {
+                        let n = bytes.len() as u32;
+                        out.write_all(&(8 + n).to_le_bytes()).map_err(ioerr)?;
+                        out.write_all(&[0x93, 51, id, 0xc6]).map_err(ioerr)?;
+                        out.write_all(&n.to_be_bytes()).map_err(ioerr)?;
+                        out.write_all(&bytes).map_err(ioerr)?;
+                        out.flush().map_err(ioerr)?;
+                        continue;
+                    }
+                    Err(error) => Err(error),
+                }
+            } else {
+                decode(&buf)
+            }
         } else {
             let n = (&mut input)
                 .take(MAX as u64)

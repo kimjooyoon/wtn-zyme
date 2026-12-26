@@ -229,6 +229,7 @@ impl Agent {
                 let b = crate::compile(&crate::session::bytes(r)?)?;
                 Ok(json!([27, a.arity(), a.comparison(&b)?]))
             }
+            [op] if op == 51 => Catalog::get()?.shape(),
             [op] if op == 28 => Ok(Catalog::get()?.index.clone()),
             [op, i] if op == 29 => {
                 let idx = crate::library::byte(i, 1)? as usize;
@@ -276,7 +277,10 @@ impl Agent {
     }
 }
 
+mod packed;
+
 struct Catalog {
+    jobs: Vec<packed::Job>,
     index: Value,
     bundles: Vec<Value>,
 }
@@ -292,6 +296,7 @@ impl Catalog {
             .map_err(|_| (27, 0))?;
         let mut index = vec![];
         let mut bundles = vec![];
+        let mut jobs = vec![];
         for (i, job) in parse(include_str!("../ecosystem/jobs.json"))?
             .iter()
             .enumerate()
@@ -313,11 +318,13 @@ impl Catalog {
                 p.plan.effects(),
                 sig
             ]));
+            jobs.push(packed::Job::new(i, p.plan, &sig[4])?);
             bundles.push(bundle);
         }
         Ok(Self {
             index: json!([28, index, protocol["domains"]]),
             bundles,
+            jobs,
         })
     }
 

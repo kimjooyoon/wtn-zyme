@@ -49,5 +49,6 @@
   "instances":{"proof":"certify","reduction":"decide +kernel","source":"rust_rows","rejected":"one_mutation_per_column","storage":"target/ledger.*/Instances.lean","retain":false}
  },
  "differential":{"rust":"src/book.rs","lean":"proof/ledger/Book.lean","frame":38,"additional":[[38,6,"events"],[38,7,"events"]],"comparison":"all_columns_all_rows","coverage":["all_ops_both_statuses","fee_boundaries","u64_max","invalid_ranges","missing","replay","sparse_ids","mixed_traces","65536_events","frame_reset"]},
+ "packed":{"source":"Grouped.lean","namespace":"Grouped","op":[51,67,68],"model":"checked_u64","initial":[0,0],"host":["valid_bits","payer==who","snapshot_u64"],"theorems":["step_total","prefix_fits","exact_run","split","no_overdraw","quote","reject_prefix"],"solver":{"test":"symbolic_price_and_snapshot","step":"typed_dag_vs_simplified_with_failure","projection":"typed_dag_vs_projected_wasm","control":"mutated_condition_sat"},"differential":["specialization_guard_and_faults","packed_jobs_match_graph_including_external_snapshot","ecosystem/check.py"]},
  "unproved":["rust_source_refinement","rust_storage","cursor","rust_counter_implementation","transport","malformed_json","external_ledger","concurrency","persistence"]
 }

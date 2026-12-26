@@ -8,7 +8,7 @@ import subprocess
 import sys
 import time
 
-from run import Channel, Engine, Fault, JOBS, MODULES, PROTOCOL, ZYME, load
+from run import Channel, Engine, Fault, JOBS, MODULES, PROTOCOL, ZYME, load, offers
 
 CASES = load("cases.json")
 TMP = Path(sys.argv[1])
@@ -42,6 +42,7 @@ class Checked(Engine):
     def __init__(self, channel):
         super().__init__(channel)
         self.trace = [[] for _ in JOBS]
+        self.quotes_checked = []
 
     def batch(self, index, rows):
         result = super().batch(index, rows)
@@ -119,9 +120,12 @@ def ledger(z, name):
             ]
         )
     z.compare(1, 4, rows, wanted)
-    for (_, b), result in zip(rows, wanted):
+    for (q, b), result in zip(rows, wanted):
+        assert q["payer"] == b["who"]
         earned = b["can_withdraw"]
-        z.trace[4].append((result[:2] + [b["has"] if earned is None else earned, b["has"]], result[2:]))
+        snapshot = [b["has"] if earned is None else earned, b["has"]]
+        z.trace[4].append((result[:2] + snapshot, result[2:]))
+        z.quotes_checked.append((offers(q), snapshot, result))
     assert any(q["stake"] == 0 for q in quotes)
     assert any(q["shortfall"] and q["spend"] for q in quotes)
     assert any(q["spend"] is None for q in quotes)
@@ -437,11 +441,92 @@ def negative(z):
         [20, 1],
         [20, 1, 1],
     ]
-    actual = lines(*PROTOCOL["argv"], data=wire(frames))
+    actual = lines(*PROTOCOL["verification"]["argv"], data=wire(frames))
     assert actual[0] == [255, PROTOCOL["v"], PROTOCOL]
     assert [x[:2] for x in actual[1:7]] == [[-1, i] for i in [7, 25, 27, 10, 27, 27]]
     assert actual[7:] == [z.request(x) for x in frames[7:]]
     return len(frames)
+
+
+def packed_exchange(p, data):
+    p.stdin.write(struct.pack("<I", len(data)) + data)
+    p.stdin.flush()
+    n, = struct.unpack("<I", p.stdout.read(4))
+    assert n < 1 << 24
+    out = p.stdout.read(n)
+    assert len(out) == n
+    return out
+
+
+def packed_call(p, op, data):
+    frame = bytes([147, 51, op, 198]) + struct.pack(">I", len(data)) + data
+    out = packed_exchange(p, frame)
+    assert out[:4] == frame[:4] and out[4:8] == struct.pack(">I", len(out) - 8)
+    return out[8:]
+
+
+def groups(rows, balances=None):
+    buf = bytearray()
+    for i, group in enumerate(rows):
+        buf.extend(struct.pack("<I", len(group)))
+        if balances is not None:
+            buf.extend(pack(balances[i]))
+        for amount, bit in group:
+            buf.extend(struct.pack("<QB", amount, bit))
+    return buf
+
+
+def measure_prices(p, old, width, depth):
+    data = [[[(i * 7 + j * 13) % 1031 + 1, (i + j) % 2] for j in range(depth)] for i in range(width)]
+    encoded = groups(data)
+    expected = old.prices(data)
+
+    def resident():
+        result = []
+        for row in data:
+            cost = stake = 0
+            for amount, proof in row:
+                cost += amount
+                if not proof:
+                    stake += amount
+                assert cost < 1 << 64
+            result.append([cost, stake])
+        return result
+
+    def run(buf):
+        return [list(row) for row in struct.iter_unpack("<QQ", packed_call(p, 67, buf))]
+
+    routes = [lambda: old.prices(data), lambda: run(groups(data)), lambda: run(encoded), resident]
+    samples = [[] for _ in routes]
+    for j in range(-1, 7):
+        for k in range(len(routes)):
+            i = (k + j) % len(routes)
+            start = time.perf_counter_ns()
+            result = routes[i]()
+            took = time.perf_counter_ns() - start
+            assert result == expected
+            if j >= 0:
+                samples[i].append(took)
+    return [width, depth, [depth, 1, 1, 0], [sorted(xs)[3] for xs in samples], samples]
+
+
+def check_packed(z):
+    with subprocess.Popen([ZYME], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as p:
+        before = packed_exchange(p, bytes([144]))
+        descriptor = packed_exchange(p, bytes([145, 51]))
+        assert descriptor[:3] == bytes([149, 51, 1])
+        for i, cases in enumerate(z.trace):
+            raw = packed_call(p, i, b"".join(pack(args) for args, _ in cases))
+            assert raw == b"".join(pack(out) for _, out in cases)
+        offers_by_row, balances, wanted = zip(*z.quotes_checked)
+        payload = groups(offers_by_row, balances)
+        assert packed_call(p, 68, payload) == b"".join(pack(out) for out in wanted)
+        with Channel(ZYME) as channel:
+            old = Engine(channel)
+            trials = [measure_prices(p, old, *shape) for shape in [(1, 256), (64, 256)]]
+        p.stdin.close()
+        assert p.wait() == 0
+    return [[len(before), len(descriptor)], sum(map(len, z.trace)), len(wanted), trials]
 
 
 def verify():
@@ -470,6 +555,7 @@ def verify():
             native=results,
             check=attest(z),
             replay=transport(z),
+            packed=check_packed(z),
             frames=negative(z),
         )
         print(encode(evidence).decode())

@@ -277,3 +277,104 @@ fn persistence_and_stale_writer() {
     fs::write(dir.0.join("0"), b"[[null,[]]]").unwrap();
     assert!(open().is_err());
 }
+
+fn words(values: &[u64]) -> Vec<u8> {
+    values.iter().copied().flat_map(u64::to_le_bytes).collect()
+}
+
+#[test]
+fn packed_jobs_match_graph_including_external_snapshot() {
+    let mut a = open();
+    let info = ask(&mut a, json!([51]));
+    for id in 0..9 {
+        let src: Vec<u8> =
+            serde_json::from_value(ask(&mut a, json!([29, id]))[2][3].clone()).unwrap();
+        let plan = compile(&src).unwrap();
+        let row = &info[3][id];
+        let n = row[1].as_u64().unwrap() as usize;
+        let m = row[2].as_u64().unwrap() as usize;
+        let flags = row[3].as_u64().unwrap();
+        assert_eq!(plan.arity() + plan.reads().len(), n);
+        assert_eq!(row[5], usize::from(id == 4));
+        assert_eq!(a.packed(id as u8, &[]), Ok(vec![]));
+        let mut raw = vec![];
+        let mut expected = vec![];
+        for j in 0..135 {
+            let mut xs: Vec<u64> = (0..n)
+                .map(|i| {
+                    let x = ((j + i * 23) % 127) as u64;
+                    if flags & (1 << i) == 0 { x } else { x & 1 }
+                })
+                .collect();
+            if id == 4 {
+                xs[2] %= xs[3] + 1;
+            }
+            raw.extend(words(&xs));
+            let answers = if id == 4 {
+                vec![json!({"who":"p","has":xs[3]})]
+            } else {
+                vec![]
+            };
+            let out = plan.eval_with(&xs[..plan.arity()], &answers).unwrap();
+            assert_eq!(out.len(), m);
+            for (i, v) in out.iter().enumerate() {
+                let value = if v[0] == 5 {
+                    v[1].as_bool().unwrap() as u64
+                } else {
+                    v[1].as_u64().unwrap()
+                };
+                assert_eq!((row[4].as_u64().unwrap() >> i) & 1, u64::from(v[0] == 5));
+                expected.extend(value.to_le_bytes());
+            }
+        }
+        assert_eq!(a.packed(id as u8, &raw).unwrap(), expected);
+        if flags != 0 {
+            raw[8 * (67 * n + flags.trailing_zeros() as usize)] = 2;
+            assert_eq!(a.packed(id as u8, &raw), Err((27, 67)));
+        }
+    }
+}
+
+#[test]
+fn grouped_reduction_is_ordered_bounded_and_atomic() {
+    let a = Agent::certified().unwrap();
+    let mut input = Vec::new();
+    let mut with_snapshot = Vec::new();
+    let mut output = Vec::new();
+    let mut quotes = Vec::new();
+    for n in [0u32, 1, 64, 65, 199, 2] {
+        let mut total = vec![0; 16];
+        input.extend(n.to_le_bytes());
+        with_snapshot.extend(n.to_le_bytes());
+        with_snapshot.extend(words(&[17, 400]));
+        for i in 0..n {
+            let amount = u64::from(i % 31 + 1);
+            let bit = u64::from(i % 2);
+            total.extend(words(&[amount, bit]));
+            total = a.packed(3, &total).unwrap();
+            for buf in [&mut input, &mut with_snapshot] {
+                buf.extend(amount.to_le_bytes());
+                buf.push(bit as u8);
+            }
+        }
+        output.extend(&total);
+        quotes.extend(&total);
+        total.extend(words(&[17, 400]));
+        quotes.extend(a.packed(4, &total).unwrap());
+    }
+    assert_eq!(a.packed(67, &input), Ok(output));
+    assert_eq!(a.packed(68, &with_snapshot), Ok(quotes));
+    input.pop();
+    assert_eq!(a.packed(67, &input), Err((9, 5)));
+    input.push(2);
+    assert_eq!(a.packed(67, &input), Err((27, 5)));
+    assert_eq!(a.packed(68, &[0; 19]), Err((9, 0)));
+    let mut overflow = vec![0, 0, 0, 0, 2, 0, 0, 0];
+    overflow.extend(u64::MAX.to_le_bytes());
+    overflow.push(0);
+    overflow.extend(1u64.to_le_bytes());
+    overflow.push(1);
+    assert_eq!(a.packed(67, &overflow), Err((7, 1)));
+    assert_eq!(a.packed(67, &[0; 4]), Ok(vec![0; 16]));
+    assert!(matches!(a.packed(0, &vec![0; 16 * 300_000]), Err((4, _))));
+}

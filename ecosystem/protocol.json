@@ -1,12 +1,33 @@
 {
  "v":4,
- "argv":["python3","-B","ecosystem/run.py"],
+ "argv":["target/release/wtn-zyme"],
  "env":{"ZYME":"target/release/wtn-zyme"},
- "transport":"jsonl",
+ "transport":"u32le(len)++msgpack",
+ "tx":"020000009133",
+ "rx":[51,1,16777215,"jobs",[[67,3],[68,3,4]]],
+ "descriptor":["id","inputs","outputs","input_bitmask","output_bitmask","snapshot_words","sha256:u8[32]"],
+ "exchange":[
+  [[51],[51,1,16777215,"descriptor[]","compositions"]],
+  [[51,"id","bin"],[51,"id","bin"]]
+ ],
+ "encoding":{"request":[147,51,"positive_fixint","bin8|bin16|bin32"],"reply":[147,51,"id",198,"u32be(n)","u8[n]"],"bin_max":16777207,"error":[-1,"code","position"],"atomic":true,"dispatch":false},
+ "layouts":[[[0,1,2,3,4,5,6,7,8],"u64le[inputs]*","u64le[outputs]*"],[67,"(u32le(n)++(u64le(amount)++u8(proof))[n])*","u64le[2]*"],[68,"(u32le(n)++u64le(earned)++u64le(has)++(u64le(amount)++u8(proof))[n])*","u64le[7]*"]],
+ "snapshot":{"4":["cost","stake","earned","has"],"68":[3,4],"source":"host","host_precondition":"payer==who","read":false,"write":false},
  "modules":"ecosystem/modules.json",
  "jobs":"ecosystem/jobs.json",
  "check":["sh","ecosystem/check.sh"],
  "verification":{
+  "argv":["python3","-B","ecosystem/run.py"],
+  "packed":["bytes[full,numeric]","rows","quotes",["width","depth","roundtrips","ns_median","ns[4][7]"]],
+  "routes":["jsonl","msgpack_pack","msgpack_packed","python_resident_valid_only"],
+  "trial":["warm","rotated","input->decoded_output"],
+  "exchange":[
+   [[],[255,4,"protocol"]],
+   [[0,"job","u64[][]"],[0,"job","u64[][]"]],
+   [[1,"job","native[]"],[1,"job","u64[][]"]],
+   [[20,"job"],[20,"hash","bundle"]],
+   [[20,1,1],[20,"hash","bundle"]]
+  ],
   "dependencies":["cargo","python3","node","verification/engine.mjs"],
   "offline":true,
   "native":["deals","needs","lines","wtn","wtn-scale","wtn-mdm","wtn-vpn.opportunities","wtn-vpn.route(wtn)","wtn-vpn.route(wtn-scale)","wtn-vpn.quote"],
@@ -14,13 +35,6 @@
   "replay":{"rows":"job[]","catalog":[28,29]},
   "frames":"jsonl"
  },
- "exchange":[
-  [[],[255,4,"protocol"]],
-  [[0,"job","u64[][]"],[0,"job","u64[][]"]],
-  [[1,"job","native[]"],[1,"job","u64[][]"]],
-  [[20,"job"],[20,"hash","bundle"]],
-  [[20,1,1],[20,"hash","bundle"]]
- ],
  "fault":[-1,"abi.errors.index","position"],
  "projection":[[1,1,"fits","u64le[8]"]],
  "schema":["job","source","inputs","outputs","bit_slots"],

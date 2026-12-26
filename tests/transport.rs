@@ -11,6 +11,7 @@ impl Peer {
     fn start() -> Self {
         Self(
             Command::new(env!("CARGO_BIN_EXE_wtn-zyme"))
+                .env("PATH", "")
                 .stdin(Stdio::piped())
                 .stdout(Stdio::piped())
                 .spawn()
@@ -21,6 +22,9 @@ impl Peer {
         self.send_raw(&rmp_serde::to_vec(q).unwrap())
     }
     fn send_raw(&mut self, q: &[u8]) -> Value {
+        rmp_serde::from_slice(&self.exchange(q)).unwrap()
+    }
+    fn exchange(&mut self, q: &[u8]) -> Vec<u8> {
         let w = self.0.stdin.as_mut().unwrap();
         w.write_all(&(q.len() as u32).to_le_bytes()).unwrap();
         w.write_all(q).unwrap();
@@ -30,7 +34,7 @@ impl Peer {
         r.read_exact(&mut len).unwrap();
         let mut payload = vec![0; u32::from_le_bytes(len) as usize];
         r.read_exact(&mut payload).unwrap();
-        rmp_serde::from_slice(&payload).unwrap()
+        payload
     }
 }
 impl Drop for Peer {
@@ -139,4 +143,44 @@ fn fixed_width_and_mask() {
     assert!(compile(&[10, 1, 11, 1, 0, 48]).is_err());
     assert!(compile(&[129, 130, 41, 54]).is_err());
     assert!(compile(&[18, 48]).unwrap().kernel().is_err());
+}
+
+#[test]
+fn numeric_catalog_and_packed_frames() {
+    fn numeric(x: &Value) -> bool {
+        x.is_u64() || x.as_array().is_some_and(|a| a.iter().all(numeric))
+    }
+    let mut p = Peer::start();
+    let info = p.send(&json!([51]));
+    assert!(numeric(&info));
+    assert_eq!(info[0], 51);
+    assert_eq!(info[1], 1);
+    assert_eq!(info[3].as_array().unwrap().len(), 9);
+    let old = p.send(&json!([28]));
+    for (i, job) in info[3].as_array().unwrap().iter().enumerate() {
+        let digest: Vec<u8> = serde_json::from_value(job[6].clone()).unwrap();
+        assert_eq!(hex::encode(digest), old[1][i][1]);
+    }
+    assert_eq!(p.send(&json!([0, [129, 48]])), json!([0, 1, []]));
+    for tag in [vec![0xc4, 32], vec![0xc5, 0, 32], vec![0xc6, 0, 0, 0, 32]] {
+        let mut bytes = vec![0x93, 51, 3];
+        bytes.extend(tag);
+        bytes.extend([3u64, 1, 10, 0].into_iter().flat_map(u64::to_le_bytes));
+        let raw = p.exchange(&bytes);
+        assert_eq!(&raw[..8], &[0x93, 51, 3, 0xc6, 0, 0, 0, 16]);
+        let words = raw[8..].as_chunks::<8>().0;
+        assert_eq!(words[0], 13u64.to_le_bytes());
+        bytes.push(0);
+        assert_eq!(p.send_raw(&bytes), json!([-1, 13, bytes.len() - 1]));
+        bytes.truncate(bytes.len() - 2);
+        assert_eq!(p.send_raw(&bytes), json!([-1, 13, bytes.len()]));
+    }
+    assert_eq!(p.send_raw(&[0x93, 51, 9, 0xc4, 0]), json!([-1, 28, 9]));
+    assert_eq!(p.send_raw(&[0x93, 51, 0, 0xc4, 1, 1]), json!([-1, 25, 0]));
+    assert_eq!(p.send_raw(&[0x93, 51, 3, 0x90]), json!([-1, 13, 3]));
+    assert_eq!(
+        p.send_raw(&[0x93, 51, 67, 0xc4, 4, 255, 255, 255, 255]),
+        json!([-1, 9, 0])
+    );
+    assert_eq!(p.send(&json!([1, 1, []])), json!([1, 2, [[0, 1]]]));
 }
