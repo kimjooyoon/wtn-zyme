@@ -2,7 +2,7 @@
  "v":1,
  "entry":["sh","proof/induction/contention/check.sh"],
  "args":["level?","trial?"],
- "levels":["rust"],
+ "levels":["rust","rust_lean"],
  "source":["proof/induction/matched/fixture.rs","proof/induction/matched/transport.rs","proof/induction/matched/scope.json","bridge/program.json","bridge/src/native/matched.rs","bridge/src/native/compact.rs","../lines/src/store.rs"],
  "requires":["cargo","rustc","jq","aarch64","neon","little-endian","../lines","../deals"],
  "contract":{
@@ -33,7 +33,7 @@
   [[[5,[2,65535,0,1000000000]],[1,[3,63,0,17]],[1,[5,63,0,12]]],[[1,[6,63,0,0]],[1,[7,65535,63,1000000000]]],[[1,[6,63,0,0]],[1,[7,63,127,14]],[1,[4,65535,0,1000000000]]]],
   [[],[[64,[2,0,0,2]],[1,[7,0,64,21]]],[[64,[3,0,0,2]],[1,[7,0,128,20]]]]
  ],
- "excluded":["rust_source_refinement","operating_system_lock_correctness","unobserved_interleavings","signed_or_prior_user_ledgers","io_failure","uncertain_receipts","hash_injectivity","private_commit_time"],
+ "excluded":["rust_source_refinement","operating_system_lock_correctness","unobserved_interleavings","signed_or_prior_user_ledgers","io_failure","uncertain_receipts","hash_injectivity","private_commit_time","held_page_semantics"],
  "rust":{
   "added_batches":12,
   "balance_rows":1080,
@@ -43,5 +43,15 @@
   "stale":12,
   "trials":12,
   "writes":24
+ },
+ "kernel":{
+  "toolchain":"leanprover/lean4:v4.34.1",
+  "warnings":"error",
+  "axioms":["propext","Classical.choice","Quot.sound"],
+  "imports":["proof/induction/matched/MatchedAudit.lean"],
+  "claim":["timed_iff_nondecreasing_client_intervals","nonoverlap_preserved","any_nonempty_permutation_one_commit","all_later_replies_19_0","complete_snapshot_initial_or_final","compiled_serial_history_linearizable","exact_journal"],
+  "conditions":["individually_eligible","same_revision","atomic_compare_commit_model"],
+  "live":{"theorems":["observed","packet_checked","actors_fit","rejected","verified_trials"],"source":"rust_measured_intervals_replies_disk","statusOrder":"native_projected","readOrder":"direct_cached","mutations":{"trial":0,"rejected":["writer_windows_swapped","read_windows_swapped","double_success","stale_error_index","mixed_balance","losing_journal"]},"readModel":["has","can_withdraw","agent38_totals"]},
+  "theorems":{"ContentionClock":["earlier","feasible","drop_calls","ordered","no_reversal"],"ContentionWriters":["wins","stale_after","unchanged","later","one_commit","every_order","no_merging","overdraft"],"ContentionOrder":["executed","journal","writes_append","read_at","read_atomic"],"ContentionRound":["inserted","inserted_writes","occurrence","write_order","verify"]}
  }
 }

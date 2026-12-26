@@ -1,5 +1,6 @@
 #[path = "../matched/fixture.rs"]
 pub mod fixture;
+mod live;
 #[path = "../matched/transport.rs"]
 mod transport;
 
@@ -176,15 +177,12 @@ impl Suite {
             };
             decode(&bytes, log, &self.ids, &mut self.agent)
         });
-        let mut order = vec![];
-        for (j, x) in reads.iter().enumerate() {
+        let mut order = vec![winner, loser];
+        for (j, x) in reads.iter().enumerate().rev() {
             if x == &initial {
-                order.push(j + 2);
-            }
-        }
-        order.extend([winner, loser]);
-        for (j, x) in reads.iter().enumerate() {
-            if x == &final_view {
+                order.insert(0, j + 2);
+            } else {
+                assert_eq!(x, &final_view);
                 order.push(j + 2);
             }
         }
@@ -229,7 +227,7 @@ fn main() {
     let scope: Value = serde_json::from_str(include_str!("scope.json")).unwrap();
     assert_eq!(scope["contract"]["tags"], json!(MODES));
     let mut agent = Agent::open(None).unwrap();
-    let (plan, _, _) = program(&mut agent);
+    let (plan, src, job) = program(&mut agent);
     let mut suite = Suite {
         plan,
         agent,
@@ -265,6 +263,9 @@ fn main() {
             std::process::exit(2)
         };
         report["selected"] = trace.observe(i);
+    }
+    if env::args().nth(2).as_deref() == Some("1") {
+        live::write(&suite, &src, &job, &trials);
     }
     println!("{report}");
 }
