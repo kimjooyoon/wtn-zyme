@@ -575,7 +575,7 @@ fn discovery_uses_ascii_control_and_versioned_identifiers() {
 #[test]
 fn commit_view_links_both_host_grants_to_the_exact_trial_and_proof() {
     let mut a = fresh();
-    for id in [533, 538, 563, 564, 565] {
+    for id in [533, 538, 563, 564, 565, 567] {
         let page = a.tool(&json!({"call":"find","args":["show",id],"remaining": 16384}));
         assert!(page["next"].is_null(), "{page}");
         assert_eq!(page["data"][0][0], id);

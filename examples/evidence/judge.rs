@@ -237,6 +237,12 @@ pub(super) fn run(c: &mut Channel, dir: &str) -> Value {
     let view = book.c.call(&json!([62, 10, check, raw]));
     assert_eq!(view[0], 62);
     assert_eq!(view[1][0][2], raw["commit_view"]["route"][0]);
+    let peaks = book.c.call(&json!([62, 10, check, raw, 1]));
+    assert_eq!(peaks[0], 62);
+    assert_eq!(peaks[1][0], 567);
+    assert_eq!(peaks[1][2], view[1][0][2]);
+    assert_eq!(peaks[1][3], view[1][3][0]);
+    assert!(peaks[1][1] == 0 || peaks[1][1] == view[1][0][1]);
     let (rows, plans) = verify(book.c, &read(9), &spec, &book.gate);
     book.rows.extend(rows);
     let feedback = decode(&read(10));
@@ -299,6 +305,7 @@ pub(super) fn run(c: &mut Channel, dir: &str) -> Value {
         raw["route"],
         pin,
         floor,
-        view[1]
+        view[1],
+        peaks[1]
     ])
 }

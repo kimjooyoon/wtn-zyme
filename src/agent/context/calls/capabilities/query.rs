@@ -151,8 +151,12 @@ impl Graph {
                 "gate":[5,4,">3%","no_regression","WTN+split"],"dispatch":false,"retry":false}),
             Contract if n.key=="view_costs"=>json!({
                 "edge":["work|split","metric",["base","new","wins","stable","met"]],
-                "plans":[6,"perf/protocol.json#/commit_view/plan"],
+                "plans":[6,"perf/protocol.json#/commit_view/plan"],"peaks":567,
                 "mask":[[1,"ns",1],[4,"rss_B",2]],"scope":"matched.witness","dispatch":false}),
+            Contract if n.key=="view_peaks"=>json!({"in":[62,10,"7.json","8.json",1],
+                "out":[567,"strict_or_0","mode","split","rows"],
+                "row":["metric","wtn","split","mode","mask_wtn","mask_split"],
+                "peak":["i0","max"],"mask":"pair>103%","base":538,"dispatch":false,"retry":false}),
             Contract|Consumer=>json!({"call":"impact","args":[id]}),
             Rule if n.key=="ordered_reuse"=>json!({"call":"impact","args":[id]}),
             Rule if n.key=="json_writer"=>crate::author::schema(),

@@ -77,7 +77,56 @@ fn improvement(rows: [[u64; 5]; 2]) -> u64 {
     }
 }
 
-pub(super) fn replay(guards: &Value, r: &Value) -> R<Value> {
+type Peak = (u64, [u64; 2], [u64; 2], [u64; 2], u8, u8);
+
+fn peaks(metric: u64, wtn: Series, split: Series, candidate: Series) -> Peak {
+    let high = |v: Series| {
+        let mut i = 0;
+        for (j, x) in v.iter().enumerate().skip(1) {
+            if *x > v[i] {
+                i = j;
+            }
+        }
+        [i as u64, v[i]]
+    };
+    let mask = |base: Series| {
+        base.into_iter()
+            .zip(candidate)
+            .enumerate()
+            .fold(0u8, |acc, (i, (before, after))| {
+                acc | (u8::from(u128::from(after) * 100 > u128::from(before) * 103) << i)
+            })
+    };
+    (
+        metric,
+        high(wtn),
+        high(split),
+        high(candidate),
+        mask(wtn),
+        mask(split),
+    )
+}
+
+fn bounded(
+    mode: u64,
+    approved: u64,
+    split: [u64; 2],
+    wtn: [Series; 2],
+    prior: [Series; 2],
+    candidate: [Series; 2],
+) -> Value {
+    let rows = [0, 1].map(|i| peaks([1, 4][i], wtn[i], prior[i], candidate[i]));
+    let clean = rows.iter().all(|r| r.4 == 0 && r.5 == 0);
+    json!([
+        567,
+        if approved != 0 && clean { mode } else { 0 },
+        mode,
+        split,
+        rows
+    ])
+}
+
+pub(super) fn replay(guards: &Value, r: &Value, strict: bool) -> R<Value> {
     let spec: Value =
         serde_json::from_str(include_str!("../../perf/protocol.json")).map_err(|_| (31, 0))?;
     let witness = &spec["matched"]["witness"];
@@ -113,6 +162,16 @@ pub(super) fn replay(guards: &Value, r: &Value) -> R<Value> {
     let delta = [0, 1].map(|i| grade(prior[i], candidate[i]));
     let met = stats[0][4] + 2 * stats[1][4];
     let approved = improvement(stats) & improvement(delta);
+    if strict {
+        return Ok(bounded(
+            mode,
+            approved,
+            [save, load],
+            baseline,
+            prior,
+            candidate,
+        ));
+    }
     let work = 31 + (mode - 74) / 2;
     Ok(json!([
         [
@@ -150,6 +209,24 @@ mod tests {
         assert_eq!(improvement([faster, steady]), 1);
         assert_eq!(improvement([faster, faster]), 3);
         assert!(pair([[u64::MAX; 5]; 2], [[1; 5]; 2]).is_err());
+    }
+
+    #[test]
+    fn a_single_outlier_masks_only_its_pair_and_blocks_the_strict_route() {
+        let baseline = [[200; 5]; 2];
+        let split = [[100; 5]; 2];
+        let guard =
+            |approval, mem| bounded(76, approval, [72, 73], baseline, split, [[40; 5], mem]);
+        let clean = guard(1, [100, 100, 100, 103, 103]);
+        assert_eq!(clean[1], 76);
+        assert_eq!(clean[4][1], json!([4, [0, 200], [0, 100], [3, 103], 0, 0]));
+        assert_eq!(guard(0, [50; 5])[1], 0);
+        let spike = guard(1, [100, 100, 100, 104, 100]);
+        assert_eq!(spike[1], 0);
+        assert_eq!(spike[4][1], json!([4, [0, 200], [0, 100], [3, 104], 0, 8]));
+        let ceiling = peaks(1, [u64::MAX; 5], [1; 5], [u64::MAX; 5]);
+        assert_eq!(ceiling.4, 0);
+        assert_eq!(ceiling.5, 31);
     }
 
     #[test]
