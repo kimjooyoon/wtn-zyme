@@ -1,8 +1,11 @@
+use serde::de::{Deserializer, IgnoredAny, MapAccess, Visitor};
 use serde_json::{Value, json};
+use std::fmt;
 use std::io::{self, BufRead, Read, Write};
 use wtn_zyme::Agent;
 
-const LIMIT: usize = 4096;
+const LIMIT: usize = Agent::TRIAL_FRAME_BYTES[0];
+const CEILING: usize = Agent::TRIAL_FRAME_BYTES[1];
 const VERSIONS: [&str; 3] = ["2025-11-25", "2025-06-18", "2025-03-26"];
 const COMMANDS: [(&str, &[&str]); 5] = [
     ("trial", &[]),
@@ -139,6 +142,45 @@ impl Surface {
 fn error(id: &Value, code: i32) -> Value {
     json!({"jsonrpc":"2.0","id":id,"error":{"code":code,"message":"rejected"}})
 }
+
+struct Envelope {
+    execute: bool,
+}
+impl<'de> Visitor<'de> for Envelope {
+    type Value = Value;
+    fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str("rpc")
+    }
+    fn visit_map<M: MapAccess<'de>>(self, mut map: M) -> Result<Value, M::Error> {
+        let mut packet = serde_json::Map::new();
+        while let Some(key) = map.next_key::<String>()? {
+            if matches!(key.as_str(), "id" | "method" | "jsonrpc")
+                || self.execute && key == "params"
+            {
+                if packet.contains_key(&key) {
+                    return Err(serde::de::Error::custom("duplicate"));
+                }
+                packet.insert(key, map.next_value()?);
+            } else {
+                map.next_value::<IgnoredAny>()?;
+            }
+        }
+        Ok(Value::Object(packet))
+    }
+}
+fn packet(line: &[u8]) -> Option<Value> {
+    let mut de = serde_json::Deserializer::from_str(std::str::from_utf8(line).ok()?);
+    let value = de
+        .deserialize_map(Envelope {
+            execute: line.len() <= LIMIT,
+        })
+        .ok()?;
+    de.end().ok()?;
+    Some(value)
+}
+fn valid_id(id: &Value) -> bool {
+    id.is_i64() || id.is_u64() || id.as_str().is_some_and(|s| s.len() <= 128)
+}
 fn handle(agent: &mut Agent, surface: &Surface, phase: &mut u8, p: &Value) -> Option<Value> {
     let id = &p["id"];
     let method = p["method"].as_str();
@@ -151,7 +193,7 @@ fn handle(agent: &mut Agent, surface: &Surface, phase: &mut u8, p: &Value) -> Op
         }
         return None;
     }
-    if !(id.is_i64() || id.is_u64() || id.as_str().is_some_and(|s| s.len() <= 128)) {
+    if !valid_id(id) {
         return Some(error(&Value::Null, -32600));
     }
     let params = &p["params"];
@@ -183,27 +225,37 @@ fn handle(agent: &mut Agent, surface: &Surface, phase: &mut u8, p: &Value) -> Op
     Some(json!({"jsonrpc":"2.0","id":id,"result":result}))
 }
 
-fn main() -> io::Result<()> {
+fn serve(mut input: impl BufRead, mut out: impl Write) -> io::Result<()> {
     let surface = Surface::load().ok_or(io::ErrorKind::InvalidData)?;
     let mut agent = Agent::open(None).map_err(|_| io::ErrorKind::InvalidData)?;
     let mut phase = 0;
-    let mut line = Vec::with_capacity(LIMIT);
-    let mut input = io::stdin().lock();
-    let mut out = io::stdout().lock();
+    let mut line = Vec::with_capacity(4096);
     loop {
         line.clear();
-        let len = (&mut input)
-            .take(LIMIT as u64)
+        (&mut input)
+            .take(CEILING as u64)
             .read_until(b'\n', &mut line)?;
-        if len == 0 {
+        if line.last() != Some(&b'\n') {
             return Ok(());
         }
-        let reply = if len == LIMIT {
-            if line.last() != Some(&b'\n') {
-                input.skip_until(b'\n')?;
+        let reply = if line.len() > LIMIT {
+            let Some(p) = packet(&line) else {
+                return Ok(());
+            };
+            line = Vec::with_capacity(4096);
+            if p["jsonrpc"] != "2.0" || !p["method"].is_string() {
+                return Ok(());
             }
-            error(&Value::Null, -32600)
-        } else if let Ok(packet) = serde_json::from_slice(&line) {
+            let Some(id) = p.get("id") else {
+                continue;
+            };
+            if !valid_id(id) {
+                return Ok(());
+            }
+            let mut reply = error(id, -32600);
+            reply["error"]["data"] = json!({"max_wire_bytes":LIMIT});
+            reply
+        } else if let Some(packet) = packet(&line) {
             let Some(value) = handle(&mut agent, &surface, &mut phase, &packet) else {
                 continue;
             };
@@ -215,4 +267,8 @@ fn main() -> io::Result<()> {
         out.write_all(b"\n")?;
         out.flush()?;
     }
+}
+
+fn main() -> io::Result<()> {
+    serve(io::stdin().lock(), io::stdout().lock())
 }

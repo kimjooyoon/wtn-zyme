@@ -2,13 +2,16 @@ set -eu
 umask 077
 out=target/evidence
 mkdir -p "$out"
-cargo build --locked --bin wtn-zyme --example wtn-zyme-trial
+cargo build --locked --bin wtn-zyme --example wtn-zyme-trial --example trial-frames
 z=target/debug/wtn-zyme
 sh ci/author.sh "$z" "$out/45.json"
 "$z" 20 audit trial >"$out/54.json" || { cat "$out/54.json"; exit 1; }
 sh ci/trial.sh target/debug/examples/wtn-zyme-trial >"$out/53.json"
 jq -ce '.[2:4]' "$out/53.json"
-sh ci/trial-grid.sh target/debug/examples/wtn-zyme-trial >"$out/58.json"
+sh ci/trial-grid.sh target/debug/examples/wtn-zyme-trial >target/trial-grid
+target/debug/examples/trial-frames target/debug/examples/wtn-zyme-trial >target/trial-frames
+jq -ce -f ci/trial-frames.jq target/trial-frames >/dev/null
+jq -ce --slurpfile frames target/trial-frames 'select(($frames|length)==1)|.frames=$frames[0]' target/trial-grid >"$out/58.json"
 jq -ce '.each' "$out/58.json"
 if [ "${1-}" = native ]; then
     exec cargo test --locked

@@ -89,6 +89,8 @@ pub struct Agent {
     delivery: Option<Box<crate::checks::delivery::Stream>>,
 }
 impl Agent {
+    pub const TRIAL_FRAME_BYTES: [usize; 2] = [8192, 65536];
+
     pub fn open(dir: Option<&Path>) -> R<Self> {
         let mut bank = Bank::standard()?;
         let store = if let Some(dir) = dir {

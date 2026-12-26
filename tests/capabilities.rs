@@ -801,6 +801,7 @@ fn trial_entry_and_schema_replay_fit_separate_default_queries() {
     let mut a = fresh();
     for (term, id, key, want) in [
         ("local_trial", 529, "entry", json!({"op":"trial"})),
+        ("trial frame", 584, "lf_B", json!([8192, 65536])),
         (
             "trial schema",
             560,
@@ -826,10 +827,16 @@ fn trial_entry_and_schema_replay_fit_separate_default_queries() {
                 "trial_arguments",
                 "trial_arguments",
                 "checked_by",
-                "ci/trial-grid.sh"
+                "ci/trial-grid.sh",
+                "local_trial",
+                "offers",
+                "trial_frames",
+                "trial_frames",
+                "checked_by",
+                "examples/trial-frames.rs"
             ])
         ),
-        vec![json!([1, 2])]
+        vec![json!([1, 4])]
     );
 }
 

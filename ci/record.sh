@@ -77,6 +77,12 @@ id=$(jq -er '.[0]|numbers' "$d/art")
 if [ "${2-}" = trial ]; then
     rev=$(jq -er '.[0]' "$d/run")
     git --no-replace-objects show "$rev:src/agent/context/tasks/catalog.json" >"$d/catalog"
+    if git --no-replace-objects cat-file -e "$rev:examples/trial-frames.rs" 2>/dev/null; then
+        jq -ce '.frames' "$d/58.json" >"$d/frames"
+        jq -ce -f ci/trial-frames.jq "$d/frames" >/dev/null
+    else
+        jq -e 'has("frames")|not' "$d/58.json" >/dev/null
+    fi
     jq -nce --slurpfile run "$d/run" --slurpfile art "$d/art" --slurpfile phase "$d/22.jsonl" \
         --slurpfile catalog "$d/catalog" --slurpfile trial "$d/53.json" --slurpfile reads "$d/54.json" --slurpfile grid "$d/58.json" '
         $catalog[0].capabilities as $ids | ($catalog[0].verdicts|length) as $v | (($ids|length)+1) as $c |

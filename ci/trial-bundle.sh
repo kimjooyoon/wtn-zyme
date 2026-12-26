@@ -7,7 +7,7 @@ test "$(sh ci/arm.sh target)" = aarch64-apple-darwin
 sh ci/arm.sh bin "$z"
 export CARGO_PROFILE_RELEASE_STRIP=symbols CARGO_BUILD_JOBS=1
 export RUSTFLAGS="-Ctarget-cpu=apple-m1 --remap-path-prefix=$HOME=/build --remap-path-prefix=$PWD=/src"
-"$z" 19 86 cargo build --locked --offline --release --target-dir target/trial-build --example wtn-zyme-trial >&2
+"$z" 19 86 cargo build --locked --offline --release --target-dir target/trial-build --example wtn-zyme-trial --example trial-frames >&2
 f=target/trial-build/release/examples/wtn-zyme-trial
 sh ci/arm.sh bin "$f"
 codesign --verify "$f"
@@ -46,9 +46,12 @@ cmp "$p/manifest.json" "$d/check/manifest.json"
 cmp "$f" "$d/check/server/wtn-zyme-trial"
 sh ci/trial.sh "$d/check/server/wtn-zyme-trial" isolated >"$d/checked"
 sh ci/trial-grid.sh "$d/check/server/wtn-zyme-trial" >"$d/grid"
+target/trial-build/release/examples/trial-frames "$d/check/server/wtn-zyme-trial" >"$d/frames"
+jq -ce -f ci/trial-frames.jq "$d/frames" >/dev/null
 sha() { shasum -a 256 <"$1" | cut -d' ' -f1; }
 digest=$(sha "$d/trial.zip")
 out="target/wtn-zyme-trial-darwin-arm64-$digest.mcpb"
 if [ -e "$out" ]; then cmp "$d/trial.zip" "$out"; else mv "$d/trial.zip" "$out"; fi
-jq -nce --arg path "$out" --arg file "$digest" --arg manifest "$(sha "$p/manifest.json")" --arg bin "$(sha "$f")" --slurpfile check "$d/checked" --slurpfile grid "$d/grid" --slurpfile reads "$d/reads" '
-   {v:1,scope:"local",file:$path,fileSha256:$file,manifest:$manifest,binary:$bin,trial:$check[0],arguments:$grid[0],inputs:$reads[0],published:false}'
+jq -nce --arg path "$out" --arg file "$digest" --arg manifest "$(sha "$p/manifest.json")" --arg bin "$(sha "$f")" --slurpfile check "$d/checked" --slurpfile grid "$d/grid" --slurpfile reads "$d/reads" --slurpfile frames "$d/frames" '
+   select(($frames|length)==1) |
+   {v:1,scope:"local",file:$path,fileSha256:$file,manifest:$manifest,binary:$bin,trial:$check[0],arguments:$grid[0],frames:$frames[0],inputs:$reads[0],published:false}'
