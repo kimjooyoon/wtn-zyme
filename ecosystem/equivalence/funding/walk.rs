@@ -139,9 +139,7 @@ impl View<'_> {
         from: &'a str,
     ) -> R<Box<dyn Iterator<Item = R<Entry>> + 'a>> {
         Ok(match self {
-            Self::Sparse(s, file) => {
-                Box::new(s.groups.get(name).ok_or((31, 0))?.entries(file, from))
-            }
+            Self::Sparse(s, file) => s.entries(file, name, from)?,
             Self::Full(d) => Box::new(d.fund_orders(name, from).map(|(id, claim)| {
                 let phase = claim.phase_name();
                 Ok(Entry {
@@ -261,7 +259,7 @@ impl<'a, 'b, 'w> Scan<'a, 'b, 'w> {
         }
     }
     pub fn run(&mut self, view: &View<'_>) -> R<()> {
-        let Some(&key) = self.q.calls.first() else {
+        let Some(&key) = self.q.calls.names.first() else {
             let name = ["funds", "fund"][self.q.op as usize];
             return self
                 .output
@@ -274,9 +272,13 @@ impl<'a, 'b, 'w> Scan<'a, 'b, 'w> {
                     &lines::fault(&format!("fund_unknown: there is no fund {key}")),
                 );
             };
-            return self.details(view, &t, self.q.calls.get(1).copied().unwrap_or_default());
+            return self.details(
+                view,
+                &t,
+                self.q.calls.names.get(1).copied().unwrap_or_default(),
+            );
         }
-        let start = self.q.calls.join(" ");
+        let start = self.q.calls.names.join(" ");
         let mut items = view.live(&start).peekable();
         loop {
             let mut terms = Vec::with_capacity(PAGE);

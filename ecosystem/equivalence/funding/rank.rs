@@ -23,7 +23,10 @@ impl Cursor {
         Ok(Program {
             rank: None,
             op,
-            calls,
+            calls: crate::codec::Calls {
+                names: calls,
+                indexed: source.calls.indexed,
+            },
             cap: 1,
             ..source.clone()
         })

@@ -89,6 +89,16 @@ impl Pages<'_> {
     }
 
     fn find(&mut self, state: &State, id: &str, who: &str) -> Option<Hit> {
+        if let Some(index) = &state.index {
+            let (key, slot, owner, earned) = index.find(id, who)?;
+            return Some(Hit {
+                key,
+                page: slot / crate::PAGE,
+                mask: 1u64 << (slot % crate::PAGE),
+                owner,
+                earned,
+            });
+        }
         if let Some(i) = self.ready.iter().position(|p| p.contains(id)) {
             self.ready.swap(0, i);
             return self.ready.front_mut()?.lookup(id, who);
@@ -251,8 +261,11 @@ impl Post<'_> {
             }
             let g = s.groups.get_mut(key)?;
             let maker = g.fund.by.is_empty() || g.fund.by == who;
-            let independent =
-                !s.accounts.contains_key(&who) || self.pages.independent(key, g, &who)?;
+            let independent = match (s.accounts.get(&who), &s.index) {
+                (None, _) => true,
+                (Some((_, actor)), Some(index)) => index.independent(g, *actor),
+                (Some(_), None) => self.pages.independent(key, g, &who)?,
+            };
             if g.decide(rights, s.day, [maker, independent, false, false, false])?[2] != 1 {
                 return None;
             }
@@ -309,11 +322,14 @@ impl State {
             kernel: rights,
             last: None,
         };
-        let mut ends = Vec::with_capacity(self.groups.len());
-        for (name, g) in &self.groups {
-            ends.push((g.blocks.last()?.last.clone(), name.clone()));
+        let mut ends = Vec::new();
+        if self.index.is_none() {
+            ends.reserve(self.groups.len());
+            for (name, g) in &self.groups {
+                ends.push((g.blocks.last()?.last.clone(), name.clone()));
+            }
+            ends.sort_unstable();
         }
-        ends.sort_unstable();
         let mut post = Post {
             pages: Pages {
                 file,

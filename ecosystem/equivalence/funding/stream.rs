@@ -10,6 +10,11 @@ const _: () = assert!(PAGE > 0 && PAGE <= u64::BITS as usize);
 #[path = "maturity.rs"]
 mod maturity;
 
+#[path = "indexed.rs"]
+mod indexed;
+pub const ORDER_LIMIT: usize = indexed::LIMIT;
+
+#[derive(Default)]
 struct Block {
     mixed: u64,
     cancelled: u64,
@@ -29,6 +34,7 @@ struct Offer {
 }
 
 pub struct Group {
+    ordinal: u16,
     pub fund: Fund,
     pub counted: u64,
     mixed_counted: u64,
@@ -39,7 +45,8 @@ pub struct Group {
 
 #[derive(Default)]
 pub struct State {
-    accounts: BTreeMap<Name, Purse>,
+    accounts: BTreeMap<Name, (Purse, u16)>,
+    index: Option<Box<indexed::Index>>,
     pub groups: BTreeMap<Name, Group>,
     pub active: BTreeMap<Name, Name>,
     current: Name,
@@ -89,11 +96,31 @@ fn known(s: &str, max: usize) -> Option<&str> {
 }
 
 impl State {
-    pub fn start(_: &[&str]) -> Self {
-        Self::default()
+    pub fn start(calls: &crate::codec::Calls<'_>) -> Self {
+        Self {
+            index: calls.indexed.then(Box::default),
+            ..Self::default()
+        }
+    }
+    pub fn entries<'a>(
+        &'a self,
+        file: &'a File,
+        key: &str,
+        from: &'a str,
+    ) -> R<Box<dyn Iterator<Item = R<Entry>> + 'a>> {
+        let group = self.groups.get(key).ok_or((31, 0))?;
+        Ok(match &self.index {
+            Some(index) => Box::new(index.entries(group, from)),
+            None => Box::new(group.entries(file, from)),
+        })
     }
     fn seal(&mut self) -> Option<()> {
         if self.end == self.offset {
+            return Some(());
+        }
+        if let Some(index) = &mut self.index {
+            index.seal(&mut self.groups)?;
+            self.offset = self.end;
             return Some(());
         }
         let length = usize::try_from(self.end - self.offset).ok()?;
@@ -123,6 +150,16 @@ impl State {
         self.proof = Name::default();
         Some(self)
     }
+    fn post_line(&self, line: &str) -> bool {
+        if self.suffix != 0 {
+            return true;
+        }
+        if self.current.is_empty() || line.starts_with("offer ") {
+            return false;
+        }
+        self.index.is_none() || !(line.starts_with("grant ") || line.starts_with("deposit "))
+    }
+
     pub fn event(&mut self, kernel: &mut Kernel<'_>, line: &str) -> Option<()> {
         if let Some(offer) = self.pending.take() {
             let ["join", id, who, key, t, c, d, e] = parse(line)? else {
@@ -138,7 +175,8 @@ impl State {
             if e.starts_with('0') || closes >= due {
                 return None;
             }
-            let purse = self.accounts.get_mut(who)?;
+            let (purse, actor) = self.accounts.get_mut(who)?;
+            let actor = *actor;
             let &[1, free, left, counted] = kernel
                 .apply(&[purse.free, purse.earned, offer.amount, earned])
                 .ok()?
@@ -146,17 +184,29 @@ impl State {
                 return None;
             };
             *purse = Purse { free, earned: left };
-            if key != self.current {
-                if self.groups.len() >= 8192 || self.groups.contains_key(key) {
+            let changing = key != self.current;
+            let exists = changing && self.groups.contains_key(key);
+            if exists && self.index.is_none() {
+                return None;
+            }
+            if changing && !exists {
+                if self.groups.len() >= 8192 {
                     return None;
                 }
-                self.seal()?;
+                if self.index.is_none() {
+                    self.seal()?;
+                }
                 self.current = known(key, 500)?.into();
+                let ordinal = u16::try_from(self.groups.len()).ok()?;
+                if let Some(index) = &mut self.index {
+                    index.funds.push(self.current.clone());
+                }
                 self.active
                     .insert(format!("{closes:010} {key}").into(), self.current.clone());
                 self.groups.insert(
                     self.current.clone(),
                     Group {
+                        ordinal,
                         fund: Fund {
                             target,
                             closes,
@@ -185,11 +235,18 @@ impl State {
                 return None;
             }
             if offer.amount != earned {
-                self.mixed |= 1u64 << (group.orders % PAGE as u64);
+                if self.index.is_none() {
+                    self.mixed |= 1u64 << (group.orders % PAGE as u64);
+                }
                 group.mixed_counted += counted;
             }
             group.counted += counted;
             group.orders += 1;
+            if let Some(index) = &mut self.index {
+                index.add(&offer.id, actor, group.ordinal, offer.amount, earned)?;
+                self.end += line.len() as u64 + 1;
+                return Some(());
+            }
             self.last = offer.id;
             self.pair.extend_from_slice(line.as_bytes());
             self.pair.push(b'\n');
@@ -198,7 +255,7 @@ impl State {
             if group.orders.is_multiple_of(PAGE as u64) {
                 self.seal()?;
             }
-        } else if self.suffix != 0 || (!self.current.is_empty() && !line.starts_with("offer ")) {
+        } else if self.post_line(line) {
             if line.len() > deals::LINE_BYTES
                 || !matches!(
                     line.split(' ').next()?,
@@ -223,7 +280,7 @@ impl State {
                 Some((by, proof)) => (known(by, 100)?, proof),
                 None => ("", tail),
             };
-            if id <= self.last.as_str() || by == who {
+            if (self.index.is_none() && id <= self.last.as_str()) || by == who {
                 return None;
             }
             if self.proof.is_empty() || self.proof != proof {
@@ -237,9 +294,13 @@ impl State {
                 }
                 self.proof = proof.into();
             }
-            self.pair.clear();
-            self.pair.extend_from_slice(line.as_bytes());
-            self.pair.push(b'\n');
+            if self.index.is_some() {
+                self.end += line.len() as u64 + 1;
+            } else {
+                self.pair.clear();
+                self.pair.extend_from_slice(line.as_bytes());
+                self.pair.push(b'\n');
+            }
             self.pending = Some(Offer {
                 id: id.into(),
                 payer: who.into(),
@@ -247,12 +308,16 @@ impl State {
                 by: by.into(),
             });
         } else {
-            if !self.current.is_empty() {
-                return None;
-            }
             let [op, who, n] = parse(line)?;
             let amount = number(n)?;
-            let wallet = self.accounts.entry(known(who, 100)?.into()).or_default();
+            let who = known(who, 100)?;
+            let ordinal = u16::try_from(self.accounts.len()).ok()?;
+            let (wallet, _) = self.accounts.entry(who.into()).or_insert_with(|| {
+                if let Some(index) = &mut self.index {
+                    index.actors.push(who.into());
+                }
+                (Purse::default(), ordinal)
+            });
             match op {
                 "grant" => wallet.free += amount,
                 "deposit" => wallet.earned += amount,
@@ -262,7 +327,9 @@ impl State {
                 return None;
             }
             self.end += line.len() as u64 + 1;
-            self.offset = self.end;
+            if self.index.is_none() {
+                self.offset = self.end;
+            }
         }
         Some(())
     }

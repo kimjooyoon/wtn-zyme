@@ -1,0 +1,16 @@
+{
+"v":12,
+"base":["maturity.json","f19e487b23161df504107d21ab23fbde56ed1358d858b5ed54e621de9df54214"],
+"rank":["rank.json","71f48c7dc4bdea6902a4e9c87177515fe0056f207a516a75302e6e764a687374"],
+"wire":["u32le(len)","msgpack([3,12,bin32])"],
+"argv":[[3],[3,52]],
+"payload":["sha256(indexed.json)",["base","payload",1],"selection:u8",["selection",[[0],[1,"numerator:u16le","denominator:u16le"]]]],
+"mode":["auto","project","replay"],
+"readonly":1,
+"history":[["repeat",[[0],[1],[4,10]]],["repeat",[[5],[8],[9],[11],[17],[18]]]],
+"ordering":[["wallet","event","asc"],["offer","utf8","asc","unique"],["fund","ends","asc","utf8","asc"],["cursor","inclusive"]],
+"limits":{"actors":8192,"funds":8192,"orders":262144,"ledger":67108864,"amount":[1,1000000000],"page":50},
+"row":["id_offset:u32","id_size:u16","actor:u16","fund:u16","amount:u32","earned:u32","slot:u32"],
+"links":[["join","uses","protocol.json",0],["settle","uses","maturity.json",0],["walk","uses","protocol.json",1],["selection","uses","rank.json",0]],
+"fault":[[26,"project"],[26,"selection"],[27,"payload"],[31,"source"]]
+}
