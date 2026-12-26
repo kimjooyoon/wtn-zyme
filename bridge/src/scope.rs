@@ -19,9 +19,7 @@ pub fn valid([op, who, arg, n]: Event, extended: bool) -> bool {
     match op {
         0 => arg == 0 && n == 0,
         1 | 6 => n == 0,
-        2..=4 => arg == 0 && (1..=1_000_000_000).contains(&n),
-        5 => (2..=1_000_000_000).contains(&n),
-        7 => who != arg && (2..=1_000_000_000).contains(&n),
+        2..=7 => wtn_zyme::book::post::valid([op, who, arg, n]),
         8 => extended && (8..=4_000_000_000).contains(&n),
         _ => false,
     }

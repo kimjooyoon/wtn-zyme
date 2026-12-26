@@ -571,3 +571,52 @@ fn discovery_uses_ascii_control_and_versioned_identifiers() {
         assert_eq!(*earlier.get_or_insert(result.clone()), result);
     }
 }
+
+#[test]
+fn commit_view_links_both_host_grants_to_the_exact_trial_and_proof() {
+    let mut a = fresh();
+    let v = all(&mut a, json!(["show", "commit_view"]));
+    let schema: Value = serde_json::from_str(include_str!("../bridge/protocol.json")).unwrap();
+    let perf: Value = serde_json::from_str(include_str!("../perf/protocol.json")).unwrap();
+    let scope: Value = serde_json::from_str(include_str!("../proof/ledger/scope.json")).unwrap();
+    assert_eq!(v[0][0], 533);
+    assert_eq!(v[1]["op"], schema["matched"]["view"]["op"]);
+    assert_eq!(v[1]["dispatch"], false);
+    assert_eq!(v[1]["evidence"][0], perf["commit_view"]["source"]);
+    assert_eq!(v[1]["evidence"][2], perf["commit_view"]["work"]);
+    assert_eq!(v[1]["modes"], perf["commit_view"]["modes"]);
+    for (i, key) in ["wtn_commit_view_native", "wtn_commit_view"]
+        .into_iter()
+        .enumerate()
+    {
+        let d = all(&mut a, json!(["show", key]));
+        assert_eq!(d[0][2], "needs_bridge");
+        assert_eq!(d[1]["bridge"], v[1]["modes"][i]);
+        assert_eq!(d[1]["retry"], false);
+        assert!(schema["argv"].as_array().unwrap().contains(&d[1]["argv"]));
+        assert_eq!(
+            all(
+                &mut a,
+                json!([
+                    "guard",
+                    "commit_view",
+                    "uses",
+                    key,
+                    key,
+                    "requires",
+                    "host_authority",
+                    key,
+                    "checked_by",
+                    "examples/evidence/joined.rs"
+                ])
+            ),
+            vec![json!([1, 3])]
+        );
+    }
+    for p in scope["kernel"]["commit_view"]["proofs"].as_array().unwrap() {
+        assert!(
+            include_str!("../proof/ledger/Check.lean")
+                .contains(&format!("``{},", p.as_str().unwrap()))
+        );
+    }
+}

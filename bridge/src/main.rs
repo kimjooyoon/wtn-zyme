@@ -108,6 +108,28 @@ fn run() -> R<()> {
     let [mode, dir, rest @ ..] = opts.as_slice() else {
         return Err((27, 0));
     };
+    if matches!(mode.as_str(), "74" | "76") {
+        let [digest, tag, words @ ..] = rest else {
+            return Err((27, 2));
+        };
+        let mut expected = [0; 32];
+        let mut binding = [0; 32];
+        hex::decode_to_slice(digest, &mut expected).map_err(|_| (27, 2))?;
+        hex::decode_to_slice(tag, &mut binding).map_err(|_| (27, 3))?;
+        let scope = Scope::parse("3", words)?;
+        if !scope.writable() {
+            return Err((18, 0));
+        }
+        return Host::commit_view(
+            Path::new(dir),
+            scope,
+            if mode == "76" { 76 } else { 74 },
+            expected,
+            binding,
+            io::stdin().lock(),
+            io::BufWriter::new(io::stdout().lock()),
+        );
+    }
     if matches!(mode.as_str(), "70" | "72") {
         let [digest, words @ ..] = rest else {
             return Err((27, 2));

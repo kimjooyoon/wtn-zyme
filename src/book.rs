@@ -1,6 +1,7 @@
 mod balances;
 pub mod held;
 mod index;
+pub mod post;
 pub mod tape;
 use crate::R;
 use serde_json::{Value, json};

@@ -137,7 +137,7 @@ fn balance_bytes(body: &[u8], questions: &Rows) -> Vec<u8> {
     out
 }
 
-fn holdout(v: &mut Value, code: &[u8]) {
+fn holdout(c: &mut Channel, v: &mut Value, code: &[u8]) {
     let [write, read, save, load] = [0, 1, 2, 3].map(|i| num(&v["route"][i][0]));
     let stage = Stage::new();
     let reference = stage.dir("ref");
@@ -161,7 +161,12 @@ fn holdout(v: &mut Value, code: &[u8]) {
     check_bytes(&answer, &[rev, balance_bytes(&snap, &questions)].concat());
     check_bytes(&run(&mut bridge(&matched, save, true), &body), &ack);
     check_bytes(&run(&mut bridge(&matched, load, false), &query), &snap);
-    for path in [&winner, &matched, &reference] {
+    let isolated = stage.dir("combined");
+    let mode = num(&v["commit_view"]["route"][0]);
+    let plan = super::joined::Plan::new(c, &rows, &questions);
+    let result = run(&mut plan.host(&isolated, mode), &plan.bytes);
+    v["commit_view"]["holdout"] = json!([mode, plan.receipt(&result, &ack, &snap)]);
+    for path in [&winner, &matched, &reference, &isolated] {
         check_bytes(&history(path), &body);
     }
     v["holdout"] = json!([rows.len(), questions.len(), sha(&body), sha(&answer)]);
@@ -176,13 +181,16 @@ fn trial(
     i: usize,
     samples: &mut Samples,
     data: &[u8],
+    plan: &super::joined::Plan,
 ) -> Output {
     let [db, raw, compiled, binary, project, tape, base, index]: [PathBuf; 8] = [
         "wtn", "raw", "kernel", "binary", "project", "tape", "base", "index",
     ]
     .map(|n| stage.dir(n));
+    let retained = stage.dir("joined");
+    let compact = stage.dir("joined_index");
     let folders = [
-        &db, &raw, &compiled, &binary, &project, &tape, &base, &index,
+        &db, &raw, &compiled, &binary, &project, &tape, &base, &index, &retained, &compact,
     ];
     let mut jobs = vec![
         Job("wtn.add", wtn(&db, "add"), data),
@@ -203,6 +211,8 @@ fn trial(
         Job("bridge.69.3", bridge(&tape, 69, true), &packets[5]),
         Job("bridge.70", bridge(&base, 70, true), data),
         Job("bridge.72", bridge(&index, 72, true), data),
+        Job("bridge.74", plan.host(&retained, 74), &plan.bytes),
+        Job("bridge.76", plan.host(&compact, 76), &plan.bytes),
     ];
     let mut reads = [
         Job("wtn.snapshot", wtn(&db, "snapshot"), &queries[0]),
@@ -216,7 +226,7 @@ fn trial(
     if i % 2 == 1 {
         reads.reverse();
     }
-    jobs.rotate_left(i * 3 % 10);
+    jobs.rotate_left(i * 5 % 12);
     reads.rotate_left(i * 3 % 7);
     jobs.extend(reads);
     let mut output = Output::new();
@@ -262,10 +272,19 @@ pub(super) fn bench(c: &mut Channel) -> Value {
         ids(&questions),
         [vec![0], tape(&questions, 2047)].concat(),
     ];
+    let plan = super::joined::Plan::new(c, &rows, &questions);
     let mut samples = Samples::default();
     let mut record = Value::Null;
     for i in 0..5 {
-        let output = trial(&Stage::new(), &packets, &queries, i, &mut samples, &data);
+        let output = trial(
+            &Stage::new(),
+            &packets,
+            &queries,
+            i,
+            &mut samples,
+            &data,
+            &plan,
+        );
         let get = |k: &str| output[k].as_slice();
         let ack = get("wtn.add");
         let answer = get("wtn.snapshot");
@@ -327,7 +346,9 @@ pub(super) fn bench(c: &mut Channel) -> Value {
             get("bridge.69.0"),
             &[rev.clone(), vec![0; 32], receipts(results, 2047)].concat(),
         );
-        let observed = json!({"n":rows.len(),"bytes":data.len(),"tape":[69,2047,packets[5].len(),queries[3].len(),all.len(),sha(&all)],"matched":[digest(&[&data,ack,&queries[0],answer]),null],"wtn":"wtn","zyme":"wtn-zyme"});
+        let train = ["bridge.74", "bridge.76"].map(|k| plan.receipt(get(k), ack, answer));
+        assert_eq!(train[0], train[1]);
+        let observed = json!({"commit_view":{"train":train},"n":rows.len(),"bytes":data.len(),"tape":[69,2047,packets[5].len(),queries[3].len(),all.len(),sha(&all)],"matched":[digest(&[&data,ack,&queries[0],answer]),null],"wtn":"wtn","zyme":"wtn-zyme"});
         if i > 0 {
             assert_eq!(record, observed);
         }
@@ -337,7 +358,9 @@ pub(super) fn bench(c: &mut Channel) -> Value {
         record[key] = v.clone();
     }
     record["route"] = json!([4, 5, 70, 71].map(|k| choose(c, &record, k)));
-    holdout(&mut record, &code);
+    record["commit_view"]["baseline"] = super::judge::combined(&record);
+    record["commit_view"]["route"] = choose(c, &record, 74);
+    holdout(c, &mut record, &code);
     record["held"] = super::held::bench(c);
     record
 }

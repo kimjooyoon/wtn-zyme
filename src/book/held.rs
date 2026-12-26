@@ -64,14 +64,13 @@ impl Held<'_> {
     }
 }
 
-pub(crate) fn run(events: &Value, queries: &Value, plan: Option<&crate::Plan>) -> R<Value> {
-    let events = events.as_array().ok_or((27, 1))?;
-    let queries = queries.as_array().ok_or((27, 2))?;
+pub(super) fn for_writes(
+    events: &[Value],
+    plan: Option<&crate::Plan>,
+    mut emit: impl FnMut(usize, Event) -> R<()>,
+) -> R<()> {
     if events.len() > MAX_EVENTS {
         return Err((4, events.len()));
-    }
-    if !(1..=MAX_EVENTS).contains(&queries.len()) {
-        return Err((4, queries.len()));
     }
     let mut kernel = plan.map(crate::Plan::kernel).transpose()?;
     let width = plan.map_or(0, crate::Plan::arity);
@@ -82,7 +81,6 @@ pub(crate) fn run(events: &Value, queries: &Value, plan: Option<&crate::Plan>) -
         }
     }
     let mut words = vec![0; width];
-    let mut book = Book::<64, true>::default();
     for (i, row) in events.iter().enumerate() {
         let e = if let Some(k) = kernel.as_mut() {
             let inputs = row.as_array().filter(|v| v.len() == width).ok_or((25, i))?;
@@ -99,24 +97,44 @@ pub(crate) fn run(events: &Value, queries: &Value, plan: Option<&crate::Plan>) -
         if !(2..=7).contains(&e[0]) {
             return Err((27, i));
         }
-        if book.apply(e)?[0] != 1 {
-            return Err((7, i));
-        }
+        emit(i, e)?;
     }
+    Ok(())
+}
+
+pub(super) fn query(row: &Value, i: usize) -> R<(u16, Option<u16>)> {
+    let number = |v: &Value| {
+        v.as_u64()
+            .and_then(|n| u16::try_from(n).ok())
+            .ok_or((27, i))
+    };
+    match row.as_array().map(Vec::as_slice) {
+        Some([who]) => Ok((number(who)?, None)),
+        Some([who, from]) => Ok((number(who)?, Some(number(from)?))),
+        _ => Err((27, i)),
+    }
+}
+
+pub(crate) fn run(events: &Value, queries: &Value, plan: Option<&crate::Plan>) -> R<Value> {
+    let events = events.as_array().ok_or((27, 1))?;
+    let queries = queries.as_array().ok_or((27, 2))?;
+    if !(1..=MAX_EVENTS).contains(&queries.len()) {
+        return Err((4, queries.len()));
+    }
+    let mut book = Book::<64, true>::default();
+    for_writes(events, plan, |i, e| {
+        if book.apply(e)?[0] == 1 {
+            Ok(())
+        } else {
+            Err((7, i))
+        }
+    })?;
     let view = book.holdings();
     let mut budget = MAX_EVENTS;
     let mut out = Vec::with_capacity(queries.len());
     for (i, row) in queries.iter().enumerate() {
-        let number = |v: &Value| {
-            v.as_u64()
-                .and_then(|n| u16::try_from(n).ok())
-                .ok_or((27, i))
-        };
-        let (who, from) = match row.as_array().map(Vec::as_slice) {
-            Some([who]) => (number(who)?, 0),
-            Some([who, from]) => (number(who)?, number(from)?),
-            _ => return Err((27, i)),
-        };
+        let (who, cursor) = query(row, i)?;
+        let from = cursor.unwrap_or(0);
         let [free, earned] = book.balance(who);
         let (items, more) = view.page(who, from);
         budget = budget.checked_sub(items.len()).ok_or((4, i))?;

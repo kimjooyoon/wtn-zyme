@@ -28,6 +28,24 @@ fn sample(raw: &Value, key: &str, metric: usize) -> u64 {
     value
 }
 
+pub(super) fn combined(raw: &Value) -> Value {
+    let pair = |key: &str, add: bool| -> [u64; 5] {
+        let [write, read] = ["wtn.add", "wtn.snapshot"].map(|k| array(&raw[key][k], 5));
+        std::array::from_fn(|i| {
+            let (a, b) = (num(&write[i]), num(&read[i]));
+            assert!(a > 0 && b > 0);
+            if add {
+                a.checked_add(b).unwrap()
+            } else {
+                a.max(b)
+            }
+        })
+    };
+    let times = pair("samples_ns", true);
+    let peaks = pair("samples_rss", false);
+    json!([times, peaks, [med(times), med(peaks)]])
+}
+
 pub(super) fn choose(c: &mut Channel, raw: &Value, base: u64) -> Value {
     assert_eq!(raw["repeats"], 5);
     let code = &c.call(&json!([19, file("ci/5.json")]))[1];
@@ -69,6 +87,19 @@ impl Book<'_> {
         assert_eq!(check["tape"], w["tape_check"]);
         assert_eq!(check["matched"], s["matched"]["expected"]);
         assert_eq!(r["matched"], s["matched"]["witness"]);
+        let view = &r["commit_view"];
+        assert_eq!(check["commit_view"], s["commit_view"]["checks"]);
+        assert_eq!(view["baseline"], combined(r));
+        assert_eq!(view["route"], choose(self.c, r, 74));
+        for proof in array(&view["train"], 2) {
+            assert_eq!(*proof, r["matched"][0]);
+        }
+        assert_eq!(view["holdout"], json!([view["route"][0], r["matched"][1]]));
+        for (work, mode) in [(31, "bridge.74"), (32, "bridge.76")] {
+            for (i, m) in [1, 4].into_iter().enumerate() {
+                self.assess(work, m, num(&view["baseline"][2][i]), sample(r, mode, m));
+            }
+        }
         let h = array(&r["holdout"], 4);
         assert_eq!(h[..2], array(&s["persistent"]["holdout"], 2)[..]);
         assert_eq!(h[2], r["matched"][1][0][1]);
@@ -189,7 +220,7 @@ pub(super) fn run(c: &mut Channel, dir: &str) -> Value {
     let mut book = Book {
         c,
         gate,
-        rows: Vec::with_capacity(97),
+        rows: Vec::with_capacity(101),
     };
     let mut digests = vec![];
     let mut read = |n| {
@@ -249,8 +280,8 @@ pub(super) fn run(c: &mut Channel, dir: &str) -> Value {
     book.scan(&spec, 0, &eq["offers"]);
     book.scan(&spec, 1, &holdings);
     let keys: BTreeSet<_> = book.rows.iter().map(|r| (num(&r[0]), num(&r[1]))).collect();
-    assert_eq!(keys.len(), 97);
-    assert_eq!(book.rows.len(), 97);
+    assert_eq!(keys.len(), 101);
+    assert_eq!(book.rows.len(), 101);
     assert_eq!(
         keys.iter().map(|k| k.0).collect::<BTreeSet<_>>(),
         (0..spec["work"].as_array().unwrap().len() as u64).collect()

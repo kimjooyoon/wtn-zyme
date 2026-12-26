@@ -1019,3 +1019,53 @@ fn no_followup_is_distinct_from_silence_and_only_an_explicit_zero_can_finish() {
         assert_eq!(data[5], json!([1, 1, 1, 1, 1, 1, 1, 1]), "{i}");
     }
 }
+
+#[test]
+fn commit_view_is_a_pure_revision_bound_lowering_for_rows_and_kernels() {
+    let mut a = Agent::open(None).unwrap();
+    let rev = "a1".repeat(32);
+    let job: Value = serde_json::from_str(include_str!("../bridge/program.json")).unwrap();
+    let rows = json!([[2, 9, 0, 6], [5, 9, 20, 3]]);
+    let inputs = json!([[2, 9, 0, 2, 4], [5, 9, 20, 2, 1]]);
+    let asks = json!([[9], [9, 20], [65535]]);
+    let writes = "deposit a9 6\noffer c20 a9 3\n";
+    let body = format!("{writes}balance a9\nbalance a9 c20\nbalance a65535\n");
+    let out = drive(&mut a, json!([64, 76, rev, rows, asks]));
+    assert_eq!(out[2], json!([2, 9, 3, writes.len(), body.len()]));
+    assert_eq!(out[3], body);
+    assert_eq!(out, drive(&mut a, json!([64, 76, rev, job, inputs, asks])));
+    for (name, args) in [
+        ("commit_view", json!([76, rev, rows, asks])),
+        ("compile_commit_view", json!([76, rev, job, inputs, asks])),
+    ] {
+        assert_eq!(
+            task(&mut a, json!(["run", name, args]))["data"],
+            json!([out])
+        );
+    }
+    for other in [
+        json!([64, 74, rev, rows, asks]),
+        json!([64, 76, "a0".repeat(32), rows, asks]),
+        json!([64, 76, rev, rows, [[9, 20], [9], [65535]]]),
+        json!([64, 76, rev, [rows[1], rows[0]], asks]),
+    ] {
+        assert_ne!(out[1][3], drive(&mut a, other)[1][3]);
+    }
+    for bad in [
+        json!([64, 72, rev, rows, asks]),
+        json!([64, 76, rev.to_uppercase(), rows, asks]),
+        json!([64, 76, "ab", rows, asks]),
+        json!([64, 76, rev, [], asks]),
+        json!([64, 76, rev, rows, []]),
+        json!([64, 76, rev, job, rows, asks]),
+        json!([64, 76, rev, rows, [[0, 65536]]]),
+        json!([64, 76, rev, rows, [[0, 1, 2]]]),
+        json!([64, 76, rev, rows, [[false]]]),
+        json!([64, 76, rev, [[7, 2, 2, 9]], asks]),
+        json!([64, 76, rev, [[8, 2, 1, 0]], asks]),
+        json!([64, 76, rev, [[2, 65536, 0, 6]], asks]),
+        json!([64, 76, rev, rows, vec![0; 65537]]),
+    ] {
+        assert!(a.request(&bad).is_err());
+    }
+}

@@ -66,18 +66,12 @@ fn row(doc: &Ledger, evt @ [op, who, arg, _]: Event, extended: bool) -> Receipt 
     ]
 }
 
-fn statement(text: &mut String, [op, who, arg, n]: Event) -> Option<()> {
-    match op {
-        2 => write!(text, "deposit a{who} {n}"),
-        3 => write!(text, "grant a{who} {n}"),
-        4 => write!(text, "withdraw a{who} {n}"),
-        5 => write!(text, "offer c{arg} a{who} {n}"),
-        7 => write!(text, "pay a{who} a{arg} {n}"),
-        6 => write!(text, "cancel c{arg} a{who}"),
-        8 => write!(text, "claim c{arg} a{who}"),
-        _ => return None,
+fn statement(text: &mut String, e @ [op, who, arg, _]: Event) -> Option<()> {
+    if op == 8 {
+        write!(text, "claim c{arg} a{who}").ok()
+    } else {
+        wtn_zyme::book::post::statement(text, e)
     }
-    .ok()
 }
 
 fn line(text: &mut String, doc: &Ledger, event @ [op, who, arg, n]: Event) -> Option<()> {

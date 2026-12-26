@@ -5,7 +5,10 @@ use wtn_zyme::book::{MAX_EVENTS, held::Held};
 type Query = (u16, Option<u16>);
 type Slot = Option<(Query, Box<[u8]>)>;
 
-fn requests(mut input: impl BufRead, scope: &Scope) -> R<impl ExactSizeIterator<Item = Query>> {
+fn requests<T: BufRead>(
+    mut input: T,
+    scope: &Scope,
+) -> R<impl ExactSizeIterator<Item = Query> + use<T>> {
     let mut ids = Vec::new();
     let mut cursors = Vec::new();
     let mut row = String::with_capacity(23);
@@ -119,43 +122,88 @@ fn holdings(
     Ok(())
 }
 
+fn projected(
+    doc: &projection::Projection,
+    ids: impl ExactSizeIterator<Item = Query>,
+    out: impl Write,
+) -> R<()> {
+    let view = doc.book.holdings();
+    send(ids, true, out, |(id, from), row| {
+        let [free, earned] = doc.book.balance(id);
+        row.extend_from_slice(br#"{"can_withdraw":"#);
+        if free == 0 {
+            row.extend_from_slice(b"null");
+        } else {
+            write!(row, "{earned}").map_err(|_| (11, 0))?;
+        }
+        write!(row, r#","has":{},"held":["#, free + earned).map_err(|_| (11, 0))?;
+        holdings(&view, id, from, row).map_err(|_| (11, 0))?;
+        write!(row, r#"],"today":0,"who":"a{id}"}}"#).map_err(|_| (11, 0))
+    })
+}
+fn native(
+    doc: &Ledger,
+    ids: impl ExactSizeIterator<Item = Query>,
+    cache: bool,
+    out: impl Write,
+) -> R<()> {
+    let question = deals::TOOL
+        .questions
+        .iter()
+        .find(|q| q.name == "balance")
+        .ok_or((26, 0))?;
+    send(ids, cache, out, |(id, from), row| {
+        let arg = match from {
+            None => format!("a{id}"),
+            Some(c) => format!("a{id} c{c}"),
+        };
+        let value = (question.answer)(doc, &arg).map_err(|_| (7, 0))?;
+        serde_json::to_writer(row, &value).map_err(|_| (11, 0))
+    })
+}
+
+struct Writes<'a> {
+    rows: &'a str,
+    n: usize,
+    names: [u64; 1024],
+}
+fn validate<'a>(rows: &'a str, scope: &Scope) -> R<Writes<'a>> {
+    let body = rows.strip_suffix('\n').ok_or((13, 0))?;
+    let mut names = [0u64; 1024];
+    let mut debit = 0;
+    let mut n = 0;
+    for (i, line) in body.split('\n').enumerate() {
+        if i >= MAX_EVENTS {
+            return Err((4, i));
+        }
+        let e @ [op, actor, recipient, amount] = projection::decode(line).ok_or((27, i))?;
+        scope.permit(e, 3, i)?;
+        debit += amount;
+        if debit > scope.remaining || i as u64 >= scope.writes {
+            return Err((18, i));
+        }
+        n += 1;
+        if matches!(op, 2 | 3 | 7) {
+            let id = if op == 7 { recipient } else { actor } as usize;
+            names[id / 64] |= 1 << (id % 64);
+        }
+    }
+
+    Ok(Writes { rows, n, names })
+}
 impl Host {
     pub fn matched_read(&mut self, project: bool, input: impl BufRead, out: impl Write) -> R<()> {
         let ids = requests(input, &self.scope)?;
         let (guard, _) = self.lock(false)?;
         if project && let Ok((doc, _)) = projection::store(&self.file).read_versioned() {
             drop(guard);
-            let view = doc.book.holdings();
-            return send(ids, true, out, |(id, from), row| {
-                let [free, earned] = doc.book.balance(id);
-                row.extend_from_slice(br#"{"can_withdraw":"#);
-                if free == 0 {
-                    row.extend_from_slice(b"null");
-                } else {
-                    write!(row, "{earned}").map_err(|_| (11, 0))?;
-                }
-                write!(row, r#","has":{},"held":["#, free + earned).map_err(|_| (11, 0))?;
-                holdings(&view, id, from, row).map_err(|_| (11, 0))?;
-                write!(row, r#"],"today":0,"who":"a{id}"}}"#).map_err(|_| (11, 0))
-            });
+
+            return projected(doc, ids, out);
         }
         let (doc, _) = self.store.read_versioned().map_err(|_| (10, 0))?;
         drop(guard);
-        let question = deals::TOOL
-            .questions
-            .iter()
-            .find(|q| q.name == "balance")
-            .ok_or((26, 0))?;
-        send(ids, project, out, |(id, from), row| {
-            let arg = match from {
-                None => format!("a{id}"),
-                Some(c) => format!("a{id} c{c}"),
-            };
-            let value = (question.answer)(doc, &arg).map_err(|_| (7, 0))?;
-            serde_json::to_writer(row, &value).map_err(|_| (11, 0))
-        })
+        native(doc, ids, project, out)
     }
-
     pub fn matched_add(
         &mut self,
         project: bool,
@@ -172,26 +220,21 @@ impl Host {
         if rows.is_empty() || rows.len() > max {
             return Err((4, 0));
         }
-        let body = rows.strip_suffix('\n').ok_or((13, 0))?;
-        let mut names = [0u64; 1024];
-        let mut debit = 0;
-        let mut n = 0;
-        for (i, line) in body.split('\n').enumerate() {
-            if i >= MAX_EVENTS {
-                return Err((4, i));
-            }
-            let e @ [op, actor, recipient, amount] = projection::decode(line).ok_or((27, i))?;
-            self.scope.permit(e, 3, i)?;
-            debit += amount;
-            if debit > self.scope.remaining || i as u64 >= self.scope.writes {
-                return Err((18, i));
-            }
-            n += 1;
-            if matches!(op, 2 | 3 | 7) {
-                let id = if op == 7 { recipient } else { actor } as usize;
-                names[id / 64] |= 1 << (id % 64);
-            }
-        }
+
+        let batch = validate(&rows, &self.scope)?;
+        let n = batch.n;
+        self.commit_matched(project, expected, batch)?;
+        writeln!(out, "{{\"added\":{n}}}")
+            .and_then(|_| out.flush())
+            .map_err(|_| (21, 0))
+    }
+    fn commit_matched(
+        &mut self,
+        project: bool,
+        expected: Revision,
+        batch: Writes<'_>,
+    ) -> R<(String, Store<projection::Projection>)> {
+        let Writes { rows, n, names } = batch;
         let (guard, size) = self.lock(true)?;
         let mut store = projection::store(&self.file);
         let (snapshot, current) = store.read_versioned().map_err(|_| (26, 0))?;
@@ -202,7 +245,7 @@ impl Host {
             return Err((26, 0));
         }
         snapshot
-            .check(body.split_once('\n').map_or(body, |p| p.0))
+            .check(rows.split_once('\n').ok_or((13, 0))?.0)
             .map_err(|_| (7, 0))?;
         if size > 0 {
             let (doc, rev) = self.store.read_versioned().map_err(|_| (10, 0))?;
@@ -221,9 +264,54 @@ impl Host {
             }
         }
         drop(guard);
-        self.commit_at(&rows, &current, project.then_some(store))?;
-        writeln!(out, "{{\"added\":{n}}}")
-            .and_then(|_| out.flush())
-            .map_err(|_| (21, 0))
+
+        let rev = self.commit_at(rows, &current, project.then_some(&mut store))?;
+        Ok((hex::encode(rev), store))
+    }
+    pub fn commit_view(
+        dir: &Path,
+        scope: Scope,
+        mode: u8,
+        expected: Revision,
+        tag: Revision,
+        input: impl Read,
+        mut out: impl Write,
+    ) -> R<()> {
+        let mut body = String::new();
+        let max = MAX_EVENTS * (49 + 23);
+        input
+            .take(max as u64 + 1)
+            .read_to_string(&mut body)
+            .map_err(|_| (13, 0))?;
+        if body.len() > max || body.is_empty() {
+            return Err((4, 0));
+        }
+        if !matches!(mode, 74 | 76)
+            || wtn_zyme::book::post::seal(mode, &expected, body.as_bytes()) != tag
+        {
+            return Err((31, 0));
+        }
+        let at = body.find("\nbalance ").ok_or((27, 0))? + 1;
+        let (rows, questions) = body.split_at(at);
+        let ids = requests(questions.as_bytes(), &scope)?;
+        let batch = validate(rows, &scope)?;
+        let n = batch.n;
+        let mut host = Self::open(dir, scope)?;
+        let (rev, mut store) = host.commit_matched(mode == 76, expected, batch)?;
+        let mut ack = || writeln!(out, "{{\"added\":{n}}}").map_err(|_| (21, 0));
+        if mode == 76 {
+            let doc = store.retained(&rev).map_err(|_| (21, 0))?.ok_or((21, 0))?;
+            ack()?;
+            projected(doc, ids, out)
+        } else {
+            let doc = host
+                .store
+                .retained(&rev)
+                .map_err(|_| (21, 0))?
+                .ok_or((21, 0))?;
+            ack()?;
+            native(doc, ids, false, out)
+        }
+        .map_err(|(_, i)| (21, i))
     }
 }

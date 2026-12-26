@@ -106,7 +106,7 @@ impl Host {
         }
         end(&mut input)?;
         let (guard, _) = self.lock(true)?;
-        let projected = if project {
+        let mut projected = if project {
             projection::load(&self.file, n)
         } else {
             None
@@ -119,7 +119,7 @@ impl Host {
             return Err((19, 0));
         }
         drop(guard);
-        let next = self.commit_at(&statements, &current, projected.map(|p| p.0))?;
+        let next = self.commit_at(&statements, &current, projected.as_mut().map(|p| &mut p.0))?;
         out.write_all(&next).map_err(|_| (21, 0))?;
         for word in [
             self.scope.remaining - total,
@@ -135,13 +135,13 @@ impl Host {
         &mut self,
         statements: &str,
         current: &str,
-        projected: Option<Store<projection::Projection>>,
+        projected: Option<&mut Store<projection::Projection>>,
     ) -> R<Revision> {
         if identity(&self.file)? != self.identity {
             return Err((18, 0));
         }
         let committed = match projected {
-            Some(mut store) => store.add_at(statements, current),
+            Some(store) => store.add_at(statements, current),
             None => self.store.add_at(statements, current),
         }
         .map_err(|msg| {

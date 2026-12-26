@@ -5,6 +5,7 @@ mod guards;
 mod held;
 mod holding_proof;
 mod host;
+mod joined;
 mod judge;
 mod ledger;
 mod lifecycle;
@@ -63,6 +64,7 @@ fn main() {
         "6" => ledger::run(&mut c, &args[1]),
         "7" => guards::check(&mut c),
         "8" => disk::bench(&mut c),
+        "74" => joined::check(&mut c),
         "9" => bench::run(&mut c, &z, &args[1]),
         "12" => score::run(&mut c, &args[1]),
         "10" => feedback::loopback(),

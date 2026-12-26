@@ -51,6 +51,7 @@
   "src/book/held.rs",
   "src/book/index.rs",
   "src/book/index/sparse.rs",
+  "src/book/post.rs",
   "src/book/tape.rs",
   "src/checks.rs",
   "src/checks/approved.json",

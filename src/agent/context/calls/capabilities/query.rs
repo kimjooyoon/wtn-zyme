@@ -172,11 +172,16 @@ impl Graph {
                 "kernel":[57,"job","inputs","queries"],
                 "out":["free","earned","next?","[claim,free,earned][]"],
                 "page":crate::book::held::PAGE,"order":"decimal_lex","from":"inclusive"}),
+            Wire(64) => json!({"op":64,"modes":[74,76],"in":["mode","rev_hex","job?","events|inputs","[actor,cursor?][]"],
+                "task":["commit_view","compile_commit_view"],"out":["op",["mode",3,"rev_hex","seal"],["writes","debit","reads","split","bytes"],"stdin"],"dispatch":false,
+                "retry":false,"schema":"bridge/protocol.json#/matched/view","evidence":["8.json#/commit_view","12.json",[31,32]]}),
             Wire(op) => json!({"op":op}),
             Certified => json!({"argv":[14,15],"op":id}),
             Bridge(69, _) => {
                 json!({"bridge":69,"modes":[0,1,3],"schema":[51,crate::book::tape::ID]})
             }
+            Bridge(host @ (74|76),mode)=>json!({"bridge":host,"mode":mode,"op":64,"schema":"bridge/protocol.json#/matched",
+                "argv":[host,"dir","rev_hex","seal","scope3..."],"fault21":"reconcile","retry":false}),
             Bridge(host @ 70..=73, mode) => {
                 json!({"bridge":host,"mode":mode,"schema":"bridge/protocol.json#/matched",
                     "argv":if mode == 3 {json!([host,"dir","rev_hex","scope3..."])} else {json!([host,"dir"])}})
