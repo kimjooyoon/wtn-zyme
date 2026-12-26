@@ -58,8 +58,10 @@ impl Store {
     }
 }
 mod context;
+mod work;
 
 pub struct Agent {
+    work: Option<Box<work::Work>>,
     context: Option<Box<context::Context>>,
     pub(crate) session: Session,
     bank: Bank,
@@ -85,10 +87,16 @@ impl Agent {
         Ok(Self {
             bank,
             store,
+            work: None,
             context: None,
             certified: false,
             session: Session::default(),
         })
+    }
+    pub fn managed() -> R<Self> {
+        let mut agent = Self::open(None)?;
+        agent.work = Some(Box::new(work::Work::local()));
+        Ok(agent)
     }
     pub fn build_stats(&self) -> [u64; 10] {
         self.session.daemon.stats()

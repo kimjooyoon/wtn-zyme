@@ -1,0 +1,280 @@
+use crate::R;
+use serde_json::{Value, json};
+use std::{
+    fs::{self, File},
+    os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt},
+    path::PathBuf,
+    process::{Command, Stdio},
+    sync::Mutex,
+    time::{Duration, Instant},
+};
+
+const API: &str = "https://api.github.com/repos/kimjooyoon/wtn-zyme/issues";
+const PAGE: u64 = 25;
+
+type Page = (u64, Instant, Vec<(u32, String)>);
+pub(super) struct Work {
+    root: Option<PathBuf>,
+    recent: Mutex<Option<Page>>,
+    fetch: fn(&str) -> R<Value>,
+}
+
+fn download(url: &str) -> R<Value> {
+    let response = Command::new("/usr/bin/curl")
+        .args([
+            "-q",
+            "--silent",
+            "--fail",
+            "--proto",
+            "=https",
+            "--connect-timeout",
+            "4",
+            "--max-time",
+            "10",
+            "--max-filesize",
+            "2097152",
+            url,
+        ])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .map_err(|_| (11, 1))?;
+    if !response.status.success() || response.stdout.len() > 2097152 {
+        return Err((11, 1));
+    }
+    serde_json::from_slice(&response.stdout).map_err(|_| (11, 2))
+}
+
+fn eligible(v: &Value) -> Option<(u32, String)> {
+    let n = u32::try_from(v.get("number")?.as_u64()?).ok()?;
+    if n == 0
+        || v.get("pull_request").is_some()
+        || v["state"] != "open"
+        || !v["assignees"].as_array()?.is_empty()
+        || v["url"] != format!("{API}/{n}")
+    {
+        return None;
+    }
+    Some((
+        n,
+        v["title"]
+            .as_str()?
+            .chars()
+            .filter(|c| !c.is_control())
+            .take(256)
+            .collect(),
+    ))
+}
+
+fn number(n: &Value) -> R<u32> {
+    n.as_u64()
+        .and_then(|v| u32::try_from(v).ok())
+        .filter(|v| *v > 0)
+        .ok_or((27, 0))
+}
+
+impl Work {
+    pub(super) fn local() -> Self {
+        let root = std::env::var_os("HOME")
+            .map(PathBuf::from)
+            .filter(|s| s.is_absolute())
+            .map(|s| s.join("Library/Application Support/io.github.kimjooyoon.wtn-zyme"));
+        Self {
+            root,
+            recent: Mutex::default(),
+            fetch: download,
+        }
+    }
+
+    fn lock(&self, n: u32) -> R<Option<File>> {
+        let dir = self.root.as_ref().ok_or((11, 0))?;
+        let io = |_| (11, 0);
+        fs::DirBuilder::new()
+            .mode(0o700)
+            .recursive(true)
+            .create(dir)
+            .map_err(io)?;
+        let meta = fs::symlink_metadata(dir).map_err(io)?;
+        if !meta.is_dir() || meta.permissions().mode() & 0o077 != 0 {
+            return Err((11, 0));
+        }
+        let path = dir.join(format!("issue-{n}"));
+        match fs::symlink_metadata(&path) {
+            Ok(m) if !m.is_file() => return Err((11, 0)),
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err((11, 0)),
+            _ => {}
+        }
+        let fd = File::options()
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .mode(0o600)
+            .open(path)
+            .map_err(io)?;
+        match fd.try_lock() {
+            Ok(()) => Ok(Some(fd)),
+            Err(std::fs::TryLockError::WouldBlock) => Ok(None),
+            Err(_) => Err((11, 0)),
+        }
+    }
+
+    fn page(&self, page: u64) -> R<Vec<(u32, String)>> {
+        if let Some((previous, t, items)) = &*self.recent.lock().unwrap()
+            && *previous == page
+            && t.elapsed() < Duration::from_secs(30)
+        {
+            return Ok(items.clone());
+        }
+        let data = (self.fetch)(&format!(
+            "{API}?state=open&sort=created&direction=desc&per_page={PAGE}&page={page}"
+        ))?;
+        let items = data
+            .as_array()
+            .filter(|v| v.len() <= PAGE as usize)
+            .ok_or((11, 2))?
+            .iter()
+            .filter_map(eligible)
+            .collect::<Vec<_>>();
+        *self.recent.lock().unwrap() = Some((page, Instant::now(), items.clone()));
+        Ok(items)
+    }
+
+    fn find(&self, args: &[Value]) -> R<Vec<Value>> {
+        let (term, page) = match args {
+            [] => ("", 1),
+            [Value::String(q)] => (q.as_str(), 1),
+            [Value::String(q), p] => (
+                q.as_str(),
+                p.as_u64()
+                    .filter(|v| (1..=1000).contains(v))
+                    .ok_or((27, 1))?,
+            ),
+            _ => return Err((27, 0)),
+        };
+        if term.len() > 128 {
+            return Err((4, 0));
+        }
+        let q = term.to_lowercase();
+        let mut output = vec![];
+        for (n, title) in self.page(page)? {
+            if (title.to_lowercase().contains(&q) || q == format!("#{n}"))
+                && self.lock(n)?.is_some()
+            {
+                output.push(json!([n, title]));
+            }
+        }
+        Ok(output)
+    }
+
+    pub(super) fn invoke(&self, agent: &super::Agent, name: &str, args: &[Value]) -> R<Vec<Value>> {
+        let d = &agent.session.daemon;
+        match (name, args) {
+            ("daemon", []) => Ok(vec![json!(agent.build_stats()), json!([d.mine()])]),
+            ("issues", _) => self.find(args),
+            ("claim_issue", [id]) => {
+                let n = number(id)?;
+                let held = d.mine();
+                if held.is_some_and(|id| id != n) {
+                    return Err((19, 0));
+                }
+                if eligible(&(self.fetch)(&format!("{API}/{n}"))?).map(|v| v.0) != Some(n) {
+                    d.release(n);
+                    return Err((21, 0));
+                }
+                if held.is_some() {
+                    if !d.renew(n) {
+                        return Err((19, 0));
+                    }
+                } else {
+                    d.hold(n, self.lock(n)?.ok_or((19, 0))?)?;
+                }
+                Ok(vec![json!([n, 1])])
+            }
+            ("release_issue", [id]) => {
+                let n = number(id)?;
+                if !d.release(n) {
+                    return Err((19, 0));
+                }
+                Ok(vec![json!([n, 0])])
+            }
+            _ => Err((27, 0)),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Agent;
+    fn data(url: &str) -> R<Value> {
+        let open = json!({"number":37,"state":"open","title":"SAFE\nMixed한글","assignees":[],"url":format!("{API}/37")});
+        if url.contains('?') {
+            let mut assigned = open.clone();
+            assigned["assignees"] = json!([{}]);
+            let mut pulled = open.clone();
+            pulled["pull_request"] = json!({});
+            let mut closed = open.clone();
+            closed["state"] = json!("closed");
+            let mut other = open.clone();
+            other["url"] = json!("elsewhere");
+            return Ok(json!([open, assigned, pulled, closed, other, {}]));
+        }
+        if url.ends_with("/37") {
+            Ok(open)
+        } else {
+            Err((11, 1))
+        }
+    }
+    fn local(path: &std::path::Path) -> Agent {
+        let mut a = Agent::managed().unwrap();
+        let w = a.work.as_mut().unwrap();
+        w.root = Some(path.to_path_buf());
+        w.fetch = data;
+        a
+    }
+    #[test]
+    fn exclusive_local_work_denies_foreign_release_and_renews() {
+        let root = std::env::temp_dir().join(format!("zyme-work-{}", std::process::id()));
+        fs::DirBuilder::new().mode(0o700).create(&root).unwrap();
+        let mut a = local(&root);
+        let mut b = local(&root);
+        let find = json!({"call":"issues","args":["mixed한"]});
+        let claim = json!({"call":"claim_issue","args":[37]});
+        let release = json!({"call":"release_issue","args":[37]});
+        assert_eq!(a.tool(&find)["data"], json!([[37, "SAFEMixed한글"]]));
+        assert_eq!(b.tool(&json!({"call":"issues","args":["#37"]}))["n"], 1);
+        assert_eq!(
+            Agent::open(None).unwrap().tool(&claim)["fault"],
+            "dependency"
+        );
+        assert_eq!(
+            a.tool(&json!({"call":"claim_issue","args":[37],"take":0}))["fault"],
+            "shape"
+        );
+        assert!(
+            a.tool(&json!({"call":"claim_issue","args":[37],"tokens":0}))
+                .is_null()
+        );
+        assert_eq!(a.session.daemon.mine(), None);
+        assert_eq!(
+            a.tool(&json!({"call":"claim_issue","args":[38]}))["fault"],
+            "io"
+        );
+        assert_eq!(
+            a.tool(&json!({"call":"claim_issue","args":[37],"tokens":112}))["data"],
+            json!([[37, 1]])
+        );
+        assert_eq!(a.tool(&claim)["data"], json!([[37, 1]]));
+        assert_eq!(b.tool(&claim)["fault"], "busy-or-replay");
+        assert_eq!(b.tool(&release)["fault"], "busy-or-replay");
+        assert_eq!(a.tool(&json!({"call":"daemon"}))["data"][1][0], 37);
+        assert_eq!(b.tool(&find)["n"], 0);
+        assert_eq!(a.tool(&release)["data"], json!([[37, 0]]));
+        assert_eq!(b.tool(&claim)["data"], json!([[37, 1]]));
+        drop(b);
+        assert_eq!(a.tool(&claim)["data"], json!([[37, 1]]));
+        drop(a);
+        fs::remove_file(root.join("issue-37")).unwrap();
+        fs::remove_dir(root).unwrap();
+    }
+}

@@ -9,7 +9,7 @@ fn definition() -> Value {
     let number = json!({"type":"integer","minimum":0});
     json!({
         "name":"zyme",
-        "description":"WTN | {} -> calls | q -> examples | ref -> program | args={get,col?} -> reuse rows | next -> page | take=0 -> handle only | ledger=simulation | tokens=min(UTF8 byte cap,remaining-reserve,4096) | remaining resets left | 8 handles",
+        "description":"WTN | {} -> calls | q -> examples | ref -> program | args={get,col?} -> reuse rows | next -> page | take=0 -> handle only | ledger=simulation | tokens=min(UTF8 byte cap,remaining-reserve,4096) | remaining resets left | 8 handles | issues -> claim_issue -> release_issue | daemon",
         "inputSchema":{"type":"object","additionalProperties":false,"properties":{
             "q":{"type":"string","maxLength":64},
             "call":{"type":"string","maxLength":64},
@@ -106,7 +106,7 @@ impl Server {
 pub fn serve(mut input: impl BufRead, mut out: impl Write) -> Result<(), Fault> {
     let mut server = Server {
         state: State::New,
-        agent: Agent::open(None)?,
+        agent: Agent::managed()?,
     };
     let mut line = Vec::new();
     let ioerr = |_| (11, 0);

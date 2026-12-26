@@ -36,6 +36,7 @@ struct State {
     proofs: VecDeque<(Box<str>, Instant)>,
     running: bool,
     stop: bool,
+    held: Option<(u32, std::fs::File, Instant)>,
     hits: u64,
     cold: u64,
     used: u64,
@@ -45,6 +46,13 @@ struct State {
 
 impl State {
     fn prune(&mut self, now: Instant, ttl: Duration) {
+        if self
+            .held
+            .as_ref()
+            .is_some_and(|e| now.saturating_duration_since(e.2) >= ttl)
+        {
+            self.held = None;
+        }
         let before = self.plans.len() + self.proofs.len();
         self.plans
             .retain(|e| now.saturating_duration_since(e.last) < ttl);
@@ -59,6 +67,7 @@ impl State {
             .map(|p| p.last)
             .into_iter()
             .chain(self.proofs.front().map(|p| p.1))
+            .chain(self.held.as_ref().map(|p| p.2))
             .min()
     }
 
@@ -140,7 +149,9 @@ pub(crate) struct Daemon(OnceLock<Arc<Core>>);
 impl Drop for Daemon {
     fn drop(&mut self) {
         if let Some(c) = self.0.get() {
-            c.state.lock().unwrap().stop = true;
+            let mut s = c.state.lock().unwrap();
+            s.stop = true;
+            s.held = None;
             c.wake.notify_one();
         }
     }
@@ -272,6 +283,42 @@ impl Daemon {
         }
         s.proofs.push_back((instance, Instant::now()));
         c.start(&mut s);
+    }
+
+    pub(crate) fn mine(&self) -> Option<u32> {
+        self.0.get()?.lock().held.as_ref().map(|p| p.0)
+    }
+    pub(crate) fn hold(&self, n: u32, file: std::fs::File) -> R<()> {
+        let c = self.core();
+        let mut s = c.lock();
+        if s.held.is_some() {
+            return Err((19, 0));
+        }
+        c.start(&mut s);
+        if !s.running {
+            return Err((11, 0));
+        }
+        s.held = Some((n, file, Instant::now()));
+        Ok(())
+    }
+    pub(crate) fn renew(&self, n: u32) -> bool {
+        let Some(c) = self.0.get() else { return false };
+        let mut s = c.lock();
+        if let Some(held) = s.held.as_mut().filter(|v| v.0 == n) {
+            held.2 = Instant::now();
+            return true;
+        }
+        false
+    }
+    pub(crate) fn release(&self, n: u32) -> bool {
+        let Some(c) = self.0.get() else { return false };
+        let mut s = c.lock();
+        if s.held.as_ref().map(|p| p.0) != Some(n) {
+            return false;
+        }
+        s.held = None;
+        c.wake.notify_one();
+        true
     }
 
     pub(crate) fn stats(&self) -> [u64; 10] {

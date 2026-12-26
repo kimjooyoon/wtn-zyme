@@ -49,6 +49,7 @@ const FLOW: [&str; 18] = [
     "compare",
     "cost",
 ];
+const HOST: [&str; 4] = ["issues", "claim_issue", "release_issue", "daemon"];
 const EVENTS: [&str; 8] = [
     "balance", "claim", "deposit", "grant", "withdraw", "offer", "cancel", "pay",
 ];
@@ -140,6 +141,24 @@ fn describe(name: &str, active: Option<(u32, &Program)>) -> R<Value> {
             } else {
                 "program"
             }),
+        ),
+        "issues" => (
+            json!(["title?|#n?", "page?=1"]),
+            json!([]),
+            json!("[n,untrusted_title][] open unassigned local_free"),
+        ),
+        "claim_issue" | "release_issue" => {
+            return Ok(
+                json!({"call":name,"args":["n:u32"],"in":"local_session","out":"[n,held:bit]","next":{"q":"issues"}}),
+            );
+        }
+        "daemon" => (
+            json!([]),
+            json!([]),
+            json!([
+                "ttl_s,plans,proofs,units,hits,cold,prepared,reused,expired,evicted",
+                "issue|null"
+            ]),
         ),
         "cost" => (
             json!(["[id,ms,rss_B][]", "previous[]"]),
@@ -465,15 +484,20 @@ impl Context {
                 ]);
             }
             let mut hits = vec![];
-            let names = FLOW.iter().chain(&JOBS);
+            let host = if agent.work.is_some() {
+                HOST.as_slice()
+            } else {
+                &[]
+            };
+            let names = FLOW.iter().chain(&JOBS).chain(host);
             if needle.is_empty() {
                 return rows(names.map(|v| json!(v)).collect());
             }
+            if let Some(name) = names.clone().find(|&&name| name == needle) {
+                return rows(vec![describe(name, active)?]);
+            }
             for &name in names {
                 let entry = describe(name, active)?;
-                if needle == name {
-                    return rows(vec![entry]);
-                }
                 if name.contains(&needle)
                     || entry.to_string().to_ascii_lowercase().contains(&needle)
                 {
@@ -517,6 +541,15 @@ impl Context {
         let args = array(&args, 0)?;
         if args.len() > 4096 {
             return Err((4, args.len()));
+        }
+        if HOST.contains(&name) {
+            let host = agent.work.as_ref().ok_or((28, 0))?;
+            if matches!(name, "claim_issue" | "release_issue")
+                && (!q["args"].is_array() || q.get("take").is_some_and(|v| v == 0))
+            {
+                return Err((27, 0));
+            }
+            return rows(host.invoke(agent, name, args)?);
         }
         if let Some(j) = JOBS.iter().position(|s| *s == name) {
             return packed(agent, j as u8, args);
