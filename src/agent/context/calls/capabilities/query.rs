@@ -147,7 +147,7 @@ impl Graph {
                 "record":["sh","ci/record.sh","run_id","supply"]}),
             Contract if n.key=="view_route"=>json!({
                 "record":["sh","ci/record.sh","run_id","view"],"local":[62,10,"7.json","8.json"],
-                "head":[533,"eligible_or_0","winner","stable","met"],"costs":565,
+                "head":[533,"eligible_or_0","winner","stable","met"],"costs":565,"append":572,
                 "gate":[5,4,">3%","no_regression","WTN+split"],"dispatch":false,"retry":false}),
             Contract if n.key=="view_costs"=>json!({
                 "edge":["work|split","metric",["base","new","wins","stable","met"]],
@@ -157,6 +157,10 @@ impl Graph {
                 "out":[567,"strict_or_0","mode","split","rows"],
                 "row":["metric","wtn","split","mode","mask_wtn","mask_split"],
                 "peak":["i0","max"],"mask":"pair>103%","base":538,"dispatch":false,"retry":false}),
+            Contract if n.key=="append_route"=>json!({"in":[62,10,"7.json","8.json",2],
+                "head":[572,"strict_or_0","winner","median_mask","met"],"peaks":[6,567],
+                "work":[33,34],"source":"8.json#/append","scores":"12.json#/10",
+                "proof":573,"dispatch":false,"retry":false}),
             Contract if n.key=="read_overlap"=>json!({
                 "in":[64,1,[[9],[9,0],[9],[9],[9,0],[9]]],
                 "equal":["drop(p)","take(n-p)"],"proof":"CommitView.checked_view",

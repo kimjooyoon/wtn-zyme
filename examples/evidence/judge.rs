@@ -100,6 +100,24 @@ impl Book<'_> {
                 self.assess(work, m, num(&view["baseline"][2][i]), sample(r, mode, m));
             }
         }
+        let append = &r["append"];
+        assert_eq!(append["witness"], s["append"]["witness"]);
+        assert_eq!(append["baseline"], combined(append));
+        assert_eq!(
+            append["route"],
+            json!([70, 71, 74].map(|m| choose(self.c, append, m)))
+        );
+        assert_eq!(append["holdout"], json!([append["route"][2][0], 19]));
+        for (work, mode) in [(33, "bridge.74"), (34, "bridge.76")] {
+            for (i, m) in [1, 4].into_iter().enumerate() {
+                self.assess(
+                    work,
+                    m,
+                    num(&append["baseline"][2][i]),
+                    sample(append, mode, m),
+                );
+            }
+        }
         let h = array(&r["holdout"], 4);
         assert_eq!(h[..2], array(&s["persistent"]["holdout"], 2)[..]);
         assert_eq!(h[2], r["matched"][1][0][1]);
@@ -220,7 +238,7 @@ pub(super) fn run(c: &mut Channel, dir: &str) -> Value {
     let mut book = Book {
         c,
         gate,
-        rows: Vec::with_capacity(101),
+        rows: Vec::with_capacity(105),
     };
     let mut digests = vec![];
     let mut read = |n| {
@@ -243,6 +261,23 @@ pub(super) fn run(c: &mut Channel, dir: &str) -> Value {
     assert_eq!(peaks[1][2], view[1][0][2]);
     assert_eq!(peaks[1][3], view[1][3][0]);
     assert!(peaks[1][1] == 0 || peaks[1][1] == view[1][0][1]);
+    let append = book.c.call(&json!([62, 10, check, raw, 2]));
+    assert_eq!(append[0], 62);
+    let a = &append[1];
+    assert_eq!(a[0][0], 572);
+    assert_eq!(a[0][2], raw["append"]["route"][2][0]);
+    assert_eq!(a[0][1], a[6][1]);
+    assert_eq!(a[6][0], 567);
+    for row in [&a[1], &a[2]] {
+        let score = book
+            .rows
+            .iter()
+            .find(|r| r[0] == row[0] && r[1] == row[1])
+            .unwrap();
+        assert_eq!(row[2][0], score[2]);
+        assert_eq!(row[2][1], score[3]);
+        assert_eq!(row[2][4] == 1, score[5] == true);
+    }
     let (rows, plans) = verify(book.c, &read(9), &spec, &book.gate);
     book.rows.extend(rows);
     let feedback = decode(&read(10));
@@ -289,8 +324,8 @@ pub(super) fn run(c: &mut Channel, dir: &str) -> Value {
     book.scan(&spec, 0, &eq["offers"]);
     book.scan(&spec, 1, &holdings);
     let keys: BTreeSet<_> = book.rows.iter().map(|r| (num(&r[0]), num(&r[1]))).collect();
-    assert_eq!(keys.len(), 101);
-    assert_eq!(book.rows.len(), 101);
+    assert_eq!(keys.len(), 105);
+    assert_eq!(book.rows.len(), 105);
     assert_eq!(
         keys.iter().map(|k| k.0).collect::<BTreeSet<_>>(),
         (0..spec["work"].as_array().unwrap().len() as u64).collect()
@@ -306,6 +341,7 @@ pub(super) fn run(c: &mut Channel, dir: &str) -> Value {
         pin,
         floor,
         view[1],
-        peaks[1]
+        peaks[1],
+        append[1]
     ])
 }

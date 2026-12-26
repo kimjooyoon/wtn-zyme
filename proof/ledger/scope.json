@@ -242,10 +242,38 @@
         "read":[0],
         "writes":[2,3,4,5,6,7]
       },
+      "funded":{
+        "all":"free+earned>0",
+        "assumes":["aligned_balances","valid_projectable_history","decoded_targets"],
+        "evidence":"perf/protocol.json#/append",
+        "excludes":["similarity_algorithm","codec","rust_refinement","fs"],
+        "fallback":"Ledger.knows||!Ledger.like",
+        "function":"Ledger::knows",
+        "initial_only":true,
+        "modes":[72,76],
+        "owner":"549a66ad04d602e41aaba44ac0ec4ab05cb8e2c1",
+        "source":"Matched.lean",
+        "targets":[
+          [2,1],
+          [3,1],
+          [7,2]
+        ]
+      },
       "modes":[70,71,72,73],
       "namespace":"Book.Matched",
       "outside":["codec","json","held","today","like","io"],
-      "proofs":["aligned","decision","equivalent","atomic","once","lossless","hit_miss","snapshot"],
+      "proofs":[
+        "aligned",
+        "decision",
+        "equivalent",
+        "atomic",
+        "once",
+        "lossless",
+        "hit_miss",
+        "snapshot",
+        "funded_known",
+        "named_append"
+      ],
       "source":"Matched.lean"
     },
     "namespace":"Book",

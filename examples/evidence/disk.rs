@@ -31,7 +31,7 @@ pub fn text(rows: &Rows) -> Vec<u8> {
     }
     buf.into_bytes()
 }
-fn workload(n: u64) -> Rows {
+pub(super) fn workload(n: u64) -> Rows {
     (0..n)
         .map(|i| {
             let t = i / 6;
@@ -137,7 +137,7 @@ fn balance_bytes(body: &[u8], questions: &Rows) -> Vec<u8> {
     out
 }
 
-fn inputs(train: bool) -> (Rows, Rows) {
+pub(super) fn inputs(train: bool) -> (Rows, Rows) {
     if train {
         let rows = workload(4096);
         let questions: Rows = (0..4096).map(|i| [0, i % 64, 0, 0]).collect();
@@ -377,5 +377,6 @@ pub(super) fn bench(c: &mut Channel) -> Value {
     record["commit_view"]["route"] = choose(c, &record, 74);
     holdout(c, &mut record, &code);
     record["held"] = super::held::bench(c);
+    record["append"] = super::append::bench(c);
     record
 }

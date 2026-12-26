@@ -5,6 +5,62 @@
     "policy":"n=base+previous_earned%17",
     "scope":"feedback protocol only"
   },
+  "append":{
+    "cases":[
+      [32768,4096,4096,true],
+      [386,1028,66,false]
+    ],
+    "columns":[
+      ["id","strict_or_0","winner","median_mask","met"],
+      "ns",
+      "rss_B",
+      "split_ns",
+      "split_rss_B",
+      "initial_final",
+      "peaks"
+    ],
+    "different":"commit_view.different",
+    "excludes":["prepare_prefix","compile","next_submission"],
+    "fixture":["prior_rows","writes","reads","funded"],
+    "id":572,
+    "input":[62,10,"7.json","8.json",2],
+    "peak":567,
+    "prior":"matched.fixtures+offset_claim_20000",
+    "rule":"proof/ledger/scope.json#/kernel/matched/funded",
+    "same":"commit_view.same",
+    "samples":5,
+    "score":"12.json#/10",
+    "selector":"ci/5.json",
+    "source":"8.json#/append",
+    "stale":19,
+    "witness":[
+      [
+        [
+          [523726,"afeb3b9538e9087ca3536be95f1628a7ada960f9bbdd6ee77cc9eeaed3242539"],
+          [586225,"66f9bce9e1924d99b8863362d83dac9b95d4852154ed86d3d7f2169b3d0e8db4"]
+        ],
+        [
+          [62499,"d0f82a2b4cfa70c60422ebf42161222b2e6b232c66b3704bafdd1eba2586ee7a"],
+          [15,"3c4317a11766b5b4dd4a8abb4e60e5d8a875ed8e45a5d8b3a91558b94c25a6d7"],
+          [48512,"3d40f1c91335ffb6ecaf389f47cead8aed86974a24e203f00f7e27593e3adf80"],
+          [265600,"edbe58fd8af5267670e93e0e261d0e6b4f6eed8368b2f22e41a2ef5051483e35"]
+        ]
+      ],
+      [
+        [
+          [6173,"3ca9a460bb52ec33b8d1f1531e361a6f3e4516494ddf5ae503f5717dc64a853a"],
+          [21682,"7e8834149532e4cd55df7dac1782117c1976038156500bfbe9a471970761a757"]
+        ],
+        [
+          [15509,"b033ded2ae9863522cdefc28ca0c3aa4c4b1135c179867baa3b7a229c96c6439"],
+          [15,"92a282a23fedd02aaf8f7b8bc269641c3b08c891817474826ffa7486a71bdb09"],
+          [788,"252d0c50709446a1e8200246c875dbcc8c35732e7f198bb31f22a919e5eda489"],
+          [4153,"fafb95c670cafa5f9d84664547df0b6da2241833f7fc0b440f0eb059fb88511f"]
+        ]
+      ]
+    ],
+    "work":[33,34]
+  },
   "artifacts":{
     "10":"feedback",
     "11":"target19",
@@ -371,6 +427,8 @@
     "mixed8_permuted",
     "image_mixed8_permuted",
     "commit_view_native",
-    "commit_view_projection"
+    "commit_view_projection",
+    "append_view_native",
+    "append_view_projection"
   ]
 }

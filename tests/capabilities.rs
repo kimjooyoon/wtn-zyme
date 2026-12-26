@@ -575,7 +575,7 @@ fn discovery_uses_ascii_control_and_versioned_identifiers() {
 #[test]
 fn commit_view_links_both_host_grants_to_the_exact_trial_and_proof() {
     let mut a = fresh();
-    for id in [533, 538, 563, 564, 565, 567, 568] {
+    for id in [533, 538, 563, 564, 565, 567, 568, 572] {
         let page = a.tool(&json!({"call":"find","args":["show",id],"remaining": 16384}));
         assert!(page["next"].is_null(), "{page}");
         assert_eq!(page["data"][0][0], id);
@@ -620,6 +620,22 @@ fn commit_view_links_both_host_grants_to_the_exact_trial_and_proof() {
         nav[1]["record"],
         json!(["sh", "ci/record.sh", "run_id", "view"])
     );
+    let prior = all(&mut a, json!(["show", nav[1]["append"]]));
+    let case = &perf["append"];
+    assert_eq!(prior[0][0], case["id"]);
+    assert_eq!(prior[1]["in"], case["input"]);
+    assert_eq!(prior[1]["work"], case["work"]);
+    assert_eq!(prior[1]["source"], case["source"]);
+    let lemma = all(&mut a, json!(["show", prior[1]["proof"]]));
+    assert_eq!(lemma[0][1], "proof/ledger/Matched.lean");
+    assert_eq!(case["rule"], schema["matched"]["add"]["funded"]);
+    assert_eq!(prior[1]["retry"], false);
+    assert_eq!(prior[1]["scores"], case["score"]);
+    assert_eq!(
+        scope["kernel"]["matched"]["funded"]["modes"],
+        json!([72, 76])
+    );
+    assert!(a.request(&json!([62, 10, {}, {}, 2])).is_err());
     assert!(a.request(&json!([62, 10, {}, {}])).is_err());
     assert_eq!(v[1]["evidence"][0], perf["commit_view"]["source"]);
     assert_eq!(v[1]["evidence"][2], perf["commit_view"]["work"]);

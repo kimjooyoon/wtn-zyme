@@ -153,6 +153,7 @@
   },
   "matched":{
     "add":{
+      "funded":"proof/ledger/scope.json#/kernel/matched/funded",
       "history":"projection",
       "name_check":"initial_snapshot",
       "ops":[2,3,4,5,6,7],

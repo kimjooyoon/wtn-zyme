@@ -25,9 +25,13 @@ pub struct Plan {
     pub reads: Value,
     cut: usize,
     sealed: [String; 2],
+    rev: String,
 }
 impl Plan {
     pub fn new(c: &mut Channel, rows: &Rows, questions: &Rows) -> Self {
+        Self::at(c, rows, questions, sha(&[]))
+    }
+    pub fn at(c: &mut Channel, rows: &Rows, questions: &Rows, rev: String) -> Self {
         let data = text(rows);
         let cut = data.len();
         let bytes = [data, text(questions)].concat();
@@ -52,7 +56,6 @@ impl Plan {
         }
         let mut sizes = Vec::new();
         let debit: u64 = rows.iter().map(|r| r[3]).sum();
-        let rev = sha(&[]);
         let sealed = [74, 76].map(|m| {
             let key = bind(m, &rev, &bytes);
             let out = c.call(&json!([64, m, rev, rows, asks]));
@@ -75,6 +78,7 @@ impl Plan {
             bytes,
             cut,
             sealed,
+            rev,
             reads,
         }
     }
@@ -84,7 +88,7 @@ impl Plan {
             76 => &self.sealed[1],
             _ => panic!(),
         };
-        writer(root, mode, &sha(&[]), key, ALL)
+        writer(root, mode, &self.rev, key, ALL)
     }
     pub fn receipt(&self, got: &[u8], ack: &[u8], answer: &[u8]) -> Value {
         let (a, b) = got.split_at(ack.len());

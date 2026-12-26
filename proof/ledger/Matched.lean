@@ -129,4 +129,40 @@ theorem rss_floor {base page factor resident : Nat} (hp : 0 < page)
   rw [Nat.mul_comm factor page] at lt
   exact Nat.lt_of_lt_of_le lt (Nat.mul_le_mul_right factor measured)
 
+def targets (es : List Event) := es.filterMap fun e =>
+  match e.op with
+  | 2 | 3 => some e.who
+  | 7 => some e.arg
+  | _ => none
+
+def funded (s : Store) (es : List Event) := (targets es).all fun id =>
+  let p := (projected s).balance id
+  decide (p.free ≠ 0 ∨ p.earned ≠ 0)
+
+def namesOK (s : Store) (es : List Event) (judge similar : Nat → Bool) :=
+  (targets es).all fun id =>
+    judge id || decide (0 < (s.snapshot.balance id).total) || !similar id
+
+theorem funded_known {s : Store} {es : List Event}
+    (fast : funded s es = true) (judge similar : Nat → Bool) :
+    namesOK s es judge similar = true := by
+  apply List.all_eq_true.mpr
+  intro id mem
+  have pos := List.all_eq_true.mp fast id mem
+  simp only [decide_eq_true_eq] at pos
+  rw [(aligned s).balances id]
+  have enough : 0 < ((projected s).balance id).total := by
+    unfold Coins.total
+    omega
+  simp [enough]
+
+theorem named_append (s : Store) (a : Authority) (rev es : List Event)
+    (judge similar : Nat → Bool) (fit : s.log.length + es.length ≤ limit) :
+    (if funded s es || namesOK s es judge similar then append a s rev es else (s,false)) =
+    (if namesOK s es judge similar then submit a s rev es else (s,false)) := by
+  rw [equivalent fit]
+  by_cases fast : funded s es = true
+  · simp [fast, funded_known fast judge similar]
+  · simp [fast]
+
 end Book.Matched

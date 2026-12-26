@@ -255,6 +255,9 @@ pub(crate) fn run(args: &[Value]) -> R<Value> {
         [op, guards, raw, kind] if op == 10 && kind == 1 => {
             Ok(json!([62, view::replay(guards, raw, true)?]))
         }
+        [op, guards, raw, kind] if op == 10 && kind == 2 => {
+            Ok(json!([62, view::append(guards, raw)?]))
+        }
         _ => Err((27, 0)),
     }
 }

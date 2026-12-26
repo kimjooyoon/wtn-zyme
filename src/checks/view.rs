@@ -142,41 +142,73 @@ pub(super) fn replay(guards: &Value, r: &Value, strict: bool) -> R<Value> {
     {
         return Err((31, 0));
     }
+    compare(r, proof, witness, strict, false)
+}
+
+pub(super) fn append(guards: &Value, raw: &Value) -> R<Value> {
+    let spec: Value =
+        serde_json::from_str(include_str!("../../perf/protocol.json")).map_err(|_| (31, 0))?;
+    let r = &raw["append"];
+    let witness = &spec["append"]["witness"];
+    if guards["commit_view"] != spec["commit_view"]["checks"]
+        || guards["matched"] != spec["matched"]["expected"]
+        || r["witness"] != *witness
+        || list(witness)?.len() != 2
+        || r["repeats"] != 5
+        || list(&r["route"])?.len() != 3
+    {
+        return Err((31, 0));
+    }
+    compare(r, r, witness, false, true)
+}
+
+fn compare(r: &Value, proof: &Value, witness: &Value, strict: bool, append: bool) -> R<Value> {
+    let combined = &proof["baseline"];
+    let routes = if append {
+        [&r["route"][0], &r["route"][1], &r["route"][2]]
+    } else {
+        [&r["route"][2], &r["route"][3], &proof["route"]]
+    };
     let baseline = pair(
         [series(r, "wtn.add", 0)?, series(r, "wtn.add", 1)?],
         [series(r, "wtn.snapshot", 0)?, series(r, "wtn.snapshot", 1)?],
     )?;
-    if proof["baseline"] != json!([baseline[0], baseline[1], baseline.map(median)]) {
+    if *combined != json!([baseline[0], baseline[1], baseline.map(median)]) {
         return Err((31, 3));
     }
     let job: Value = serde_json::from_str(include_str!("../../ci/5.json")).map_err(|_| (31, 4))?;
     let p = Bank::default().product(&job)?;
-    let (mode, candidate) = route(&p.plan, r, 74, &proof["route"])?;
-    let (save, write) = route(&p.plan, r, 70, &r["route"][2])?;
-    let (load, read) = route(&p.plan, r, 71, &r["route"][3])?;
+    let (mode, candidate) = route(&p.plan, r, 74, routes[2])?;
+    let (save, write) = route(&p.plan, r, 70, routes[0])?;
+    let (load, read) = route(&p.plan, r, 71, routes[1])?;
     let prior = pair(write, read)?;
-    if proof["holdout"] != json!([mode, witness[1]]) {
-        return Err((31, 5));
-    }
     let stats = [0, 1].map(|i| grade(baseline[i], candidate[i]));
     let delta = [0, 1].map(|i| grade(prior[i], candidate[i]));
     let met = stats[0][4] + 2 * stats[1][4];
     let approved = improvement(stats) & improvement(delta);
-    if strict {
-        return Ok(bounded(
-            mode,
-            approved,
-            [save, load],
-            baseline,
-            prior,
-            candidate,
-        ));
+    let holdout = if append {
+        json!([mode, 19])
+    } else {
+        json!([mode, witness[1]])
+    };
+    if proof["holdout"] != holdout {
+        return Err((31, 5));
     }
-    let work = 31 + (mode - 74) / 2;
+    let peaks = bounded(mode, approved, [save, load], baseline, prior, candidate);
+    if strict {
+        return Ok(peaks);
+    }
+    let work = if append { 33 } else { 31 } + (mode - 74) / 2;
     Ok(json!([
         [
-            533,
-            if approved != 0 { mode } else { 0 },
+            if append { 572 } else { 533 },
+            if append {
+                n(&peaks[1])?
+            } else if approved != 0 {
+                mode
+            } else {
+                0
+            },
             mode,
             approved,
             met
@@ -185,13 +217,21 @@ pub(super) fn replay(guards: &Value, r: &Value, strict: bool) -> R<Value> {
         [work, 4, stats[1]],
         [[save, load], 1, delta[0]],
         [[save, load], 4, delta[1]],
-        [
-            witness[0][0][1],
-            witness[0][2][1],
-            witness[1][0][1],
-            witness[1][2][1]
-        ],
-        proof["plans"]
+        if append {
+            json!([witness[0][0], witness[1][0]])
+        } else {
+            json!([
+                witness[0][0][1],
+                witness[0][2][1],
+                witness[1][0][1],
+                witness[1][2][1]
+            ])
+        },
+        if append {
+            peaks
+        } else {
+            proof["plans"].clone()
+        }
     ]))
 }
 

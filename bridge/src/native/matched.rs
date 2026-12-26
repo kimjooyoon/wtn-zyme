@@ -195,6 +195,24 @@ fn validate<'a>(rows: &'a str, scope: &Scope) -> R<Writes<'a>> {
 
     Ok(Writes { rows, n, names })
 }
+fn targets(names: &[u64]) -> impl Iterator<Item = u16> + '_ {
+    names.iter().enumerate().flat_map(|(chunk, &word)| {
+        let mut bits = word;
+        std::iter::from_fn(move || {
+            if bits == 0 {
+                return None;
+            }
+            let id = chunk * 64 + bits.trailing_zeros() as usize;
+            bits &= bits - 1;
+            Some(id as u16)
+        })
+    })
+}
+
+fn funded(book: &wtn_zyme::book::Book<64, true>, names: &[u64]) -> bool {
+    targets(names).all(|id| book.balance(id) != [0, 0])
+}
+
 impl Host {
     pub fn matched_read(&mut self, project: bool, input: impl BufRead, out: impl Write) -> R<()> {
         let ids = requests(input, &self.scope, None)?;
@@ -251,19 +269,15 @@ impl Host {
         snapshot
             .check(rows.split_once('\n').ok_or((13, 0))?.0)
             .map_err(|_| (7, 0))?;
-        if size > 0 {
+        if size > 0 && (!project || !funded(&snapshot.book, &names)) {
             let (doc, rev) = self.store.read_versioned().map_err(|_| (10, 0))?;
             if current != rev {
                 return Err((19, 0));
             }
-            for (chunk, mut bits) in names.into_iter().enumerate() {
-                while bits != 0 {
-                    let id = chunk * 64 + bits.trailing_zeros() as usize;
-                    let who = name!("a{id}");
-                    if !doc.knows(&who) && doc.like(&who).is_some() {
-                        return Err((7, 0));
-                    }
-                    bits &= bits - 1;
+            for id in targets(&names) {
+                let who = name!("a{id}");
+                if !doc.knows(&who) && doc.like(&who).is_some() {
+                    return Err((7, 0));
                 }
             }
         }
@@ -328,4 +342,45 @@ impl Host {
         }
         .map_err(|(_, i)| (21, i))
     }
+}
+
+#[test]
+fn funded_targets_are_checked_before_the_first_write() {
+    let scope = Scope::parse(
+        "3",
+        &[
+            511,
+            0,
+            65535,
+            0,
+            65535,
+            0,
+            65535,
+            1 << 56,
+            4000000000,
+            65536,
+        ]
+        .map(|v: u64| v.to_string()),
+    )
+    .unwrap();
+    let names = |s| validate(s, &scope).unwrap().names;
+    let mut book = wtn_zyme::book::Book::<64, true>::default();
+    let ids =
+        names("deposit a0 1\ngrant a63 1\npay a12 a64 2\npay a13 a65535 3\ndeposit a65535 3\n");
+    assert!(targets(&ids).eq([0, 63, 64, 65535]));
+    assert!(funded(
+        &book,
+        &names("offer c5 a2 4\ncancel c5 a2\nwithdraw a2 2\n")
+    ));
+    for id in [0, 63, 64, 65535] {
+        assert!(!funded(&book, &ids));
+        assert_eq!(book.apply([2 + (id & 1), id, 0, 5]).unwrap()[0], 1);
+    }
+    assert!(funded(&book, &ids));
+    assert_eq!(book.apply([4, 64, 0, 5]).unwrap()[0], 1);
+    assert!(!funded(&book, &ids));
+    assert!(!funded(&book, &names("deposit a64 5\npay a63 a64 3\n")));
+    assert!(funded(&book, &names("pay a64 a63 3\n")));
+    let bits = vec![u64::MAX; 1024];
+    assert!(targets(&bits).eq(0..=u16::MAX));
 }
