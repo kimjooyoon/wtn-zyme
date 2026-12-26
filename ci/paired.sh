@@ -28,6 +28,10 @@ trap 'rm -r "$tmp"' EXIT
 git -C ../wtn --no-replace-objects archive --format=tar --output="$tmp/pin.tar" "$wtn"
 tar -xf "$tmp/pin.tar" -C "$tmp"
 cargo fetch --quiet --locked --target "$(sh ci/arm.sh target)" --manifest-path "$tmp/Cargo.toml"
+unset ZYME_RECEIPT
+if [ "${GITHUB_ACTIONS:-}" = true ] && [ -z "${CARGO_TARGET_DIR:-}" ]; then
+    export ZYME_RECEIPT=1
+fi
 if [ "$1" = 26 ]; then
     sh "$src/$check.sh" >"$tmp/observed"
     jq -c '. as $v | range(520;524) | [62,9,.,$v]' "$tmp/observed" >"$tmp/eval"
@@ -38,5 +42,10 @@ if [ "$1" = 26 ]; then
         [.[0][1][1:7],map(.[1][0])]' "$tmp/decisions" >target/evidence/52.json
     cat "$tmp/observed"
 else
-    sh "$src/$check.sh"
+    sh "$src/$check.sh" >"$tmp/observed"
+    if [ "${ZYME_RECEIPT:-}" = 1 ]; then
+        jq -cse --slurpfile v2 "$src/order/received.approved.cases.json" --slurpfile v1 "$spec" \
+            -f ci/receipt.jq target/evidence/47.json "$tmp/observed" target/evidence/60.json target/evidence/61.json >"$tmp/pair"
+    fi
+    cat "$tmp/observed"
 fi

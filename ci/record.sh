@@ -1,7 +1,7 @@
 set -eu
 umask 077
 case "$1" in ''|*[!0-9]*) exit 2 ;; esac
-case "${2-}" in ''|author|approved|view|supply|delivery|trial) ;; *) exit 2 ;; esac
+case "${2-}" in ''|author|approved|builds|view|supply|delivery|trial) ;; *) exit 2 ;; esac
 test "$#" -le 2
 api=repos/kimjooyoon/wtn-zyme/actions
 d=$(mktemp -d "${TMPDIR:-/tmp}/zyme-receipt.XXXXXXXX")
@@ -15,7 +15,7 @@ gh api "$api/runs/$1" | jq -ce --arg run "$1" '
   [.head_sha,.id,.run_attempt,.head_branch]' >"$d/run"
 gh api "$api/runs/$1/artifacts" | jq -ce --arg mode "${2-}" --slurpfile run "$d/run" '
   [.artifacts[]|select(.expired==false and .size_in_bytes<1048576 and
-      (if $mode=="approved" then $run[0][3]=="main" and (.name=="z5-z3-\($run[0][2])" or .name=="z5-l3-\($run[0][2])")
+      (if $mode=="approved" or $mode=="builds" then $run[0][3]=="main" and (.name=="z5-z3-\($run[0][2])" or .name=="z5-l3-\($run[0][2])")
        elif $mode=="supply" or $mode=="delivery" then $run[0][3]=="main" and (.name=="z5-z1-\($run[0][2])" or .name=="z5-l1-\($run[0][2])")
        elif $mode=="view" then $run[0][3]=="main" and (.name=="z5-z2-\($run[0][2])" or .name=="z5-l2-\($run[0][2])")
        elif $run[0][3]=="native/held" then .name=="z5-held-\($run[0][2])"
@@ -43,6 +43,10 @@ id=$(jq -er '.[0]|numbers' "$d/art")
     fi
     if [ "${2-}" = view ]; then
         for name in 7.json 8.json 12.json 21.json 31.json; do unzip -p "$d/a.zip" "$name" >"$d/$name"; done
+        exit 0
+    fi
+    if [ "${2-}" = builds ]; then
+        for name in 47.json 48.json 60.json 61.json 21.json 22.jsonl; do unzip -p "$d/a.zip" "$name" >"$d/$name"; done
         exit 0
     fi
     if [ "${2-}" = approved ]; then
@@ -105,6 +109,19 @@ if [ "${2-}" = supply ]; then
 fi
 if [ "${2-}" = view ]; then
     sh ci/view.sh "$d"
+    exit
+fi
+if [ "${2-}" = builds ]; then
+    rev=$(jq -er '.[0]' "$d/run")
+    git --no-replace-objects show "$rev:ecosystem/equivalence/order/received.approved.cases.json" >"$d/v2"
+    git --no-replace-objects show "$rev:ecosystem/equivalence/current.json" >"$d/v1"
+    jq -cse --slurpfile v2 "$d/v2" --slurpfile v1 "$d/v1" -f ci/receipt.jq \
+        "$d/47.json" "$d/48.json" "$d/60.json" "$d/61.json" >"$d/builds"
+    jq -ce --slurpfile run "$d/run" --slurpfile art "$d/art" --slurpfile host "$d/21.json" --slurpfile raw "$d/22.jsonl" '
+        [$raw[]|select(.[0]==1187 or .[0]==1188)] as $phases |
+        select(($host|length)==1 and ($phases|map(.[:3]))==[[1187,"receipt.v2",0],[1188,"receipt.v1",0]] and
+            ($phases|all(length==5 and (.[3:]|all(type=="number" and .>0))))) |
+        .+{source:$run[0][:3],artifact:$art[0],host:$host[0],phases:$phases}' "$d/builds"
     exit
 fi
 if [ "${2-}" = approved ]; then

@@ -29,11 +29,23 @@ paired_receipts(){
         [ "$pin" = "$(jq -er --arg key "$peer" '.[$key][0]' "$order/../settlement/sources.json")" ]
         snapshot "../$peer" "$pin" "$peer"
     done
-    target=${CARGO_TARGET_DIR:-"$stage/build"}
-    mkdir -p "$target"
-    target=$(cd "$target" && pwd -P)
+    grouped=false
+    if [ "${ZYME_RECEIPT:-}" = 1 ] && [ "${GITHUB_ACTIONS:-}" = true ] && [ -z "${CARGO_TARGET_DIR:-}" ]; then
+        . "$PWD/ci/receipt.sh"
+        grouped=true
+        receipt_open "$1"
+        target="$stage/build"
+    else
+        target=${CARGO_TARGET_DIR:-"$stage/build"}
+        mkdir -p "$target"
+        target=$(cd "$target" && pwd -P)
+    fi
     build(){
-        cargo build --quiet --locked --offline --release --target-dir "$target" --manifest-path "$1" --bin "$2"
+        if [ "$grouped" = true ]; then
+            receipt_build "$1" "$2"
+        else
+            cargo build --quiet --locked --offline --release --target-dir "$target" --manifest-path "$1" --bin "$2"
+        fi
     }
     build "$stage/wtn/Cargo.toml" wtn
     build "$order/Cargo.toml" received
@@ -60,4 +72,5 @@ paired_receipts(){
     [ "$(digest "$bin/received_check")" = "$tester" ]
     [ "$(digest "$bin/received")" = "$host" ]
     [ "$(digest "$WTN")" = "$WTN_BOUND_SHA256" ]
+    if [ "$grouped" = true ]; then receipt_close; fi
 }
