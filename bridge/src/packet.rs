@@ -1,3 +1,4 @@
+mod direct;
 use super::{R, Revision};
 use serde::Deserialize;
 use serde_json::Value;
@@ -6,6 +7,7 @@ use wtn_zyme::{
     compile,
 };
 
+#[cfg_attr(test, derive(Debug, PartialEq))]
 pub struct Request {
     pub mode: u8,
     pub expected: Option<Revision>,
@@ -47,29 +49,29 @@ fn program(src: &Value, data: &Value) -> R<Vec<Event>> {
         .enumerate()
         .map(|(i, b)| b.as_u64().and_then(|n| u8::try_from(n).ok()).ok_or((27, i)))
         .collect::<R<_>>()?;
-    let plan = compile(&bytes)?;
+    program_words(&bytes, rows.len(), |arity| {
+        let mut inputs = Vec::new();
+        for (i, row) in rows.iter().enumerate() {
+            let row = row.as_array().filter(|r| r.len() == arity).ok_or((25, i))?;
+            for item in row {
+                inputs.push(item.as_u64().ok_or((25, i))?);
+            }
+        }
+        Ok(inputs)
+    })
+}
+
+fn program_words(
+    bytes: &[u8],
+    count: usize,
+    decode: impl FnOnce(usize) -> R<Vec<u64>>,
+) -> R<Vec<Event>> {
+    let plan = compile(bytes)?;
     let mut kernel = plan.kernel()?;
-    if kernel.width() != 4 {
-        return Err((26, kernel.width()));
-    }
-    let graph = plan.graph();
-    if graph[2].as_array().unwrap().len() * rows.len() > 1 << 22 {
-        return Err((4, rows.len()));
-    }
-    for (i, id) in graph[3].as_array().unwrap().iter().enumerate() {
-        if graph[2][id.as_u64().unwrap() as usize][2] != 1 {
-            return Err((26, i));
-        }
-    }
+    kernel.check_events(count)?;
     let arity = plan.arity();
-    let mut inputs = Vec::new();
-    for (i, row) in rows.iter().enumerate() {
-        let row = row.as_array().filter(|r| r.len() == arity).ok_or((25, i))?;
-        for item in row {
-            inputs.push(item.as_u64().ok_or((25, i))?);
-        }
-    }
-    let mut output = vec![[0; 4]; rows.len()];
+    let inputs = decode(arity)?;
+    let mut output = vec![[0; 4]; count];
     if arity == 0 {
         output.fill(kernel.apply(&[])?.try_into().unwrap());
     } else {

@@ -193,6 +193,26 @@ def extension(root):
     assert audit["adds_up"] and audit["places"]["held"] == 50
 
 
+def streaming(root):
+    events = [[2, 0, 0, 100], [2, 1, 0, 100], [5, 0, 4, 10]]
+    queries = [[1, 1, 4, 0], [0, 0, 0, 0], [2, 0, 0, 0], [0, 65536, 0, 0]]
+    with host(root) as write, host(root, None) as read:
+        for change in [events, [[8, 1, 4, 40]], [[3, 0, 0, 1]]]:
+            rev = write([0])[1]
+            committed = write([3, rev, 8, change])
+            assert committed[0] == 3 and committed[5] == len(change)
+            saved = ledger(root).read_bytes()
+            assert list(sha256(saved).digest()) == committed[1]
+            for body in [[queries], [8, queries], [queries]]:
+                frame = [0, *body]
+                expect = write(frame)
+                assert expect[:2] == [0, committed[1]]
+                expect[2:4] = [0, 0]
+                assert read(frame) == expect
+                assert read([0, [queries[0], events[0]]]) == [-1, 18, 1]
+            assert ledger(root).read_bytes() == saved
+
+
 def race(root):
     event = [[2, 0, 0, 17]]
     with host(root) as a, host(root) as b:
@@ -335,7 +355,7 @@ def main():
     with TemporaryDirectory() as d:
         root = Path(d)
         report = compare(root, source)
-        for test in (authority, extension, race, decisions, malformed, filesystem, binary, projected):
+        for test in (authority, extension, streaming, race, decisions, malformed, filesystem, binary, projected):
             directory = root / test.__name__
             directory.mkdir()
             result = test(directory, source) if test in (authority, malformed) else test(directory)

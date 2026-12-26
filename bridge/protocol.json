@@ -24,6 +24,7 @@
 "bench":["python3","-B","bridge/bench.py",4096,5],
 "clock":{"metric":"median_ns","process":"cold","bounds":[[1,65536],[1,31]],"add":["wtn.add","bridge.3","bridge.3.kernel","bridge.4","bridge.6"],"snapshot":["wtn.snapshot","bridge.0","bridge.5","bridge.7"],"pure":["zyme.38"]},
 "projection":{"block":6,"balances":7,"abi":[4,5],"recognize":["a{u16}","c{u16}","decimal_canonical","2..7","history+batch<=65536"],"fallback":"deals::Ledger_before_append","retry":false,"sync":true},
+"stream":{"proof":"proof/ledger/scope.json#/kernel/streaming","snapshot":[0,"read_only","base","history<=65536","projection","fallback:deals::Ledger"],"rows":["revision_bound","ordered","borrowed"],"append":[3,"lines::Store.add_parts_observed","skip_initial","one_receipt_per_input"]},
 "activation":{"mode":10,"pin":"sha256(json(49_frame))","scope":"host","once":true,"allow":[[],[0],[49,"key","package","chain"],[40,"1|3","rev","key","rows"]],"reply":[49,"key","activation_pin"],"feedback":41,"requires":"proof/extension.json","commit":"revalidate_revision_and_receipts","raw":false},
 "selector":{"source":"ci/5.json","objective":"min(median_ns*median_rss)","trial":[[4,6],[5,7]],"holdout":[1028,66]}
 }

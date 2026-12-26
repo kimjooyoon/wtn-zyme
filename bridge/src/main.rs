@@ -18,6 +18,21 @@ type R<T> = Result<T, wtn_zyme::Fault>;
 const PROTOCOL: &str = include_str!("../protocol.json");
 const LIMIT: u64 = 1 << 24;
 
+fn send(out: &mut impl Write, answer: R<impl serde::Serialize>) -> io::Result<()> {
+    match answer {
+        Ok(v) => serde_json::to_writer(out, &v)?,
+        Err((code, i)) => serde_json::to_writer(out, &(-1, code, i))?,
+    }
+    Ok(())
+}
+
+fn respond(host: &mut Host, request: R<Request>, out: &mut impl Write) -> io::Result<()> {
+    match request {
+        Ok(r) if r.mode == 0 => send(out, host.snapshot(&r)),
+        other => send(out, other.and_then(|r| host.execute(r))),
+    }
+}
+
 fn serve(
     host: &mut Host,
     pin: Option<&str>,
@@ -36,6 +51,14 @@ fn serve(
             writeln!(out, "[-1,4,0]")?;
             return out.flush();
         }
+        if pin.is_none()
+            && let Some(request) = Request::direct(&buf)
+        {
+            respond(host, request, &mut out)?;
+            out.write_all(b"\n")?;
+            out.flush()?;
+            continue;
+        }
         let frame = serde_json::from_slice::<Value>(&buf).map_err(|_| (13, 0));
         if matches!(&frame,Ok(Value::Array(v)) if v.is_empty()) {
             serde_json::to_writer(
@@ -43,10 +66,7 @@ fn serve(
                 &(255, 5, serde_json::from_str::<Value>(PROTOCOL)?),
             )?;
         } else if pin.is_none() && !matches!(&frame,Ok(v) if v[0]==41) {
-            match frame.and_then(Request::parse).and_then(|r| host.execute(r)) {
-                Ok(v) => serde_json::to_writer(&mut out, &v)?,
-                Err((code, i)) => serde_json::to_writer(&mut out, &(-1, code, i))?,
-            }
+            respond(host, frame.and_then(Request::parse), &mut out)?;
         } else {
             let answer = frame.and_then(|v| {
                 if let Some(pin) = pin {
@@ -71,10 +91,7 @@ fn serve(
                 let reply = host.execute(Request::parse(v)?)?;
                 Ok(serde_json::json!(reply))
             });
-            match answer {
-                Ok(v) => serde_json::to_writer(&mut out, &v)?,
-                Err((code, i)) => serde_json::to_writer(&mut out, &(-1, code, i))?,
-            }
+            send(&mut out, answer)?;
         }
         out.write_all(b"\n")?;
         out.flush()?;

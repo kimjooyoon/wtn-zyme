@@ -2,6 +2,7 @@ import Frame
 import Projection
 import Commit
 import Compact
+import Streaming
 import Incremental
 import Pages
 import Lean.Data.Json
@@ -18,6 +19,8 @@ run_cmd do
       ``account_safe, ``reserve_safe, ``no_replay, ``audit, ``certify, ``projection_empty, ``reject_batch, ``invalid_batch,
       ``committed, ``revision_once, ``committed_assets, ``snapshot_read,
       ``compact_empty, ``retirement_sound, ``unpack_pack, ``mark_prefix, ``mark_gap,
+      ``Streaming.replay_aligned, ``Streaming.lookup, ``Streaming.stream,
+      ``Streaming.snapshot, ``Streaming.receipts, ``Streaming.committed_view,
       ``total_increment, ``held_increment, ``cached_audit, ``incremental_sound, ``incremental_empty,
       ``Book.Storage.required_fit, ``Book.Storage.minimal, ``Book.Storage.unchanged,
       ``Book.Storage.roundtrip, ``Book.Storage.read_promote, ``Book.Storage.from_empty] do

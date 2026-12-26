@@ -1,6 +1,7 @@
 mod compact;
 mod feedback;
 mod projection;
+mod snapshot;
 use crate::{
     R, Revision,
     packet::Request,
@@ -9,7 +10,8 @@ use crate::{
 use deals::{Ledger, Phase, Place, Purse};
 use lines::{Document, Store, name};
 use std::{
-    cell::Cell,
+    cell::{Cell, RefCell},
+    fmt::Write as _,
     fs::{self, File},
     io::{BufRead, BufReader, ErrorKind},
     os::unix::fs::{FileExt, MetadataExt, OpenOptionsExt},
@@ -62,31 +64,33 @@ fn row(doc: &Ledger, evt @ [op, who, arg, _]: Event, extended: bool) -> Receipt 
     ]
 }
 
-fn line(doc: &Ledger, [op, who, arg, n]: Event) -> Option<String> {
-    Some(match op {
-        2 => format!("deposit a{who} {n}"),
-        3 => format!("grant a{who} {n}"),
-        4 => format!("withdraw a{who} {n}"),
-        5 => format!("offer c{arg} a{who} {n}"),
-        7 => format!("pay a{who} a{arg} {n}"),
+fn line(text: &mut String, doc: &Ledger, [op, who, arg, n]: Event) -> Option<()> {
+    match op {
+        2 => write!(text, "deposit a{who} {n}"),
+        3 => write!(text, "grant a{who} {n}"),
+        4 => write!(text, "withdraw a{who} {n}"),
+        5 => write!(text, "offer c{arg} a{who} {n}"),
+        7 => write!(text, "pay a{who} a{arg} {n}"),
         6 | 8 => {
             let c = doc.active_claim(&name!("c{arg}"))?;
             if c.phase != Phase::Offered || !c.by.is_empty() || !c.proof.is_empty() {
                 return None;
             }
             match op {
-                6 if c.payer == name!("a{who}").as_str() => format!("cancel c{arg} a{who}"),
-                8 if deals::bond(c.amount) == n => format!("claim c{arg} a{who}"),
+                6 if c.payer == name!("a{who}").as_str() => write!(text, "cancel c{arg} a{who}"),
+                8 if deals::bond(c.amount) == n => write!(text, "claim c{arg} a{who}"),
                 _ => return None,
             }
         }
         _ => return None,
-    })
+    }
+    .ok()
 }
 
 #[derive(Default)]
 struct Batch {
-    parts: Vec<String>,
+    text: String,
+    lengths: Vec<u8>,
     debit: u64,
     count: u64,
     preview: Vec<Receipt>,
@@ -95,7 +99,11 @@ struct Batch {
 impl Batch {
     fn stage(doc: &mut Ledger, req: &Request, scope: &Scope, mut at: u64) -> R<Self> {
         let mut batch = Self::default();
-        batch.parts.reserve_exact(req.events.len());
+        batch.lengths.reserve_exact(req.events.len());
+        batch.text.reserve_exact(req.events.len() * 16);
+        if req.mode == 1 {
+            batch.preview.reserve_exact(req.events.len());
+        }
         for i in 0..req.events.len() {
             batch.push(doc, req.events[i], req.extended, scope, &mut at)?;
             if req.mode == 1 {
@@ -115,26 +123,31 @@ impl Batch {
         scope: &Scope,
         at: &mut u64,
     ) -> R<()> {
-        let mut text = String::new();
-        if valid(evt, extended)
-            && let Some(entry) = line(doc, evt)
-            && doc.add(*at, &entry).is_ok()
+        let start = self.text.len();
+        let size = if valid(evt, extended)
+            && line(&mut self.text, doc, evt).is_some()
+            && doc.add(*at, &self.text[start..]).is_ok()
         {
+            let size =
+                u8::try_from(self.text.len() - start).map_err(|_| (4, self.lengths.len()))?;
             self.debit += evt[3];
             self.count += 1;
             if self.debit > scope.remaining || self.count > scope.writes {
-                return Err((18, self.parts.len()));
+                return Err((18, self.lengths.len()));
             }
-            *at += entry.len() as u64 + 1;
-            text = entry;
-        }
-        self.parts.push(text);
+            *at += u64::from(size) + 1;
+            size
+        } else {
+            self.text.truncate(start);
+            0
+        };
+        self.lengths.push(size);
         Ok(())
     }
 
     fn observe(&self, doc: &Ledger, req: &Request, i: usize) -> Receipt {
         let evt = req.events[i];
-        if evt[0] > 1 && self.parts[i].is_empty() {
+        if evt[0] > 1 && self.lengths[i] == 0 {
             [0; 11]
         } else {
             row(doc, evt, req.extended)
@@ -147,22 +160,30 @@ impl Batch {
         rev: &str,
         req: &Request,
     ) -> R<(String, Vec<Receipt>)> {
-        let parts: Vec<_> = self.parts.iter().map(String::as_str).collect();
+        let mut rest = self.text.as_str();
+        let parts: Vec<_> = self
+            .lengths
+            .iter()
+            .map(|&size| {
+                let (line, tail) = rest.split_at(usize::from(size));
+                rest = tail;
+                line
+            })
+            .collect();
         let cursor = Cell::new(0usize);
-        store
+        let receipts = RefCell::new(Vec::with_capacity(parts.len()));
+        let (next, ()) = store
             .add_parts_observed(
                 &parts,
                 rev,
                 |doc| {
                     let j = cursor.get();
                     cursor.set(j + 1);
-                    if j == 0 {
-                        [0; 11]
-                    } else {
-                        self.observe(doc, req, j - 1)
+                    if j != 0 {
+                        receipts.borrow_mut().push(self.observe(doc, req, j - 1));
                     }
                 },
-                |_, samples| samples[1..].to_vec(),
+                |_, _| (),
             )
             .map_err(|e| {
                 if e.starts_with("ledger_changed:") {
@@ -170,7 +191,12 @@ impl Batch {
                 } else {
                     (21, 0)
                 }
-            })
+            })?;
+        let rows = receipts.into_inner();
+        if rows.len() != parts.len() {
+            return Err((21, 0));
+        }
+        Ok((next, rows))
     }
 }
 
@@ -179,6 +205,7 @@ pub struct Host {
     identity: (u64, u64),
     scope: Scope,
     store: Store<Ledger>,
+    reader: Option<Box<Store<projection::Projection>>>,
     staged: Option<(Revision, Ledger)>,
     uncertain: bool,
 }
@@ -221,6 +248,7 @@ impl Host {
         let identity = identity(&file)?;
         Ok(Self {
             store: store(&file),
+            reader: None,
             file,
             identity,
             scope,

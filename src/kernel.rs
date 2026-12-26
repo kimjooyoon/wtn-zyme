@@ -205,6 +205,21 @@ impl Plan {
 }
 
 impl Kernel<'_> {
+    pub fn check_events(&self, count: usize) -> R<()> {
+        if self.width() != 4 {
+            return Err((26, self.width()));
+        }
+        let graph = &self.plan.graph;
+        if !(1..=crate::book::MAX_EVENTS).contains(&count)
+            || graph.code.len() + graph.roots.len() > (1 << 22) / count
+        {
+            return Err((4, count));
+        }
+        if let Some(i) = graph.roots.iter().position(|r| r[0] != 0) {
+            return Err((26, i));
+        }
+        Ok(())
+    }
     pub fn width(&self) -> usize {
         self.values.len()
     }
@@ -375,6 +390,41 @@ impl Kernel<'_> {
 mod tests {
     use super::*;
     use crate::compile;
+
+    #[test]
+    fn event_shape_matches_graph() {
+        let mut src = vec![10, 0];
+        for _ in 0..64 {
+            src.extend([129, 44]);
+        }
+        src.extend([48, 128, 48, 128, 48, 128, 48]);
+        let p = compile(&src).unwrap();
+        let k = p.kernel().unwrap();
+        let nodes = p.graph()[2].as_array().unwrap().len();
+        let last = (1 << 22) / nodes;
+        assert!(last < crate::book::MAX_EVENTS);
+        assert_eq!(k.check_events(last), Ok(()));
+        for n in [0, last + 1, crate::book::MAX_EVENTS + 1, usize::MAX] {
+            assert_eq!(k.check_events(n), Err((4, n)));
+        }
+        for i in 0..4 {
+            let mut code = vec![];
+            for j in 0..4 {
+                if i == j {
+                    code.extend([128, 129, 40, 54]);
+                } else {
+                    code.extend([128, 48]);
+                }
+            }
+            let p = compile(&code).unwrap();
+            let graph = p.graph();
+            let id = graph[3][i].as_u64().unwrap() as usize;
+            assert_ne!(graph[2][id][2], 1);
+            assert_eq!(p.kernel().unwrap().check_events(1), Err((26, i)));
+        }
+        let p = compile(&[128, 48]).unwrap();
+        assert_eq!(p.kernel().unwrap().check_events(1), Err((26, 1)));
+    }
 
     #[test]
     fn shared_values_survive_reuse_and_multiple_blocks() {

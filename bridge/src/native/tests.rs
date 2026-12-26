@@ -80,7 +80,7 @@ fn model() {
             sum += evt[3];
             count += 1;
         } else {
-            assert!(result.parts[i].is_empty());
+            assert!(result.lengths[i] == 0);
         }
     }
     assert_eq!((result.debit, result.count), (sum, count));
@@ -136,11 +136,10 @@ fn mixed_audit() {
             [0, a, 0, 0],
         ] {
             let r = book.apply(e).unwrap();
+            let mut cmd = String::new();
             let ok = if e[0] < 2 {
                 true
-            } else if let Some(cmd) = line(&ledger, e)
-                && ledger.add(offset, &cmd).is_ok()
-            {
+            } else if line(&mut cmd, &ledger, e).is_some() && ledger.add(offset, &cmd).is_ok() {
                 offset += cmd.len() as u64 + 1;
                 true
             } else {
@@ -214,7 +213,33 @@ fn projected_history() {
             for id in [a, b] {
                 let p = purse(&doc, id);
                 assert_eq!(projection.book.balance(id as u16), [p.free, p.earned]);
+                for e in [
+                    [0, id, 0, 0],
+                    [1, id, c, 0],
+                    [1, id, c, 1],
+                    [0, id, 65536, 0],
+                ] {
+                    assert_eq!(projection.book.observe(e), row(&doc, e, false));
+                }
             }
         }
     }
+}
+
+#[test]
+fn saturated_snapshot() {
+    use wtn_zyme::book::MAX_EVENTS;
+    let mut book = Book::<64, true>::default();
+    for _ in 0..MAX_EVENTS {
+        assert_eq!(book.apply([2, 65535, 0, 1_000_000_000]).unwrap()[0], 1);
+    }
+    let expected = [1, 0, 65_536_000_000_000, 0, 0, 0, 0, 0, 0, 0, 0];
+    for op in [0, 1] {
+        assert_eq!(book.observe([op, 65535, 0, 0]), expected);
+        assert_eq!(book.observe([op, 65535, 0, 1]), [0; 11]);
+    }
+    assert_eq!(book.observe([3, 65535, 0, 1]), [0; 11]);
+    assert_eq!(book.len(), MAX_EVENTS);
+    assert!(book.apply([3, 65535, 0, 1]).is_err());
+    assert_eq!(book.observe([0, 65535, 0, 0]), expected);
 }

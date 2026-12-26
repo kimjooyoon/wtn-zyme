@@ -43,6 +43,7 @@
   "projection":{"proof":"projection_empty","ops":[2,3],"output":"audit[]","initial":"empty"},
   "commit":{"source":"Commit.lean","mode":4,"revision":"log_identity","assumptions":["atomic_serial_append","authorization_predicate","exact_version_equality","book_subset"],"proofs":["reject_batch","invalid_batch","committed","revision_once","committed_assets","snapshot_read"]},
   "compact":{"source":"Compact.lean","model":["observation_equivalence_after_retirement","narrow_balance_sentinel_roundtrip","prefix_bitmap_membership"],"proofs":["retirement_sound","compact_empty","unpack_pack","mark_prefix","mark_gap"]},
+  "streaming":{"source":"Streaming.lean","namespace":"Book.Streaming","modes":[0,1,3],"ops":[0,1,2,3,4,5,6,7],"queries":"op<=1||!allowed","state":"Aligned","proofs":["replay_aligned","lookup","stream","snapshot","receipts","committed_view"],"commit":"Ready"},
   "pages":{"source":"Pages.lean","variant":6,"slots":64,"bits":[16,32,64],"next":"max(current,required(free,earned))","proofs":["required_fit","minimal","unchanged","roundtrip","read_promote","from_empty"]},
   "incremental":{"source":"Incremental.lean","ops":[0,1,2,3,4,5,6,7],"initial":"empty","output":"audit[]","proofs":["total_increment","held_increment","cached_audit","incremental_sound","incremental_empty"]},
   "bounds":["fits_trace","claim_width","account_safe","reserve_safe","frame_safe"],

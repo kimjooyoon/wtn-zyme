@@ -252,6 +252,12 @@ impl<const N: usize, const COMPACT: bool> Book<N, COMPACT> {
             + self.claims.footprint()
             + 8 * self.retired.bits.capacity()
     }
+    pub fn observe(&self, event: Event) -> Receipt {
+        if event[0] > 1 {
+            return [0; 11];
+        }
+        self.prepare(event).map_or([0; 11], |d| d.receipt())
+    }
     pub fn apply(&mut self, event: Event) -> R<Receipt> {
         Ok(self.advance(event)?.map_or([0; 11], |d| d.receipt()))
     }

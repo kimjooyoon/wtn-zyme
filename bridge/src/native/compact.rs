@@ -70,15 +70,7 @@ impl Host {
         if kernel.width() != 4 || width > 64 || width * n > 1 << 20 {
             return Err((26, 0));
         }
-        let graph = plan.graph();
-        if graph[2].as_array().unwrap().len() * n > 1 << 22 {
-            return Err((4, n));
-        }
-        for (i, id) in graph[3].as_array().unwrap().iter().enumerate() {
-            if graph[2][id.as_u64().unwrap() as usize][2] != 1 {
-                return Err((26, i));
-            }
-        }
+        kernel.check_events(n)?;
         let mut args = [0; 64];
         let mut row = [0; 512];
         let mut total = 0;
