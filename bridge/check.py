@@ -199,21 +199,24 @@ def extension(root):
 def streaming(root):
     events = [[2, 0, 0, 100], [2, 1, 0, 100], [5, 0, 4, 10]]
     queries = [[1, 1, 4, 0], [0, 0, 0, 0], [2, 0, 0, 0], [0, 65536, 0, 0]]
-    with host(root) as write, host(root, None) as read:
-        for change in [events, [[8, 1, 4, 40]], [[3, 0, 0, 1]]]:
-            rev = write([0])[1]
-            committed = write([3, rev, 8, change])
-            assert committed[0] == 3 and committed[5] == len(change)
-            saved = ledger(root).read_bytes()
-            assert list(sha256(saved).digest()) == committed[1]
-            for body in [[queries], [8, queries], [queries]]:
-                frame = [0, *body]
-                expect = write(frame)
-                assert expect[:2] == [0, committed[1]]
-                expect[2:4] = [0, 0]
-                assert read(frame) == expect
-                assert read([0, [queries[0], events[0]]]) == [-1, 18, 1]
-            assert ledger(root).read_bytes() == saved
+    with host(root) as write:
+        assert write([0])[1] == EMPTY
+        with host(root, None) as read:
+            assert read([0]) == [0, EMPTY, 0, 0, 0, 0, []]
+            for change in [events, [[8, 1, 4, 40]], [[3, 0, 0, 1]]]:
+                rev = write([0])[1]
+                committed = write([3, rev, 8, change])
+                assert committed[0] == 3 and committed[5] == len(change)
+                saved = ledger(root).read_bytes()
+                assert list(sha256(saved).digest()) == committed[1]
+                for body in [[queries], [8, queries], [queries]]:
+                    frame = [0, *body]
+                    expect = write(frame)
+                    assert expect[:2] == [0, committed[1]]
+                    expect[2:4] = [0, 0]
+                    assert read(frame) == expect
+                    assert read([0, [queries[0], events[0]]]) == [-1, 18, 1]
+                assert ledger(root).read_bytes() == saved
 
 
 def replay(root):
@@ -327,6 +330,9 @@ def filesystem(root):
     original = root / "original"
     original.write_bytes(b"deposit a0 123\n")
     path = ledger(root)
+    missing = subprocess.run(argv(root, None), input=encode([0]), capture_output=True)
+    assert missing.returncode == 1 and not missing.stdout and json.loads(missing.stderr) == [-1, 11, 0]
+    assert not path.exists()
     for link in (os.link, os.symlink):
         link(original, path)
         result = subprocess.run(argv(root), input=encode([0]), capture_output=True)
