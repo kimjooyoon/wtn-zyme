@@ -1,12 +1,14 @@
 {
- "v":1,
+ "v":2,
  "entry":["sh","proof/induction/scan/check.sh"],
- "requires":["leanprover/lean4:v4.34.1","cargo","rustc","python3"],
+ "requires":["leanprover/lean4:v4.34.1","cargo","rustc","jq"],
+ "levels":{"0":"short_rust","1":"rust_kernel"},"default":1,
+ "select":{"argument":2,"field":"evidence","cases":{"0":[0,129],"1":[0,139]},"schema":["index","packet","origin","reject_at",["pulls","attempts","verdict"]],"origin":{"0":"success","1":"empty","2":"input","3":"callback"}},
  "warningAsError":true,
  "axioms":["propext","Classical.choice","Quot.sound"],
  "namespace":"Adaptive.Scan",
- "imports":["proof/induction/direct/Evidence.lean","proof/induction/compare.py"],
- "rust":{"build":["cargo","build","--quiet","--locked","--lib"],"profile":"dev","harness":"proof/induction/scan/runner.rs","api":["Flow::compile","Flow::strategies","Flow::execute","Agent::open(None)","Agent::request"]},
+ "imports":["proof/induction/direct/Evidence.lean","proof/induction/rewards/Rewards.lean"],
+ "rust":{"build":["cargo","build","--quiet","--locked","--offline","--manifest-path","proof/induction/feedback/Cargo.toml","--bin","direct-scan"],"profile":"dev","harness":"proof/induction/scan/runner.rs","api":["Flow::compile","Flow::restore","Flow::select","Flow::strategies","Flow::execute","Agent::open(None)","Agent::request"]},
  "contract":{
   "packet":"Zyme.check q = some ()",
   "selector":"Adaptive.Direct.detects q 4 [] mask = true",
@@ -19,23 +21,36 @@
   "ledger_rejection":"receipt",
   "observed":["pulls","callback_attempts","error_code","error_position","user","last","consumed","emitted"],
   "engines":{"receipt":["Book.step","Adaptive.compact"],"audit":["Adaptive.audited","Adaptive.cacheEngine"],"credits":["Adaptive.audited","Adaptive.cacheEngine","Adaptive.Direct.creditCell"]},
-  "credit_masks":[4,8,12]
+  "credit_masks":[4,8,12],
+  "failure":{"assumptions":["nonempty","fits_u64","fault"],"cut":"pulls","visible_attempts":{"input":"pulls-1","callback":"pulls"},"hidden_attempts":0,"earlier_positive":"success_with_attempt_prefix","replacement":"same_trace_for_all_fitting_suffixes"}
  },
  "kernel":{
   "row":["size","work","shape","decoded","routed","instruction"],
   "prefix":["fusion","compiled","unique","credit_scope","receipt","mixed","credits"],
   "observability":["hidden","accounting","sink_effect"],
-  "boundary":["exact_limit","accept","overflow","capped","saturated","increment","full"]
+  "boundary":["exact_limit","accept","overflow","capped","saturated","increment","full","cap_certificate","credit_limit"],
+  "failure":["retained","prior","terminal","forward","first_fault","certify","collision"]
  },
  "differential":{
   "fixtures":["streams/1.json","streams/5.json","streams/0.json"],
   "views":[0,1,2,3],
+  "generator":["proof/induction/feedback/stream.rs","proof/induction/scan/fixtures.rs","proof/induction/scan/verify.rs","proof/induction/scan/witness.rs"],
+  "packet_mask_view":[[255,0],[255,2],[255,1],[255,3],[12,1],[12,3],[4,1],[4,3],[8,1],[8,3]],
+  "index":{"prior":[0,65],"single_credit":[66,109],"collision":[110,129],"limit":[130,139]},
+  "expected":{"packets":10,"pin_rejections":10,"short_cases":130,"short_faults":106,"faults_after_callback":43,"empty":10,"input_faults":81,"callback_faults":15,"visible_pairs":5,"hidden_pairs":5,"prefix_success":1732,"suffix_equal":5856},
+  "levels":{"0":{"variants_checked":988,"restored_variants":988,"boundary_cases":0},"1":{"variants_checked":1064,"restored_variants":1064,"boundary_cases":10}},
   "variants":[0,1,2,3,4,5,6,7],
   "frames":[39,19,4,12],
   "coverage":["empty","invalid_length","iterator_fault","mask_fault","rejected_event","rejected_callback","hidden_callback","partial_prefix","u64_max","mixed_operations"],
   "boundary":{"repeat":[2,0,0,1],"count":65536,"next_fault":[88,72],"expected_fault":[4,65536],"pulls":65537},
   "counterexample":{"theorem":"sink_effect","visible":{"pulls":1,"fault":[91,53]},"hidden":{"pulls":2,"fault":[88,72]}},
-  "temporary":["oleans","cargo_target","runner","ScanCases.lean"]
+  "credit_limit":{"event":[[2,65535,0,1000000000],[3,65535,0,1000000000]],"count":65536,"total":65536000000000},
+  "mutation":{"cases":[110,111],"fault":[91,53],"pulls":2,"attempts":[1,2],"expect":"rejected"},
+  "temporary":["oleans","report.json","ScanCases.lean","Swapped.lean"]
+ },
+ "graph":{
+  "nodes":[[0,"packet"],[1,"flow"],[2,"stream"],[3,"trace"],[4,"input_fault"],[5,"callback_fault"],[6,"attempt_prefix"],[7,"kernel"],[8,"swapped_trace"]],
+  "edges":[[0,"compile",1],[0,"restore",1],[1,"consume",2],[1,"emit",3],[3,"classify",4],[3,"classify",5],[3,"replay",6],[7,"verify",3],[7,"reject",8]]
  },
  "unproved":["rust_source_refinement","non_direct_streams","stateful_external_callbacks","json_prevalidation","memory_footprint","external_ledger","transport"]
 }

@@ -16,3 +16,7 @@ warnings = "deny"
 [[bin]]
 name = "feedback"
 path = "runner.rs"
+
+[[bin]]
+name = "direct-scan"
+path = "../scan/runner.rs"
