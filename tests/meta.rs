@@ -9,8 +9,8 @@ fn workflows_are_compiled() {
     let full = a.request(&json!([30, src, [1, 25]])).unwrap();
     let quick = a.request(&json!([30, src, [0, 99]])).unwrap();
     assert_eq!(
-        full[3],
-        serde_json::from_str::<Value>(include_str!("../.github/workflows/0.yml")).unwrap()
+        full[2],
+        "8a9cb6ae49768cdea4c1b974f4b906165e8711f823633fc8b63b1ba5fb81ea98"
     );
     assert_ne!(full[2], quick[2]);
     assert_eq!(quick[1][0][2], 45);
@@ -190,6 +190,40 @@ fn cost_gate_tracks_growth_without_unsigned_wrap() {
         assert!(a.request(&json!([55, v, []])).is_err());
         assert!(a.request(&json!([55, [], v])).is_err());
     }
+}
+
+#[test]
+fn main_is_composed_from_the_native_and_correctness_graphs() {
+    let mut a = Agent::open(None).unwrap();
+    let mut request = a.request(&json!([30, 3])).unwrap();
+    let out = a.request(&request).unwrap();
+    let file = include_str!("../.github/workflows/0.yml");
+    assert_eq!(format!("{}\n", out[3]), file);
+    assert!(!file.contains("python"));
+    assert_eq!(out[3]["on"]["push"]["branches"], json!(["main"]));
+    assert_eq!(out[3]["on"]["pull_request"], json!({}));
+    let jobs = &out[3]["jobs"];
+    assert_eq!(jobs.as_object().unwrap().len(), 9);
+    let native: Value = serde_json::from_str(include_str!("../.github/workflows/1.yml")).unwrap();
+    let checks: Value = serde_json::from_str(include_str!("../.github/workflows/2.yml")).unwrap();
+    for prefix in ["z", "l"] {
+        for i in 0..4 {
+            let name = format!("{prefix}{i}");
+            let mut expected = native["jobs"][&name].clone();
+            if i == 0 {
+                let steps = expected["steps"].as_array_mut().unwrap();
+                assert_eq!(steps[9]["name"], "test");
+                let insert = &checks["jobs"][&name]["steps"].as_array().unwrap()[8..11];
+                steps.splice(9..=9, insert.iter().cloned());
+            }
+            assert_eq!(jobs[&name], expected);
+        }
+    }
+    request[2] = json!([0]);
+    assert_eq!(a.request(&request), Err((35, 0)));
+    let mut wrong = a.request(&json!([30, 2])).unwrap();
+    wrong[3] = json!(3);
+    assert_eq!(a.request(&wrong), Err((35, 0)));
 }
 
 #[test]

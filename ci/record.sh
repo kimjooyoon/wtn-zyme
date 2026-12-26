@@ -6,6 +6,7 @@ d=$(mktemp -d "${TMPDIR:-/tmp}/zyme-receipt.XXXXXXXX")
 trap 'rm -r "$d"' EXIT
 gh api "$api/runs/$1" | jq -ce --arg run "$1" '
   select((.id|tostring)==$run and .event=="push" and ((.head_branch=="native/check" and .path==".github/workflows/2.yml") or
+    (.head_branch=="main" and .path==".github/workflows/0.yml") or
     (.head_branch=="native/codec" and .path==".github/workflows/6.yml") or
     (.head_branch=="native/confirm" and .path==".github/workflows/5.yml") or
     (.head_branch=="native/held" and .path==".github/workflows/4.yml")) and .conclusion=="success" and (.head_sha|test("^[a-f0-9]{40}$"))) |
@@ -26,7 +27,7 @@ id=$(jq -er '.[0]|numbers' "$d/art")
         native/held) set -- 39.json 22.jsonl ;;
         native/confirm) set -- 40.json 21.json 22.jsonl ;;
         native/codec) set -- 41.json 42.json 21.json 22.jsonl ;;
-        native/check) set -- 37.json 38.json 22.jsonl ;;
+        native/check|main) set -- 37.json 38.json 22.jsonl ;;
         *) exit 1 ;;
     esac
     for name do unzip -p "$d/a.zip" "$name" >"$d/$name"; done
@@ -75,6 +76,7 @@ if [ -s "$d/39.json" ]; then
 fi
 jq -nce --slurpfile run "$d/run" --slurpfile zip "$d/art" --slurpfile ticket "$d/37.json" \
  --slurpfile data "$d/38.json" --slurpfile raw "$d/22.jsonl" '
+ ($raw|map(select(.[0]==160))) as $raw |
  select(($ticket|length)==1 and ($data|length)==1 and ($raw|length)==1) |
  $data[0] as $g | $ticket[0] as $t | $run[0][0] as $rev |
  select($t[0]==62 and $t[3]=="passed" and $t[2][1]==$rev and $g.source[2]==$rev and $g.ok==true and

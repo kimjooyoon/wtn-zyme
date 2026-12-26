@@ -130,7 +130,7 @@ impl Graph {
             }
             Event => json!({"q":"ledger","event":id-300}),
             Type => json!({"type":id-400}),
-            Wire(30) => json!({"op":30,"native":[30,1],"checks":[30,2],"check_branch":"native/check","next":"eval_reply",
+            Wire(30) => json!({"op":30,"main":[30,3],"main_branch":"main","native":[30,1],"checks":[30,2],"check_branch":"native/check","next":"eval_reply",
                 "out":["op","dag","key","workflow"],"branch":"native/arm64"}),
             Contract if n.key=="purchase_selection"=>json!({"call":"checks","args":["choose"],"job":[62,7],"dispatch":false}),
             Contract|Consumer=>json!({"call":"impact","args":[id]}),

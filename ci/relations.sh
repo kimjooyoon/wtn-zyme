@@ -29,7 +29,7 @@ head=$(git rev-parse HEAD)
 ZYME="$z" sh ci/arm.sh >"$d/host"
 scope=$(cat ci/policy.jq src/checks/graph.json | sha)
 profile=$(jq -cj --slurpfile job "$out/37.json" '[.,$job[0][2][2],$job[0][2][3]]' "$d/host" | sha)
-jq -ces 'select(length==1 and .[0][0]==160 and .[0][1]=="test" and .[0][2]==0 and .[0][4]>0)|.[0][3:5]' "$out/22.jsonl" >"$d/resources"
+jq -ces 'map(select(.[0]==160))|select(length==1 and .[0][1]=="test" and .[0][2]==0 and .[0][4]>0)|.[0][3:5]' "$out/22.jsonl" >"$d/resources"
 jq -ce --slurpfile now "$d/now" --slurpfile resources "$d/resources" --slurpfile receipt "$out/37.json" --arg head "$head" --arg s "$scope" --arg h "$profile" '
     def graph($rows): [$rows[]|. as $p|range(4) as $i|[[500+$i,$p[0],$s],$p[1][$i]]];
     def suite($batch): [range(2) as $i | [[508+$i,160,$s],$batch[$i]]];

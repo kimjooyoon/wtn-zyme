@@ -180,3 +180,41 @@ pub(super) fn emit(src: &Value, params: &Value, checks: bool) -> R<Value> {
     }
     Ok(json!([30, dag, hash(&workflow), workflow]))
 }
+
+pub(super) fn main_flow(src: &Value, params: &Value) -> R<Value> {
+    let bank = crate::library::Bank::default();
+    let spec = &ops()[32][3];
+    if src != &json!(bank.product(&spec["job"])?.src) || params != &json!([]) {
+        return Err((35, 0));
+    }
+    let mut out = emit(src, params, false)?;
+    let check = emit(&json!(bank.product(&spec["checks"])?.src), params, true)?;
+    let workflow = &mut out[3];
+    workflow["name"] = json!("z12");
+    workflow["on"] = json!({"push":{"branches":["main"]},"pull_request":{},"workflow_dispatch":{"inputs":{"runner":{"type":"choice","options":["auto","macos-15","ubuntu-24.04-arm"],"default":"auto","description":"arm64"}}}});
+    workflow["concurrency"]["group"] =
+        json!("z12-${{ github.ref }}-${{ inputs.runner || 'ubuntu-24.04-arm' }}");
+    workflow["jobs"]["host"]["steps"][1]["env"]["ZYME_HOST"] =
+        json!("${{ inputs.runner || 'ubuntu-24.04-arm' }}");
+    for job in ["z0", "l0"] {
+        let steps = workflow["jobs"][job]["steps"]
+            .as_array_mut()
+            .ok_or((35, 0))?;
+        let at = steps
+            .iter()
+            .position(|s| s["name"] == "test")
+            .ok_or((35, 0))?;
+        let source = array(&check[3]["jobs"][job]["steps"], 0)?;
+        let phases = source
+            .windows(3)
+            .find(|chunk| {
+                chunk[0]["name"] == "test"
+                    && chunk[1]["name"] == "relations"
+                    && chunk[2]["name"] == "replay"
+            })
+            .ok_or((35, 0))?;
+        steps.splice(at..=at, phases.iter().cloned());
+    }
+    out[2] = json!(hash(&out[3]));
+    Ok(out)
+}

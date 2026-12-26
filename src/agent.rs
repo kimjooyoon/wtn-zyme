@@ -304,18 +304,19 @@ impl Agent {
                 Catalog::get()?.bundles.get(idx).cloned().ok_or((28, idx))
             }
             [op] if op == 30 => Ok(json!([30, crate::actions::ops()])),
-            [op, mode] if op == 30 && (mode == 1 || mode == 2) => {
-                let key = if mode == 1 { "job" } else { "checks" };
+            [op, mode] if op == 30 && (mode == 1 || mode == 2 || mode == 3) => {
+                let key = if mode == 2 { "checks" } else { "job" };
                 let spec = &crate::actions::ops()[32][3][key];
                 let code = Bank::default().product(spec)?.src;
                 Ok(if mode == 1 {
                     json!([30, code, []])
                 } else {
-                    json!([30, code, [], 2])
+                    json!([30, code, [], mode])
                 })
             }
             [op, src, args] if op == 30 => crate::actions::emit(src, args, false),
             [op, src, args, mode] if op == 30 && mode == 2 => crate::actions::emit(src, args, true),
+            [op, src, args, mode] if op == 30 && mode == 3 => crate::actions::main_flow(src, args),
             [op, frames] if op == 31 => crate::trace::replay(frames, None),
             [op, frames, digest] if op == 32 => crate::trace::replay(frames, Some(digest)),
             [op, cases, nums, ops, budget] if op == 33 => {
