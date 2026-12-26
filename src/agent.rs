@@ -29,54 +29,7 @@ impl serde::Serialize for Reply {
     }
 }
 
-struct Store {
-    dir: PathBuf,
-    revision: String,
-}
-fn snapshot(dir: &Path) -> R<Value> {
-    let file = match File::open(dir.join("0")) {
-        Ok(f) => f,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(json!([])),
-        _ => return Err((11, 0)),
-    };
-    let mut data = vec![];
-    file.take(1 << 23)
-        .read_to_end(&mut data)
-        .map_err(|_| (11, 0))?;
-    if data.len() >= 1 << 23 {
-        return Err((4, 0));
-    }
-    serde_json::from_slice(&data).map_err(|_| (31, 0))
-}
-impl Store {
-    fn save(&mut self, bank: &Bank) -> R<()> {
-        let dir = &self.dir;
-        fs::create_dir_all(dir).map_err(|_| (11, 0))?;
-        let lock = File::options()
-            .write(true)
-            .create(true)
-            .truncate(false)
-            .open(dir.join("1"))
-            .map_err(|_| (11, 0))?;
-        lock.try_lock().map_err(|_| (19, 0))?;
-        if hash(&snapshot(dir)?) != self.revision {
-            return Err((19, 0));
-        }
-        let data = bank.snapshot();
-        let tmp = dir.join(format!("2.{}", std::process::id()));
-        let mut f = File::create_new(&tmp).map_err(|_| (11, 0))?;
-        if f.write_all(&serde_json::to_vec(&data).unwrap())
-            .and_then(|_| f.sync_all())
-            .and_then(|_| fs::rename(&tmp, dir.join("0")))
-            .is_err()
-        {
-            let _ = fs::remove_file(tmp);
-            return Err((11, 0));
-        }
-        self.revision = hash(&data);
-        Ok(())
-    }
-}
+include!("agent/store.rs");
 mod context;
 mod work;
 pub(crate) fn queue_path() -> Option<std::path::PathBuf> {
@@ -427,57 +380,4 @@ impl Agent {
 
 mod packed;
 
-struct Catalog {
-    jobs: Vec<packed::Job>,
-    index: Value,
-    bundles: Vec<Value>,
-}
-
-impl Catalog {
-    fn load() -> R<Self> {
-        let mut bank = Bank::standard()?;
-        let parse = |s| serde_json::from_str::<Vec<Value>>(s).map_err(|_| (27, 0));
-        for def in parse(include_str!("../ecosystem/modules.json"))? {
-            bank.insert(def)?;
-        }
-        let protocol: Value = serde_json::from_str(include_str!("../ecosystem/protocol.json"))
-            .map_err(|_| (27, 0))?;
-        let mut index = vec![];
-        let mut bundles = vec![];
-        let mut jobs = vec![];
-        for (i, job) in parse(include_str!("../ecosystem/jobs.json"))?
-            .iter()
-            .enumerate()
-        {
-            let bundle = bank.pack(job)?;
-            let (_, p) = bank.verify(&bundle[1], &bundle[2])?;
-            let sig = &protocol["numeric"][i];
-            if sig[0] != i
-                || sig[2].as_array().map(Vec::len) != Some(p.plan.arity())
-                || sig[3].as_array().map(Vec::len) != Some(p.plan.graph.roots.len())
-            {
-                return Err((27, i));
-            }
-            index.push(json!([
-                i,
-                bundle[1],
-                p.plan.arity(),
-                p.plan.reads(),
-                p.plan.effects(),
-                sig
-            ]));
-            jobs.push(packed::Job::new(i, p.plan, &sig[4])?);
-            bundles.push(bundle);
-        }
-        Ok(Self {
-            index: json!([28, index, protocol["domains"]]),
-            bundles,
-            jobs,
-        })
-    }
-
-    fn get() -> R<&'static Self> {
-        static CATALOG: std::sync::OnceLock<R<Catalog>> = std::sync::OnceLock::new();
-        CATALOG.get_or_init(Self::load).as_ref().map_err(|e| *e)
-    }
-}
+include!("agent/catalog.rs");

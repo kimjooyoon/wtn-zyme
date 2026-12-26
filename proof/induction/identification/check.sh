@@ -32,7 +32,9 @@ for dir in proof proof/induction/lanes proof/induction/affine proof/induction/re
     cp "$dir"/*.lean "$out/frozen/$dir/"
 done
 cp "$here/runner.rs" "$here/scope.json" "$out/frozen/$here/"
-calls="$out/frozen/src/agent/context/calls.rs"
+cp -R "$here/runner" "$out/frozen/$here/"
+input=$(sh ci/hook.sh "$here")
+calls="$out/frozen/$input"
 awk '
     { print }
     /let p = (bank|local)\.product\(&json!\(\[1, 0, .*body\]\)\)\?;/ {

@@ -1,7 +1,7 @@
 set -eu
 umask 077
 case "$1" in ''|*[!0-9]*) exit 2 ;; esac
-case "${2-}" in ''|author|approved|builds|view|supply|delivery|trial) ;; *) exit 2 ;; esac
+case "${2-}" in ''|author|approved|builds|view|supply|delivery|trial|sources) ;; *) exit 2 ;; esac
 test "$#" -le 2
 api=repos/kimjooyoon/wtn-zyme/actions
 d=$(mktemp -d "${TMPDIR:-/tmp}/zyme-receipt.XXXXXXXX")
@@ -28,6 +28,11 @@ id=$(jq -er '.[0]|numbers' "$d/art")
     ulimit -f 4096
     gh api "$api/artifacts/$id/zip" > "$d/a.zip"
     test "sha256:$(shasum -a 256 "$d/a.zip"|cut -d' ' -f1)" = "$(jq -er '.[1]' "$d/art")"
+    if [ "${2-}" = sources ]; then
+        test "$(jq -r '.[3]' "$d/run")" = main
+        unzip -p "$d/a.zip" 62.json >"$d/62.json"
+        exit 0
+    fi
     if [ "${2-}" = trial ]; then
         test "$(jq -r '.[3]' "$d/run")" = main
         for name in 53.json 54.json 58.json 22.jsonl; do unzip -p "$d/a.zip" "$name" >"$d/$name"; done
@@ -74,6 +79,16 @@ id=$(jq -er '.[0]|numbers' "$d/art")
     esac
     for name do unzip -p "$d/a.zip" "$name" >"$d/$name"; done
 )
+if [ "${2-}" = sources ]; then
+    rev=$(jq -er '.[0]' "$d/run")
+    git --no-replace-objects show "$rev:ci/source.json" >"$d/pins"
+    jq -se --slurpfile pins "$d/pins" --arg head "$rev" '
+        length==1 and (.[0] | .repo as $r | .ok==true and .v==1 and .limit==400 and .hold==[] and
+          ($r|length)==(1+($pins[0]|length)) and $r["wtn-zyme"][0]==$head and
+          all($pins[0][]; $r[.[0]][0]==.[2]))' "$d/62.json" >/dev/null
+    cat "$d/62.json"
+    exit 0
+fi
 if [ "${2-}" = trial ]; then
     rev=$(jq -er '.[0]' "$d/run")
     git --no-replace-objects show "$rev:src/agent/context/tasks/catalog.json" >"$d/catalog"

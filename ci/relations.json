@@ -1,0 +1,10 @@
+[
+  ["program_commit","models","wtn#market"],
+  ["program_scope","models","deals#ledger"],
+  ["wtn_add","compares","deals#batch"],
+  ["wtn_snapshot","compares","wtn#snapshot"],
+  ["plan_reads","reads","wtn#balance"],
+  ["recover_intake","reads","wtn#outside"],
+  ["source_graph","indexes","wtn#handoff"],
+  ["commit_view","models","lines#document"]
+]

@@ -1,0 +1,281 @@
+use crate::{BTreeSet, Graph, LIMIT, Result, Value, git, hash, json};
+use std::io::{BufRead, Read};
+
+pub fn line(input: &mut impl BufRead) -> Result<Option<Vec<u8>>> {
+    let mut buf = Vec::new();
+    if input.take(4097).read_until(b'\n', &mut buf)? == 0 {
+        return Ok(None);
+    }
+    if buf.len() > 4096 {
+        return Err("frame".into());
+    }
+    Ok(Some(buf))
+}
+
+impl Graph {
+    pub fn impact(&self, changes: &BTreeSet<String>) -> BTreeSet<crate::Edge> {
+        let mut hits = BTreeSet::new();
+        let mut seen = changes.clone();
+        let mut wave = changes.clone();
+        while !wave.is_empty() {
+            let mut next = BTreeSet::new();
+            for (a, r, b) in &self.data.edges {
+                if !wave.contains(b) {
+                    continue;
+                }
+                hits.insert((a.clone(), r.clone(), b.clone()));
+                if seen.insert(a.clone()) {
+                    next.insert(a.clone());
+                }
+            }
+            wave = next;
+        }
+        for (a, r, b) in &self.data.edges {
+            if seen.contains(a) && matches!(r.as_str(), "test" | "checked_by" | "src" | "sha256") {
+                hits.insert((a.clone(), r.clone(), b.clone()));
+            }
+        }
+        hits
+    }
+
+    fn rows(&self, op: &str, key: &str) -> Option<Vec<Value>> {
+        let data = &self.data;
+        let mut rows = vec![];
+        match op {
+            "api" => rows.extend([
+                json!([
+                    "argv",
+                    ["HEAD", "index", "ci", "report", "partition"],
+                    "repo..."
+                ]),
+                json!([
+                    "jsonl",
+                    ["op", "key?", "128..4096 B?", "next?"],
+                    ["query", "n", "next", "rows"]
+                ]),
+                json!([
+                    "where",
+                    "symbol|repo#feature",
+                    ["repo/path", "first", "last"]
+                ]),
+                json!(["slice", ["repo/path", "first", "last"], 400]),
+                json!(["route", ["from", "to"]]),
+                json!(["links|impact", "repo/path|repo#feature"]),
+                json!(["copies", "repo/path?", "review"]),
+                json!(["repos|hold|open|changed|large|file"]),
+                json!([
+                    "replay",
+                    [5, "62.json", "sha256"],
+                    ["sh", "ci/record.sh", "run", "sources"],
+                    "no_slice"
+                ]),
+                json!([
+                    "partition",
+                    "stdin",
+                    ["path", "sha256", ["name", "first", "last"]],
+                    "stdout",
+                    "no_write"
+                ]),
+            ]),
+            "repos" => {
+                for (name, rev) in &self.repos {
+                    rows.push(json!([name, rev]));
+                }
+            }
+            "hold" => {
+                for issue in &data.faults {
+                    rows.push(json!(issue));
+                }
+            }
+            "open" => {
+                for issue in &data.unresolved {
+                    rows.push(json!(issue));
+                }
+            }
+            "changed" => {
+                for key in &self.changed {
+                    rows.push(json!([
+                        key,
+                        self.baseline.get(key),
+                        self.files.get(key).map(|f| f.lines)
+                    ]));
+                }
+            }
+            "file" => {
+                let f = self.files.get(key)?;
+                let repo = key.split_once('/')?.0;
+                rows.push(json!([
+                    key,
+                    self.repos[repo],
+                    f.id,
+                    f.lines,
+                    f.bytes,
+                    git::code(key)
+                ]));
+            }
+            "large" => {
+                for (p, f) in &self.files {
+                    if f.lines > LIMIT
+                        && git::code(p)
+                        && (key.is_empty() || p.split_once('/')?.0 == key)
+                    {
+                        rows.push(json!([p, f.lines, f.bytes]));
+                    }
+                }
+                rows.sort_by_key(|v| std::cmp::Reverse(v[1].as_u64()));
+            }
+            "where" => {
+                for hit in data.defs.get(key)? {
+                    rows.push(json!(hit));
+                }
+            }
+            "links" | "impact" => {
+                if !data.nodes.contains(key)
+                    && !self.files.contains_key(key)
+                    && !self.changed.contains(key)
+                {
+                    return None;
+                }
+                if op == "links" {
+                    for edge in &data.edges {
+                        if edge.0 == key || edge.2 == key {
+                            rows.push(json!(edge));
+                        }
+                    }
+                } else {
+                    for edge in self.impact(&BTreeSet::from([key.to_string()])) {
+                        rows.push(json!(edge));
+                    }
+                }
+            }
+            "copies" => {
+                for (pin, hits) in &data.dupes {
+                    if key.is_empty() || hits.iter().any(|hit| hit.0 == key) {
+                        for hit in hits {
+                            rows.push(json!([pin, hit]));
+                        }
+                    }
+                }
+            }
+            _ => return None,
+        }
+        Some(rows)
+    }
+
+    fn route(&self, key: &Value) -> Option<Vec<Value>> {
+        use std::collections::{BTreeMap, VecDeque};
+        let [from, to] = key.as_array()?.as_slice() else {
+            return None;
+        };
+        let (from, to) = (from.as_str()?, to.as_str()?);
+        let mut queue = VecDeque::from([from]);
+        let mut seen = BTreeSet::from([from]);
+        let mut parents = BTreeMap::new();
+        while let Some(node) = queue.pop_front() {
+            if node == to {
+                if !self.data.files.contains(node) && !self.data.nodes.contains(node) {
+                    return None;
+                }
+                let mut path = vec![];
+                let mut current = node;
+                while current != from {
+                    let edge: &crate::Edge = parents.get(current).copied()?;
+                    path.push(json!(edge));
+                    current = &edge.0;
+                }
+                path.reverse();
+                return Some(path);
+            }
+            for edge in self
+                .data
+                .edges
+                .range((node.to_string(), String::new(), String::new())..)
+                .take_while(|e| e.0 == node)
+            {
+                if seen.insert(&edge.2) {
+                    parents.insert(edge.2.as_str(), edge);
+                    queue.push_back(&edge.2);
+                }
+            }
+        }
+        None
+    }
+
+    fn slice(&self, key: &Value) -> Option<Vec<Value>> {
+        let [file, lo, hi] = key.as_array()?.as_slice() else {
+            return None;
+        };
+        let (file, lo, hi) = (file.as_str()?, lo.as_u64()? as usize, hi.as_u64()? as usize);
+        let f = self.files.get(file)?;
+        if f.text.is_empty()
+            || !git::code(file)
+            || lo == 0
+            || hi < lo
+            || hi > f.lines
+            || hi - lo >= LIMIT
+        {
+            return None;
+        }
+        Some(
+            f.text
+                .lines()
+                .enumerate()
+                .take(hi)
+                .skip(lo - 1)
+                .map(|(i, line)| json!([i + 1, line]))
+                .collect(),
+        )
+    }
+
+    pub fn ask(&self, v: &Value) -> Option<Value> {
+        let fields = v.as_array()?;
+        let op = fields.first()?.as_str()?;
+        let empty = json!("");
+        let key = fields.get(1).unwrap_or(&empty);
+        if fields.len() > 4 {
+            return None;
+        }
+        let cap = fields.get(2).map_or(Some(768), Value::as_u64)? as usize;
+        if !(128..=4096).contains(&cap) {
+            return None;
+        }
+        let mut stamp = hash(format!("{}\0{op}\0{key}", self.epoch).as_bytes());
+        stamp.truncate(32);
+        let start = if let Some(cursor) = fields.get(3) {
+            if cursor.as_array()?.len() != 2 || cursor[0] != stamp {
+                return None;
+            }
+            usize::try_from(cursor[1].as_u64()?).ok()?
+        } else {
+            0
+        };
+        let rows = match op {
+            "route" => self.route(key)?,
+            "slice" => self.slice(key)?,
+            _ => self.rows(op, key.as_str()?)?,
+        };
+        if start > rows.len() {
+            return None;
+        }
+        let mut page = vec![];
+        let mut last = json!([stamp, rows.len(), null, []]);
+        for (i, row) in rows.iter().enumerate().skip(start) {
+            page.push(row);
+            let next = if i + 1 == rows.len() {
+                Value::Null
+            } else {
+                json!([stamp, i + 1])
+            };
+            let trial = json!([stamp, rows.len(), next, page]);
+            let n = serde_json::to_vec(&trial).ok()?.len() + 1;
+            if n > cap {
+                if i == start {
+                    return Some(json!([-1, 4, n]));
+                }
+                break;
+            }
+            last = trial;
+        }
+        Some(last)
+    }
+}

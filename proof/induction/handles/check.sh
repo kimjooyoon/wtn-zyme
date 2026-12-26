@@ -7,6 +7,7 @@ here=proof/induction/handles
 out=$(mktemp -d "${TMPDIR:-/tmp}/zyme-handles.XXXXXXXX")
 trap 'rm -r "$out"' EXIT
 cp "$here/runner.rs" "$here/scope.json" "$out/"
+cp -R "$here/runner" "$out/"
 cargo build --quiet --locked --lib --message-format=json-render-diagnostics > "$out/artifacts"
 artifact() {
     jq -ser --arg name "$1" '[.[]|select(.reason=="compiler-artifact" and .target.name==$name)|.filenames[]|select(endswith(".rlib"))]|unique|if length==1 then .[0] else error($name) end' "$out/artifacts"

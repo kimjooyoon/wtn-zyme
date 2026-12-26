@@ -32,7 +32,9 @@ for dir in proof proof/induction/lanes proof/induction/reuse "$here"; do
     cp "$dir"/*.lean "$out/frozen/$dir/"
 done
 cp "$here/runner.rs" "$here/scope.json" "$out/frozen/$here/"
-daemon="$out/frozen/src/daemon.rs"
+cp -R "$here/runner" "$out/frozen/$here/"
+input=$(sh ci/hook.sh "$here")
+daemon="$out/frozen/$input"
 mv "$daemon" "$out/daemon.rs"
 awk '
     { print }
@@ -48,7 +50,7 @@ awk '
     }
     END { if (before!=1 || after!=1) exit 1 }
 ' "$out/daemon.rs" > "$daemon"
-cmp "$out/daemon.rs" src/daemon.rs
+cmp "$out/daemon.rs" "$input"
 printf '\nmod witness { include!(env!("PROMOTION_OBSERVER")); }\npub(crate) use witness::run;\n' >> "$daemon"
 printf '\nimpl Session { pub(crate) fn current(&self) -> Arc<Plan> { self.plan.as_ref().unwrap().clone() } }\n' >> "$out/frozen/src/session.rs"
 printf '%s\n' 'include!(env!("PROMOTION_LIB"));' 'fn main() { println!("{}", daemon::run()); }' > "$out/probe.rs"

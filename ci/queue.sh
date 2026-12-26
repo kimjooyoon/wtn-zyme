@@ -5,6 +5,7 @@ mkdir -p "$out"
 cargo build --locked --bin wtn-zyme --example wtn-zyme-trial --example trial-frames
 z=target/debug/wtn-zyme
 sh ci/author.sh "$z" "$out/45.json"
+sh ci/source.sh "$out/62.json"
 "$z" 20 audit trial >"$out/54.json" || { cat "$out/54.json"; exit 1; }
 sh ci/trial.sh target/debug/examples/wtn-zyme-trial >"$out/53.json"
 jq -ce '.[2:4]' "$out/53.json"

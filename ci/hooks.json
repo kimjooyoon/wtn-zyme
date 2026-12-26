@@ -1,0 +1,14 @@
+{
+  "proof/induction/identification/check.sh":[
+    "src/agent/context/calls/program.rs",
+    ["compile","learn"]
+  ],
+  "proof/induction/promotion/check.sh":[
+    "src/daemon/state.rs",
+    ["work"]
+  ],
+  "proof/induction/reuse/check.sh":[
+    "src/kernel/layout.rs",
+    ["layout"]
+  ]
+}

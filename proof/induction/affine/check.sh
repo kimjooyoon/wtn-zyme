@@ -32,6 +32,7 @@ for dir in proof proof/induction/lanes "$here"; do
     cp "$dir"/*.lean "$out/frozen/$dir/"
 done
 cp "$here/runner.rs" "$here/scope.json" "$out/frozen/$here/"
+cp -R "$here/runner" "$out/frozen/$here/"
 printf '\npub(crate) fn affine_probe(k: &Kernel) -> Option<(u64,u64)> { k.linear }\n' >> "$out/frozen/src/kernel.rs"
 printf '%s\n' 'include!(env!("AFFINE_LIB"));' 'include!(env!("AFFINE_RUNNER"));' > "$out/probe.rs"
 cd "$out/frozen"
