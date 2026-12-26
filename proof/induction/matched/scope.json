@@ -17,7 +17,8 @@
   "cache":[64,512],
   "files":"temporary_unsigned_only",
   "denials":[7,18,19],
-  "selected":["case","prior_count","expected_count","fault?","new_count","event_index","input","event","actor_before","actor_after","scope"]
+  "selected":["case","prior_count","expected_count","fault?","new_count","event_index","input","event","actor_before","actor_after","scope","cumulative_before","cumulative_after"],
+  "cumulative":["feesFree","feesEarned","withdrawn"]
  },
  "access":[511,0,65535,0,65535,0,65535,72057594037927936,4000000000,65536],
  "ids":[0,64,128,64,64,0,63,65535,63,127,65535,1,65,1,0],
@@ -62,9 +63,10 @@
   "toolchain":"leanprover/lean4:v4.34.1",
   "warnings":"error",
   "axioms":["propext","Classical.choice","Quot.sound"],
-  "imports":["proof/ledger/Matched.lean","proof/induction/lanes/LaneProof.lean"],
+  "imports":["proof/ledger/Matched.lean","proof/induction/lanes/LaneProof.lean","proof/induction/eventframe/EventAudit.lean"],
   "conditions":["canonical_decoded_events_op2_to_7","writable_well_formed_scope","distinct_actor_names","unsigned_projectable_history","no_external_modification","events_count_1_to_65536"],
-  "claim":["first_scope_or_budget_failure_iff_prefix_cut","unique_cut_index","compact_first_failure_exact_full_replay","scope_before_revision_before_capacity_before_state","decision_iff_Matched.append","failure_preserves_store_and_snapshots","success_conserves_assets_debit_and_count","successful_revision_cannot_recur","cache_independent_balances_lossless"],
-  "theorems":{"MatchedGuard":["within_empty","within_cons","scan_none","scan_first","cut_iff","first_unique"],"MatchedDecision":["position_none","position_first","no_refusal","decision","rejected","scope_index","stale_version","capacity","state_index"],"MatchedReceipt":["readback","committed","rollback","precedence"]}
+  "claim":["first_scope_or_budget_failure_iff_prefix_cut","unique_cut_index","compact_first_failure_exact_full_replay","scope_before_revision_before_capacity_before_state","decision_iff_Matched.append","failure_preserves_store_and_snapshots","success_conserves_assets_debit_and_count","successful_revision_cannot_recur","cache_independent_balances_lossless","compiled_batch_graph_source_equivalence","prefix_replay_exactly_accepted_events","measured_snapshots_at_each_prefix","all_11_read_columns_without_state_change"],
+  "theorems":{"MatchedGuard":["within_empty","within_cons","scan_none","scan_first","cut_iff","first_unique"],"MatchedDecision":["position_none","position_first","no_refusal","decision","rejected","scope_index","stale_version","capacity","state_index"],"MatchedReceipt":["readback","committed","rollback","precedence"],"MatchedRead":["exact_reads","observed_view"],"MatchedTrace":["corresponds","replay_exact","checked_index"]},
+  "live":{"theorems":["packet_checked","observed","published","exact","indexed"],"origin":"rust_compiler_bridge_native_projected","rev":"prefix_of_measured_log","counterexample":[5,6,7],"cases":24,"boundary":[19,7,64],"snapshots":25,"replay_rows":375,"derived":["revision_prefix","actor_ids","native_mode","projected_mode","compiled_inputs","actual_38_totals","fees_split"]}
  }
 }

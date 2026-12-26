@@ -1,4 +1,5 @@
 mod host;
+mod live;
 use host::Host;
 use serde_json::{Value, from_value, json};
 use std::{env, fs};
@@ -9,6 +10,12 @@ type Fields = (u64, Option<u64>);
 type Input = [u64; 5];
 type Case = (Vec<(usize, Event)>, Vec<(usize, u64)>, bool, Option<Fault>);
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct View {
+    fields: Vec<Fields>,
+    totals: [u64; 3],
+}
+
 struct Capture {
     before: usize,
     version: usize,
@@ -17,11 +24,11 @@ struct Capture {
     events: Vec<Event>,
     fault: Option<Fault>,
     after: usize,
-    old: Vec<Fields>,
-    new: Vec<Fields>,
+    old: View,
+    new: View,
 }
 
-fn program(agent: &mut Agent) -> Plan {
+fn program(agent: &mut Agent) -> (Plan, Vec<u8>, Value) {
     let job: Value = serde_json::from_str(include_str!("../../../bridge/program.json")).unwrap();
     let frame = agent.request(&json!([19, job])).unwrap();
     let code: Vec<u8> = from_value(frame[1].clone()).unwrap();
@@ -35,7 +42,7 @@ fn program(agent: &mut Agent) -> Plan {
         agent.request(&json!([12, code])).unwrap(),
         json!([12, plan.artifact()])
     );
-    plan
+    (plan, code, job)
 }
 
 fn compiled(plan: &Plan, runs: &[(usize, Event)]) -> (Vec<Input>, Vec<Event>) {
@@ -75,7 +82,7 @@ fn main() {
     let base: Access = from_value(spec["access"].clone()).unwrap();
     let hosts = [Host::new(70), Host::new(72)];
     let mut agent = Agent::open(None).unwrap();
-    let plan = program(&mut agent);
+    let (plan, code, job) = program(&mut agent);
     let mut log = vec![];
     let mut fields = host::observe(&hosts, &log, &ids, &mut agent);
     let mut previous = None;
@@ -147,10 +154,15 @@ fn main() {
             k,
             row.inputs[k],
             row.events[k],
-            row.old[actor],
-            row.new[actor],
-            row.access
+            row.old.fields[actor],
+            row.new.fields[actor],
+            row.access,
+            row.old.totals,
+            row.new.totals
         ]);
+    }
+    if env::args().nth(2).as_deref() == Some("1") {
+        live::write(&plan, &code, &job, &ids, &evidence, &log);
     }
     println!("{report}");
 }

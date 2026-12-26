@@ -129,7 +129,7 @@ pub fn write(
     first.0
 }
 
-pub fn observe(hosts: &[Host; 2], log: &[Event], ids: &[u16], agent: &mut Agent) -> Vec<Fields> {
+pub fn observe(hosts: &[Host; 2], log: &[Event], ids: &[u16], agent: &mut Agent) -> View {
     let bytes = hosts[0].read(log, ids);
     assert_eq!(bytes, hosts[1].read(log, ids));
     let mut requests = log.to_vec();
@@ -139,6 +139,7 @@ pub fn observe(hosts: &[Host; 2], log: &[Event], ids: &[u16], agent: &mut Agent)
     let rows = reply[1].as_array().unwrap();
     assert_eq!(rows.len(), requests.len());
     assert!(rows.iter().all(|r| r[0] == 1));
+    let totals: [u64; 3] = std::array::from_fn(|j| rows[log.len()][8 + j].as_u64().unwrap());
     let mut fields = Vec::new();
     for (i, line) in std::str::from_utf8(&bytes).unwrap().lines().enumerate() {
         let row: Value = serde_json::from_str(line).unwrap();
@@ -149,10 +150,14 @@ pub fn observe(hosts: &[Host; 2], log: &[Event], ids: &[u16], agent: &mut Agent)
         let earned = withdraw.unwrap_or(total);
         let free = total.checked_sub(earned).unwrap();
         assert_eq!(withdraw.is_none(), free == 0);
-        assert_eq!(rows[log.len() + i][1], free);
-        assert_eq!(rows[log.len() + i][2], earned);
+        assert_eq!(
+            rows[log.len() + i],
+            json!([
+                1, free, earned, 0, 0, 0, 0, 0, totals[0], totals[1], totals[2]
+            ])
+        );
         fields.push((total, withdraw));
     }
     assert_eq!(fields.len(), ids.len());
-    fields
+    View { fields, totals }
 }

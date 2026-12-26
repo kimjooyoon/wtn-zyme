@@ -1,5 +1,4 @@
-import MatchedReceipt
-import LaneProof
+import MatchedTrace
 
 namespace MatchedBridge
 
@@ -8,6 +7,7 @@ run_cmd Lanes.audit [
   ``cut_iff,``first_unique,``position_none,``position_first,
   ``no_refusal,``decision,``rejected,``scope_index,
   ``stale_version,``capacity,``state_index,``readback,
-  ``committed,``rollback,``precedence]
+  ``committed,``rollback,``precedence,``exact_reads,
+  ``observed_view,``corresponds,``replay_exact,``checked_index]
 
 end MatchedBridge
