@@ -1,0 +1,18 @@
+{
+"v":13,
+"scope":"text",
+"reference":"e25740fe99f7447e15762a6a181f030563062232",
+"linked":{"base":"703bdfcb231434dd31116f5c182840ad423c1d7c","source":"78b8a333462db3d0b8f623a39e4a99971989c00b763711e1ba1923fc91840b73","binary":"5f57af42fe2d2d88230263074d881f00726ff02fb62981bb221688f35809d474","env":["WTN_CANDIDATE","WTN_CANDIDATE_SHA256"]},
+"actor":[2,4,1,3],
+"extra":[["space","read TAX"],["sigma","ΣΟΣ ΤΑΧ"],["dot","İ TAX"]],
+"other":["need tax by mina wants print \"Read TAX\"","context c0 by mina \"Read Tax\""],
+"ids":["ocr1","ocr2","ocr3","space","sigma","dot","tax","c0","absent","ocr1"],
+"amount":[2,19,20,21,39,40,41,999999999,1000000000],
+"bench":[3,128],
+"clock":{"mode":"cold","warmup":1,"runs":9,"rss":3,"order":"alternate","input":"preencoded","cache":"private_empty","framing":"single","compare":"MCP.after_initialize","stats":["median_ns","median_peak_rss_bytes","operations","batches"],"ns_scope":"launch_to_exit","stdin":["MCP.initialize+notifications/initialized+calls","[3,13,bin32]"],"stdout":["MCP.initialize+replies","replies"],"revisions":"same_seed","goal":[1000,1000,100]},
+"roster":["before","paid","order","retracted","paid_retracted","reserved","paid_other","unicode","amount","ids","aliases"],
+"expected":{"bytes":117365,"classes":[304,137,9,1,4,16,162],"faults":45,"groups":53,"rows":633,"sha256":"58bf09a303ba8aa85ec1e615312e6f99105fc5bac5829c670f4e7749aee2f357"},
+"entry":["sh","ecosystem/equivalence/received.sh"],
+"credit":{"external_evidence":0,"live":0,"receipt_key":["source","receipt"],"reward_reuse":40},
+"oracle":["reference","linked","expected"]
+}
