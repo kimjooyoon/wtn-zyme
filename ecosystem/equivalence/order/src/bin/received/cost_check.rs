@@ -79,7 +79,7 @@ fn measure(
                 let files = names.each_ref().map(|p| Some(p.as_path()));
                 let (exe, params, bytes) = setups[side];
                 let (out, value) = timed(&dir, files, exe, params, bytes, i == 1);
-                assert!(out.status.success() && (i == 1 || out.stderr.is_empty()));
+                assert!(out.status.success() && out.stderr.is_empty());
                 let raw = if side == 0 {
                     body(&out.stdout)
                 } else {

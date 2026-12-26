@@ -12,6 +12,8 @@ use std::{
 
 #[path = "received/check.rs"]
 mod direct;
+#[path = "received/meter.rs"]
+mod meter;
 
 const HOST: &[u8] = include_bytes!("../../../question.json");
 const SPEC: &[u8] = include_bytes!("../../received.json");
@@ -61,18 +63,7 @@ impl Root {
         fs::remove_file(path).unwrap();
         input.write_all(data).unwrap();
         input.rewind().unwrap();
-        let mut cmd = if rss {
-            let mut cmd = Command::new("/usr/bin/time");
-            if cfg!(target_os = "macos") {
-                cmd.arg("-l");
-            } else {
-                cmd.args(["-f", "%M"]);
-            }
-            cmd.arg(exe);
-            cmd
-        } else {
-            Command::new(exe)
-        };
+        let mut cmd = Command::new(exe);
         cmd.current_dir(&self.0)
             .env_clear()
             .env("PATH", env::var_os("PATH").unwrap())
@@ -82,27 +73,12 @@ impl Root {
             .env("LINES_KEYS", self.0.join("keys"))
             .args(args)
             .stdin(Stdio::from(input));
+        if rss {
+            return meter::capture(&mut cmd);
+        }
         let start = Instant::now();
         let out = cmd.output().unwrap();
-        let elapsed = start.elapsed().as_nanos() as u64;
-        if !rss {
-            return (out, elapsed);
-        }
-        let report = std::str::from_utf8(&out.stderr).unwrap();
-        let bytes = if cfg!(target_os = "macos") {
-            report
-                .lines()
-                .find(|s| s.contains("maximum resident set size"))
-                .unwrap()
-                .split_whitespace()
-                .next()
-                .unwrap()
-                .parse::<u64>()
-                .unwrap()
-        } else {
-            report.trim().parse::<u64>().unwrap() * 1024
-        };
-        (out, bytes)
+        (out, start.elapsed().as_nanos() as u64)
     }
 
     fn query(&self, exe: &Path, args: &[&str], input: &[u8]) -> Vec<u8> {
@@ -657,7 +633,7 @@ impl Lab {
                     } else {
                         d.run(&self.program, &["3", "2"], binary, peak)
                     };
-                    assert!(out.status.success() && (peak || out.stderr.is_empty()));
+                    assert!(out.status.success() && out.stderr.is_empty());
                     let actual = if side == 0 {
                         body(&out.stdout)
                     } else {

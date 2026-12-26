@@ -245,7 +245,7 @@ impl Query<'_> {
                     let files = paths.each_ref().map(|p| Some(p.as_path()));
                     let (exe, argv, input) = inputs[side];
                     let (out, value) = timed(&dir, files, exe, argv, input, i == 1);
-                    assert!(out.status.success() && (i == 1 || out.stderr.is_empty()));
+                    assert!(out.status.success() && out.stderr.is_empty());
                     let start = Instant::now();
                     let (data, observed) = if side == 0 {
                         let raw = body(&out.stdout);

@@ -68,5 +68,5 @@ cp "$src/order/build.rs" "$src/order/Cargo.toml" "$src/order/Cargo.lock" "$src/o
 cp "$src/order"/src/bin/received*.rs "$folder/src/bin/"
 cp -R "$src/order/src/bin/received" "$folder/src/bin/"
 cargo build --quiet --offline --locked --release --manifest-path "$folder/Cargo.toml" --target-dir "$build/review" --bin received --bin received_check
-cargo test --quiet --offline --locked --release --manifest-path "$folder/Cargo.toml" --target-dir "$build/review" --bin received >&2
+cargo test --quiet --offline --locked --release --manifest-path "$folder/Cargo.toml" --target-dir "$build/review" --bin received --bin received_check >&2
 "$build/review/release/received_check"
