@@ -10,6 +10,9 @@ use std::{
 };
 use wtn_zyme::{Agent, Fault, Kernel, Plan, compile};
 
+#[path = "received/inspect.rs"]
+mod inspect;
+
 const SPEC: &[u8] = include_bytes!("../../received.json");
 const HOST: &[u8] = include_bytes!("../../../question.json");
 const FRAME: usize = 65536;
@@ -17,7 +20,7 @@ type R<T> = Result<T, Fault>;
 
 struct Query<'a> {
     versions: [String; 2],
-    ids: Vec<(u64, &'a str)>,
+    ids: Vec<(u64, u8, &'a str)>,
 }
 
 fn take<'a>(data: &mut &'a [u8], size: usize) -> R<&'a [u8]> {
@@ -36,13 +39,18 @@ fn decode(bytes: &[u8]) -> R<Query<'_>> {
         return Err((4, 0));
     }
     let (head, mut data) = bytes.split_first_chunk::<12>().ok_or((27, 0))?;
+    let spec = match head[6] {
+        13 => SPEC,
+        14 => inspect::SPEC,
+        _ => return Err((27, 0)),
+    };
     if head[..4] != ((data.len() + 8) as u32).to_le_bytes()
-        || head[4..8] != [0x93, 3, 13, 0xc6]
+        || head[4..8] != [0x93, 3, head[6], 0xc6]
         || head[8..] != (data.len() as u32).to_be_bytes()
     {
         return Err((27, 0));
     }
-    if lines::to_hex(take(&mut data, 32)?) != deals::hash(SPEC) {
+    if lines::to_hex(take(&mut data, 32)?) != deals::hash(spec) {
         return Err((31, 2));
     }
     let versions = [
@@ -56,7 +64,15 @@ fn decode(bytes: &[u8]) -> R<Query<'_>> {
     let mut ids = Vec::with_capacity(n);
     for i in 0..n {
         let call = u64::from_le_bytes(take(&mut data, 8)?.try_into().map_err(|_| (27, i))?);
-        if !(1..1 << 53).contains(&call) || ids.iter().any(|(seen, _)| *seen == call) {
+        if !(1..1 << 53).contains(&call) || ids.iter().any(|(seen, _, _)| *seen == call) {
+            return Err((26, i));
+        }
+        let op = if head[6] == 13 {
+            0
+        } else {
+            take(&mut data, 1)?[0]
+        };
+        if op > 2 {
             return Err((26, i));
         }
         let len = length(&mut data)?;
@@ -65,7 +81,7 @@ fn decode(bytes: &[u8]) -> R<Query<'_>> {
         }
         let id = str::from_utf8(take(&mut data, len)?).map_err(|_| (26, i))?;
         lines::events::name(id, 500).map_err(|_| (26, i))?;
-        ids.push((call, id));
+        ids.push((call, op, id));
     }
     if !data.is_empty() {
         return Err((27, n));
@@ -135,7 +151,7 @@ impl Scope {
 fn policy(spec: &Value) -> R<Plan> {
     let mut compiled = Agent::certified()?.request(&json!([19, spec["dag"]]))?;
     let bytes: Vec<u8> = serde_json::from_value(compiled[1].take()).map_err(|_| (27, 0))?;
-    if deals::hash(&bytes) != spec["code"] || spec["host"][1] != deals::hash(HOST) {
+    if deals::hash(&bytes) != spec["code"] {
         return Err((31, 2));
     }
     let plan = compile(&bytes)?;
@@ -167,7 +183,7 @@ fn actor() -> R<String> {
 struct Reader<'a> {
     needs: &'a Document,
     deals: &'a Ledger,
-    actor: String,
+    actor: &'a str,
     kernel: Kernel<'a>,
     labels: [String; 7],
     errors: [String; 2],
@@ -244,23 +260,46 @@ impl Reader<'_> {
 fn run(input: &[u8], caller: String) -> R<Vec<u8>> {
     let request = decode(input)?;
     let mut spec: Value = serde_json::from_slice(SPEC).map_err(|_| (27, 0))?;
-    let plan = policy(&spec)?;
+    if spec["host"][1] != deals::hash(HOST) {
+        return Err((31, 2));
+    }
+    let plan = request
+        .ids
+        .iter()
+        .any(|(_, op, _)| *op == 0)
+        .then(|| policy(&spec))
+        .transpose()?;
+    let inspect = (input[6] == 14).then(inspect::Policy::load).transpose()?;
     let mut scope = Scope::open()?;
     scope.paired(&request.versions, |needs, deals| {
-        let raw: [Vec<u8>; 2] =
-            serde_json::from_value(spec["errors"].take()).map_err(|_| (27, 0))?;
-        let [a, b] = raw.map(String::from_utf8);
-        let mut reader = Reader {
-            needs,
-            deals,
-            actor: caller,
-            kernel: plan.kernel()?,
-            labels: serde_json::from_value(spec["status"].take()).map_err(|_| (27, 0))?,
-            errors: [a.map_err(|_| (27, 0))?, b.map_err(|_| (27, 0))?],
-        };
+        let mut reader = plan
+            .as_ref()
+            .map(|plan| -> R<_> {
+                let raw: [Vec<u8>; 2] =
+                    serde_json::from_value(spec["errors"].take()).map_err(|_| (27, 0))?;
+                let [a, b] = raw.map(String::from_utf8);
+                Ok(Reader {
+                    needs,
+                    deals,
+                    actor: &caller,
+                    kernel: plan.kernel()?,
+                    labels: serde_json::from_value(spec["status"].take()).map_err(|_| (27, 0))?,
+                    errors: [a.map_err(|_| (27, 0))?, b.map_err(|_| (27, 0))?],
+                })
+            })
+            .transpose()?;
+        let mut delivery = inspect
+            .as_ref()
+            .map(|p| p.reader(deals, &caller))
+            .transpose()?;
         let mut reply = Vec::new();
-        for (i, (call, id)) in request.ids.into_iter().enumerate() {
-            let data = json!({"id":call,"jsonrpc":"2.0","result":reader.row(id)?});
+        for (i, (call, op, id)) in request.ids.into_iter().enumerate() {
+            let result = if op == 0 {
+                reader.as_mut().ok_or((26, i))?.row(id)?
+            } else {
+                delivery.as_mut().ok_or((26, i))?.row(op, id, i)?
+            };
+            let data = json!({"id":call,"jsonrpc":"2.0","result":result});
             serde_json::to_writer(&mut reply, &data).map_err(|_| (27, i))?;
             reply.push(b'\n');
             if reply.len() > 1 << 18 {
