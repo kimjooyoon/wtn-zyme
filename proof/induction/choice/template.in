@@ -1,0 +1,22 @@
+import Support
+open Zyme Selector
+set_option maxRecDepth 8192
+set_option maxHeartbeats 8000000
+
+def inputs (a b c d e f g h : UInt64) : Inputs := fun i =>
+  match i.toNat with
+  | 0 => a
+  | 1 => b
+  | 2 => c
+  | 3 => d
+  | 4 => e
+  | 5 => f
+  | 6 => g
+  | 7 => h
+  | _ => 0
+
+def outcomes (s : Support) (r : Result) :=
+  ([0,1,2,3] : List Id).map fun i => decideRoute s i r
+
+def shown (x y : Nat) :=
+  ([0,1,2,3] : List Id).map fun i => some (x.testBit i.val,y.testBit i.val)

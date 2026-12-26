@@ -1,0 +1,12 @@
+theorem valid : Zyme.check fixture = some () := by decide +kernel
+theorem source : parseJob fixture.job = some graph := by decide +kernel
+theorem allRows (ρ : Inputs) : invoke fixture ρ = computeMasks ρ ∧ meaning fixture ρ = computeMasks ρ :=
+  checkedJob valid source ρ
+theorem acceptedInputs {ρ : Inputs} (ok : Legal ρ) :
+    invoke fixture ρ = specification ρ ∧ meaning fixture ρ = specification ρ :=
+  correct valid source ok
+theorem verdictProof {ρ : Inputs} (ok : Legal ρ) (s : Support) (i : Id) :
+    ∃ x y, decideRoute s i (invoke fixture ρ) = some (x,y) ∧
+      decideRoute s i (meaning fixture ρ) = some (x,y) ∧
+      Verdict (pair ρ 0 1) (pair ρ 2 3) (pair ρ 4 5) (pair ρ 6 7) s i x y :=
+  rule valid source ok s i
