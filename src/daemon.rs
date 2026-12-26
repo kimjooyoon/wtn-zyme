@@ -30,13 +30,21 @@ struct Entry {
     bytes: usize,
 }
 
+pub(crate) struct IssueLock(pub(crate) std::fs::File);
+
+impl Drop for IssueLock {
+    fn drop(&mut self) {
+        let _ = self.0.unlock();
+    }
+}
+
 #[derive(Default)]
 struct State {
     plans: VecDeque<Entry>,
     proofs: VecDeque<(Box<str>, Instant)>,
     running: bool,
     stop: bool,
-    held: Option<(u32, std::fs::File, Instant)>,
+    held: Option<(u32, IssueLock, Instant)>,
     hits: u64,
     cold: u64,
     used: u64,
@@ -288,7 +296,7 @@ impl Daemon {
     pub(crate) fn mine(&self) -> Option<u32> {
         self.0.get()?.lock().held.as_ref().map(|p| p.0)
     }
-    pub(crate) fn hold(&self, n: u32, file: std::fs::File) -> R<()> {
+    pub(crate) fn hold(&self, n: u32, file: IssueLock) -> R<()> {
         let c = self.core();
         let mut s = c.lock();
         if s.held.is_some() {

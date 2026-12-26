@@ -1,4 +1,4 @@
-use crate::R;
+use crate::{R, daemon::IssueLock};
 use serde_json::{Value, json};
 use std::{
     fs::{self, File},
@@ -148,7 +148,7 @@ impl Work {
         }
     }
 
-    fn lock(&self, n: u32) -> R<Option<File>> {
+    fn lock(&self, n: u32) -> R<Option<IssueLock>> {
         let dir = self.root.as_ref().ok_or((11, 0))?;
         let io = |_| (11, 0);
         fs::DirBuilder::new()
@@ -174,7 +174,7 @@ impl Work {
             .open(path)
             .map_err(io)?;
         match fd.try_lock() {
-            Ok(()) => Ok(Some(fd)),
+            Ok(()) => Ok(Some(IssueLock(fd))),
             Err(std::fs::TryLockError::WouldBlock) => Ok(None),
             Err(_) => Err((11, 0)),
         }
@@ -329,6 +329,13 @@ mod tests {
         fs::DirBuilder::new().mode(0o700).create(&root).unwrap();
         let mut a = local(&root);
         let mut b = local(&root);
+        let work = a.work.as_ref().unwrap();
+        let guard = work.lock(37).unwrap().unwrap();
+        let duplicate = guard.0.try_clone().unwrap();
+        assert!(work.lock(37).unwrap().is_none());
+        drop(guard);
+        assert!(work.lock(37).unwrap().is_some());
+        drop(duplicate);
         let find = json!({"call":"issues","args":["mixed한"]});
         let claim = json!({"call":"claim_issue","args":[37]});
         let release = json!({"call":"release_issue","args":[37]});
