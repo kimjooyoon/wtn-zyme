@@ -104,27 +104,33 @@ impl Group {
             .ok()
     }
     fn cancel(&mut self, book: &mut Kernel<'_>, hit: &Hit) -> Option<()> {
-        self.blocks[hit.page].cancelled |= hit.mask;
+        let net = credit(book, hit.earned)?;
+        let block = &mut self.blocks[hit.page];
+        if block.mixed & hit.mask != 0 {
+            self.mixed_counted = self.mixed_counted.checked_sub(net)?;
+        }
+        block.cancelled |= hit.mask;
         self.orders = self.orders.checked_sub(1)?;
-        self.counted = self.counted.checked_sub(credit(book, hit.earned)?)?;
+        self.counted = self.counted.checked_sub(net)?;
         Some(())
     }
-    fn expire(&mut self, book: &mut Kernel<'_>, pages: &mut Pages<'_>) -> Option<()> {
-        for b in &mut self.blocks {
-            for (i, e) in pages.read(b)?.iter().enumerate() {
-                let mask = 1u64 << i;
-                if e.free == 0 || (b.paid | b.cancelled) & mask != 0 {
-                    continue;
-                }
-                if self.fund.right.is_some() {
-                    b.reduced |= mask;
-                } else {
-                    b.cancelled |= mask;
-                    self.orders = self.orders.checked_sub(1)?;
-                    self.counted = self.counted.checked_sub(credit(book, e.earned)?)?;
-                }
+    fn expire(&mut self) -> Option<()> {
+        if self.mixed_counted == 0 {
+            return Some(());
+        }
+        if self.fund.right.is_some() {
+            for b in &mut self.blocks {
+                b.reduced |= b.mixed & !(b.cancelled | b.paid);
+            }
+        } else {
+            self.counted = self.counted.checked_sub(self.mixed_counted)?;
+            for b in &mut self.blocks {
+                let removed = b.mixed & !b.cancelled;
+                b.cancelled |= removed;
+                self.orders = self.orders.checked_sub(u64::from(removed.count_ones()))?;
             }
         }
+        self.mixed_counted = 0;
         Some(())
     }
 }
@@ -164,7 +170,7 @@ impl Post<'_> {
             if !self.expired {
                 for g in s.groups.values_mut() {
                     if s.day < g.fund.ends() {
-                        g.expire(book, &mut self.pages)?;
+                        g.expire()?;
                     }
                 }
                 self.expired = true;

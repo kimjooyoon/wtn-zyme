@@ -11,6 +11,7 @@ const _: () = assert!(PAGE > 0 && PAGE <= u64::BITS as usize);
 mod maturity;
 
 struct Block {
+    mixed: u64,
     cancelled: u64,
     paid: u64,
     reduced: u64,
@@ -32,6 +33,7 @@ struct Offer {
 pub struct Group {
     pub fund: Fund,
     pub counted: u64,
+    mixed_counted: u64,
     pub orders: u64,
     blocks: Vec<Block>,
     phase: &'static str,
@@ -47,6 +49,7 @@ pub struct State {
     pending: Option<Offer>,
     pub day: u64,
     suffix: u64,
+    mixed: u64,
     end: u64,
     offset: u64,
     hash: Sha256,
@@ -91,6 +94,7 @@ impl State {
             return None;
         }
         self.groups.get_mut(&self.current)?.blocks.push(Block {
+            mixed: std::mem::take(&mut self.mixed),
             cancelled: 0,
             paid: 0,
             reduced: 0,
@@ -155,6 +159,7 @@ impl State {
                         fund: fund.clone(),
                         orders: 0,
                         counted: 0,
+                        mixed_counted: 0,
                         blocks: Vec::new(),
                         phase: "funding",
                     },
@@ -163,6 +168,10 @@ impl State {
             let group = self.groups.get_mut(key)?;
             if group.fund != fund {
                 return None;
+            }
+            if offer.amount != earned {
+                self.mixed |= 1u64 << (group.orders % PAGE as u64);
+                group.mixed_counted += counted;
             }
             group.counted += counted;
             group.orders += 1;

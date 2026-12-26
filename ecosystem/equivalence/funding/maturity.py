@@ -366,12 +366,90 @@ def workload(phase, funds, n):
     return row, pair, streams
 
 
+def mixed():
+    sizes = [152, 151, 51, 50]
+    special = {0, 1, 48, 49, 50, 51, 98, 99, 100, 101, 149, 150, 151}
+    values = {}
+    credits = []
+    events = []
+    for f, n in enumerate(sizes):
+        for j in range(n):
+            key = f"x{f}.{j:03}"
+            who = f"p{f}.{j:03}"
+            free = 1 + j % 6 if f == 3 or j in special else 0
+            earned = 2 + (j * 11) % 47
+            values[key] = (free, earned)
+            credits.append([1, who, earned])
+            if free:
+                credits.append([0, who, free])
+            events.extend([[4, key, who, free + earned, PROOF], [10, key, who, f"h{f}", 1, 2, 4, earned]])
+    cancelled = {"x0.049", "x0.052", "x1.099", "x1.100", "x2.050"}
+    paid = {"x1.000", "x1.050", "x1.149"}
+    actions = [[5, k, "p" + k[1:]] for k in sorted(cancelled)]
+    actions.extend(
+        [
+            [11, "h1", "m", "r"],
+            [8, "x1.000", "m", [3, "78"]],
+            [9, "x1.050", "m", "x1.000"],
+            [9, "x1.149", "m", "x1.050"],
+            [18],
+            [18],
+            [11, "h0", "m", "s"],
+        ]
+    )
+    receipts = []
+    for days in (0, 2, 4):
+        pair = create(reference(credits + events + actions + [[17]] * days))
+        for f, n in enumerate(sizes):
+            query = [1, [f"h{f}"], 4096, 0, 0, 0]
+            row, _, (_, _, out) = compare([days, f], pair, query)
+            receipts.append(row)
+            header, *rest = [json.loads(line) for line in out.splitlines()]
+            entries = [item for page in [header, *rest] for item in page["offers"]]
+            assert len(entries) == n
+            orders = counted = 0
+            for j, item in enumerate(entries):
+                key = f"x{f}.{j:03}"
+                free, earned = values[key]
+                removed = key in cancelled or (f != 1 and free != 0)
+                reserved = f < 2
+                visible = days < (4 if reserved else 2)
+                if not removed and (visible or reserved):
+                    orders += 1
+                    counted += earned - (earned + 19) // 20
+                phase = (
+                    "cancelled"
+                    if removed
+                    else (
+                        "paid"
+                        if key in paid
+                        else (
+                            ("offered" if visible else "ignored")
+                            if reserved
+                            else ("funding" if visible else "cancelled")
+                        )
+                    )
+                )
+                amount = earned if f == 1 and key not in paid and key not in cancelled else earned + free
+                balance = earned if phase in ("offered", "funding") else 0
+                assert [item[k] for k in ("offer", "phase", "amount", "earned", "free")] == [
+                    key,
+                    phase,
+                    amount,
+                    balance,
+                    0,
+                ]
+            assert (header["orders"], header["counted"]) == (orders, counted)
+    return receipts
+
+
 def evidence():
     assert META["base"] == ["protocol.json", digest(base.SPEC)]
     peers = ref.pinned.pins()
     with ref.Channel(os.environ["ZYME"]) as channel:
         cert = proof(channel)
         cases, pages, life, pair = valid(channel)
+    mixed_cases = mixed()
     faults = refused()
     bad = contracts(pair)
     live = base.pagination(pair, CASES[5], frame)
@@ -388,6 +466,7 @@ def evidence():
             "faults": bad,
             "live": live,
             "work": [b[0] for b in benches],
+            "mixed": mixed_cases,
         },
         pages,
         benches,
@@ -444,6 +523,7 @@ def verify():
     assert len(pages) == sum(case[2] for case in result["cases"])
     summary = {
         "cases": len(result["cases"]),
+        "mixed": [len(result["mixed"]), sum(r[4] for r in result["mixed"])],
         "queries": len(pages),
         "sparse": sum(r[1] == 1 for r in result["cases"]),
         "refused": len(result["refused"]),
@@ -473,7 +553,7 @@ def attach(records):
         "proof": [result["proof"], result["life"]],
         "faults": result["faults"],
         "live": [result["live"]],
-        "sources": [*result["work"], *result["refused"]],
+        "sources": [*result["work"], *result["refused"], *result["mixed"]],
     }
     summary["from"] = list(map(len, records))
     for rid, name in enumerate(names[1:], 1):
