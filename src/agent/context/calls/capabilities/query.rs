@@ -22,7 +22,7 @@ fn menu() -> Vec<Value> {
         json!([5, "path", "src", "dst"]),
         json!([6, "direction"]),
         json!([7, "relations"]),
-        json!([8, "guard", ["key", "state"], ["src", "rel", "dst"]]),
+        json!([8, "guard", "key", "state", "src", "rel", "dst"]),
     ]
 }
 
@@ -121,8 +121,9 @@ impl Graph {
         result
     }
 
-    fn guard(&self, agent: Scope, clauses: &[Value]) -> R<Vec<Value>> {
-        if !(1..=16).contains(&clauses.len()) {
+    fn guard(&self, agent: Scope, mut clauses: &[Value]) -> R<Vec<Value>> {
+        let flat = clauses.first().is_some_and(Value::is_string);
+        if !(1..=48).contains(&clauses.len()) || (flat && !clauses.iter().all(Value::is_string)) {
             return Err((27, 0));
         }
         let exact = |v: &Value| match v {
@@ -133,8 +134,24 @@ impl Graph {
                 .filter(|i| self.nodes.contains_key(i)),
         };
         let mut failure = None;
-        for (i, clause) in clauses.iter().enumerate() {
-            let parts = clause.as_array().ok_or((27, i))?;
+        let mut count = 0;
+        while !clauses.is_empty() {
+            let i = count;
+            if i == 16 {
+                return Err((27, i));
+            }
+            count += 1;
+            let parts = if flat {
+                let pred = clauses.get(1).and_then(Value::as_str).ok_or((27, i))?;
+                let width = if state_key(pred) { 2 } else { 3 };
+                clauses.split_off(..width).ok_or((27, i))?
+            } else {
+                clauses
+                    .split_off_first()
+                    .and_then(Value::as_array)
+                    .ok_or((27, i))?
+                    .as_slice()
+            };
             if !matches!(parts.len(), 2 | 3)
                 || parts
                     .iter()
@@ -173,7 +190,7 @@ impl Graph {
                 ]);
             }
         }
-        Ok(failure.unwrap_or_else(|| vec![json!([1, clauses.len()])]))
+        Ok(failure.unwrap_or_else(|| vec![json!([1, count])]))
     }
 
     fn edge(&self, id: Id, rel: Relation, to: Id) -> Value {
@@ -386,6 +403,7 @@ pub(in super::super) fn ask(agent: Scope, args: &[Value]) -> R<Vec<Value>> {
                     tail.get(1).map(string).transpose()?.unwrap_or("*"),
                     match tail.get(2) {
                         None => 1,
+                        Some(Value::String(s)) if s.len() == 1 => s.parse().map_err(|_| (27, 3))?,
                         Some(v) => v.as_u64().ok_or((27, 3))?,
                     },
                 )?,

@@ -214,6 +214,9 @@ fn mcp_stdio_is_single_tool_and_bounded() {
         ("tools/call",json!({"name":"zyme","arguments":{"tokens":0}})),
         ("tools/call",json!({"name":"none"})),
         ("ping",json!({})),
+        ("tools/call",json!({"name":"zyme","arguments":{"q":"?"}})),
+        ("tools/call",json!({"name":"zyme","arguments":{"q":"??주석","tokens":180}})),
+        ("tools/call",json!({"name":"zyme","arguments":{"call":"find","args":["guard","comments","excluded","append","requires","host_authority","claim_issue","available"]}})),
     ].into_iter().enumerate(){
         let mut packet=json!({"jsonrpc":"2.0","method":method,"params":params});
         if i!=2{packet["id"]=json!(i)}
@@ -227,7 +230,7 @@ fn mcp_stdio_is_single_tool_and_bounded() {
         .lines()
         .map(|s| serde_json::from_str(s).unwrap())
         .collect();
-    assert_eq!(r.len(), 8);
+    assert_eq!(r.len(), 11);
     assert_eq!(r[0]["error"]["code"], -32002);
     assert_eq!(r[1]["result"]["capabilities"], json!({"tools":{}}));
     assert_eq!(r[2]["result"]["tools"].as_array().unwrap().len(), 1);
@@ -242,6 +245,10 @@ fn mcp_stdio_is_single_tool_and_bounded() {
     assert_eq!(r[5]["result"]["content"], json!([]));
     assert_eq!(r[6]["error"]["code"], -32602);
     assert_eq!(r[7]["id"], 8);
+    assert_eq!(value(8)["data"][9][1], "guard");
+    assert!(size(&value(9)) <= 180);
+    assert_eq!(value(9)["data"][1][1], "because");
+    assert_eq!(value(10)["data"], json!([[1, 3]]));
 }
 
 #[test]

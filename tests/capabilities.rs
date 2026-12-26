@@ -301,3 +301,53 @@ fn malformed_queries_cannot_dispatch_or_spend_reserved_bytes() {
         assert!(err["fault"].is_string(), "{invalid} {err}")
     }
 }
+
+#[test]
+fn string_vectors_match_nested_conditions() {
+    let mut a = fresh();
+    for clause in [
+        json!(["comments", "excluded"]),
+        json!(["append", "requires", "host_authority"]),
+        json!(["comments", "available"]),
+        json!(["append", "requires", "missing"]),
+        json!(["missing", "defined"]),
+        json!(["comments", "uses", "compile"]),
+    ] {
+        for n in 0..16 {
+            let mut nested = vec![json!(8)];
+            nested.extend((0..n).map(|_| json!(["compile", "available"])));
+            nested.push(clause.clone());
+            nested.extend((n + 1..16).map(|_| json!(["append", "requires", "host_authority"])));
+            let mut flat = vec![json!("guard")];
+            for row in &nested[1..] {
+                flat.extend_from_slice(row.as_array().unwrap())
+            }
+            assert_eq!(
+                all(&mut a, Value::Array(nested)),
+                all(&mut a, Value::Array(flat))
+            );
+        }
+    }
+    assert_eq!(
+        all(&mut a, json!(["edges", "append", "requires", "2"])),
+        all(&mut a, json!([2, "append", "requires", 2]))
+    );
+    let mut too_many = vec![json!("guard")];
+    for _ in 0..17 {
+        too_many.extend([json!("compile"), json!("available")])
+    }
+    for bad in [
+        Value::Array(too_many),
+        json!(["guard", "comments"]),
+        json!(["guard", "append", "requires"]),
+        json!(["guard", "append", "requires", 7]),
+        json!(["guard", "compile", "available", ["os", "goal"]]),
+        json!(["guard", ["os", "goal"], "comments", "excluded"]),
+        json!(["guard", "os", "goal", "trailing"]),
+        json!(["guard", "os", "unknown", "wtn"]),
+        json!(["edges", "append", "requires", "02"]),
+    ] {
+        let r = a.tool(&json!({"call":"find","args":bad,"remaining":4096}));
+        assert_eq!(r["fault"], "shape", "{bad} {r}");
+    }
+}

@@ -44,6 +44,38 @@ impl Drop for Peer {
     }
 }
 #[test]
+fn capability_bootstrap_and_read_only_guards() {
+    let mut p = Peer::start();
+    let entry = &p.send(&json!([]))[2]["capabilities"];
+    let packet = hex::decode(entry["tx"].as_str().unwrap()).unwrap();
+    assert_eq!(
+        packet.len(),
+        u32::from_le_bytes(packet[..4].try_into().unwrap()) as usize + 4
+    );
+    assert_eq!(
+        rmp_serde::from_slice::<Value>(&packet[4..]).unwrap(),
+        entry["request"]
+    );
+    let menu = p.send_raw(&packet[4..]);
+    assert_eq!(menu[0], 56);
+    assert_eq!(menu[1]["data"][9][1], "guard");
+    assert_eq!(
+        p.send(&json!([
+            56,
+            [8, [20, "excluded"], ["append", "requires", 7]],
+            112
+        ]))[1]["data"],
+        json!([[1, 2]])
+    );
+    let page = p.send(&json!([56, ["why", "comments"], 180]));
+    assert_eq!(page[1]["data"][0][2], "excluded");
+    let next = p.send(&json!([entry["continuation"], page[1]["next"]]));
+    assert_eq!(next[1]["ref"], page[1]["ref"]);
+    assert_eq!(next[1]["data"][0][3], "typed_dag");
+    assert_eq!(p.send(&json!([56,{"call":"ledger"}])), json!([-1, 27, 1]));
+}
+
+#[test]
 fn two_process_roundtrip() {
     let mut a = Peer::start();
     let mut b = Peer::start();
