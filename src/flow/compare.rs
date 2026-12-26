@@ -1,4 +1,17 @@
 use super::*;
+use sha2::{Digest, Sha256};
+
+pub(super) fn trace_hash(words: &[u64]) -> String {
+    let mut hash = Sha256::new();
+    let (blocks, tail) = words.as_chunks::<64>();
+    for block in blocks {
+        hash.update(block.map(u64::to_le_bytes).as_flattened());
+    }
+    for word in tail {
+        hash.update(word.to_le_bytes());
+    }
+    hex::encode(hash.finalize())
+}
 
 #[derive(Debug, PartialEq)]
 pub(super) struct Mismatch(pub usize, pub Option<u64>, pub Option<u64>);
@@ -95,6 +108,23 @@ impl Flow {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn trace_preserves_word_order_and_all_tails() {
+        let words: Vec<_> = (0..=512u64)
+            .map(|i| u64::MAX.wrapping_sub(i.wrapping_mul(0x0807_0605_0403_0201)))
+            .collect();
+        let mut exact = Sha256::new();
+        for n in 0..=words.len() {
+            assert_eq!(
+                trace_hash(&words[..n]),
+                hex::encode(exact.clone().finalize())
+            );
+            if let Some(w) = words.get(n) {
+                exact.update(w.to_le_bytes());
+            }
+        }
+    }
+
     #[test]
     fn first_mismatch_survives_all_partitions() {
         let data: Vec<_> = (0..37).collect();

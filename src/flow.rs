@@ -463,7 +463,6 @@ impl Flow {
         objective: &Value,
         run: bool,
     ) -> R<Value> {
-        use sha2::{Digest, Sha256};
         let objective = byte(objective, 3)?;
         if objective > 2 {
             return Err((27, 3));
@@ -476,11 +475,7 @@ impl Flow {
         let split = (rows.len() * 3 / 4).max(1);
         let train = &rows[..split];
         let (reference, base) = f.reference(&rows)?;
-        let mut hash_state = Sha256::new();
-        for n in &reference {
-            hash_state.update(n.to_le_bytes());
-        }
-        let digest = hex::encode(hash_state.finalize());
+        let digest = compare::trace_hash(&reference);
         let mut variants = vec![(0u8, base, [0u64; 5])];
         let mut rejected = vec![];
         for id in f.strategies().into_iter().skip(1) {
