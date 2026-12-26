@@ -4,6 +4,9 @@ use super::{
 };
 use std::collections::{BTreeMap, BTreeSet};
 
+#[path = "cost.rs"]
+pub(super) mod cost;
+
 pub(super) const SPEC: &[u8] = include_bytes!("../../../received.earn.json");
 pub(super) const CODE: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/15"));
 const BOUND: &[u8] = include_bytes!("../../../received.bound.json");
@@ -26,21 +29,21 @@ fn word(data: &mut &[u8], at: usize) -> R<u64> {
     ))
 }
 
-fn decode(mut data: &[u8], n: usize) -> R<Batch<'_>> {
-    let count = length(&mut data)?;
+fn dictionary<'a>(data: &mut &'a [u8]) -> R<Vec<&'a str>> {
+    let count = length(data)?;
     if !(1..=256).contains(&count) {
         return Err((4, 0));
     }
     let mut keys = Vec::with_capacity(count);
     let mut unique = BTreeSet::new();
     for i in 0..count {
-        let code = length(&mut data)?;
+        let code = length(data)?;
         let legacy = code & 0x8000 != 0;
         let len = code & 0x7fff;
         if !(1..=500).contains(&len) {
             return Err((26, i));
         }
-        let bytes = take(&mut data, len)?;
+        let bytes = take(data, len)?;
         if bytes.is_ascii() == legacy {
             return Err((26, i));
         }
@@ -51,6 +54,11 @@ fn decode(mut data: &[u8], n: usize) -> R<Batch<'_>> {
         }
         keys.push(name);
     }
+    Ok(keys)
+}
+fn decode(mut data: &[u8], n: usize) -> R<Batch<'_>> {
+    let keys = dictionary(&mut data)?;
+    let count = keys.len();
     let mut used = [false; 256];
     let mut calls = Vec::with_capacity(n);
     let mut remaining = 8192usize;
@@ -185,7 +193,7 @@ impl Account<'_> {
         Ok(json!({"content":[],"structuredContent":data}))
     }
 
-    fn read(&mut self, batch: Batch<'_>) -> R<Vec<u8>> {
+    fn read(&mut self, batch: Batch<'_>, series: Option<cost::Series>) -> R<Vec<u8>> {
         let mut need = [false; 256];
         for call in &batch.calls {
             if call.op != 5 {
@@ -213,12 +221,15 @@ impl Account<'_> {
             };
             claims.push(row);
         }
+        if let Some(series) = series {
+            return series.project(self.result(&batch, &batch.calls[0], &claims, 0)?);
+        }
         let mut reply = Vec::new();
         for (i, call) in batch.calls.iter().enumerate() {
             respond(
                 &mut reply,
                 call.id,
-                self.result(&batch, call, &claims, i)?,
+                &self.result(&batch, call, &claims, i)?,
                 i,
             )?;
         }
@@ -227,7 +238,22 @@ impl Account<'_> {
 }
 
 pub(super) fn run(frame: Frame<'_>, actor: &str) -> R<Vec<u8>> {
-    let batch = decode(frame.data, frame.n)?;
+    let indices;
+    let (batch, series) = if frame.version == 16 {
+        indices = std::array::from_fn::<u8, 256, _>(|i| i as u8);
+        let mut data = frame.data;
+        let keys = dictionary(&mut data)?;
+        let series = cost::Series::decode(data, frame.n)?;
+        let calls = vec![Call {
+            id: series.first,
+            op: 4,
+            cost: series.start,
+            ids: &indices[..keys.len()],
+        }];
+        (Batch { keys, calls }, Some(series))
+    } else {
+        (decode(frame.data, frame.n)?, None)
+    };
     let mut spec: Value = serde_json::from_slice(SPEC).map_err(|_| (27, 0))?;
     for (doc, field, src) in [
         (SPEC, "scope", BOUND),
@@ -252,7 +278,7 @@ pub(super) fn run(frame: Frame<'_>, actor: &str) -> R<Vec<u8>> {
             duplicate,
             kernel: plan.kernel()?,
         }
-        .read(batch)
+        .read(batch, series)
     })
 }
 

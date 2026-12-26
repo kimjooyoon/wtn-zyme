@@ -55,6 +55,7 @@ fn envelope(bytes: &[u8]) -> R<Frame<'_>> {
         13 => SPEC,
         14 => inspect::SPEC,
         15 => earn::SPEC,
+        16 => earn::cost::SPEC,
         _ => return Err((27, 0)),
     };
     if head[..4] != ((data.len() + 8) as u32).to_le_bytes()
@@ -304,7 +305,7 @@ impl Reader<'_> {
 
 fn run(input: &[u8], caller: String, bound: bool) -> R<Vec<u8>> {
     let frame = envelope(input)?;
-    if frame.version == 15 {
+    if matches!(frame.version, 15 | 16) {
         if !bound {
             return Err((18, 0));
         }
@@ -354,14 +355,24 @@ fn run(input: &[u8], caller: String, bound: bool) -> R<Vec<u8>> {
             } else {
                 delivery.as_mut().ok_or((26, i))?.row(op, id, i)?
             };
-            respond(&mut reply, call, result, i)?;
+            respond(&mut reply, call, &result, i)?;
         }
         Ok(reply)
     })
 }
 
-fn respond(reply: &mut Vec<u8>, call: u64, result: Value, i: usize) -> R<()> {
-    let data = json!({"id":call,"jsonrpc":"2.0","result":result});
+fn respond(reply: &mut Vec<u8>, call: u64, result: &Value, i: usize) -> R<()> {
+    #[derive(serde::Serialize)]
+    struct Response<'a> {
+        id: u64,
+        jsonrpc: &'static str,
+        result: &'a Value,
+    }
+    let data = Response {
+        id: call,
+        jsonrpc: "2.0",
+        result,
+    };
     serde_json::to_writer(&mut *reply, &data).map_err(|_| (27, i))?;
     reply.push(b'\n');
     if reply.len() > 1 << 18 {
@@ -403,6 +414,7 @@ mod tests {
             (SPEC, CODE, 10, 4),
             (inspect::SPEC, inspect::CODE, 7, 7),
             (earn::SPEC, earn::CODE, 10, 8),
+            (earn::cost::SPEC, earn::cost::CODE, 5, 4),
         ] {
             let spec: Value = serde_json::from_slice(data).unwrap();
             let packet = agent.request(&json!([19, spec["dag"]])).unwrap();
