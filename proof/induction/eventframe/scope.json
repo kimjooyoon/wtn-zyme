@@ -2,7 +2,7 @@
  "v":1,
  "entry":["sh","proof/induction/eventframe/check.sh"],
  "args":["level?","evidence_id?"],
- "levels":["rust"],
+ "levels":["rust","rust_lean_stress"],
  "requires":["cargo","rustc","jq","aarch64","neon","little-endian"],
  "production":["bridge/src/packet.rs","bridge/src/packet/direct.rs","bridge/src/scope.rs","src/kernel.rs","src/book.rs","src/graph.rs"],
  "programs":[
@@ -56,7 +56,7 @@
   "nodes_times_count":4194304,
   "lanes":64
  },
- "excluded":["external_host_io","signed_revision","whole_rust_refinement","external_ledger","extended_claim_8","native_append","publication_retries","asynchronous_scope_changes"],
+ "excluded":["external_host_io","signed_revision","whole_rust_refinement","external_ledger","extended_claim_8","native_append","publication_retries","asynchronous_scope_changes","serde_parser_universal_equivalence","persistence","wtn_lines","signed_ledger"],
  "observed":{
   "programs":5,
   "cases":20,
@@ -82,5 +82,26 @@
   "clients":[1,3],
   "authority":"host_scope_only",
   "retained":"in_memory"
+ },
+ "kernel":{
+  "EventShape":["admission","order","registers","numeric","shape","output_tags","fits","event_of_tags","typed"],
+  "EventMatrix":["matrix","exact_width","rectangular","refill_eq","direct","empty_inputs","broadcast","zero_eq","batch_eq","kept","guarded","translated","equivalence","packed_equivalence"],
+  "EventRows":["all_typed","ordered","ready","scalar_fault","batch_fault","fault"],
+  "EventStream":["admissible_event","accepted","first_denied","queries","atomic","observation","compiled_frame","current","publication"],
+  "EventCursor":["shifted","together","block_eq","prefix_gate","aligned","restored","stream_eq"],
+  "EventCases":["compared","admitted","replayed","projected_commit"]
+ },
+ "extended":{
+  "requires":["leanprover/lean4:v4.34.1"],
+  "warningAsError":true,
+  "axioms":["propext","Classical.choice","Quot.sound"],
+  "imports":["proof/induction/affine/Fused.lean","proof/ledger/Streaming.lean"],
+  "first_error":["outer_count","width","budget","root_type","arity","node_or_row","scope"],
+  "theorems":["stream_eq","projected_commit"],
+  "probes":"exact_u64_no_rounding",
+  "expected":{"theorems":106,"live":57,"cases":20,"replays":4},
+  "checked":["packet","all_compiled_events","status_code_and_index","authorized_or_idle","full_successful_writes","receipts","pre_and_post_queries"],
+  "rust_only":["audit_vector","serde_dispatch","large_boundary_frames"],
+  "priority_cases":{"nodes":65,"row_budget":[64527,64528],"first_fault":63,"row_limit":[65536,65537]}
  }
 }

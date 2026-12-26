@@ -1,3 +1,5 @@
+#[cfg(extended)]
+mod live;
 mod packet;
 mod scope;
 
@@ -18,6 +20,8 @@ const REV: Revision = [37; 32];
 const LANES: usize = 64;
 
 struct Product {
+    #[cfg(extended)]
+    job: Rows,
     code: Vec<u8>,
     plan: Plan,
 }
@@ -62,7 +66,12 @@ impl Product {
             agent.request(&json!([12, code])).unwrap(),
             json!([12, plan.artifact()])
         );
-        Self { code, plan }
+        Self {
+            #[cfg(extended)]
+            job: from_value(job[3].clone()).unwrap(),
+            code,
+            plan,
+        }
     }
     fn serial(&self, rows: &Rows) -> R<Vec<Event>> {
         if !(1..=MAX_EVENTS).contains(&rows.len()) {
@@ -103,7 +112,16 @@ fn parse(frame: &Value, mode: u8, expected: Option<Revision>) -> (R<Vec<Event>>,
     let actual = direct
         .unwrap_or_else(|| Request::parse(serde_json::from_slice(&bytes).unwrap()))
         .map(extract);
-    assert_eq!(actual, baseline);
+    assert!(
+        actual == baseline,
+        "{:?}",
+        (
+            mode,
+            bytes.len(),
+            actual.as_ref().err(),
+            baseline.as_ref().err()
+        )
+    );
     (actual, fast)
 }
 
@@ -172,6 +190,8 @@ impl Ledger {
 }
 
 struct Suite {
+    #[cfg(extended)]
+    proof: live::Proof,
     config: Value,
     agent: Agent,
     products: Vec<Product>,
@@ -190,11 +210,11 @@ impl Suite {
     fn new() -> Self {
         let config: Value = serde_json::from_str(include_str!("scope.json")).unwrap();
         let mut agent = Agent::open(None).unwrap();
-        let products = list(&config["programs"])
+        let products: Vec<Product> = list(&config["programs"])
             .iter()
             .map(|v| Product::new(&mut agent, v))
             .collect();
-        let seed = from_value(config["seed"].clone()).unwrap();
+        let seed: Vec<Event> = from_value(config["seed"].clone()).unwrap();
         let qs: Vec<Event> = from_value(config["probes"].clone()).unwrap();
         let (typed, fast) = parse(&json!([0, qs]), 0, None);
         assert_eq!(typed.unwrap(), qs);
@@ -210,6 +230,8 @@ impl Suite {
             })
             .unwrap();
         Self {
+            #[cfg(extended)]
+            proof: live::Proof::new(&config, &products, &seed, &qs),
             config,
             agent,
             products,
@@ -252,6 +274,8 @@ impl Suite {
         assert_eq!(json!(fault), spec["fault"], "{id}");
         self.rejected += usize::from(fault.is_some());
         let window = scope(&self.config, spec);
+        #[cfg(extended)]
+        self.proof.response(id, p, &xs, &parsed);
         let accepted = authorize(&window, parsed);
         let denied = accepted
             .as_ref()
@@ -285,6 +309,9 @@ impl Suite {
         self.receipts += receipts.len();
         self.committed += writes.len();
         let after = book.read(&self.qs);
+        #[cfg(extended)]
+        self.proof
+            .record(id, spec, &before, &receipts, &writes, &after);
         assert_eq!(book.small.len(), self.seed.len() + events.len());
         if events.is_empty() {
             assert!(fault.is_some() || denied.is_some());
@@ -331,6 +358,12 @@ impl Suite {
         }
         let mut output = json!({"v":1,"scope":"eventframe","rust":{"programs":self.products.len(),"cases":total,"rows":self.rows,"direct":self.quick,"frames":total*2,"faults":self.rejected,"denied":self.denied,"writes":self.committed,"invalid":self.refused,"receipts":self.receipts,"snapshots":total*2}});
         assert_eq!(output["rust"], self.config["observed"]);
+        #[cfg(extended)]
+        {
+            output["stress"] = live::stress(&mut self.agent, &self.products[1], &self.config);
+            output["kernel"] = self.proof.finish(&self.config);
+            assert_eq!(output["kernel"], self.config["extended"]["expected"]);
+        }
         if let Some(data) = evidence {
             output["evidence"] = data;
         }
