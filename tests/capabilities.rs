@@ -841,6 +841,50 @@ fn trial_entry_and_schema_replay_fit_separate_default_queries() {
 }
 
 #[test]
+fn current_trial_limits_require_the_live_tag_and_final_wire_length() {
+    let mut agent = fresh();
+    let frames = all(&mut agent, json!(["show", "trial_frames"]));
+    let live = all(&mut agent, json!(["show", frames[1]["live"]]));
+    assert_eq!(live[0][1], "trial_live");
+    assert_eq!(
+        live[1]["from"],
+        json!(["tools/list", "zyme_trial", "_meta", Agent::TRIAL_FRAME_KEY])
+    );
+    let tag = json!(Agent::trial_frames());
+    assert_eq!(tag, json!([1, frames[1]["lf_B"][0], frames[1]["lf_B"][1]]));
+    let check = |value: Value, bytes: u64, status: &str| {
+        let mut recipe = live[1]["task"].clone();
+        recipe[2] = json!([value, bytes]);
+        let reply = fresh().request(&json!([63, recipe])).unwrap();
+        assert_eq!(
+            reply[1]["data"],
+            json!([{"status":status,"hold":status!="fits","dispatch":false,"retry":false}])
+        );
+    };
+    for (n, verdict) in [
+        (0, "unknown"),
+        (4096, "fits"),
+        (8192, "fits"),
+        (8193, "reject"),
+        (65536, "reject"),
+        (65537, "close"),
+    ] {
+        check(tag.clone(), n, verdict);
+    }
+    for value in [
+        Value::Null,
+        json!([]),
+        json!({"version":"0.5.0"}),
+        json!([2, 8192, 65536]),
+        json!([1, 4096, 65536]),
+        json!([1, 8192, 65536, 0]),
+        json!([1, 8192.0, 65536]),
+    ] {
+        check(value, 4096, "unknown");
+    }
+}
+
+#[test]
 fn install_search_resolves_one_pinned_example_without_approving_a_build() {
     let mut agent = fresh();
     let spec: Value =

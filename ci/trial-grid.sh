@@ -53,9 +53,14 @@ for version in 2025-03-26 2025-06-18 2025-11-25; do
           elif $p.type=="integer" then ($v|type)=="number" and ($v|floor)==$v and $p.minimum<=$v and $v<=$p.maximum
           else ($p.enum|index($v))!=null end);
       INDEX(.[];.id) as $r | .[1].result.tools[0].inputSchema as $s |
+      .[1].result.tools[0]._meta as $meta |
+      (.[1]|tojson|utf8bytelength) as $size |
+      (.[1]|del(.result.tools[0]._meta)|tojson|utf8bytelength) as $base |
       [$req[]|select(.method=="tools/call")] as $calls |
       ($calls|group_by(.id|split("/")[0])|map({key:(.[0].id|split("/")[0]),value:length})|from_entries) as $n |
       select(.[0].result.protocolVersion==$version and (.[1].result.tools|map(.name))==["zyme_trial"] and
+        $meta=={"io.github.kimjooyoon/trialFrames":[1,8192,65536]} and $size-$base==60 and
+        ([$req[]|select(.method=="tools/list")]|length)==1 and
         (map(.id)==[$req[]|select(has("id"))|.id]) and ($r|length)==length and
         $s.type=="object" and $s.additionalProperties==false and $s.required==["op"] and
         $s.default=={op:"trial"} and ($s.default|permits($s)) and $r["ok/trial"].result.isError==false and
@@ -75,6 +80,7 @@ for version in 2025-03-26 2025-06-18 2025-11-25; do
         ($r.live|value|.data[0][0])=="feedback" and
         ($r.end|value|.data)==($r.last|value|.data) and ($r.end|value|.data[0][2:4])==[27,3]) |
       {protocol:$version,accepted:$n.ok,rejected:$n.bad,negative:$n.neg,lexical:$n.lex,session:$n.stale,
-       verdict_only:($r.end|value|.data[0][3]),schema_B:($s|tojson|utf8bytelength),list_B:(.[1]|tojson|utf8bytelength)}' out >>checks
+       verdict_only:($r.end|value|.data[0][3]),schema_B:($s|tojson|utf8bytelength),list_B:$size,
+       live:{extra_B:($size-$base),extra_calls:0,tag:($meta|.[])}}' out >>checks
 done
 jq -ces 'select(length==3 and (map(del(.protocol))|unique|length)==1) | {v:1,protocols:map(.protocol),each:(.[0]|del(.protocol))}' checks

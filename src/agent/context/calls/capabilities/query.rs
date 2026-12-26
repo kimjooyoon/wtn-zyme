@@ -194,9 +194,12 @@ impl Graph {
             Rule if n.key=="trial_arguments"=>json!({"target":529,"dispatch":false,
                 "arguments":["sh","ci/trial-grid.sh","binary"],"integer":"unsigned_decimal_digits","evidence":"58.json",
                 "record":["sh","ci/record.sh","run_id","trial"]}),
-            Rule if n.key=="trial_frames"=>json!({"target":529,"lf_B":crate::Agent::TRIAL_FRAME_BYTES,
+            Rule if n.key=="trial_frames"=>json!({"target":529,"live":589,"lf_B":crate::Agent::TRIAL_FRAME_BYTES,
                 "modes":["execute","reject_id","close"],"error":-32600,"notify":false,"retry":false,
                 "dispatch":false,"evidence":"58.json#/frames","record":["sh","ci/record.sh","run_id","trial"]}),
+            Rule if n.key=="trial_live"=>json!({"from":["tools/list","zyme_trial","_meta",Agent::TRIAL_FRAME_KEY],
+                "task":["run","trial_live",["value|null","wire_B_inc_lf"]],"scope":"same_session",
+                "unknown":"hold","dispatch":false,"retry":false}),
             Rule if n.key=="approved_pair"=>json!({"wire":[62,9,"metric","observed?"],"example":[63,["run","approved",[520]]],"head":["version","metric","route","chosen","targets","peak_resolved","fragile"],"dispatch":false,"scope":"temporary"}),
             Rule if n.key=="recover_reward"=>json!({
                 "task":["run","recover_reward",["same_market","transfer.match|[]","claim|claims.latest"]],

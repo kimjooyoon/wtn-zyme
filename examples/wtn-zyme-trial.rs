@@ -107,6 +107,7 @@ impl Surface {
         schema["properties"] = properties;
         json!({"name":"zyme_trial","description":"Local replay. trial -> choice -> next(ref) -> feedback(ref,verdict,capability) -> next(ref). 0 ends without selection. No upload.",
         "annotations":{"readOnlyHint":true,"openWorldHint":false,"destructiveHint":false},
+        "_meta":{(Agent::TRIAL_FRAME_KEY):Agent::trial_frames()},
         "inputSchema":schema})
     }
     fn command(&self, v: &Value) -> Option<Value> {

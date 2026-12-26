@@ -808,6 +808,30 @@
           }
         ]
       ]
+    ],
+    [
+      "trial_live",
+      ["tool_frame_tag|null","wire_B_inc_lf"],
+      [
+        1,
+        2,
+        [
+          [
+            "trial_live",
+            {
+              "1":[0]
+            },
+            {
+              "1":[1]
+            }
+          ]
+        ],
+        [
+          {
+            "0":[0]
+          }
+        ]
+      ]
     ]
   ],
   "install":{

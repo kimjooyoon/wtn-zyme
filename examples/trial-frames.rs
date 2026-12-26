@@ -111,6 +111,10 @@ impl Case {
         } else {
             if !self.reject(2) {
                 assert_eq!(rows[1]["result"]["tools"][0]["name"], "zyme_trial");
+                assert_eq!(
+                    rows[1]["result"]["tools"][0]["_meta"],
+                    json!({"io.github.kimjooyoon/trialFrames":[1,8192,65536]})
+                );
             }
             let value = |i: usize| {
                 assert_eq!(rows[i]["result"]["isError"], false);

@@ -90,6 +90,11 @@ pub struct Agent {
 }
 impl Agent {
     pub const TRIAL_FRAME_BYTES: [usize; 2] = [8192, 65536];
+    pub const TRIAL_FRAME_KEY: &'static str = "io.github.kimjooyoon/trialFrames";
+    pub const fn trial_frames() -> [usize; 3] {
+        let [limit, ceiling] = Self::TRIAL_FRAME_BYTES;
+        [1, limit, ceiling]
+    }
 
     pub fn open(dir: Option<&Path>) -> R<Self> {
         let mut bank = Bank::standard()?;

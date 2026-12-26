@@ -262,6 +262,20 @@ pub(super) fn run(frame: Value) -> R<Value> {
             }
         }
         [op, x] if op == "digest" => Ok(json!(hash(x))),
+        [op, observed, bytes] if op == "trial_live" => {
+            let n = number(bytes)?;
+            let [limit, ceiling] = Agent::TRIAL_FRAME_BYTES;
+            let status = if n == 0 || observed != &json!(Agent::trial_frames()) {
+                "unknown"
+            } else if n <= limit {
+                "fits"
+            } else if n <= ceiling {
+                "reject"
+            } else {
+                "close"
+            };
+            Ok(json!({"status":status,"hold":status!="fits","dispatch":false,"retry":false}))
+        }
         [op, candidate] if op == "install" => {
             let trusted = super::install()?;
             if candidate != trusted {

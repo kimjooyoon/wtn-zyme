@@ -93,6 +93,9 @@ if [ "${2-}" = trial ]; then
           $grid[0].v==1 and $grid[0].protocols==["2025-03-26","2025-06-18","2025-11-25"] and
           $g.accepted==4+$v*$c and $g.accepted+$g.rejected==5*2*($v+1)*($c+1) and
           [$g.negative,$g.lexical,$g.session,$g.verdict_only]==[17,4,1,$v] and
+          (if ($catalog[0].catalog|any(.[];.[0]=="trial_live")) then
+              $g.live=={extra_B:60,extra_calls:0,tag:([1]+$grid[0].frames.lf_B)}
+           else ($g|has("live")|not) end) and
           $g.schema_B>0 and $g.list_B>$g.schema_B) |
         {v:1,source:$run[0][:3],artifact:$art[0],phase:$test[0],read_set:$reads[0].digest,record:$grid[0]}'
     exit
