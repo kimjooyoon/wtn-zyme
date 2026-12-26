@@ -4,46 +4,104 @@ use wtn_zyme::Agent;
 
 const LIMIT: usize = 4096;
 const VERSIONS: [&str; 3] = ["2025-11-25", "2025-06-18", "2025-03-26"];
-fn description() -> Value {
-    json!({"name":"zyme_trial","description":"Local replay. trial -> choice -> next(ref) -> feedback(ref,verdict,capability) -> next(ref). 0 ends without selection. No upload.",
-    "annotations":{"readOnlyHint":true,"openWorldHint":false,"destructiveHint":false},
-    "inputSchema":{"type":"object","required":["op"],"additionalProperties":false,"properties":{
-        "op":{"enum":["trial","choice","next","feedback","tally"]},
-        "ref":{"type":"integer","minimum":1,"maximum":u32::MAX},
-        "verdict":{"enum":["blocked","partial","useful"]},
-        "capability":{"enum":[0,43,55,56,516,517,519,525,527]}
-    }}})
+struct Surface {
+    ids: Vec<Value>,
+    names: Vec<Value>,
+    metrics: Vec<Value>,
+    verdicts: Vec<Value>,
 }
-fn command(v: &Value) -> Option<Value> {
-    let entries = v.as_object()?.len();
-    let id = || {
-        v["ref"]
-            .as_u64()
-            .filter(|n| *n > 0 && *n <= u32::MAX as u64)
-    };
-    Some(match (v["op"].as_str()?, entries) {
-        ("trial", 1) => json!(["trial"]),
-        ("choice", 1) => json!(["run", "choice", [25, 1]]),
-        ("tally", 1) => json!(["tally"]),
-        ("next", 2) => json!(["next", id()?]),
-        ("feedback", 4) => {
-            let verdict = v["verdict"].as_str()?;
-            let cap = v["capability"].as_u64()?;
-            if !matches!(verdict, "blocked" | "partial" | "useful")
-                || !matches!(cap, 0 | 43 | 55 | 56 | 516 | 517 | 519 | 525 | 527)
-            {
-                return None;
-            }
-            json!(["feedback", id()?, verdict, cap])
+impl Surface {
+    fn load() -> Option<Self> {
+        let cfg: Value =
+            serde_json::from_str(include_str!("../src/agent/context/tasks/catalog.json")).ok()?;
+        let probe: Value =
+            serde_json::from_str(include_str!("../proof/induction/choice/probe.json")).ok()?;
+        let mut graph = Agent::open(None).ok()?;
+        let mut names = |ids: &Value| -> Option<Vec<Value>> {
+            ids.as_array()?.iter().map(|id| {
+                let row = graph.tool(&json!({"call":"find","args":["show",id],"take":1,"tokens":320,"remaining":2048}));
+                let node = &row["data"][0];
+                if node[0] != *id || id.as_u64()? == 0 {return None}
+                Some(json!([id,node[1].as_str()?]))
+            }).collect()
+        };
+        let mut ids = vec![json!(0)];
+        ids.extend_from_slice(cfg["capabilities"].as_array()?);
+        Some(Self {
+            ids,
+            names: names(&cfg["capabilities"])?,
+            metrics: names(&probe["metrics"])?,
+            verdicts: cfg["verdicts"].as_array()?.clone(),
+        })
+    }
+    fn project(&self, args: &Value, mut reply: Value) -> Option<Value> {
+        if reply.get("fault").is_some() {
+            return Some(reply);
         }
-        _ => return None,
-    })
+        let rows = reply.get_mut("data")?.as_array_mut()?;
+        match args["op"].as_str()? {
+            "trial" => {
+                rows.retain(|r| matches!(r[0].as_str(), Some("scope" | "lookup" | "claim")));
+                rows.push(json!(["entry",{"op":"choice"}, {"op":"next","ref":"choice.ref"}]));
+                rows.push(json!(["routes", self.metrics, 0, "hold"]));
+            }
+            "next" => {
+                let [row] = rows.as_mut_slice() else {
+                    return None;
+                };
+                if row["call"] == "find" && row["args"][0] == "show" {
+                    let name = self.names.iter().find(|pair| pair[0] == row["args"][1])?;
+                    *row = json!(["done", args["ref"], name]);
+                } else if row[0] == "feedback" && row[3].as_array()?.as_slice() == &self.ids[1..] {
+                    row[3] = json!(self.names);
+                } else if row[0] != "done" {
+                    return None;
+                }
+            }
+            _ => {}
+        }
+        let n = rows.len();
+        Some(json!({"ref":reply["ref"],"n":n,"data":reply["data"]}))
+    }
+    fn description(&self) -> Value {
+        json!({"name":"zyme_trial","description":"Local replay. trial -> choice -> next(ref) -> feedback(ref,verdict,capability) -> next(ref). 0 ends without selection. No upload.",
+        "annotations":{"readOnlyHint":true,"openWorldHint":false,"destructiveHint":false},
+        "inputSchema":{"type":"object","required":["op"],"additionalProperties":false,"properties":{
+            "op":{"enum":["trial","choice","next","feedback","tally"]},
+            "ref":{"type":"integer","minimum":1,"maximum":u32::MAX},
+            "verdict":{"enum":self.verdicts},
+            "capability":{"enum":self.ids}
+        }}})
+    }
+    fn command(&self, v: &Value) -> Option<Value> {
+        let entries = v.as_object()?.len();
+        let id = || {
+            v["ref"]
+                .as_u64()
+                .filter(|n| *n > 0 && *n <= u32::MAX as u64)
+        };
+        Some(match (v["op"].as_str()?, entries) {
+            ("trial", 1) => json!(["trial"]),
+            ("choice", 1) => json!(["run", "choice", [25, 1]]),
+            ("tally", 1) => json!(["tally"]),
+            ("next", 2) => json!(["next", id()?]),
+            ("feedback", 4) => {
+                let verdict = v["verdict"].as_str()?;
+                let cap = v["capability"].as_u64()?;
+                if !self.verdicts.contains(&v["verdict"]) || !self.ids.contains(&v["capability"]) {
+                    return None;
+                }
+                json!(["feedback", id()?, verdict, cap])
+            }
+            _ => return None,
+        })
+    }
 }
 
 fn error(id: &Value, code: i32) -> Value {
     json!({"jsonrpc":"2.0","id":id,"error":{"code":code,"message":"rejected"}})
 }
-fn handle(agent: &mut Agent, phase: &mut u8, p: &Value) -> Option<Value> {
+fn handle(agent: &mut Agent, surface: &Surface, phase: &mut u8, p: &Value) -> Option<Value> {
     let id = &p["id"];
     let method = p["method"].as_str();
     if p["jsonrpc"] != "2.0" || method.is_none() {
@@ -70,13 +128,16 @@ fn handle(agent: &mut Agent, phase: &mut u8, p: &Value) -> Option<Value> {
         }
         "ping" => json!({}),
         _ if *phase != 2 => return Some(error(id, -32002)),
-        "tools/list" if params["cursor"].is_null() => json!({"tools":[description()]}),
+        "tools/list" if params["cursor"].is_null() => json!({"tools":[surface.description()]}),
         "tools/call" if params["name"] == "zyme_trial" => {
-            let Some(args) = command(&params["arguments"]) else {
+            let Some(args) = surface.command(&params["arguments"]) else {
                 return Some(error(id, -32602));
             };
             let result =
                 agent.tool(&json!({"call":"task","args":args,"tokens":1024,"remaining":4096}));
+            let Some(result) = surface.project(&params["arguments"], result) else {
+                return Some(error(id, -32603));
+            };
             json!({"content":[{"type":"text","text":result.to_string()}],"isError":result.get("fault").is_some()||result.is_null()})
         }
         _ => return Some(error(id, -32601)),
@@ -85,6 +146,7 @@ fn handle(agent: &mut Agent, phase: &mut u8, p: &Value) -> Option<Value> {
 }
 
 fn main() -> io::Result<()> {
+    let surface = Surface::load().ok_or(io::ErrorKind::InvalidData)?;
     let mut agent = Agent::open(None).map_err(|_| io::ErrorKind::InvalidData)?;
     let mut phase = 0;
     let mut line = Vec::with_capacity(LIMIT);
@@ -104,7 +166,7 @@ fn main() -> io::Result<()> {
             }
             error(&Value::Null, -32600)
         } else if let Ok(packet) = serde_json::from_slice(&line) {
-            let Some(value) = handle(&mut agent, &mut phase, &packet) else {
+            let Some(value) = handle(&mut agent, &surface, &mut phase, &packet) else {
                 continue;
             };
             value
