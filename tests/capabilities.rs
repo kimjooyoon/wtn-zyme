@@ -730,3 +730,40 @@ fn delivery_stream_links_a_host_pin_to_a_checked_prefix() {
         );
     }
 }
+
+#[test]
+fn trial_entry_and_schema_replay_fit_separate_default_queries() {
+    let mut a = fresh();
+    for (term, id, key, want) in [
+        ("local_trial", 529, "entry", json!({"op":"trial"})),
+        (
+            "trial schema",
+            560,
+            "record",
+            json!(["sh", "ci/record.sh", "run_id", "trial"]),
+        ),
+    ] {
+        let hits = a.tool(&json!({"q":term}));
+        assert_eq!(hits["n"], 1, "{hits}");
+        let page = a.tool(&hits["data"][0]);
+        assert!(page["next"].is_null(), "{page}");
+        assert_eq!(page["data"][0][0], id, "{page}");
+        assert_eq!(page["data"][1][key], want);
+        assert_eq!(page["data"][1]["dispatch"], false);
+    }
+    assert_eq!(
+        all(
+            &mut a,
+            json!([
+                "guard",
+                "local_trial",
+                "offers",
+                "trial_arguments",
+                "trial_arguments",
+                "checked_by",
+                "ci/trial-grid.sh"
+            ])
+        ),
+        vec![json!([1, 2])]
+    );
+}
