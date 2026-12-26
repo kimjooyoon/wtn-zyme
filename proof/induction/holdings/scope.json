@@ -2,7 +2,7 @@
  "v":1,
  "entry":["sh","proof/induction/holdings/check.sh"],
  "args":["level?","walk?"],
- "levels":["rust"],
+ "levels":["rust","rust_lean"],
  "source":["proof/induction/matched/fixture.rs","proof/induction/matched/transport.rs","proof/induction/matched/host.rs","proof/induction/matched/scope.json","bridge/program.json","bridge/src/native/matched.rs","../deals/src/ask.rs","src/book/held.rs","src/agent.rs","proof/ledger/Held.lean"],
  "requires":["cargo","rustc","jq","aarch64","neon","little-endian","../lines","../deals"],
  "contract":{
@@ -30,7 +30,7 @@
  "starts":[[0],[64],[0,0],[128],[65535],[63],[1],[0,10],[0,65535],[0,9999],[0,1111],[64,2012],[65535,65535],[0],[64],[0,1044],[0,2],[0,1048],[0,1048],[0,9999],[0,9999],[64,2000],[64,2000]],
  "tails":[[0,51],[0,50],[0,49]],
  "bad":[[2,64,0,1],[6,64,0,0]],
- "excluded":["rust_source_refinement","concurrent_modification","signed_ledgers","io_failure","unprojectable_ledger","unobserved_inputs"],
+ "excluded":["rust_source_refinement","concurrent_modification","signed_ledgers","io_failure","unprojectable_ledger","unobserved_inputs","formal_rank_to_utf8","formal_cache_eviction","formal_json_serialization"],
  "rust":{
   "bridge_reads":6,
   "bytes":135696,
@@ -41,5 +41,14 @@
   "pages":37,
   "rejected_writes":2,
   "walks":26
+ },
+ "kernel":{
+  "toolchain":"leanprover/lean4:v4.34.1",
+  "warnings":"error",
+  "axioms":["propext","Classical.choice","Quot.sound"],
+  "imports":["proof/ledger/Held.lean","proof/induction/eventframe/EventAudit.lean"],
+  "conditions":["fixed_snapshot","id_rank_Book.Held.rank","nonempty_successful_compiled_log_2_to_7","query_and_reward_count_le_65536"],
+  "claim":["complete_catalog_from_state_keys","owner_reward_exact","no_duplicate_claim_ids","retired_projection_invariant","cursor_lower_bound_inclusive","strict_advance_by_50","unique_finite_scan","exact_count_empty_one","no_missing_and_no_extra","same_source_compiled_dag","all_page_balances"],
+  "theorems":{"HoldingsIndex":["item_id","catalog_mem","sorted_index","ordered_catalog","unique_ids","unchanged"],"HoldingsCursor":["ordered_tail","lower","nested","first_unseen"],"HoldingsTrace":["done","more","exists_scan","deterministic","complete","exact_count","exact_result"],"HoldingsRead":["aligned_reads","verified","snapshot","compiled"]}
  }
 }
