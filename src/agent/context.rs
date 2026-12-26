@@ -12,7 +12,7 @@ const MAX: u64 = 4096;
 const WINDOW: u64 = 1 << 24;
 
 struct Program {
-    plan: Plan,
+    plan: std::sync::Arc<Plan>,
     examples: Vec<Value>,
 }
 

@@ -54,6 +54,7 @@ const EVENTS: [&str; 8] = [
 ];
 
 use super::Retained;
+use crate::daemon::Kind;
 
 type Output = R<(Vec<Value>, Retained)>;
 fn rows(v: Vec<Value>) -> Output {
@@ -221,7 +222,7 @@ fn operators() -> Vec<Value> {
         .collect()
 }
 
-fn compile(bank: &Bank, nodes: &[Value]) -> R<Program> {
+fn compile(bank: &Bank, nodes: &[Value]) -> R<crate::Plan> {
     if !(1..=128).contains(&nodes.len()) {
         return Err((4, nodes.len()));
     }
@@ -242,13 +243,11 @@ fn compile(bank: &Bank, nodes: &[Value]) -> R<Program> {
     }
     body.push(json!([if ty == 4 { 54 } else { 48 }, nodes.len() - 1]));
     let p = bank.product(&json!([1, 0, [], body]))?;
-    Ok(Program {
-        plan: p.plan,
-        examples: vec![],
-    })
+    Ok(p.plan)
 }
 
-fn learn(bank: &Bank, examples: Vec<Value>) -> R<Program> {
+fn learn(agent: &Agent, examples: Vec<Value>) -> R<Program> {
+    let bank = &agent.bank;
     let inferred = crate::synthesis::infer(
         bank,
         &json!(examples),
@@ -264,7 +263,11 @@ fn learn(bank: &Bank, examples: Vec<Value>) -> R<Program> {
     let call: Vec<usize> = [12, 0].into_iter().chain(0..n).collect();
     body.push(json!(call));
     body.push(json!([if def[2] == 4 { 54 } else { 48 }, n]));
-    let plan = local.product(&json!([1, 0, [key], body]))?.plan;
+    let p = local.product(&json!([1, 0, [key], body]))?;
+    let plan = agent
+        .session
+        .daemon
+        .build(Kind::Inferred, &p.src, || Ok(p.plan))?;
     Ok(Program { plan, examples })
 }
 
@@ -536,9 +539,22 @@ impl Context {
             "ledger" => ledger(args),
             "operators" => rows(operators()),
             "events" => rows(EVENTS.iter().map(|s| json!(s)).collect()),
-            "restore" => built(Program::chunks(args)?, id),
-            "compile" => built(compile(&agent.bank, args)?, id),
-            "learn" => built(learn(&agent.bank, args.to_vec())?, id),
+            "restore" => built(Program::chunks(&agent.session.daemon, args)?, id),
+            "compile" => {
+                let key = serde_json::to_vec(args).unwrap();
+                let plan = agent
+                    .session
+                    .daemon
+                    .build(Kind::Graph, &key, || compile(&agent.bank, args))?;
+                built(
+                    Program {
+                        plan,
+                        examples: vec![],
+                    },
+                    id,
+                )
+            }
+            "learn" => built(learn(agent, args.to_vec())?, id),
             _ => {
                 if !FLOW.contains(&name) {
                     return Err((28, 0));
@@ -546,11 +562,14 @@ impl Context {
                 let recipe = match &self.record(&q["ref"])?.retained {
                     Retained::Program(program) => program.as_ref(),
                     Retained::Feedback(examples) if name == "improve" && args.is_empty() => {
-                        return built(learn(&agent.bank, examples.clone())?, id);
+                        return built(learn(agent, examples.clone())?, id);
                     }
                     _ => return Err((36, 0)),
                 };
                 let p = &recipe.plan;
+                if name != "run" {
+                    agent.session.daemon.touch(p);
+                }
                 match name {
                     "compare" => {
                         let [id] = args else {
@@ -577,7 +596,7 @@ impl Context {
                         }
                         let mut examples = recipe.examples.clone();
                         examples.extend_from_slice(args);
-                        built(learn(&agent.bank, examples)?, id)
+                        built(learn(agent, examples)?, id)
                     }
                     "image" => Ok((
                         recipe
@@ -590,7 +609,7 @@ impl Context {
                     "focus" => focus(recipe, args),
                     "graph" => rows(array(&p.graph()[2], 0)?.to_vec()),
                     "run" => {
-                        let mut kernel = p.kernel()?;
+                        let mut kernel = agent.session.daemon.kernel(p)?;
                         let mut result = Vec::with_capacity(args.len());
                         for (i, x) in args.iter().enumerate() {
                             let input = numbers(x, p.arity()).map_err(|(e, _)| (e, i))?;

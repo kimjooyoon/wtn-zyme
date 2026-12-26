@@ -42,6 +42,7 @@ fn symbol(s: &str) -> bool {
             .chars()
             .any(|c| c.is_control() || c.is_whitespace() || "#\"'\\ ".contains(c))
 }
+#[derive(Clone)]
 pub struct Plan {
     checked: Vec<OnceLock<usize>>,
     reads: Vec<String>,
@@ -597,6 +598,7 @@ pub fn frontier(src: &[u8]) -> R<Value> {
     ]))
 }
 
+mod daemon;
 mod session;
 pub use session::Session;
 

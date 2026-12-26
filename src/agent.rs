@@ -61,8 +61,7 @@ mod context;
 
 pub struct Agent {
     context: Option<Box<context::Context>>,
-    proofs: crate::extension::Cache,
-    session: Session,
+    pub(crate) session: Session,
     bank: Bank,
     store: Option<Store>,
     certified: bool,
@@ -87,10 +86,12 @@ impl Agent {
             bank,
             store,
             context: None,
-            proofs: Default::default(),
             certified: false,
             session: Session::default(),
         })
+    }
+    pub fn build_stats(&self) -> [u64; 10] {
+        self.session.daemon.stats()
     }
     pub fn certified() -> R<Self> {
         let mut a = Self::open(None)?;
@@ -105,7 +106,7 @@ impl Agent {
             return Err((31, 0));
         }
         let entries = crate::library::array(chain, 3)?;
-        let next = crate::extension::restore(entries, &mut self.proofs)?;
+        let next = crate::extension::restore(entries, &mut self.session.daemon)?;
         let f = crate::flow::Flow::registered(&next, key, package)?;
         let mut merged = self.bank.clone();
         merged.restore(&next.snapshot())?;
@@ -130,12 +131,12 @@ impl Agent {
         match a.as_slice() {
             [op, ..] if self.certified && (op == 16 || op == 21) => Err((26, 0)),
             [op, job, def] if op == 47 && self.certified => {
-                crate::extension::extend(&mut self.bank, &mut self.proofs, job, def)
+                crate::extension::extend(&mut self.bank, &mut self.session.daemon, job, def)
             }
             [op, job, seed, ns, ops, limit] if op == 48 && self.certified => {
                 crate::extension::evolve(
                     &mut self.bank,
-                    &mut self.proofs,
+                    &mut self.session.daemon,
                     job,
                     seed,
                     ns,

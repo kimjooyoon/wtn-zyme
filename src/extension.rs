@@ -131,8 +131,7 @@ fn canonical(instance: &str) -> String {
     )
 }
 
-#[derive(Default)]
-pub(super) struct Cache(std::collections::VecDeque<Box<str>>);
+use crate::daemon::Daemon as Cache;
 
 struct Batch<'a> {
     cache: &'a mut Cache,
@@ -146,11 +145,7 @@ impl<'a> Batch<'a> {
         }
     }
     fn has(&self, instance: &str) -> bool {
-        self.cache
-            .0
-            .iter()
-            .chain(&self.pending)
-            .any(|s| &**s == instance)
+        self.pending.iter().any(|s| &**s == instance) || self.cache.certified(instance)
     }
     fn certify(self) -> R<()> {
         if self.pending.is_empty() {
@@ -179,12 +174,7 @@ impl<'a> Batch<'a> {
             return Err((34, 3));
         }
         for instance in self.pending {
-            if instance.len() <= 16384 {
-                if self.cache.0.len() == 8 {
-                    self.cache.0.pop_front();
-                }
-                self.cache.0.push_back(instance);
-            }
+            self.cache.record(instance);
         }
         Ok(())
     }

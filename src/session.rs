@@ -1,12 +1,18 @@
-use crate::{Plan, R, compile, frontier};
+use crate::{
+    Plan, R, compile,
+    daemon::{Daemon, Kind},
+    frontier,
+};
 use serde_json::{Value, json};
+use std::sync::Arc;
 
 #[derive(Default)]
 pub struct Session {
     epoch: u64,
     registers: Option<Vec<u64>>,
     users: Option<Vec<Vec<usize>>>,
-    plan: Option<Plan>,
+    plan: Option<Arc<Plan>>,
+    pub(crate) daemon: Daemon,
     children: Vec<Option<Vec<u8>>>,
 }
 
@@ -22,7 +28,7 @@ pub(super) fn bytes(v: &Value) -> R<Vec<u8>> {
 }
 impl Session {
     pub(super) fn load(&mut self, src: &[u8]) -> R<Value> {
-        let plan = compile(src)?;
+        let plan = self.daemon.build(Kind::Source, src, || compile(src))?;
         self.epoch = self.epoch.checked_add(1).ok_or((4, 0))?;
         self.children.clear();
         self.registers = None;
@@ -64,7 +70,7 @@ impl Session {
                     return Err((14, 0));
                 }
                 let p = self.plan.as_ref().ok_or((14, 0))?;
-                let mut k = p.kernel()?;
+                let mut k = self.daemon.kernel(p)?;
                 let rows = rows.as_array().ok_or((25, 0))?;
                 if rows.len().saturating_mul(p.graph.code.len() + k.width()) > 1 << 20
                     || rows.len() > 65536
@@ -129,6 +135,7 @@ impl Session {
                 }
                 let plan = self.plan.as_ref().ok_or((14, 0))?;
                 if op == 1 {
+                    self.daemon.touch(plan);
                     let inputs = match rest.first() {
                         Some(v) => numbers(v, plan.arity())?,
                         None => vec![],
@@ -180,7 +187,7 @@ impl Session {
             return Err((14, 0));
         }
         let plan = self.plan.as_mut().ok_or((14, 0))?;
-        let graph = &mut plan.graph;
+        let graph = &plan.graph;
         let regs = self.registers.as_mut().ok_or((24, 0))?;
         let base = plan.reads.len() + plan.pool.len();
         let start = id
@@ -252,7 +259,7 @@ impl Session {
             }
         }
         self.epoch = self.epoch.checked_add(1).ok_or((4, 0))?;
-        graph.code[start] = Op(1, n, 0);
+        Arc::make_mut(plan).graph.code[start] = Op(1, n, 0);
         for (i, v) in staged {
             regs[i] = v
         }

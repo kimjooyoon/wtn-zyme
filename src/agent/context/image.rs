@@ -1,5 +1,9 @@
 use super::{Agent, Context, Plan, Program, R, Record, Retained, Value, calls, json};
-use crate::{Op, graph::Graph};
+use crate::{
+    Op,
+    daemon::{Daemon, Kind},
+    graph::Graph,
+};
 use sha2::{Digest, Sha256};
 
 const MAX: usize = 2048;
@@ -43,7 +47,15 @@ impl Program {
         Ok(out)
     }
 
-    pub(super) fn restore(data: &[u8]) -> R<Self> {
+    pub(super) fn restore(d: &Daemon, data: &[u8]) -> R<Self> {
+        let plan = d.build(Kind::Image, data, || Self::decode(data))?;
+        Ok(Self {
+            plan,
+            examples: vec![],
+        })
+    }
+
+    fn decode(data: &[u8]) -> R<Plan> {
         let [53, 1, tag @ (0 | 9), a, b, ..] = *data else {
             return Err((27, 0));
         };
@@ -97,18 +109,15 @@ impl Program {
             return Err((23, n));
         }
         let graph = Graph::checked(code, vec![[tag.into(), n - 1, 0]], &[], &[])?;
-        Ok(Self {
-            plan: Plan {
-                checked: vec![],
-                reads: vec![],
-                pool: vec![],
-                graph,
-            },
-            examples: vec![],
+        Ok(Plan {
+            checked: vec![],
+            reads: vec![],
+            pool: vec![],
+            graph,
         })
     }
 
-    pub(super) fn chunks(rows: &[Value]) -> R<Self> {
+    pub(super) fn chunks(d: &Daemon, rows: &[Value]) -> R<Self> {
         let mut buf = vec![];
         for (i, v) in rows.iter().enumerate() {
             let s = v.as_str().ok_or((27, i))?;
@@ -117,7 +126,7 @@ impl Program {
             }
             buf.extend(hex::decode(s).map_err(|_| (27, i))?);
         }
-        Self::restore(&buf)
+        Self::restore(d, &buf)
     }
 }
 
@@ -132,11 +141,13 @@ impl Context {
 
 impl Agent {
     pub fn program_image(&self, id: u32) -> R<Vec<u8>> {
-        self.context.as_ref().ok_or((36, 0))?.program(id)?.image()
+        let p = self.context.as_ref().ok_or((36, 0))?.program(id)?;
+        self.session.daemon.touch(&p.plan);
+        p.image()
     }
 
     pub fn load_program(&mut self, bytes: &[u8]) -> R<u32> {
-        let program = Program::restore(bytes)?;
+        let program = Program::restore(&self.session.daemon, bytes)?;
         let ctx = self.context.get_or_insert_with(Default::default);
         let id = ctx.serial.checked_add(1).ok_or((4, 0))?;
         let (rows, retained) = calls::built(program, id)?;
@@ -154,7 +165,7 @@ impl Agent {
         if rows > 65536 || rows * plan.graph.code.len() > 1 << 26 {
             return Err((4, rows));
         }
-        let mut k = plan.kernel()?;
+        let mut k = self.session.daemon.kernel(plan)?;
         let mut xs = vec![0; rows.min(64) * n];
         let mut ys = [0; 64];
         let mut out = Vec::with_capacity(rows * 8);

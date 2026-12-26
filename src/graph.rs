@@ -1,6 +1,7 @@
 use crate::{Op, R, check_policy};
 use serde_json::{Value, json};
 
+#[derive(Clone)]
 pub(super) struct Graph {
     pub(super) code: Vec<Op>,
     pub(super) roots: Vec<[usize; 3]>,

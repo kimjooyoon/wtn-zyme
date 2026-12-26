@@ -25,6 +25,41 @@ pub struct Kernel<'a> {
     blocks: Vec<Block>,
 }
 
+pub(crate) struct Prepared {
+    code: Vec<Inst>,
+    roots: Vec<u16>,
+    linear: Option<(u64, u64)>,
+    params: Vec<(u16, u8)>,
+    initial: Vec<u64>,
+}
+
+impl Plan {
+    pub(crate) fn prepare(&self) -> R<Prepared> {
+        let k = self.kernel()?;
+        Ok(Prepared {
+            code: k.code,
+            roots: k.roots,
+            linear: k.linear,
+            params: k.params,
+            initial: k.regs,
+        })
+    }
+}
+impl Prepared {
+    pub(crate) fn bind<'a>(&self, plan: &'a Plan) -> Kernel<'a> {
+        Kernel {
+            plan,
+            code: self.code.clone(),
+            roots: self.roots.clone(),
+            linear: self.linear,
+            params: self.params.clone(),
+            regs: self.initial.clone(),
+            values: vec![0; plan.graph.roots.len()],
+            blocks: vec![],
+        }
+    }
+}
+
 fn affine(p: &Plan) -> Option<(u64, u64)> {
     if p.arity() != 1
         || p.graph.code.len() < 2
