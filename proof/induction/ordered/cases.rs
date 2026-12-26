@@ -3,6 +3,16 @@ use serde_json::{Value, json, to_vec};
 pub const REV: &str = "0123456789abcdef0123456789abcdef01234567";
 pub const ALT: &str = "0123456789abcdef0123456789abcdef01234568";
 
+pub fn metadata() -> Value {
+    json!([
+        ALT,
+        "c".repeat(64),
+        [1, "cpu", "host", "system", "rust", 1, 1],
+        "run",
+        "job"
+    ])
+}
+
 pub fn silent(k: usize) -> Value {
     let (phase, start, end) = [(0, 0, 1), (2, 0, 2), (3, 2, 3)][k];
     json!([

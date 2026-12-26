@@ -47,7 +47,7 @@ build() {
         lean "$toolchain" -DwarningAsError=true -R "$dir" -o "$out/$unit.olean" "$dir/$unit.lean" >&2
     done
 }
-set -- Ordered Replay Capacity
+set -- Ordered Replay Capacity Links
 for unit in "$@"; do
     awk '/^theorem / {print $2}' "$here/$unit.lean" > "$out/names"
     jq -er --arg unit "$unit" '.kernel.static[$unit][]' "$spec" | cmp - "$out/names"
@@ -55,8 +55,11 @@ for unit in "$@"; do
     cat "$out/names" >> "$out/static"
 done
 awk '/^theorem / {print $2}' "$ORDERED_TRACE" > "$out/live"
-grep -o '``result[0-9]*' "$ORDERED_TRACE" | cut -c3- | cmp - "$out/live"
-jq -er 'range(.cases) | "result\(.)"' "$out/report" | cmp - "$out/live"
+grep -Eo '``(result|policy)[0-9]+' "$ORDERED_TRACE" | cut -c3- | cmp - "$out/live"
+{
+    jq -er 'range(.cases) | "result\(.)"' "$out/report"
+    jq -er 'range(.kernel.policies) | "policy\(.)"' "$spec"
+} | cmp - "$out/live"
 build proof/ledger Book Transitions Assets
 build proof/induction/rewards Rewards
 build "$here" "$@"
@@ -73,5 +76,5 @@ if kernel "$out/Negative.lean" > "$out/negative.log" 2>&1; then exit 1; fi
 grep -q 'Sum.inr { before := 1, atEnd := 0, after := 2 }' "$out/negative.log"
 grep -q 'Sum.inl (31, 4094)' "$out/negative.log"
 test "$(grep -c '^is false' "$out/negative.log")" = "$(jq -er '.kernel.negative|length' "$spec")"
-jq -c --argjson n "$(awk 'END {print NR}' "$out/static")" --argjson bad "$(grep -c '^is false' "$out/negative.log")" \
-    '.+{ok:true,kernel:{static:$n,live:.cases,rejected:$bad}}' "$out/report"
+jq -c --argjson count "$(awk 'END {print NR}' "$out/live")" --argjson n "$(awk 'END {print NR}' "$out/static")" --argjson bad "$(grep -c '^is false' "$out/negative.log")" \
+    '.+{ok:true,kernel:{static:$n,live:$count,rejected:$bad}}' "$out/report"

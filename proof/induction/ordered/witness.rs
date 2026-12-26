@@ -28,6 +28,7 @@ fn observed(reply: &Value) -> String {
 pub struct Kernel {
     source: String,
     names: Vec<String>,
+    links: usize,
 }
 
 impl Kernel {
@@ -62,11 +63,64 @@ impl Kernel {
         self.names.push(format!("``{name}"));
     }
 
+    pub fn links(&mut self, receipts: &Value, view: &Value) {
+        fn fields(names: &Value) -> Vec<u8> {
+            names
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|v| match v.as_str().unwrap() {
+                    "bytes" => 0,
+                    "node_offsets" => 1,
+                    "v1" => 2,
+                    _ => panic!(),
+                })
+                .collect()
+        }
+        let spec: Value = serde_json::from_slice(include_bytes!(
+            "../../../src/agent/context/calls/claims.json"
+        ))
+        .unwrap();
+        let binding = spec["bindings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|x| x[0] == 192)
+            .unwrap();
+        let offered = fields(&binding[10]);
+        for row in &view.as_array().unwrap()[3..5] {
+            let consumer = spec["consumers"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|x| x[0] == row[1])
+                .unwrap();
+            assert_eq!(binding[5], consumer[7]);
+            let required = fields(&consumer[8]);
+            let present = receipts
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|r| r[0] == binding[0] && r[1] == consumer[0]);
+            let gaps = fields(&row[3]);
+            let status = match row[2].as_str().unwrap() {
+                "blocked" => "blocked",
+                "verify_equivalence" => "verify",
+                "replayed" => "replayed",
+                _ => panic!(),
+            };
+            let name = format!("policy{}", self.links);
+            writeln!(self.source,"theorem {name} : link {offered:?} {required:?} {present} = (.{status},{gaps:?}) := by decide +kernel").unwrap();
+            self.names.push(format!("``{name}"));
+            self.links += 1;
+        }
+    }
+
     pub fn write(&self, path: &Path) {
         fs::write(
             path,
             format!(
-                "import Capacity\nopen Ordered\n{}run_cmd Rewards.audit [{}]\n",
+                "import Capacity\nimport Links\nopen Ordered\n{}run_cmd Rewards.audit [{}]\n",
                 self.source,
                 self.names.join(",")
             ),

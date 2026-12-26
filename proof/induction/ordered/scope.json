@@ -3,6 +3,7 @@
  "entry":["sh","proof/induction/ordered/check.sh"],
  "default":1,
  "levels":{"0":"native","1":"native_kernel"},
+ "features":[189,190,191,192],
  "requires":["cargo","rustc","jq","file","leanprover/lean4:v4.34.1"],
  "inputs":["Cargo.lock","src/agent/context/calls/claims.json","src/agent/context/calls/impact.rs","src/agent/context.rs","src/library.rs","src/transport.rs"],
  "select":{"argument":2,"field":"evidence","type":"case_index","schema":["index","rows","input_sha256","reply","query_equal","resume_hit"]},
@@ -40,8 +41,10 @@
   "static":{
    "Ordered":["partition","rejection","clean","total","reordered"],
    "Replay":["suffix","first","fault","decisive","admitted","bounded","replay","silentClass","silentIdle","uncredited"],
-   "Capacity":["block","compressed"]
+   "Capacity":["block","compressed"],
+   "Links":["coverage","authorized","absent","strengthen"]
   },
+  "policies":4,
   "live":"project(revision_ascii_bytes,decoded_items)=direct_result",
   "encoding":{"revision":"utf8_bytes_or_empty","malformed_body":"none","malformed_row":"none","malformed_claim":"none","offset_unit":"u64"},
   "negative":[[0,[1,1,1],[1,0,2]],[197,[31,4095],[31,4094]]],
@@ -49,12 +52,13 @@
   "omitted":["rust_refinement","wire_codec","sha256","source_storage","external_adoption","revenue"]
  },
  "graph":{
-  "nodes":[[0,"wire","rows"],[1,"model","classify"],[2,"model","run"],[3,"model","frame"],[4,"proof","replay"],[5,"native","Saved"],[6,"proof","uncredited"],[7,"receipt","source"],[8,"probe","impact"],[9,"proof","compressed"]],
-  "edges":[[0,"decodes_to",1],[1,"folds_into",2],[2,"bounded_by",3],[3,"checked_by",8],[4,"refines",3],[5,"compared_with",4],[6,"limits_inference",3],[8,"preserves",7],[9,"reduces",2]]
+  "nodes":[[0,"wire","rows"],[1,"model","classify"],[2,"model","run"],[3,"model","frame"],[4,"proof","replay"],[5,"native","Saved"],[6,"proof","uncredited"],[7,"receipt","source"],[8,"probe","impact"],[9,"proof","compressed"],[10,"decision","link"],[11,"contract",192],[12,"consumer",190],[13,"consumer",191],[14,"feature","v1"]],
+  "edges":[[0,"decodes_to",1],[1,"folds_into",2],[2,"bounded_by",3],[3,"checked_by",8],[4,"refines",3],[5,"compared_with",4],[6,"limits_inference",3],[8,"preserves",7],[9,"reduces",2],[10,"uses",11],[11,"compared_at",12],[13,"requires",14]]
  },
+ "links":{"host":"c1c00f5","fields":["bytes","node_offsets","v1"],"fixtures":[16,33],"observed":[[190,4],[191,2]],"synthetic":[0,193,197,198],"rollback":["failed_state_changed","duplicate_prior","malformed_last_report"],"reload":"previous_base","actual_history":false},
  "differential":{
   "order":["ok","shape","integrity"],
   "scenarios":{"permutation":[0,20],"revision":[0,1],"query_cap":[191,192,193],"length":[194,195,196,197,198,199,200]},
-  "expected":{"cases":201,"direct":[56,51,94],"query":200,"budget":1,"large":7,"source_checks":405,"consumer_checks":201,"resume":[45,27,93],"prefix_rows":28981,"suffix_rows":315,"rejected":12,"calls":1012}
+  "expected":{"cases":201,"direct":[56,51,94],"query":200,"budget":1,"large":7,"source_checks":415,"consumer_checks":201,"resume":[45,27,93],"prefix_rows":28981,"suffix_rows":315,"rejected":12,"calls":1046,"links":{"policy":10,"rollback":3,"synthetic":4,"required":[192,191,"v1"]}}
  }
 }

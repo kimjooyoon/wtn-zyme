@@ -1,4 +1,5 @@
 mod cases;
+mod links;
 mod oracle;
 mod wire;
 mod witness;
@@ -41,13 +42,7 @@ fn preload(host: &mut Wire) -> Value {
         packet(&json!(REV), &json!([silent(2)]), Ok([0, 0, 1]))
     );
     assert_eq!(source(host), json!(["no_receipt"]));
-    let meta = json!([
-        ALT,
-        "c".repeat(64),
-        [1, "cpu", "host", "system", "rust", 1, 1],
-        "run",
-        "job"
-    ]);
+    let meta = cases::metadata();
     let data = json!({"totals":[0,0,4]});
     let stamp = host.ask(json!([60, meta, [[16, data]]]));
     assert_eq!(stamp[0], 60);
@@ -216,6 +211,7 @@ fn main() {
     assert_eq!(pins[0][5], pins[2][5]);
     assert_ne!(pins[0][3], pins[2][3]);
     assert!(selected.is_none() || !evidence.is_null());
+    let (links, reads) = links::check(&mut host, &all, &mut kernel);
     if let Some(path) = trace {
         kernel.write(Path::new(&path));
     }
@@ -224,7 +220,7 @@ fn main() {
     println!(
         "{}",
         json!({"cases":all.len(),"direct":stats,"query":indexed,"budget":all.len()-indexed,
-        "large":large,"source_checks":all.len()*2+3,"consumer_checks":all.len(),
-        "resume":hits,"prefix_rows":prefix_rows,"suffix_rows":suffix_rows,"rejected":rejected,"calls":calls,"evidence":evidence})
+        "large":large,"source_checks":all.len()*2+3+reads,"consumer_checks":all.len(),
+        "resume":hits,"prefix_rows":prefix_rows,"suffix_rows":suffix_rows,"rejected":rejected,"calls":calls,"links":links,"evidence":evidence})
     );
 }
