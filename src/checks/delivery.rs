@@ -227,6 +227,95 @@ pub(crate) fn profile(data: &Value) -> R<Value> {
     ]))
 }
 
+fn records() -> &'static Value {
+    static STORE: std::sync::OnceLock<Value> = std::sync::OnceLock::new();
+    STORE.get_or_init(|| serde_json::from_str(include_str!("reads.json")).unwrap())
+}
+
+fn indexed(key: &Value) -> R<(&'static Value, Value)> {
+    let doc = records();
+    let item = list(&doc["profiles"])?
+        .iter()
+        .find(|r| r["pin"] == *key)
+        .ok_or((36, 0))?;
+    let data = &item["profile"];
+    let decision = profile(data)?;
+    let scope = list(&data[0])?;
+    let row = measured(&scope[1..])?;
+    if !promoted(row)?
+        || decision[1] != *key
+        || decision[2] != row[1]
+        || decision[3] != row[2]
+        || scope[0] != doc["binary"][1]
+    {
+        return Err((31, 0));
+    }
+    Ok((data, decision))
+}
+
+fn measured(scope: &[Value]) -> R<&'static Value> {
+    list(&records()["executed"])?
+        .iter()
+        .find(|r| r[0].as_array().is_some_and(|s| s == scope))
+        .ok_or((36, 0))
+}
+
+fn promoted(row: &Value) -> R<bool> {
+    let times = &row[4];
+    let fits = |column: usize, threshold: u128| -> R<bool> {
+        let base = n(&times[0][column])? as u128;
+        let trial = n(&times[1][column])? as u128;
+        Ok(base > 0 && trial > 0 && trial * 100 <= base * threshold)
+    };
+    let faster = fits(0, 97)? && fits(1, 103)?;
+    if row[5] != faster {
+        return Err((31, 0));
+    }
+    Ok(row[1] == 3 && faster)
+}
+
+pub(crate) fn lookup(query: &Value) -> R<Value> {
+    let scope = list(query)?;
+    let doc = records();
+    if scope.is_empty() {
+        return Ok(json!([
+            70,
+            doc["source"],
+            doc["artifact"],
+            doc["host"][1],
+            doc["binary"][1],
+            list(&doc["executed"])?.len(),
+            list(&doc["profiles"])?.len()
+        ]));
+    }
+    let [role, modern, _, _, _] = scope else {
+        return Err((27, 0));
+    };
+    let row = measured(scope)?;
+    let host = if promoted(row)? {
+        let item = list(&doc["profiles"])?
+            .iter()
+            .find(|item| item["profile"][0].as_array().and_then(|v| v.get(1..)) == Some(scope))
+            .ok_or((31, 0))?;
+        let (data, decision) = indexed(&item["pin"])?;
+        if list(&data[0])?.get(1..) != Some(scope) {
+            return Err((31, 0));
+        }
+        json!([data[0][0], role, modern, decision[1], 0])
+    } else {
+        Value::Null
+    };
+    Ok(json!([
+        70,
+        doc["source"][1],
+        scope,
+        row[1],
+        row[3],
+        row[4],
+        host
+    ]))
+}
+
 pub(crate) struct Stream {
     seal: String,
     rows: Vec<(Value, Item)>,
@@ -244,7 +333,11 @@ impl Stream {
         let [exe, role, modern, approved, budget] = list(host)? else {
             return Err((27, 0));
         };
-        let decision = profile(data)?;
+        let (data, decision) = if data.is_null() {
+            indexed(approved)?
+        } else {
+            (data, profile(data)?)
+        };
         let scope = &data[0];
         let ids = list(expected)?;
         if *exe != scope[0]

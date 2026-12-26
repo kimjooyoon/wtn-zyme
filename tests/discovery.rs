@@ -146,3 +146,35 @@ fn example_basis_and_empty_input() {
         json!([[[], true]])
     );
 }
+
+#[test]
+fn empty_command_search_offers_direct_graph_lookups_without_dispatch() {
+    let mut agent = Agent::open(None).unwrap();
+    for name in ["delivery", "reads", "DELIVERY_LOOKUP"] {
+        let reply = agent.tool(&json!({"q":name,"tokens":188,"remaining":3000,"reserve":400}));
+        assert!(reply["n"].as_u64().unwrap_or(0) > 0, "{name} {reply}");
+        let mut follow = reply["data"][0].clone();
+        assert_eq!(follow["call"], "find");
+        assert_eq!(follow["args"][0], 1);
+        follow["tokens"] = 384.into();
+        let found = agent.tool(&follow);
+        assert_eq!(found["data"][0][1], follow["args"][1]);
+        if name == "DELIVERY_LOOKUP" {
+            let request = &found["data"][1]["try"];
+            let args = &request["args"];
+            let one = agent.tool(request);
+            assert_eq!(one["data"][0][0], 70, "{one}");
+            assert_eq!(one["data"][0][2], args[2][0]);
+        }
+    }
+    for term in ["nonexistentFeature952", "  ", "a b c d e f g h i"] {
+        assert_eq!(
+            agent.tool(&json!({"q":term,"remaining":4096}))["n"],
+            0,
+            "{term}"
+        );
+    }
+    let known = agent.tool(&json!({"q":"quote","remaining":4096,"tokens":512}));
+    assert_eq!(known["n"], 1);
+    assert_eq!(known["data"][0]["out"][4], "spend.is_some");
+}

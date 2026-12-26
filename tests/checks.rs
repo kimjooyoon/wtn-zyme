@@ -1492,3 +1492,77 @@ fn delivery_stream_rejects_skips_unknown_untrusted_or_crossed_reads_and_drops_st
         json!([69, first[1], 2, null])
     );
 }
+
+#[test]
+fn delivery_lookup_resolves_exact_scopes_and_streams_without_resending_profiles() {
+    let mut a = Agent::open(None).unwrap();
+    let doc: Value = serde_json::from_str(include_str!("../src/checks/reads.json")).unwrap();
+    let header = drive(&mut a, json!([70, []]));
+    assert_eq!(header[1], doc["source"]);
+    assert_eq!(header[2], doc["artifact"]);
+    assert_eq!(header[5], 20);
+    assert_eq!(doc["v"], 2);
+    assert!(doc["artifact"][1].as_str().unwrap().starts_with("sha256:"));
+    let mut keys = std::collections::BTreeSet::new();
+    let mut pins = std::collections::BTreeSet::new();
+    for row in doc["executed"].as_array().unwrap() {
+        let scope = &row[0];
+        assert!(keys.insert(scope.to_string()));
+        let found = drive(&mut a, json!([70, scope]));
+        assert_eq!(found[1], header[1][1]);
+        assert_eq!(found[2], *scope);
+        assert_eq!(found[4], row[3]);
+        assert_eq!(found[5], row[4]);
+        assert_eq!(
+            task(&mut a, json!(["run", "delivery_lookup", [scope]]))["data"],
+            json!([found])
+        );
+        if row[1] != 3 || row[5] != true {
+            assert!(found[6].is_null());
+            continue;
+        }
+        let host = &found[6];
+        assert!(pins.insert(host[3].clone().to_string()));
+        let profile = &doc["profiles"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["pin"] == host[3])
+            .unwrap()["profile"];
+        let n = scope[2].as_u64().unwrap() as usize;
+        let manifest = (0..n)
+            .map(|i| {
+                json!([
+                    format!("id{i}"),
+                    format!("{:064x}", if scope[4] == true { 0 } else { i }),
+                    scope[3]
+                ])
+            })
+            .collect::<Vec<_>>();
+        let begin = |host: &Value, payload: &Value| json!([69, host, payload, manifest]);
+        let mut other = host.clone();
+        other[0] = json!("0".repeat(64));
+        assert!(a.request(&begin(&other, &Value::Null)).is_err());
+        other[3] = json!("1".repeat(64));
+        assert!(a.request(&begin(&other, &Value::Null)).is_err());
+        let mut x = Agent::open(None).unwrap();
+        let mut y = Agent::open(None).unwrap();
+        let compact = drive(&mut x, begin(host, &Value::Null));
+        assert_eq!(compact, drive(&mut y, begin(host, profile)));
+        assert_eq!(compact[3]["params"]["name"], "reads");
+    }
+    assert_eq!(keys.len(), 20);
+    assert_eq!(pins.len(), doc["profiles"].as_array().unwrap().len());
+    for query in [
+        json!([]),
+        json!(["--buyer", true, 7, 7, false]),
+        json!(["--buyer", 1, 256, 7, false]),
+        json!(["--seller", true, 256, 7, false]),
+    ] {
+        if query.as_array().unwrap().is_empty() {
+            assert_eq!(drive(&mut a, json!([70, query])), header);
+        } else {
+            assert!(a.request(&json!([70, query])).is_err());
+        }
+    }
+}

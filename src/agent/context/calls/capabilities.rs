@@ -5,7 +5,7 @@ use std::sync::OnceLock;
 
 mod query;
 
-pub(super) use query::{ask, shorthand};
+pub(super) use query::{ask, fallback, shorthand};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Kind {

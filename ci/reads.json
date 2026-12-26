@@ -64,6 +64,7 @@
   "src/checks/graph.json",
   "src/checks/observations.json",
   "src/checks/queue.rs",
+  "src/checks/reads.json",
   "src/checks/reference.json",
   "src/checks/supply.rs",
   "src/checks/view.rs",

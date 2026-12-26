@@ -271,6 +271,7 @@ impl Agent {
                 Ok(json!([27, a.arity(), a.comparison(&b)?]))
             }
             [op, current, baseline] if op == 55 => crate::actions::cost::rank(current, baseline),
+            [op, scope] if op == 70 => crate::checks::delivery::lookup(scope),
             [op, args @ ..] if op == 69 => {
                 crate::checks::delivery::Stream::step(&mut self.delivery, args)
             }

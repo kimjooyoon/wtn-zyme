@@ -645,6 +645,9 @@ impl Context {
                     hits.push(json!({"event":name,"q":"ledger"}))
                 }
             }
+            if hits.is_empty() {
+                return Ok((capabilities::fallback(&needle)?, Retained::Lookup));
+            }
             return rows(hits);
         };
         let name = cmd.as_str().ok_or((27, 0))?;

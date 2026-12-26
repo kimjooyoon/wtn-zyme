@@ -187,10 +187,13 @@ impl Graph {
                 "kernel":[57,"job","inputs","queries"],
                 "out":["free","earned","next?","[claim,free,earned][]"],
                 "page":crate::book::held::PAGE,"order":"decimal_lex","from":"inclusive"}),
-            Wire(69) => json!({"op":69,"stream":[0,1],"in":[["exe_sha256","role","modern","profile_pin","budget"],"profile","[id,sha256,bytes][]"],
-                "profile":553,"out":555,"max":256,"modern":"2026-07-28","legacy":"2025-11-25","dispatch":false,"retry":false}),
+            Wire(70) => json!({"op":70,"scope":"role,modern,n,width,repeat|[]",
+                "try":{"call":"task","args":["run","delivery_lookup",[["--buyer",true,256,7,false]]]},
+                "out":"70,run,scope,route,calls,p50_p95_ns,host?","stream":554,"trust":"match_host"}),
+            Wire(69) => json!({"op":69,"stream":[0,1],"in":[["exe_sha256","role","modern","profile_pin","budget"],"profile|null=index","[id,sha256,bytes][]"],
+                "profile":553,"lookup":556,"out":555,"max":256,"modern":"2026-07-28","legacy":"2025-11-25","dispatch":false,"retry":false}),
             Wire(68) => json!({"op":68,"task":"delivery_profile","profile":[["exe_sha256","role","modern","n","width","repeat"],"sample.551","holdout.551"],
-                "out":[68,"pin","route","masks",false],"record":["sh","ci/record.sh","run_id","delivery"],"path":"profiles","stream":554,"dispatch":false}),
+                "out":[68,"pin","route","masks",false],"record":["sh","ci/record.sh","run_id","delivery"],"path":"profiles","lookup":556,"stream":554,"dispatch":false}),
             Wire(67) => json!({"op":67,"task":"delivery_route","job":[67],"in":["count","[p50_ns,p95_ns,max_rss_B,wire_B][4]"],
                 "rows":["base.serial","new.serial","base.pipeline","new.batch"],"percent":[97,103,103,97],
                 "out":[67,"preferred","failed_mask|8_single",false],"record":["sh","ci/record.sh","run_id","delivery"],"dispatch":false}),
@@ -433,6 +436,19 @@ fn state_key(state: &str) -> bool {
             | "excluded"
             | "defined"
     )
+}
+
+pub(in super::super) fn fallback(term: &str) -> R<Vec<Value>> {
+    let graph = Graph::get()?;
+    let ids = match graph.search(term) {
+        Ok(ids) => ids,
+        Err((27, _)) => return Ok(vec![]),
+        Err(err) => return Err(err),
+    };
+    Ok(ids
+        .into_iter()
+        .map(|id| json!({"call":"find","args":[1,graph.nodes[&id].key]}))
+        .collect())
 }
 
 pub(in super::super) fn shorthand(agent: Scope, q: &str) -> R<Vec<Value>> {
