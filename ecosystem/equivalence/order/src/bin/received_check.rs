@@ -10,6 +10,9 @@ use std::{
     time::Instant,
 };
 
+#[path = "received/check.rs"]
+mod direct;
+
 const HOST: &[u8] = include_bytes!("../../../question.json");
 const SPEC: &[u8] = include_bytes!("../../received.json");
 const CASES: &[u8] = include_bytes!("../../received.cases.json");
@@ -365,7 +368,7 @@ impl Lab {
         (expected, key)
     }
 
-    fn first(&self, source: &Seed) -> Seed {
+    fn first(&self, source: &Seed) -> (Seed, Seed) {
         let dir = Root::new(source);
         let row = &self.host["order"];
         let key = &row[0];
@@ -417,7 +420,7 @@ impl Lab {
         }
         let done = dir.read();
         assert!(done[0] == source[0] && done[1].starts_with(&before[1]));
-        done
+        (before, done)
     }
 }
 
@@ -626,9 +629,21 @@ impl Lab {
             .iter()
             .map(|(id, name)| (*id, "reward_status", json!({"id":name}))));
         let binary = encode(seed, calls);
+        self.measure_pair(peer, seed, calls.len(), &requests, &binary, answer)
+    }
+
+    fn measure_pair(
+        &self,
+        peer: &Path,
+        seed: &Seed,
+        count: usize,
+        requests: &[u8],
+        binary: &[u8],
+        answer: &[u8],
+    ) -> Value {
         let mut metrics = json!({
             "bytes":[requests.len(),binary.len(),answer.len()],
-            "operations":score(calls.len() as u64,1,100),
+            "operations":score(count as u64,1,100),
             "batches":score(1,1,100)
         });
         for (key, peak) in [("runs", false), ("rss", true)] {
@@ -638,9 +653,9 @@ impl Lab {
                 for side in [i % 2, 1 - i % 2] {
                     let d = Root::new(seed);
                     let (out, metric) = if side == 0 {
-                        d.run(peer, &[".", "mcp", "--as", self.actor(2)], &requests, peak)
+                        d.run(peer, &[".", "mcp", "--as", self.actor(2)], requests, peak)
                     } else {
-                        d.run(&self.program, &["3", "2"], &binary, peak)
+                        d.run(&self.program, &["3", "2"], binary, peak)
                     };
                     assert!(out.status.success() && (peak || out.stderr.is_empty()));
                     let actual = if side == 0 {
@@ -680,7 +695,7 @@ fn run(lab: &Lab) -> Value {
     let gross = lab.host["review"][0].as_u64().unwrap();
     let (paid, key) = lab.pay(&seed, 0, gross);
     assert_eq!(paid, lab.pay(&seed, 1, gross).0);
-    let first = lab.first(&paid);
+    let (offered, first) = lab.first(&paid);
     let change = |docs: &Seed, line: &str| {
         let d = Root::new(docs);
         d.add(&lab.wtn, line);
@@ -768,10 +783,11 @@ fn run(lab: &Lab) -> Value {
     assert!(seen.classes.iter().all(|&n| n > 0));
     let anchor = deals::hash(&serde_json::to_vec(&seen.proof).unwrap());
     let records = json!({"sha256":anchor,"rows":seen.n,"groups":seen.proof.len(),"bytes":seen.bytes,"classes":seen.classes,"faults":faults});
-    assert_eq!(before, lab.stamp());
     assert_eq!(records, lab.cases["expected"]);
+    let inspection = direct::check(lab, &paid, &offered, &first, &key);
+    assert_eq!(before, lab.stamp());
     json!({
-        "checks":records,"clock":lab.cases["clock"],"measure":metrics,
+        "checks":records,"inspection":inspection,"clock":lab.cases["clock"],"measure":metrics,
         "candidate":lab.linked.as_ref().map(|(_,d)|d),"wtn":lab.cases["reference"],
         "loaded":[before[0],before[1]],"paired":lab.linked.is_some(),
         "scope":lab.cases["scope"],"credit":lab.cases["credit"],

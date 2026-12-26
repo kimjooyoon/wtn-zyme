@@ -1,0 +1,17 @@
+{
+"v":14,
+"source":"7bcc482082f039e7f91bde8ac2c35f24206970b7",
+"entry":["sh","ecosystem/equivalence/inspect.sh"],
+"ops":[["claim","order"],["reward_status","question"],["read","order"],["claim","receipt"],["read","receipt"],["claim","missing"],["read","missing"],["read","order"]],
+"phases":["missing","offered","cancelled","paid","paid","open","paid","open","paid"],
+"ids":["주문","draft","encoded","tax.1"],
+"actor":[1,2,3,4],
+"mix":[20,41,3,38,17,21],
+"bond_deposit":1000,
+"utf8":[235,139,164,236,139,156,32,34,84,65,88,34,10],
+"encoded":"wtn-z1:2:eJzLzwYAAUsA2w==",
+"bench":["claim","read"],
+"clock":["received.cases.json","[3,14,bin32]","reference"],
+"expected":{"bytes":64352,"classes":[9,24,64,155,20],"faults":12,"groups":34,"reference":238,"rows":272,"sha256":"56bf734b7446f90dfe38e837ff0fa657d03a324696ea2bedc784db3c766cc1f3"},
+"classes":["reward_status","read","claim","error","not_paid"]
+}
