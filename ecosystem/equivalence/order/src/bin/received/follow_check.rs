@@ -10,6 +10,7 @@ use std::{
 
 const SETUP: &[u8] = include_bytes!("../../../received.follow.cases.json");
 const RULE: &[u8] = include_bytes!("../../../received.follow.json");
+const IDLE: &str = "/usr/bin/true";
 
 struct Peer {
     process: Child,
@@ -423,6 +424,26 @@ fn refusal(market: &Market<'_>, seed: &Seed, anchor: &Anchor) -> usize {
     count + 2
 }
 
+fn above_idle(rss: &[[u64; 3]], idle: &[[u64; 3]]) -> bool {
+    assert_eq!(rss.len(), idle.len());
+    assert!(!rss.is_empty());
+    let bound = idle.iter().map(|r| r[1].max(r[2])).max().unwrap();
+    rss.iter().all(|r| r[1].min(r[2]) > bound)
+}
+
+#[cfg(test)]
+#[test]
+fn peak_separation() {
+    let idle = [[0, 15, 16], [1, 17, 12], [0, 14, 13]];
+    let mut samples = [[0, 20, 21], [1, 18, 22], [0, 30, 31]];
+    assert!(above_idle(&samples, &idle));
+    assert!(!above_idle(&idle, &idle));
+    samples[0][1] = 17;
+    assert!(!above_idle(&samples, &idle));
+    samples[0] = [0, 20, 16];
+    assert!(!above_idle(&samples, &idle));
+}
+
 fn repeat(
     market: &Market<'_>,
     seed: &Seed,
@@ -497,24 +518,36 @@ fn repeat(
             wire.as_slice(),
         ),
     ];
-    let ([ns, rss], samples) = cost_check::series(market, seed, setups, expected, Some(&original));
+    let cost_check::Series {
+        medians: [ns, rss],
+        samples,
+        idle,
+    } = cost_check::series(
+        market,
+        seed,
+        setups,
+        expected,
+        Some((&original, Path::new(IDLE))),
+    );
+    let resolved = above_idle(&samples[1], &idle);
     let [speed, memory, rate]: [u64; 3] =
         serde_json::from_value(market.lab.cases["clock"]["goal"].clone()).unwrap();
     let input = request.len() - header().len();
     let met = [
         ns[0] / ns[1] >= speed,
-        rss[0] / rss[1] >= memory,
+        resolved && rss[0] / rss[1] >= memory,
         calls / frames >= rate as usize,
         input / wire.len() >= rate as usize,
     ];
     let pair = identity(&request, &wire, expected, seed);
     let size = [calls, frames, input, wire.len(), expected.len()];
-    let stats = json!({"ns":ns,"rss":rss,"samples":samples,"size":size,"met":met,"pair":pair,"raw":deals::hash(&original)});
+    let stats = json!({"ns":ns,"rss":rss,"samples":samples,"idle":idle,"above_idle":resolved,"size":size,"met":met,"pair":pair,"raw":deals::hash(&original)});
     (json!([pair, size]), stats)
 }
 
 pub(crate) fn verify(market: &Market<'_>) -> Value {
     let cfg: Value = serde_json::from_slice(SETUP).unwrap();
+    assert_eq!(cfg["control"]["exe"], IDLE);
     let base: Value = serde_json::from_slice(CONFIG).unwrap();
     let cases: Cases = serde_json::from_slice(CASES).unwrap();
     let mut saved = Approval::default();
@@ -530,6 +563,10 @@ pub(crate) fn verify(market: &Market<'_>) -> Value {
     let aggregate = json!({"calls":calls,"frames":pairs.len(),"faults":faults,"sha256":deals::hash(&serde_json::to_vec(&pairs).unwrap()),
         "series":deals::hash(&serde_json::to_vec(&comparisons).unwrap())});
     assert_eq!(aggregate, cfg["expected"]);
+    assert_eq!(
+        cfg["raw"],
+        json!(metrics.iter().map(|m| &m["raw"]).collect::<Vec<_>>())
+    );
     assert_eq!(json!(pairs), cfg["pairs"]);
     json!({"checks":aggregate,"metrics":metrics,"source":base["source"],"policy":deals::hash(RULE)})
 }

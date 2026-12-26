@@ -66,7 +66,8 @@ for mode do
             and .confirmation.source==$sha and .confirmation.checks==$s.expected
             and (.confirmation.metrics|length)==($s.bench|length)
             and ($mode==22 or $s.source=="received.confirm.cases.json#source")
-            and ($mode!=23 or .confirmation.metrics[2].met[2:]==[true,true]))
+            and ($mode!=23 or .confirmation.metrics[2].met[2:]==[true,true])
+            and ($mode!=24 or (.confirmation.metrics|map(.raw))==$s.raw))
     ' "$stage/result" >>"$stage/results"
 done
 cat "$stage/results"

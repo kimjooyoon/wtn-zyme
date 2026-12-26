@@ -92,7 +92,14 @@ pub(super) fn measure_channel(
             frame,
         ),
     ];
-    series(market, seed, setups, expected, None).0
+    series(market, seed, setups, expected, None).medians
+}
+
+#[derive(Default)]
+pub(super) struct Series {
+    pub(super) medians: [[u64; 2]; 2],
+    pub(super) samples: [Vec<[u64; 3]>; 2],
+    pub(super) idle: Vec<[u64; 3]>,
 }
 
 pub(super) fn series(
@@ -100,24 +107,34 @@ pub(super) fn series(
     seed: &Seed,
     setups: [(&Path, &[&str], &[u8]); 2],
     expected: &[u8],
-    original: Option<&[u8]>,
-) -> ([[u64; 2]; 2], [Vec<[u64; 3]>; 2]) {
-    let mut pairs = [[0; 2]; 2];
-    let mut rows = [Vec::new(), Vec::new()];
+    control: Option<(&[u8], &Path)>,
+) -> Series {
+    let mut series = Series::default();
     for (i, field) in ["runs", "rss"].into_iter().enumerate() {
         let count = market.lab.cases["clock"][field].as_u64().unwrap() as usize;
         let mut samples = [vec![], vec![]];
         for cycle in 0..count {
             let mut row = [(cycle % 2) as u64, 0, 0];
+            let mut idle = row;
             for (at, side) in [cycle % 2, 1 - cycle % 2].into_iter().enumerate() {
-                let dir = Root::new(seed);
-                let names = NAMES.map(|k| dir.0.join(k));
-                let files = names.each_ref().map(|p| Some(p.as_path()));
                 let (exe, params, bytes) = setups[side];
-                let (out, value) = timed(&dir, files, exe, params, bytes, i == 1);
-                assert!(out.status.success() && out.stderr.is_empty());
+                let run = |program: &Path| {
+                    let dir = Root::new(seed);
+                    let names = NAMES.map(|k| dir.0.join(k));
+                    let files = names.each_ref().map(|p| Some(p.as_path()));
+                    let (out, value) = timed(&dir, files, program, params, bytes, i == 1);
+                    assert!(out.status.success() && out.stderr.is_empty() && value > 0);
+                    assert_eq!(&dir.read(), seed);
+                    (out, value)
+                };
+                if let (1, Some((_, program))) = (i, control) {
+                    let (out, launch) = run(program);
+                    assert!(out.stdout.is_empty());
+                    idle[at + 1] = launch;
+                }
+                let (out, value) = run(exe);
                 let raw = if side == 0 {
-                    if let Some(reference) = original {
+                    if let Some((reference, _)) = control {
                         assert_eq!(out.stdout, reference);
                     }
                     body(&out.stdout)
@@ -125,16 +142,17 @@ pub(super) fn series(
                     out.stdout.as_slice()
                 };
                 assert_eq!(raw, expected);
-                assert_eq!(&dir.read(), seed);
-                assert!(value > 0);
                 samples[side].push(value);
                 row[at + 1] = value;
             }
-            rows[i].push(row);
+            series.samples[i].push(row);
+            if i == 1 && control.is_some() {
+                series.idle.push(idle);
+            }
         }
-        pairs[i] = samples.each_mut().map(|v| median(v));
+        series.medians[i] = samples.each_mut().map(|v| median(v));
     }
-    (pairs, rows)
+    series
 }
 
 pub(super) fn check(market: &Market<'_>, seed: &Seed, names: &[&str]) -> Value {
