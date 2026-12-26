@@ -4,6 +4,9 @@ use super::{
 };
 use std::{borrow::Cow, collections::BTreeMap, fmt::Write as _};
 
+#[path = "span.rs"]
+pub(super) mod span;
+
 pub(super) const SPEC: &[u8] = include_bytes!("../../../received.confirm.json");
 pub(super) const CODE: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/22"));
 
@@ -30,6 +33,20 @@ struct Rules<'a> {
     prior: &'a Value,
     reader: &'a inspect::Policy,
     kernel: Kernel<'a>,
+    by_reference: bool,
+}
+
+fn calls(data: &mut &[u8], n: usize) -> R<(u64, u8)> {
+    let first = earn::word(data, 0)?;
+    let mode = take(data, 1)?[0];
+    if !(1..1 << 53).contains(&first) || mode > 2 {
+        return Err((26, 0));
+    }
+    let room = (1u64 << 53) - first;
+    if mode != 0 && n as u64 + 2 > room {
+        return Err((26, room as usize));
+    }
+    Ok((first, mode))
 }
 
 impl<'a> Request<'a> {
@@ -50,15 +67,7 @@ impl<'a> Request<'a> {
         if let Some(i) = used[..names.len()].iter().position(|seen| !*seen) {
             return Err((26, i));
         }
-        let first = earn::word(&mut data, 0)?;
-        let mode = take(&mut data, 1)?[0];
-        if !(1..1 << 53).contains(&first) || mode > 2 {
-            return Err((26, 0));
-        }
-        let room = (1u64 << 53) - first;
-        if mode != 0 && n as u64 + 2 > room {
-            return Err((26, room as usize));
-        }
+        let (first, mode) = calls(&mut data, n)?;
         let quote = lines::to_hex(take(&mut data, 32)?);
         let free = earn::word(&mut data, 0)?;
         let m = length(&mut data)?;
@@ -121,12 +130,7 @@ impl<'a> Request<'a> {
         })
     }
 
-    fn approve<'b>(
-        &'b self,
-        actor: &str,
-        spec: &Value,
-        terms: &mut BTreeMap<&'b str, Term<'b>>,
-    ) -> R<u64> {
+    fn confirmed(&self, spec: &Value) -> R<bool> {
         let domain: Vec<u8> =
             serde_json::from_value(spec["domain"].clone()).map_err(|_| (27, 0))?;
         let mut preimage = String::from_utf8(domain).map_err(|_| (27, 0))?;
@@ -134,6 +138,17 @@ impl<'a> Request<'a> {
         for line in &self.offers {
             preimage.push('\n');
             preimage.push_str(line);
+        }
+        Ok(deals::hash(preimage.as_bytes()) == self.quote)
+    }
+
+    fn approve<'b>(
+        &'b self,
+        actor: &str,
+        confirmed: bool,
+        terms: &mut BTreeMap<&'b str, Term<'b>>,
+    ) -> R<u64> {
+        for line in &self.offers {
             if line.starts_with('#') {
                 continue;
             }
@@ -182,11 +197,7 @@ impl<'a> Request<'a> {
         if terms.len() != self.slots.len() {
             return Ok(6);
         }
-        Ok(if deals::hash(preimage.as_bytes()) == self.quote {
-            0
-        } else {
-            7
-        })
+        Ok(if confirmed { 0 } else { 7 })
     }
 
     fn evaluate(&self, db: &Ledger, version: &str, mut rules: Rules<'_>) -> R<Vec<u8>> {
@@ -197,7 +208,11 @@ impl<'a> Request<'a> {
             }
         }
         let mut terms = BTreeMap::new();
-        let mut status = self.approve(rules.actor, rules.spec, &mut terms)?;
+        let confirmed = self.confirmed(rules.spec)?;
+        if rules.by_reference && !confirmed {
+            return Err((31, 5));
+        }
+        let mut status = self.approve(rules.actor, confirmed, &mut terms)?;
         let mut page = purchase::Page::default();
         let mut reads = Vec::new();
         for (i, &slot) in self.slots.iter().enumerate() {
@@ -277,7 +292,20 @@ impl<'a> Request<'a> {
 }
 
 pub(super) fn run(frame: Frame<'_>, actor: &str) -> R<Vec<u8>> {
-    let request = Request::decode(frame.data, frame.n)?;
+    enum Source<'a> {
+        Full(Request<'a>),
+        Stored(span::Span<'a>, std::fs::File),
+    }
+    let mut scope;
+    let source = if frame.version == 23 {
+        let reference = span::Span::decode(&frame)?;
+        scope = Scope::open(true)?;
+        Source::Stored(reference, scope.bound.as_ref().ok_or((18, 0))?.records()?)
+    } else {
+        let query = Request::decode(frame.data, frame.n)?;
+        scope = Scope::open(true)?;
+        Source::Full(query)
+    };
     let spec: Value = serde_json::from_slice(SPEC).map_err(|_| (27, 0))?;
     let prior: Value = serde_json::from_slice(purchase::SPEC).map_err(|_| (27, 0))?;
     if spec["base"][1] != deals::hash(purchase::SPEC) || prior["base"][1] != deals::hash(earn::SPEC)
@@ -287,7 +315,17 @@ pub(super) fn run(frame: Frame<'_>, actor: &str) -> R<Vec<u8>> {
     earn::verify()?;
     let reader = inspect::Policy::load()?;
     let plan = policy(&spec, CODE, 12, 2)?;
-    Scope::open(true)?.paired(&frame.versions, |_, db| {
+    scope.paired(&frame.versions, |_, db| {
+        let rows;
+        let expanded;
+        let request = match &source {
+            Source::Full(request) => request,
+            Source::Stored(reference, file) => {
+                rows = reference.load(file, db)?;
+                expanded = reference.request(&rows)?;
+                &expanded
+            }
+        };
         request.evaluate(
             db,
             &frame.versions[1],
@@ -297,6 +335,7 @@ pub(super) fn run(frame: Frame<'_>, actor: &str) -> R<Vec<u8>> {
                 prior: &prior,
                 reader: &reader,
                 kernel: plan.kernel()?,
+                by_reference: frame.version == 23,
             },
         )
     })

@@ -88,6 +88,10 @@ impl Binding {
         })
     }
 
+    pub(super) fn records(&self) -> R<File> {
+        source(&self.root.join(NAMES[1]), self.ids[1])
+    }
+
     pub(super) fn check(&self) -> R<()> {
         for (i, name) in NAMES.iter().enumerate() {
             let meta = self.root.join(name).symlink_metadata().map_err(fault)?;

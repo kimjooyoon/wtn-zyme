@@ -74,6 +74,7 @@ fn envelope(bytes: &[u8]) -> R<Frame<'_>> {
         20 => pages::SPEC,
         21 => purchase::SPEC,
         22 => confirm::SPEC,
+        23 => confirm::span::SPEC,
         _ => return Err((27, 0)),
     };
     if head[..4] != ((data.len() + 8) as u32).to_le_bytes()
@@ -323,11 +324,11 @@ impl Reader<'_> {
 
 fn run(input: &[u8], caller: String, bound: bool) -> R<Vec<u8>> {
     let frame = envelope(input)?;
-    if matches!(frame.version, 15..=22) {
+    if matches!(frame.version, 15..=23) {
         if !bound {
             return Err((18, 0));
         }
-        if frame.version == 22 {
+        if matches!(frame.version, 22 | 23) {
             return confirm::run(frame, &caller);
         }
         if frame.version == 21 {
