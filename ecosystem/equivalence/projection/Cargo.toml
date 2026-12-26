@@ -1,0 +1,26 @@
+[workspace]
+
+[package]
+name = "zyme-projection"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[[bin]]
+name = "zyme-projection"
+path = "main.rs"
+
+[dependencies]
+wtn-zyme = { path = "../../.." }
+deals = { path = "../../../../deals" }
+lines = { path = "../../../../lines" }
+serde_json = "1"
+sha2 = "0.11"
+
+[patch."https://github.com/kimjooyoon/lines"]
+lines = { path = "../../../../lines" }
+
+[profile.release]
+incremental = true
+strip = "symbols"
+overflow-checks = true
