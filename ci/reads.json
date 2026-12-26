@@ -1,5 +1,6 @@
 [
   "abi.json",
+  "ci/5.json",
   "ci/6.json",
   "ci/7.json",
   "ci/ops.json",
@@ -19,6 +20,7 @@
   "ecosystem/jobs.json",
   "ecosystem/modules.json",
   "ecosystem/protocol.json",
+  "perf/protocol.json",
   "proof/Closure.lean",
   "proof/Machine.lean",
   "proof/Validation.lean",
@@ -62,6 +64,7 @@
   "src/checks/observations.json",
   "src/checks/queue.rs",
   "src/checks/reference.json",
+  "src/checks/view.rs",
   "src/daemon.rs",
   "src/equivalence.rs",
   "src/extension.rs",

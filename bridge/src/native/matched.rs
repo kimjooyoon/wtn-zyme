@@ -1,6 +1,6 @@
 use super::*;
 use std::io::{Read, Write};
-use wtn_zyme::book::{MAX_EVENTS, held::Held};
+use wtn_zyme::book::{MAX_EVENTS, held::Held, post::Binding};
 
 type Query = (u16, Option<u16>);
 type Slot = Option<(Query, Box<[u8]>)>;
@@ -8,6 +8,7 @@ type Slot = Option<(Query, Box<[u8]>)>;
 fn requests<T: BufRead>(
     mut input: T,
     scope: &Scope,
+    mut binding: Option<&mut Binding>,
 ) -> R<impl ExactSizeIterator<Item = Query> + use<T>> {
     let mut ids = Vec::new();
     let mut cursors = Vec::new();
@@ -28,6 +29,9 @@ fn requests<T: BufRead>(
         }
         if i == MAX_EVENTS {
             return Err((4, i));
+        }
+        if let Some(h) = binding.as_deref_mut() {
+            h.extend(row.as_bytes());
         }
         let arg = row
             .strip_suffix('\n')
@@ -193,7 +197,7 @@ fn validate<'a>(rows: &'a str, scope: &Scope) -> R<Writes<'a>> {
 }
 impl Host {
     pub fn matched_read(&mut self, project: bool, input: impl BufRead, out: impl Write) -> R<()> {
-        let ids = requests(input, &self.scope)?;
+        let ids = requests(input, &self.scope, None)?;
         let (guard, _) = self.lock(false)?;
         if project && let Ok((doc, _)) = projection::store(&self.file).read_versioned() {
             drop(guard);
@@ -274,30 +278,40 @@ impl Host {
         mode: u8,
         expected: Revision,
         tag: Revision,
-        input: impl Read,
+        mut input: impl BufRead,
         mut out: impl Write,
     ) -> R<()> {
-        let mut body = String::new();
-        let max = MAX_EVENTS * (49 + 23);
-        input
-            .take(max as u64 + 1)
-            .read_to_string(&mut body)
-            .map_err(|_| (13, 0))?;
-        if body.len() > max || body.is_empty() {
-            return Err((4, 0));
-        }
-        if !matches!(mode, 74 | 76)
-            || wtn_zyme::book::post::seal(mode, &expected, body.as_bytes()) != tag
-        {
+        if !matches!(mode, 74 | 76) {
             return Err((31, 0));
         }
-        let at = body.find("\nbalance ").ok_or((27, 0))? + 1;
-        let (rows, questions) = body.split_at(at);
-        let ids = requests(questions.as_bytes(), &scope)?;
-        let batch = validate(rows, &scope)?;
+        let mut rows = String::new();
+        for i in 0..=MAX_EVENTS {
+            match input.fill_buf().map_err(|_| (13, i))?.first() {
+                Some(b'b') if i > 0 => break,
+                None if i == 0 => return Err((4, 0)),
+                None | Some(b'b') => return Err((27, i)),
+                _ if i == MAX_EVENTS => return Err((4, i)),
+                _ => {}
+            }
+            input
+                .by_ref()
+                .take(49)
+                .read_line(&mut rows)
+                .map_err(|_| (13, i))?;
+            if !rows.ends_with('\n') {
+                return Err((27, i));
+            }
+        }
+        let mut hash = Binding::new(mode, &expected, rows.as_bytes());
+        let ids = requests(input, &scope, Some(&mut hash))?;
+        if hash.finish() != tag {
+            return Err((31, 0));
+        }
+        let batch = validate(&rows, &scope)?;
         let n = batch.n;
         let mut host = Self::open(dir, scope)?;
         let (rev, mut store) = host.commit_matched(mode == 76, expected, batch)?;
+        drop(rows);
         let mut ack = || writeln!(out, "{{\"added\":{n}}}").map_err(|_| (21, 0));
         if mode == 76 {
             let doc = store.retained(&rev).map_err(|_| (21, 0))?.ok_or((21, 0))?;

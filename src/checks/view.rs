@@ -1,0 +1,160 @@
+use super::{R, Value, json, list, n};
+use crate::library::Bank;
+
+type Series = [u64; 5];
+
+fn series(raw: &Value, key: &str, metric: usize) -> R<Series> {
+    let (samples, summary) = [("samples_ns", "cold_ns"), ("samples_rss", "peak_rss_bytes")][metric];
+    let mut out = [0; 5];
+    let xs = list(&raw[samples][key])?;
+    if xs.len() != 5 {
+        return Err((31, 1));
+    }
+    for (x, v) in out.iter_mut().zip(xs) {
+        *x = n(v)?;
+        if *x == 0 {
+            return Err((31, 1));
+        }
+    }
+    if raw[summary][key] != median(out) {
+        return Err((31, 2));
+    }
+    Ok(out)
+}
+fn median(mut v: Series) -> u64 {
+    v.sort_unstable();
+    v[2]
+}
+
+fn grade(base: Series, candidate: Series) -> [u64; 5] {
+    let a = median(base);
+    let b = median(candidate);
+    let better = |x: u64, y: u64| u128::from(y) * 100 < u128::from(x) * 97;
+    let wins = base
+        .into_iter()
+        .zip(candidate)
+        .filter(|&(x, y)| better(x, y))
+        .count() as u64;
+    [
+        a,
+        b,
+        wins,
+        u64::from(wins >= 4 && better(a, b)),
+        u64::from(a / b >= 1000),
+    ]
+}
+
+fn pair(write: [Series; 2], read: [Series; 2]) -> R<[Series; 2]> {
+    let mut base = [[0; 5]; 2];
+    for j in 0..5 {
+        base[0][j] = write[0][j].checked_add(read[0][j]).ok_or((31, 3))?;
+        base[1][j] = write[1][j].max(read[1][j]);
+    }
+    Ok(base)
+}
+
+fn route(p: &crate::Plan, r: &Value, base: u64, claim: &Value) -> R<(u64, [Series; 2])> {
+    let series_for = |m| -> R<[Series; 2]> {
+        let key = format!("bridge.{m}");
+        Ok([series(r, &key, 0)?, series(r, &key, 1)?])
+    };
+    let candidates = [series_for(base)?, series_for(base + 2)?];
+    let [[a, b], [x, y]] = candidates.map(|v| v.map(median));
+    let trace = p.trace(&[a, b, x, y, base], &[]);
+    let right = usize::from(u128::from(a) * u128::from(b) >= u128::from(x) * u128::from(y));
+    let mode = base + right as u64 * 2;
+    if trace[3] != json!([1, [[0, mode]]]) || *claim != json!([mode, [a, b, x, y], trace]) {
+        return Err((31, 4));
+    }
+    Ok((mode, candidates[right]))
+}
+
+fn improvement(rows: [[u64; 5]; 2]) -> u64 {
+    if rows.iter().any(|v| v[1] > v[0]) {
+        0
+    } else {
+        rows[0][3] + 2 * rows[1][3]
+    }
+}
+
+pub(super) fn replay(guards: &Value, r: &Value) -> R<Value> {
+    let spec: Value =
+        serde_json::from_str(include_str!("../../perf/protocol.json")).map_err(|_| (31, 0))?;
+    let witness = &spec["matched"]["witness"];
+    let proof = &r["commit_view"];
+    if guards["commit_view"] != spec["commit_view"]["checks"]
+        || guards["matched"] != spec["matched"]["expected"]
+        || r["matched"] != *witness
+        || proof["train"] != json!([witness[0], witness[0]])
+        || r["n"] != 4096
+        || r["bytes"] != witness[0][0][0]
+        || r["repeats"] != 5
+    {
+        return Err((31, 0));
+    }
+    let baseline = pair(
+        [series(r, "wtn.add", 0)?, series(r, "wtn.add", 1)?],
+        [series(r, "wtn.snapshot", 0)?, series(r, "wtn.snapshot", 1)?],
+    )?;
+    if proof["baseline"] != json!([baseline[0], baseline[1], baseline.map(median)]) {
+        return Err((31, 3));
+    }
+    let job: Value = serde_json::from_str(include_str!("../../ci/5.json")).map_err(|_| (31, 4))?;
+    let p = Bank::default().product(&job)?;
+    let (mode, candidate) = route(&p.plan, r, 74, &proof["route"])?;
+    let (save, write) = route(&p.plan, r, 70, &r["route"][2])?;
+    let (load, read) = route(&p.plan, r, 71, &r["route"][3])?;
+    let prior = pair(write, read)?;
+    if proof["holdout"] != json!([mode, witness[1]]) {
+        return Err((31, 5));
+    }
+    let stats = [0, 1].map(|i| grade(baseline[i], candidate[i]));
+    let delta = [0, 1].map(|i| grade(prior[i], candidate[i]));
+    let met = stats[0][4] + 2 * stats[1][4];
+    let approved = improvement(stats) & improvement(delta);
+    let work = 31 + (mode - 74) / 2;
+    Ok(json!([
+        [
+            533,
+            if approved != 0 { mode } else { 0 },
+            mode,
+            approved,
+            met
+        ],
+        [work, 1, stats[0]],
+        [work, 4, stats[1]],
+        [[save, load], 1, delta[0]],
+        [[save, load], 4, delta[1]],
+        [
+            witness[0][0][1],
+            witness[0][2][1],
+            witness[1][0][1],
+            witness[1][2][1]
+        ]
+    ]))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn no_automatic_switch_on_a_split_path_regression() {
+        let steady = grade([100; 5], [100; 5]);
+        let faster = grade([100; 5], [60; 5]);
+        let larger = grade([100; 5], [101; 5]);
+        assert_eq!(improvement([faster, larger]), 0);
+        assert_eq!(improvement([steady, faster]), 2);
+        assert_eq!(improvement([faster, steady]), 1);
+        assert_eq!(improvement([faster, faster]), 3);
+        assert!(pair([[u64::MAX; 5]; 2], [[1; 5]; 2]).is_err());
+    }
+
+    #[test]
+    fn four_pairs_and_a_median_beyond_the_margin_are_needed() {
+        assert_eq!(grade([100; 5], [97; 5]), [100, 97, 0, 0, 0]);
+        assert_eq!(grade([100; 5], [96, 96, 96, 97, 97]), [100, 96, 3, 0, 0]);
+        assert_eq!(grade([100; 5], [96, 96, 96, 96, 101]), [100, 96, 4, 1, 0]);
+        assert_eq!(grade([u64::MAX; 5], [1; 5])[3..], [1, 1]);
+    }
+}

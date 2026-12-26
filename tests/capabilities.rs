@@ -582,6 +582,16 @@ fn commit_view_links_both_host_grants_to_the_exact_trial_and_proof() {
     assert_eq!(v[0][0], 533);
     assert_eq!(v[1]["op"], schema["matched"]["view"]["op"]);
     assert_eq!(v[1]["dispatch"], false);
+    let nav = all(&mut a, json!(["show", v[1]["route"]]));
+    assert_eq!(nav[0][1], "view_route");
+    assert_eq!(nav[1]["local"], json!([62, 10, "7.json", "8.json"]));
+    assert_eq!(nav[1]["dispatch"], false);
+    assert_eq!(nav[1]["retry"], false);
+    assert_eq!(
+        nav[1]["record"],
+        json!(["sh", "ci/record.sh", "run_id", "view"])
+    );
+    assert!(a.request(&json!([62, 10, {}, {}])).is_err());
     assert_eq!(v[1]["evidence"][0], perf["commit_view"]["source"]);
     assert_eq!(v[1]["evidence"][2], perf["commit_view"]["work"]);
     assert_eq!(v[1]["modes"], perf["commit_view"]["modes"]);

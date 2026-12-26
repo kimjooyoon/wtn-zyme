@@ -234,6 +234,9 @@ pub(super) fn run(c: &mut Channel, dir: &str) -> Value {
     let check = decode(&read(7));
     let raw = decode(&read(8));
     book.disk(&spec, &check, &raw);
+    let view = book.c.call(&json!([62, 10, check, raw]));
+    assert_eq!(view[0], 62);
+    assert_eq!(view[1][0][2], raw["commit_view"]["route"][0]);
     let (rows, plans) = verify(book.c, &read(9), &spec, &book.gate);
     book.rows.extend(rows);
     let feedback = decode(&read(10));
@@ -295,6 +298,7 @@ pub(super) fn run(c: &mut Channel, dir: &str) -> Value {
         plans,
         raw["route"],
         pin,
-        floor
+        floor,
+        view[1]
     ])
 }

@@ -134,6 +134,12 @@ impl Graph {
                 "out":["op","dag","key","workflow"],"branch":"native/arm64"}),
             Contract if n.key=="purchase_selection"=>json!({"call":"checks","args":["choose"],"job":[62,7],"dispatch":false}),
             Contract if n.key=="purchase_lowering"=>json!({"call":"checks","args":["lower"],"wire":[62,8],"dispatch":false}),
+            Contract if n.key=="view_route"=>json!({
+                "record":["sh","ci/record.sh","run_id","view"],"local":[62,10,"7.json","8.json"],
+                "head":[533,"eligible_or_0","winner","stable","met"],
+                "edge":["work|split","metric",["base","new","wins","stable","met"]],
+                "mask":[[1,"ns",1],[4,"rss_B",2]],"gate":[5,4,">3%","no_regression","WTN+split"],
+                "scope":"matched.witness","dispatch":false,"retry":false}),
             Contract|Consumer=>json!({"call":"impact","args":[id]}),
             Rule if n.key=="ordered_reuse"=>json!({"call":"impact","args":[id]}),
             Rule if n.key=="json_writer"=>crate::author::schema(),
@@ -174,7 +180,7 @@ impl Graph {
                 "page":crate::book::held::PAGE,"order":"decimal_lex","from":"inclusive"}),
             Wire(64) => json!({"op":64,"modes":[74,76],"in":["mode","rev_hex","job?","events|inputs","[actor,cursor?][]"],
                 "task":["commit_view","compile_commit_view"],"out":["op",["mode",3,"rev_hex","seal"],["writes","debit","reads","split","bytes"],"stdin"],"dispatch":false,
-                "retry":false,"schema":"bridge/protocol.json#/matched/view","evidence":["8.json#/commit_view","12.json",[31,32]]}),
+                "retry":false,"schema":"bridge/protocol.json#/matched/view","evidence":["8.json#/commit_view","12.json",[31,32]],"route":538}),
             Wire(op) => json!({"op":op}),
             Certified => json!({"argv":[14,15],"op":id}),
             Bridge(69, _) => {

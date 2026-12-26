@@ -8,6 +8,7 @@ use std::{
 pub(crate) mod choice;
 pub use choice::purchase;
 pub mod queue;
+mod view;
 
 pub(crate) fn schema() -> &'static Value {
     static DATA: OnceLock<Value> = OnceLock::new();
@@ -248,6 +249,7 @@ pub(crate) fn run(args: &[Value]) -> R<Value> {
         [op] if op == 7 => Ok(json!([19, choice::job()?])),
         [op, request @ ..] if op == 8 => Ok(json!([62, purchase::lower(request)?])),
         [op, request @ ..] if op == 9 => Ok(json!([62, choice::approval(request)?])),
+        [op, guards, raw] if op == 10 => Ok(json!([62, view::replay(guards, raw)?])),
         _ => Err((27, 0)),
     }
 }

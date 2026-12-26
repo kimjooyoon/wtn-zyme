@@ -30,13 +30,27 @@ pub fn statement(text: &mut String, e @ [op, who, arg, n]: Event) -> Option<()> 
     .ok()
 }
 
+pub struct Binding(Sha256);
+
+impl Binding {
+    pub fn new(mode: u8, rev: &[u8; 32], bytes: &[u8]) -> Self {
+        Self(
+            Sha256::new()
+                .chain_update([64, 1, mode])
+                .chain_update(rev)
+                .chain_update(bytes),
+        )
+    }
+    pub fn extend(&mut self, bytes: &[u8]) {
+        self.0.update(bytes);
+    }
+    pub fn finish(self) -> [u8; 32] {
+        self.0.finalize().into()
+    }
+}
+
 pub fn seal(mode: u8, rev: &[u8; 32], body: &[u8]) -> [u8; 32] {
-    Sha256::new()
-        .chain_update([64, 1, mode])
-        .chain_update(rev)
-        .chain_update(body)
-        .finalize()
-        .into()
+    Binding::new(mode, rev, body).finish()
 }
 
 pub(crate) fn lower(

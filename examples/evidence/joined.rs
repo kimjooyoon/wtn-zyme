@@ -127,6 +127,33 @@ pub fn check(c: &mut Channel) -> Value {
             );
             count[2] += 1;
         }
+        let mut stream = Vec::from(b"deposit a0 2\n".as_slice());
+        stream.extend(b"balance a0\n".repeat(65535));
+        stream.extend(b"balance a65535 c65535\n");
+        let tag = bind(mode, &rev, &stream);
+        let mut limited = ALL;
+        limited[2] = 65534;
+        rejected(
+            &mut writer(&root, mode, &rev, &tag, limited),
+            &root,
+            &stream,
+            18,
+        );
+        let i = stream.len() - 2;
+        stream[i] = b'4';
+        rejected(
+            &mut writer(&root, mode, &rev, &tag, ALL),
+            &root,
+            &stream,
+            31,
+        );
+        stream.extend(b"balance a0\n");
+        rejected(
+            &mut writer(&root, mode, &rev, &bind(mode, &rev, &stream), ALL),
+            &root,
+            &stream,
+            4,
+        );
         let cmd = || writer(&root, mode, &rev, &key, ALL);
         let mut results = std::thread::scope(|s| {
             let peer = s.spawn(|| pipe(&mut cmd(), &body));
