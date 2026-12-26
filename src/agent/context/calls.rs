@@ -90,6 +90,23 @@ fn quote_fields() -> R<Value> {
         .clone()
 }
 
+fn example(program: &Program) -> R<Option<Value>> {
+    if let Some(row) = program.examples.first() {
+        return Ok(Some(row.clone()));
+    }
+    let n = program.plan.arity();
+    for v in [1, 2, 0] {
+        let args = vec![v; n];
+        match program.plan.eval_with(&args, &[]) {
+            Ok(result) => return Ok(Some(json!([args, result[0][1]]))),
+            Err((7, _)) if n == 0 => break,
+            Err((7, _)) => continue,
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(None)
+}
+
 fn describe(name: &str, active: Option<(u32, &Program)>) -> R<Value> {
     let mut call = json!({"call":name});
     if let Some(id) = JOBS.iter().position(|n| *n == name) {
@@ -227,20 +244,26 @@ fn describe(name: &str, active: Option<(u32, &Program)>) -> R<Value> {
         if name == "compare" {
             args = json!([reference]);
         }
-        if name == "run" {
-            args = json!([vec![1u64; program.plan.arity()]])
-        }
-        if name == "check" {
-            if let Some(first) = program.examples.first() {
-                args = json!([first])
+        if matches!(name, "run" | "check") {
+            let Some(row) = example(program)? else {
+                let ty = if program.plan.graph.roots[0][0] == 9 {
+                    "bool"
+                } else {
+                    "u64"
+                };
+                return Ok(
+                    json!({"call":name,"requires":"inputs","output":ty,"next":{"call":"focus","ref":reference}}),
+                );
+            };
+            let basis = if program.examples.is_empty() {
+                "self"
             } else {
-                let input = vec![1u64; program.plan.arity()];
-                let expected = program
-                    .plan
-                    .eval_with(&input, &[])
-                    .map_or(json!(0), |r| r[0][1].clone());
-                args = json!([[input, expected]]);
-            }
+                "example"
+            };
+            let argument = if name == "check" { row } else { row[0].clone() };
+            return Ok(
+                json!({"basis":basis,"example":{"call":name,"ref":reference,"args":[argument]},"in":input,"out":out}),
+            );
         }
         call["ref"] = json!(reference)
     }
@@ -316,7 +339,11 @@ pub(super) fn built(program: Program, id: u32) -> Output {
     if !program.examples.is_empty() {
         ops.extend(["improve", "examples"])
     }
-    let first = json!({"arity":arity,"examples":program.examples.len(),"next":{"call":"run","ref":id,"args":[vec![1u64;arity]]},"ops":ops});
+    let next = match example(&program)? {
+        Some(row) => json!({"call":"run","ref":id,"args":[row[0]]}),
+        None => json!({"call":"focus","ref":id}),
+    };
+    let first = json!({"arity":arity,"examples":program.examples.len(),"next":next,"ops":ops});
     Ok((vec![first], Retained::Program(Box::new(program))))
 }
 

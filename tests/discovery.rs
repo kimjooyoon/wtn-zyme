@@ -48,3 +48,101 @@ fn quote_schema_is_spend_presence_and_not_authority() {
         assert_eq!(a.tool(&args)["data"][0]["out"][4], "spend.is_some");
     }
 }
+
+#[test]
+fn typed_examples_are_executable_after_compile_and_restore() {
+    let mut forms = vec![];
+    for c in 0..=3 {
+        for op in ["div", "rem"] {
+            forms.push(json!([["arg", 0], ["const", c], ["sub", 0, 1], [op, 0, 2]]));
+        }
+        forms.push(json!([["arg", 0], ["const", c], ["sub", 0, 1]]));
+        forms.push(json!([["arg", 0], ["const", c], ["sub", 1, 0]]));
+    }
+    for op in ["add", "mul"] {
+        forms.push(json!([["arg", 0], ["const", u64::MAX], [op, 0, 1]]));
+    }
+    for op in ["div", "rem"] {
+        forms.push(json!([["arg", 0], ["const", 0], [op, 0, 1]]));
+    }
+    forms.push(json!([
+        ["arg", 0],
+        ["arg", 1],
+        ["sub", 0, 1],
+        ["div", 0, 2]
+    ]));
+    let mut cases = [0; 2];
+    for f in forms {
+        for bit in [false, true] {
+            let mut graph = f.clone();
+            if bit {
+                let cells = graph.as_array_mut().unwrap();
+                cells.push(json!(["ge", cells.len() - 1, 0]));
+            }
+            let mut first = Agent::open(None).unwrap();
+            let built = first.tool(&json!({"call":"compile","args":graph}));
+            let mut second = Agent::open(None).unwrap();
+            let image = first.program_image(1).unwrap();
+            let restored = second.load_program(&image).unwrap();
+            let v = second.tool(&json!({"get":restored}));
+            assert_eq!(built["data"], v["data"]);
+            let next = &built["data"][0]["next"];
+            let run = next["call"] == "run";
+            cases[run as usize] += 1;
+            for agent in [&mut first, &mut second] {
+                assert!(agent.tool(next)["data"].is_array());
+                for name in ["check", "run"] {
+                    let res = agent.tool(&json!({"q":name,"tokens":512}));
+                    let help = &res["data"][0];
+                    if run {
+                        assert_eq!(help["basis"], "self");
+                        let example = &help["example"];
+                        let result = agent.tool(example);
+                        if name == "check" {
+                            assert_eq!(example["args"][0][1].is_boolean(), bit);
+                            assert_eq!(result["data"][0]["ok"], true);
+                        } else {
+                            assert_eq!(example, next);
+                            assert!(result["data"].is_array());
+                        }
+                    } else {
+                        assert!(help.get("example").is_none());
+                        assert_eq!(help["next"], *next);
+                        assert_eq!(help["requires"], "inputs");
+                        assert_eq!(help["output"], if bit { "bool" } else { "u64" });
+                    }
+                }
+                if graph[1][0] == "arg" {
+                    assert!(!run);
+                    assert!(
+                        agent.tool(&json!({"call":"run","ref":1,"args":[[2,1]]}))["data"]
+                            .is_array()
+                    );
+                }
+            }
+        }
+    }
+    assert_eq!(cases, [16, 26]);
+}
+
+#[test]
+fn example_basis_and_empty_input() {
+    let mut a = Agent::open(None).unwrap();
+    let learned = a.tool(&json!({"call":"learn","args":[[[3],9],[[4],16],[[5],25]]}));
+    assert_eq!(learned["data"][0]["next"]["args"], json!([[3]]));
+    assert_eq!(a.tool(&json!({"q":"check"}))["data"][0]["basis"], "example");
+    let v = a.tool(&json!({"call":"compile","args":[["const",0],["div",0,0]]}));
+    assert_eq!(v["fault"], "arithmetic");
+    use sha2::{Digest, Sha256};
+    let mut bin = vec![53, 1, 0, 2, 0, 128, 38, 0, 0];
+    bin.extend(Sha256::digest(&bin));
+    let id = a.load_program(&bin).unwrap();
+    let v = a.tool(&json!({"get":id}));
+    assert_eq!(v["data"][0]["next"]["call"], "focus");
+    let v = a.tool(&json!({"call":"compile","args":[["const",1],["eq",0,0]]}));
+    assert_eq!(v["data"][0]["next"]["args"], json!([[]]));
+    assert_eq!(
+        a.tool(&json!({"q":"check"}))["data"][0]["example"]["args"],
+        json!([[[], true]])
+    );
+}
