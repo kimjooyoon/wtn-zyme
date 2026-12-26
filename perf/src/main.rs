@@ -185,7 +185,7 @@ fn main() {
             include_str!("../../streams/5.json"),
             include_str!("../../streams/1.json"),
         ][k as usize];
-        Flow::compile(&serde_json::from_str(spec).unwrap()).unwrap()
+        Flow::from_slice(spec.as_bytes()).unwrap()
     });
     let setup = start.elapsed().as_nanos();
     let setup_peak = meter::peak(base);

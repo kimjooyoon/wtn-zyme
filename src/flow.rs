@@ -1,10 +1,13 @@
 mod image;
+mod program;
+mod source;
 use crate::{
     Op, Plan, R,
     book::{Book, Event, MAX_EVENTS, Receipt},
     library::{Bank, array, byte, hash},
     session::numbers,
 };
+use program::Program;
 use serde_json::{Value, json};
 
 pub struct Flow {
@@ -12,8 +15,7 @@ pub struct Flow {
     seed: Vec<u64>,
     mask: u8,
     view: u8,
-    plan: Plan,
-    direct: bool,
+    program: Program,
 }
 #[derive(Debug, PartialEq, Eq)]
 pub struct Outcome {
@@ -30,7 +32,7 @@ impl Flow {
         } else {
             Bank::standard()?
         };
-        Self::build(&bank, spec).map(|(f, _)| f)
+        Self::execution(&bank, spec)
     }
     pub fn restore(key: &Value, package: &Value) -> R<Self> {
         let [_, _, _, _, _, pin, bundle] = array(package, 0)? else {
@@ -55,7 +57,13 @@ impl Flow {
         }
         Ok(f)
     }
-    fn build(bank: &Bank, spec: &Value) -> R<(Self, Value)> {
+    fn shape(width: usize, count: usize, mask: u8, view: u8) -> bool {
+        (1..=64).contains(&width)
+            && count <= 64
+            && view <= 3
+            && (mask != 0 || view.is_multiple_of(2))
+    }
+    fn header(spec: &Value) -> R<(usize, Vec<u64>, u8, u8, &Value)> {
         let [v, width, seed, mask, view, job] = array(spec, 0)? else {
             return Err((27, 0));
         };
@@ -63,17 +71,23 @@ impl Flow {
         let count = array(seed, 2)?.len();
         let mask = byte(mask, 3)?;
         let view = byte(view, 4)?;
-        if v != 1
-            || !(1..=64).contains(&width)
-            || count > 64
-            || view > 3
-            || (mask == 0 && view % 2 == 1)
-        {
+        if v != 1 || !Self::shape(width, count, mask, view) {
             return Err((27, 0));
         }
         let seed = numbers(seed, count)?;
-        let plan = bank.product(job)?.plan;
-        let bundle = bank.pack(job)?;
+        Ok((width, seed, mask, view, job))
+    }
+    fn execution(bank: &Bank, spec: &Value) -> R<Self> {
+        let (width, seed, mask, view, job) = Self::header(spec)?;
+        let plan = match Self::small_plan(job) {
+            Some(plan) => plan,
+            None => bank.product(job)?.plan,
+        };
+        Self::lower(width, seed, mask, view, plan)
+    }
+    fn build(bank: &Bank, spec: &Value) -> R<(Self, Value)> {
+        let (width, seed, mask, view, job) = Self::header(spec)?;
+        let (plan, bundle) = bank.pack_plan(job)?;
         let packet = json!([1, width, seed, mask, view, bundle[1], bundle[2]]);
         Ok((Self::lower(width, seed, mask, view, plan)?, packet))
     }
@@ -112,8 +126,7 @@ impl Flow {
             seed,
             mask,
             view,
-            plan,
-            direct,
+            program: Program::lower(plan, direct),
         })
     }
     pub fn view(&self) -> u8 {
@@ -155,7 +168,7 @@ impl Flow {
             1 => self.evaluate::<8, false, _, _, _>(rows, emit, true, false, None),
             2 => self.evaluate::<64, false, _, _, _>(rows, emit, true, false, None),
             3 => self.evaluate::<256, false, _, _, _>(rows, emit, true, false, None),
-            4 if self.direct => self.scan(
+            4 if self.program.direct() => self.scan(
                 rows,
                 emit,
                 0u64,
@@ -241,7 +254,7 @@ impl Flow {
         I: IntoIterator<Item = R<T>>,
         F: FnMut(usize, Option<Event>, &[u64]) -> R<()>,
     {
-        let direct = fast && self.direct;
+        let direct = fast && self.program.direct();
         if direct && step.is_none() && !project {
             let book = Book::<N, COMPACT>::default();
             return if self.view % 2 == 1 {
@@ -250,11 +263,10 @@ impl Flow {
                 self.scan(rows, emit, book, Book::apply, Book::memory)
             };
         }
-        let mut kernel = if direct {
-            None
-        } else {
-            Some(self.plan.kernel()?)
-        };
+        let expanded = (!direct).then(|| self.program.expand()).transpose()?;
+        let arity = expanded.as_ref().map_or(0, |p| p.arity());
+        let mut kernel = expanded.as_ref().map(|p| p.kernel()).transpose()?;
+        let nodes = self.program.size().0;
         let mut book = Book::<N, COMPACT>::default();
         let mut total = 0;
         let mut state = self.seed.clone();
@@ -264,7 +276,7 @@ impl Flow {
         let mut emitted = 0;
         let mut consumed = 0;
         for (idx, row) in rows.into_iter().enumerate() {
-            if idx >= MAX_EVENTS || (idx + 1) * self.plan.graph.code.len() > 1 << 24 {
+            if idx >= MAX_EVENTS || (idx + 1) * nodes > 1 << 24 {
                 return Err((4, idx));
             }
             let row = row?;
@@ -279,9 +291,7 @@ impl Flow {
                 if self.mask != 0 {
                     args[prefix..prefix + last.len()].copy_from_slice(&last);
                 }
-                let output = k
-                    .apply(&args[..self.plan.arity()])
-                    .map_err(|(e, _)| (e, idx))?;
+                let output = k.apply(&args[..arity]).map_err(|(e, _)| (e, idx))?;
                 if output[0] == 0 {
                     continue;
                 }
@@ -366,7 +376,7 @@ impl Flow {
             || (self.view < 2
                 && a.len()
                     * (if self.mask == 0 {
-                        self.plan.graph.roots.len()
+                        self.program.size().1
                     } else {
                         16
                     })
@@ -406,14 +416,14 @@ impl Flow {
         let graph = json!([
             1,
             [f.width, f.seed.len(), f.mask, f.view],
-            f.plan.graph(),
+            f.program.expand()?.graph(),
             f.strategies(),
             f.select()
         ]);
         Ok(json!([39, hash(&pack), pack, graph]))
     }
     pub(super) fn call(bank: &Bank, spec: &Value, rows: &Value) -> R<Value> {
-        let (f, _) = Self::build(bank, spec)?;
+        let f = Self::execution(bank, spec)?;
         f.output(f.select(), rows)
     }
     pub(super) fn apply(
@@ -471,7 +481,7 @@ impl Flow {
         }
         let (f, package) = Self::build(bank, spec)?;
         let rows = f.input(input)?;
-        if rows.len() * f.plan.graph.code.len() > 1 << 21 {
+        if rows.len() * f.program.size().0 > 1 << 21 {
             return Err((4, rows.len()));
         }
         let split = (rows.len() * 3 / 4).max(1);

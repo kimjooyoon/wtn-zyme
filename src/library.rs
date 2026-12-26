@@ -261,9 +261,12 @@ impl Bank {
         Ok(())
     }
     pub fn pack(&self, job: &Value) -> R<Value> {
+        self.pack_plan(job).map(|(_, bundle)| bundle)
+    }
+    pub(super) fn pack_plan(&self, job: &Value) -> R<(Plan, Value)> {
         let p = self.product(job)?;
         let bundle = json!([1, p.spec, self.entries(&p.lock), p.src]);
-        Ok(json!([20, hash(&bundle), bundle]))
+        Ok((p.plan, json!([20, hash(&bundle), bundle])))
     }
     pub fn verify(&self, expected: &Value, bundle: &Value) -> R<(Self, Product)> {
         let [v, spec, entries, src] = array(bundle, 0)? else {

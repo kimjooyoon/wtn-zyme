@@ -7,7 +7,8 @@ impl Flow {
         if !self.strategies().contains(&variant) {
             return Err((26, variant as usize));
         }
-        let g = &self.plan.graph;
+        let expanded = self.program.expand()?;
+        let g = &expanded.graph;
         let n = u16::try_from(g.code.len()).map_err(|_| (4, g.code.len()))?;
         let mut buf = vec![
             1,
@@ -54,11 +55,8 @@ impl Flow {
         let seeds = seed_count as usize;
         let m = root_count as usize;
         let size = 9 + 8 * seeds + 17 * n + 3 * m;
-        if !(1..=64).contains(&width)
-            || seeds > 64
+        if !Self::shape(width as usize, seeds, mask, view)
             || !(1..=129).contains(&m)
-            || view > 3
-            || (mask == 0 && view % 2 == 1)
             || n == 0
             || buf.len() != size + 32
         {
@@ -113,7 +111,7 @@ impl Flow {
         let image = f.image(variant)?;
         let (r, v) = Self::load(&image)?;
         if v != variant
-            || r.plan.graph() != f.plan.graph()
+            || r.program.expand()?.graph() != f.program.expand()?.graph()
             || r.seed != f.seed
             || r.mask != f.mask
             || r.view != f.view
