@@ -184,3 +184,28 @@ fn host_priorities_reorder_waiters_and_prune_dead_owners() {
     assert_eq!(log[0][2][4][0][0], 2);
     fs::remove_dir_all(path).unwrap()
 }
+
+#[test]
+fn relative_queries_keep_shared_programs_and_independent_costs_separate() {
+    let mut a = Agent::open(None).unwrap();
+    let alias = drive(&mut a, json!([62, 5, 23, 22]));
+    assert_eq!(
+        alias[1][0],
+        json!(["policy_slots", 23, 22, "equal", 22, 22])
+    );
+    assert_eq!(alias[1][1][1], "reuses");
+    assert_eq!(alias[1].as_array().unwrap().len(), 3);
+    assert!(a.request(&json!([62, 5, 999, 22])).is_err());
+    let page = a.tool(&json!({"call":"checks","args":["relative",22,21],"tokens":384,"take":5}));
+    assert_eq!(page["data"][0][3], "incomparable");
+    assert_eq!(page["data"][1], json!([500, "more", 21, 174, 22, 260]));
+    assert_eq!(page["data"][3], json!([502, "less", 21, 8, 22, 2]));
+    assert!(page["next"].is_object());
+    let raw = drive(&mut a, json!([62, 4, 505]));
+    assert!(raw[1].as_array().unwrap().len() >= 2);
+    assert_ne!(raw[1][0][0][0][2], raw[1][1][0][0][2]);
+    let labels = drive(&mut a, json!([62, 4, 51940488341u64, "edges"]));
+    assert_eq!(labels[1][0][0], 20);
+    assert_eq!(labels[1][1][0], 21);
+    assert_ne!(labels[1][0][2], labels[1][1][2]);
+}

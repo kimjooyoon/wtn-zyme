@@ -2,9 +2,10 @@ set -eu
 umask 077
 out=${ZYME_EVIDENCE_DIR:-target/evidence}
 z=${ZYME_CHECKER:-target/debug/wtn-zyme}
-spec=ci/forecast.json
 d=$(mktemp -d "${TMPDIR:-/tmp}/zyme-edges.XXXXXXXX")
 trap 'rm -r "$d"' EXIT
+spec="$d/spec"
+jq -ces 'select(length==2 and (.[1]|keys)==["edits","expected","profiles","queue"]) | .[0]+.[1]' src/checks/reference.json ci/forecast.json >"$spec"
 sha() { shasum -a 256 | cut -d' ' -f1; }
 (
     cd ecosystem/equivalence/order
@@ -20,8 +21,7 @@ jq -ces 'map(select(type=="object" and (.dag|type)=="array" and has("fields") an
 jq -c '.[]|[19,.dag]' "$d/jobs" | "$z" 0 >"$d/compiled"
 jq -ces --slurpfile jobs "$d/jobs" -f ci/policy.jq "$d/compiled" >"$d/now"
 if [ "${1:-}" = capture ]; then
-    count=$(git ls-files 'tests/*.rs'|wc -l|tr -d ' ')
-    jq -c --slurpfile bindings "$d/aliases" --argjson count "$count" --arg rev "$(git rev-parse HEAD)" '{v:1,source:$rev,compiler:$rev,measurements:.,bindings:$bindings[0],expected:[],edits:[],queue:[1,$count],profiles:[]}' "$d/now"
+    jq -c --slurpfile bindings "$d/aliases" --arg rev "$(git rev-parse HEAD)" '{v:1,source:$rev,compiler:$rev,measurements:.,bindings:$bindings[0],bindings_at:$rev}' "$d/now"
     exit 0
 fi
 test "$#" = 0

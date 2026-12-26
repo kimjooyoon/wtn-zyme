@@ -14,6 +14,7 @@
   [508,"batch_invocations","processes","src/checks/queue.rs",62,0],
   [509,"batch_coverage","targets","src/checks/queue.rs",62,0]
  ],
+ "relative":[5,"subject","reference","policy_slots","codec:node,8*opcode+port,parent","structural_only"],
  "observed":[4,"metric?|run,host|links|artifact|producer|edges"],
  "gate":[1,["edge","baseline","direction","limit_abs","tolerance_bp"],["edge","observed"]],
  "direction":["within","increase","decrease"],

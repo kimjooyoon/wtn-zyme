@@ -5,20 +5,32 @@ api=repos/kimjooyoon/wtn-zyme/actions
 d=$(mktemp -d "${TMPDIR:-/tmp}/zyme-receipt.XXXXXXXX")
 trap 'rm -r "$d"' EXIT
 gh api "$api/runs/$1" | jq -ce --arg run "$1" '
-  select((.id|tostring)==$run and .event=="push" and .head_branch=="native/check" and
-  .path==".github/workflows/2.yml" and .conclusion=="success" and (.head_sha|test("^[a-f0-9]{40}$"))) |
-  [.head_sha,.id,.run_attempt]' >"$d/run"
+  select((.id|tostring)==$run and .event=="push" and ((.head_branch=="native/check" and .path==".github/workflows/2.yml") or
+    (.head_branch=="native/held" and .path==".github/workflows/4.yml")) and .conclusion=="success" and (.head_sha|test("^[a-f0-9]{40}$"))) |
+  [.head_sha,.id,.run_attempt,.head_branch]' >"$d/run"
 gh api "$api/runs/$1/artifacts" | jq -ce --slurpfile run "$d/run" '
   [.artifacts[]|select(.expired==false and .size_in_bytes<1048576 and
-      (.name=="z5-z0-\($run[0][2])" or .name=="z5-l0-\($run[0][2])"))] |
+      (if $run[0][3]=="native/held" then .name=="z5-held-\($run[0][2])"
+       else (.name=="z5-z0-\($run[0][2])" or .name=="z5-l0-\($run[0][2])") end))] |
   select(length==1)|.[0]|[.id,.digest,.name]' >"$d/art"
 id=$(jq -er '.[0]|numbers' "$d/art")
 (
     ulimit -f 4096
     gh api "$api/artifacts/$id/zip" > "$d/a.zip"
     test "sha256:$(shasum -a 256 "$d/a.zip"|cut -d' ' -f1)" = "$(jq -er '.[1]' "$d/art")"
-    for name in 37.json 38.json 22.jsonl; do unzip -p "$d/a.zip" "$name" >"$d/$name"; done
+    if [ "$(jq -r '.[3]' "$d/run")" = native/held ];then set -- 39.json 22.jsonl; else set -- 37.json 38.json 22.jsonl; fi
+    for name do unzip -p "$d/a.zip" "$name" >"$d/$name"; done
 )
+if [ -s "$d/39.json" ]; then
+    jq -nce --slurpfile run "$d/run" --slurpfile zip "$d/art" --slurpfile batch "$d/39.json" --slurpfile raw "$d/22.jsonl" '
+      $batch[0] as $b | select(($batch|length)==1 and ($raw|length)==1 and $raw[0][:3]==[1280,"held",0] and
+        $b[0]==62 and $b[3]=="passed" and $b[2][0]==2 and $b[2][1]==$run[0][0] and $b[2][3]==[20,21] and
+        ($b[4]|map(.[0]))==[20,21] and $b[4][0][2:]==$b[4][1][2:]) |
+      {v:1,source:$run[0][:3],artifact:$zip[0],host:null,receipt:$b[1],producer:$b[4][0][2:],
+       group:$b[2][3],links:$b[2][4],coverage:"unpaired",observed:[range(2) as $i|[[504+$i,1280,$b[1]],$raw[0][3+$i]]],
+       edges:[$b[4][]|[.[0],"verified_at",.[1]]]}'
+    exit
+fi
 jq -nce --slurpfile run "$d/run" --slurpfile zip "$d/art" --slurpfile ticket "$d/37.json" \
  --slurpfile data "$d/38.json" --slurpfile raw "$d/22.jsonl" '
  select(($ticket|length)==1 and ($data|length)==1 and ($raw|length)==1) |
@@ -26,5 +38,5 @@ jq -nce --slurpfile run "$d/run" --slurpfile zip "$d/art" --slurpfile ticket "$d
  select($t[0]==62 and $t[3]=="passed" and $t[2][1]==$rev and $g.source[2]==$rev and $g.ok==true and
         $g.comparisons[1]==true and $raw[0][:3]==[160,"test",0] and
         ($g.resources|map(.[0][0]))==[504,505] and ($g.resources|map(.[1]))==$raw[0][3:5]) |
- {v:1,source:$run[0],artifact:$zip[0],host:$g.host,receipt:$t[1],producer:$g.source[3:],
+ {v:1,source:$run[0][:3],artifact:$zip[0],host:$g.host,receipt:$t[1],producer:$g.source[3:],
   group:$t[2][3],links:$t[2][4],coverage:$g.coverage,observed:$g.resources,edges:$g.edges}'

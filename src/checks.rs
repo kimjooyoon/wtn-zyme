@@ -125,6 +125,74 @@ fn delta(a: &Value, b: &Value) -> R<Value> {
     Ok(json!([62, relation, removed, added]))
 }
 
+fn baseline() -> &'static Value {
+    static REFERENCE: OnceLock<Value> = OnceLock::new();
+    REFERENCE.get_or_init(|| serde_json::from_str(include_str!("checks/reference.json")).unwrap())
+}
+
+fn policy(id: &Value) -> R<(&'static Value, Option<&'static Value>)> {
+    n(id)?;
+    let base = baseline();
+    let link = list(&base["bindings"])?.iter().find(|row| row[0] == *id);
+    let key = link.map(|r| &r[2]).unwrap_or(id);
+    let current = list(&base["measurements"])?
+        .iter()
+        .find(|row| row[0] == *key)
+        .ok_or((36, 0))?;
+    Ok((current, link))
+}
+
+pub(crate) fn relative(subject: &Value, reference: &Value) -> R<Vec<Value>> {
+    let (a, x) = policy(reference)?;
+    let (b, y) = policy(subject)?;
+    let change = delta(&a[2], &b[2])?;
+    let relation = &schema()["relation"][n(&change[1])? as usize];
+    let mut out = vec![json!([
+        "policy_slots",
+        subject,
+        reference,
+        relation,
+        b[0],
+        a[0]
+    ])];
+    for (base, target) in [(x, reference), (y, subject)] {
+        if let Some(edge) = base {
+            out.push(json!([
+                target,
+                edge[1],
+                edge[2],
+                edge[3],
+                baseline()["bindings_at"]
+            ]));
+        }
+    }
+    for (i, key) in list(&schema()["metrics"])?[..4].iter().enumerate() {
+        if a[1][i] != b[1][i] {
+            let trend = if n(&a[1][i])? < n(&b[1][i])? {
+                "more"
+            } else {
+                "less"
+            };
+            out.push(json!([key[0], trend, reference, a[1][i], subject, b[1][i]]))
+        }
+    }
+    out.push(json!([
+        "source",
+        baseline()["source"],
+        baseline()["compiler"]
+    ]));
+    for (kind, target, rows) in [
+        ("removed", reference, &change[2]),
+        ("added", subject, &change[3]),
+    ] {
+        for r in list(rows)? {
+            let port = n(&r[1])?;
+            out.push(json!([kind, target, r[0], port / 8, port % 8, r[2]]))
+        }
+    }
+    Ok(out)
+}
+
 pub(crate) fn observed(args: &[Value]) -> R<Vec<Value>> {
     static DATA: OnceLock<Value> = OnceLock::new();
     let log = DATA
@@ -168,6 +236,7 @@ pub(crate) fn run(args: &[Value]) -> R<Value> {
         [op, a, b] if op == 2 => delta(a, b),
         [op, tickets] if op == 3 => queue::plan(list(tickets)?),
         [op, rest @ ..] if op == 4 => Ok(json!([62, observed(rest)?])),
+        [op, subject, reference] if op == 5 => Ok(json!([62, relative(subject, reference)?])),
         _ => Err((27, 0)),
     }
 }
