@@ -632,7 +632,7 @@ def evidence():
     )
 
 
-def verify():
+def verify(attach=None):
     settings = ref.pinned.conditions(ref.ORIGIN, BIN, ref.WTN)
     result, rows, faults, benches = evidence()
     expected = json.loads((HERE / "expected.json").read_bytes())
@@ -669,6 +669,10 @@ def verify():
         [result["peers"], settings, *result["work"], *result["rejected"]],
     ]
     assert len(records) == len(META["evidence"]["refs"])
+    more = attach(records) if attach is not None else {}
+    assert settings == ref.pinned.conditions(ref.ORIGIN, BIN, ref.WTN)
+    assert digest(packed(result)) == summary["sha256"]
+    assert records[3][: len(reports)] == reports and len(reports) == len(benches)
     serialized = packed(records) + b"\n"
     assert len(serialized) <= 262144
     with TemporaryDirectory(dir=DEST) as folder:
@@ -683,6 +687,7 @@ def verify():
         ref.order.BIN = prior
     return {
         **summary,
+        **more,
         "refs": list(map(len, records)),
         "pages": count,
         "metrics": [[r[k] for k in META["metrics"]] for r in reports],

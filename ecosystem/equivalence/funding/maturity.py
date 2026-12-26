@@ -3,6 +3,7 @@ from hashlib import sha256
 from itertools import product
 import json
 import os
+import sys
 from statistics import median
 from tempfile import TemporaryDirectory
 
@@ -393,6 +394,46 @@ def evidence():
     )
 
 
+def measure(row, pair, streams):
+    source, packet, answer = streams
+    phase, funds, n = row[0]
+    query = CASES[12] if phase == 2 else CASES[5]
+    replay = frame(pair, query, 2)
+    assert len(packet) == len(replay) and [i for i, (a, b) in enumerate(zip(packet, replay)) if a != b] == [
+        44
+    ]
+    assert row[2] == source.count(b"\n")
+    assert [digest(v) for v in [source, answer, pair[1]]] == row[6:]
+    clock = META["clock"]
+    ns, rss, requests = META["targets"]
+    report = {
+        "phase": phase,
+        "funds": funds,
+        "orders_each": n,
+        "bytes": list(map(len, [source, packet, answer, pair[1]])),
+        "adaptive": score(row[2], 1, requests),
+        "static": score(1, 1, requests),
+        "output": row[7],
+    }
+    for key, count, peak, goal in [("ns", "rounds", False, ns), ("rss", "rss", True, rss)]:
+        samples = [[], [], []]
+        assert clock[count] % 3 == 0 and clock[count] % 2 == 1
+        for turn in range(clock[count]):
+            rotate = 1 if (turn // 3) % 2 == 0 else -1
+            for slot in range(3):
+                side = (turn + rotate * slot) % 3
+                with temporary(pair) as root, TemporaryDirectory(prefix="zyme-source-") as cache:
+                    cmd = [ref.ORIGIN, root, "snapshot", "-"] if side == 0 else [BIN, "3"]
+                    data = (source, packet, replay)[side]
+                    samples[side].append(sample(root, cmd, data, environment(root, cache), answer, peak))
+                    untouched(root, pair)
+        origin, project, control = map(median, samples)
+        report[key] = score(origin, project, goal)
+        report["replay_" + key] = score(control, project, goal)
+        report[key + "_samples"] = samples
+    return report
+
+
 def verify():
     settings = ref.pinned.conditions(ref.ORIGIN, BIN, ref.WTN)
     result, pages, benches = evidence()
@@ -411,9 +452,41 @@ def verify():
         "live": result["live"][:5],
         "sha256": digest(packed(result)),
     }
+    reports = [measure(*bench) for bench in benches]
+    summary["goals"] = [sum(row[k][3] for row in reports) for k in ("ns", "rss", "adaptive", "static")]
     assert settings == ref.pinned.conditions(ref.ORIGIN, BIN, ref.WTN)
-    return summary, result, pages, benches
+    return summary, result, pages, reports
+
+
+def metrics(reports):
+    return [[r[k] for k in META["metrics"]] for r in reports]
+
+
+def attach(records):
+    summary, result, pages, reports = verify()
+    names = base.META["evidence"]["refs"]
+    assert all(names[rid - 1] == key for key, rid in META["evidence"])
+    extra = {
+        "cases": result["cases"],
+        "rows": pages,
+        "metrics": reports,
+        "proof": [result["proof"], result["life"]],
+        "faults": result["faults"],
+        "live": [result["live"]],
+        "sources": [*result["work"], *result["refused"]],
+    }
+    summary["from"] = list(map(len, records))
+    for rid, name in enumerate(names[1:], 1):
+        records[rid] = [*records[rid], *([10, entry] for entry in extra[name])]
+    records[0][0]["maturity"] = summary
+    return {"measure10": metrics(reports)}
 
 
 if __name__ == "__main__":
-    print(packed(verify()[0]).decode())
+    if sys.argv[1:] == ["10"]:
+        summary, _, _, reports = verify()
+        out = {**summary, "metrics": metrics(reports)}
+    else:
+        assert len(sys.argv) == 1
+        out = base.verify(attach)
+    print(packed(out).decode())

@@ -5,11 +5,8 @@ build="$dir/target/projection"
 if [ "$#" -eq 1 ] && [ "$1" = 52 ]; then
     exec "$build/release/zyme-funding" 52
 fi
-test=verify_funding.py
-if [ "$#" -eq 1 ] && [ "$1" = 10 ]; then
-    test=maturity.py
-else
-    [ "$#" -eq 0 ]
+if [ "$#" -ne 0 ]; then
+    [ "$#" -eq 1 ] && [ "$1" = 10 ] || exit 1
 fi
 export CARGO_ENCODED_RUSTFLAGS='' RUSTFLAGS='' PYTHONOPTIMIZE=0
 if [ -z "${ZYME:-}" ] && [ ! -x target/release/wtn-zyme ]; then
@@ -22,4 +19,4 @@ result="$(cargo test --quiet --offline --locked --release --manifest-path "$src/
     printf '%s\n' "$result" >&2
     exit 1
 }
-exec python3 -B "$src/$test"
+exec python3 -B "$src/maturity.py" "$@"
