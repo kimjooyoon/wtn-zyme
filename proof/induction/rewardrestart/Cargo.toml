@@ -26,3 +26,7 @@ overflow-checks = true
 [[bin]]
 name = "reward-session"
 path = "../rewardsession/runner.rs"
+
+[[bin]]
+name = "target-ascii"
+path = "../targetascii/runner.rs"
