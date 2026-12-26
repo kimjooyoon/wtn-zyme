@@ -1,0 +1,15 @@
+{
+"version":15,
+"entry":["sh","ecosystem/equivalence/inspect.sh"],
+"policy":1,
+"cost":[0,38,39,256000000000],
+"normalization":false,
+"workflow":["settled","earned","balances","duplicate","legacy","charged"],
+"rejection":["mixed_script","non_ascii","invalid_name","missing_reference","wrong_version","wrong_shape"],
+"rejected":[[65,208,144],[65,206,145],[65,239,188,161],[97,234,176,128],[101,204,129],[239,188,145],[0],[35],[195,40],[226,128,141],[65,9,66],[65,47,66]],
+"ascii":["A0.Z-9","-.","z9.01"],
+"bench":[128,3,4],
+"measure":["mcp_bytes","frame_bytes","reply_bytes","calls","frames"],
+"credit":{"external_evidence":0},
+"expected":{"bytes":59448,"faults":36,"groups":24,"rows":254,"sha256":"d009399202e75f76080e7409ee00ad523d2fef93f6f57fd2efaef8650aa1a5ef"}
+}

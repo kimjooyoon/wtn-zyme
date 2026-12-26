@@ -1,4 +1,6 @@
 use super::*;
+#[path = "earn_check.rs"]
+mod earn_check;
 
 const CASES: &[u8] = include_bytes!("../../../received.reorder.json");
 const BOUND: &[u8] = include_bytes!("../../../received.bound.json");
@@ -282,7 +284,7 @@ impl Market<'_> {
     }
 }
 
-pub(super) fn check(run: &Run<'_>, first: &Seed) -> Value {
+pub(super) fn check(run: &Run<'_>, first: &Seed, mixed: &Seed) -> Value {
     let cases: Scenario = serde_json::from_slice(CASES).unwrap();
     let spec: Value = serde_json::from_slice(BOUND).unwrap();
     assert_eq!(spec["read"], cases.v);
@@ -295,16 +297,18 @@ pub(super) fn check(run: &Run<'_>, first: &Seed) -> Value {
         cases,
     };
     let mut seen = Evidence::default();
-    for (i, seed) in market.play(first, &mut seen).iter().enumerate() {
+    let history = market.play(first, &mut seen);
+    for (i, seed) in history.iter().enumerate() {
         market.read(i, seed, &mut seen);
     }
     let digest = deals::hash(&serde_json::to_vec(&(&seen.transactions, &seen.replies)).unwrap());
     let record = json!({"transactions":seen.transactions.len(),"states":market.cases.states.len(),
         "rows":seen.rows,"bytes":seen.bytes,"faults":seen.errors,"sha256":digest});
     assert_eq!(record, market.cases.expected);
+    let earnings = earn_check::check(run, &market, &history, mixed);
     let peer = market.pinned.map(|(path, hash)| {
         assert_eq!(fingerprint(&path), hash);
         hash
     });
-    json!({"checks":record,"bound":peer,"credit":market.cases.credit,"sha256":deals::hash(BOUND)})
+    json!({"earnings":earnings,"checks":record,"bound":peer,"credit":market.cases.credit,"sha256":deals::hash(BOUND)})
 }

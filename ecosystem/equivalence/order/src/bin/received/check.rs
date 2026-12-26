@@ -388,7 +388,7 @@ pub(super) fn check(lab: &Lab, paid: &Seed, offered: &Seed, first: &Seed, receip
     let repurchase = if split.is_null() {
         Value::Null
     } else {
-        reorder::check(&run, first)
+        reorder::check(&run, first, &hash_order.read())
     };
     json!({"repurchase":repurchase,"split":split,"checks":records,"sha256":deals::hash(FORMAT),"paired":lab.linked.is_some(),
             "clock":cases.clock,"measure":run.measure(first,id)})
