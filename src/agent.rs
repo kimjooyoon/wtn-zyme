@@ -269,6 +269,9 @@ impl Agent {
                 Ok(json!([27, a.arity(), a.comparison(&b)?]))
             }
             [op, current, baseline] if op == 55 => crate::actions::cost::rank(current, baseline),
+            [op] if op == 67 => Ok(json!([19, crate::checks::delivery::job()])),
+            [op, size, rows] if op == 67 => crate::checks::delivery::route(size, rows),
+            [op, req, page] if op == 66 => crate::checks::delivery::check(req, page),
             [op] if op == 65 => Ok(json!([19, crate::checks::supply::job()])),
             [op, args @ ..] if op == 65 => crate::checks::supply::review(args),
             [op, mode, rev, rows, queries] if op == 64 => {

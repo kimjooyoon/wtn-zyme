@@ -30,14 +30,17 @@ jq -e '.v==1 and .repo=="kimjooyoon/wtn" and (.source|length==2) and
   all(.source[][];test("^[0-9a-f]{40}$")) and (.lock|test("^[0-9a-f]{64}$"))' "$spec" >/dev/null
 base=$(jq -er '.source[0][0]' "$spec")
 next=$(jq -er '.source[1][0]' "$spec")
+latest=$(jq -er 'select(.delivery.issue==127 and .delivery.source[0]==.source[1] and (.delivery.source|length==2)
+    and all(.delivery.source[1][];test("^[0-9a-f]{40}$")))|.delivery.source[1][0]' "$spec")
 d=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/zyme-pair.XXXXXXXX")
 trap 'rm -r "$d"' EXIT
 git -C "$d" init -q
-git -C "$d" fetch -q --no-tags --depth=1 https://github.com/kimjooyoon/wtn.git "$base" "$next"
+git -C "$d" fetch -q --no-tags --depth=1 https://github.com/kimjooyoon/wtn.git "$base" "$next" "$latest"
+test "$(git -C "$d" cat-file -p "$latest" | awk '$1=="parent"{print $2}')" = "$next"
 test "$(git -C "$d" cat-file -p "$next" | awk '$1=="parent"{print $2}')" = "$base"
-for i in 0 1; do
-    rev=$(jq -er --argjson i "$i" '.source[$i][0]' "$spec")
-    tree=$(jq -er --argjson i "$i" '.source[$i][1]' "$spec")
+for i in 0 1 2; do
+    rev=$(jq -er --argjson i "$i" '(.source+.delivery.source[1:])[$i][0]' "$spec")
+    tree=$(jq -er --argjson i "$i" '(.source+.delivery.source[1:])[$i][1]' "$spec")
     test "$(git -C "$d" rev-parse "$rev^{tree}")" = "$tree"
     mkdir "$d/$i"
     git -C "$d" archive -o "$d/src.tar" "$rev"
@@ -45,13 +48,22 @@ for i in 0 1; do
     test "$(shasum -a 256 <"$d/$i/Cargo.lock" | cut -d' ' -f1)" = "$(jq -er .lock "$spec")"
 done
 cargo fetch --locked --manifest-path "$d/0/Cargo.toml" --target "$(sh ci/arm.sh target)"
-for i in 0 1; do
+for i in 0 1 2; do
     cargo build --release --locked --offline --manifest-path "$d/$i/Cargo.toml" --target-dir "$d/build" --bin wtn
     cp "$d/build/release/wtn" "$d/wtn-$i"
     sh ci/arm.sh bin "$d/wtn-$i"
-    if [ "$i" = 0 ]; then
-        cargo clean --offline --locked --manifest-path "$d/0/Cargo.toml" --target-dir "$d/build" --release -p wtn
+    if [ "$i" != 2 ]; then
+        cargo clean --offline --locked --manifest-path "$d/$i/Cargo.toml" --target-dir "$d/build" --release -p wtn
     fi
 done
 WTN_BASE="$d/wtn-0" WTN_NEW="$d/wtn-1" ZYME="$z" "${ZYME_EVIDENCE:-target/release/examples/evidence}" 65 >"$d/raw"
+WTN_BASE="$d/wtn-1" WTN_NEW="$d/wtn-2" ZYME="$z" "${ZYME_EVIDENCE:-target/release/examples/evidence}" 66 >"$d/reads"
+out=${ZYME_EVIDENCE_DIR:-target/evidence}
+mkdir -p "$out"
+cp "$spec" "$d/binding"
+sh ci/arm.sh >"$d/21.json"
+jq -ce --slurpfile peer "$spec" --slurpfile pair "$d/raw" '
+    select(.binary[0]==$pair[0].binary[1] and (.rows|length)==20)|.peer=$peer[0].delivery' "$d/reads" >"$d/56.json"
+ZYME="$z" sh ci/delivery.sh "$d" >"$out/57.json"
+cp "$d/56.json" "$out/56.json"
 jq -ce --slurpfile peer "$spec" 'select((.rows|length)==9)|.peer=$peer[0]' "$d/raw"

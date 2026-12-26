@@ -8,6 +8,7 @@ import Matched
 import Held
 import CommitView
 import Supply
+import Delivery
 import Incremental
 import Pages
 import Sparse
@@ -48,6 +49,8 @@ run_cmd do
       ``CommitView.exact_commit, ``CommitView.stale,
       ``Supply.retains, ``Supply.contains, ``Supply.fixed, ``Supply.bounded, ``Supply.least,
       ``Supply.unique, ``Supply.redundant, ``Supply.limits,
+      ``Delivery.reference, ``Delivery.earlier, ``Delivery.reset, ``Delivery.withheld, ``Delivery.indirect,
+      ``Delivery.aligned, ``Delivery.distinct, ``Delivery.gains, ``Delivery.overhead,
       ``total_increment, ``held_increment, ``cached_audit, ``incremental_sound, ``incremental_empty,
       ``Book.Storage.required_fit, ``Book.Storage.minimal, ``Book.Storage.unchanged,
       ``Book.Storage.roundtrip, ``Book.Storage.read_promote, ``Book.Storage.from_empty] do

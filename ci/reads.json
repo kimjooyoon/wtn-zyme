@@ -60,6 +60,7 @@
   "src/checks/choice.rs",
   "src/checks/choice/purchase.rs",
   "src/checks/confirmation.json",
+  "src/checks/delivery.rs",
   "src/checks/graph.json",
   "src/checks/observations.json",
   "src/checks/queue.rs",

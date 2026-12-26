@@ -88,6 +88,22 @@
       "proofs":["retirement_sound","compact_empty","unpack_pack","mark_prefix","mark_gap"],
       "source":"Compact.lean"
     },
+    "delivery":{
+      "assumes":["per_id_expected_digest","trusted_ordered_reply","visible_literal","complete_page"],
+      "excludes":["issuer","encoding","access_decision","digest","consumption","implementation_refinement"],
+      "file":"Delivery.lean",
+      "proofs":[
+        "Delivery.reference",
+        "Delivery.earlier",
+        "Delivery.reset",
+        "Delivery.withheld",
+        "Delivery.indirect",
+        "Delivery.aligned",
+        "Delivery.distinct",
+        "Delivery.gains",
+        "Delivery.overhead"
+      ]
+    },
     "failure":["failed_iff","failure_atomic","failure_continue"],
     "held":{
       "assumes":["ordered_unique_source_ids","complete_claim_set","strictly_increasing_rank_for_resume"],

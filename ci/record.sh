@@ -1,7 +1,7 @@
 set -eu
 umask 077
 case "$1" in ''|*[!0-9]*) exit 2 ;; esac
-case "${2-}" in ''|author|approved|view|supply) ;; *) exit 2 ;; esac
+case "${2-}" in ''|author|approved|view|supply|delivery) ;; *) exit 2 ;; esac
 test "$#" -le 2
 api=repos/kimjooyoon/wtn-zyme/actions
 d=$(mktemp -d "${TMPDIR:-/tmp}/zyme-receipt.XXXXXXXX")
@@ -16,7 +16,7 @@ gh api "$api/runs/$1" | jq -ce --arg run "$1" '
 gh api "$api/runs/$1/artifacts" | jq -ce --arg mode "${2-}" --slurpfile run "$d/run" '
   [.artifacts[]|select(.expired==false and .size_in_bytes<1048576 and
       (if $mode=="approved" then $run[0][3]=="main" and (.name=="z5-z3-\($run[0][2])" or .name=="z5-l3-\($run[0][2])")
-       elif $mode=="supply" then $run[0][3]=="main" and (.name=="z5-z1-\($run[0][2])" or .name=="z5-l1-\($run[0][2])")
+       elif $mode=="supply" or $mode=="delivery" then $run[0][3]=="main" and (.name=="z5-z1-\($run[0][2])" or .name=="z5-l1-\($run[0][2])")
        elif $mode=="view" then $run[0][3]=="main" and (.name=="z5-z2-\($run[0][2])" or .name=="z5-l2-\($run[0][2])")
        elif $run[0][3]=="native/held" then .name=="z5-held-\($run[0][2])"
        elif $run[0][3]=="native/confirm" then .name=="z5-confirm-\($run[0][2])"
@@ -28,6 +28,10 @@ id=$(jq -er '.[0]|numbers' "$d/art")
     ulimit -f 4096
     gh api "$api/artifacts/$id/zip" > "$d/a.zip"
     test "sha256:$(shasum -a 256 "$d/a.zip"|cut -d' ' -f1)" = "$(jq -er '.[1]' "$d/art")"
+    if [ "${2-}" = delivery ]; then
+        for name in 56.json 57.json 21.json 22.jsonl; do unzip -p "$d/a.zip" "$name" >"$d/$name"; done
+        exit 0
+    fi
     if [ "${2-}" = supply ]; then
         for name in 55.json 21.json 22.jsonl; do unzip -p "$d/a.zip" "$name" >"$d/$name"; done
         exit 0
@@ -61,6 +65,15 @@ id=$(jq -er '.[0]|numbers' "$d/art")
     esac
     for name do unzip -p "$d/a.zip" "$name" >"$d/$name"; done
 )
+if [ "${2-}" = delivery ]; then
+    rev=$(jq -er '.[0]' "$d/run")
+    git --no-replace-objects show "$rev:ci/supply.json" >"$d/binding"
+    jq -se 'map(select(.[:3]==[1095,"recovery.pair",0]))|length==1' "$d/22.jsonl" >/dev/null
+    sh ci/delivery.sh "$d" >"$d/replay"
+    cmp -s "$d/57.json" "$d/replay"
+    jq -ce --slurpfile run "$d/run" --slurpfile art "$d/art" '.+{source:$run[0][:3],artifact:$art[0]}' "$d/replay"
+    exit
+fi
 if [ "${2-}" = supply ]; then
     rev=$(jq -er '.[0]' "$d/run")
     git --no-replace-objects show "$rev:ci/supply.json" >"$d/binding"

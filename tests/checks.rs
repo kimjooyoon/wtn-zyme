@@ -1197,3 +1197,107 @@ fn supply_handles_the_last_bit_and_rejects_ambiguous_or_overflowed_inputs() {
     frame[4] = json!([[rev, rev, [[64, 63, u64::MAX, 1, 0, high]]]]);
     assert_eq!(drive(&mut a, frame)[3][0][1], 4);
 }
+
+#[test]
+fn delivery_checks_preserve_each_id_without_returning_the_body() {
+    use sha2::{Digest, Sha256};
+    let mut a = Agent::open(None).unwrap();
+    let digest = |s: &str| hex::encode(Sha256::digest(s.as_bytes()));
+    let left = "delivery A";
+    let right = "delivery B";
+    let expected = json!([
+        ["order.1", digest(left)],
+        ["order.2", digest(right)],
+        ["copy", digest(left)]
+    ]);
+    let page = json!({"items":[left,right,0]});
+    let out = drive(&mut a, json!([66, expected, page]));
+    assert_eq!(out[1], json!([true, null, false]));
+    assert_eq!(out[2], json!([0, 0, 0]));
+    assert!(!out.to_string().contains("delivery"));
+    assert_eq!(
+        task(&mut a, json!(["run", "delivery_check", [expected, page]]))["data"],
+        json!([out])
+    );
+    assert_eq!(
+        drive(&mut a, json!([66,expected,{"items":[left,right,left]}])),
+        out
+    );
+    let mismatch = drive(&mut a, json!([66,expected,{"items":[left,0,0]}]));
+    assert_eq!(mismatch[2], json!([0, 2, 0]));
+    assert_ne!(mismatch[3], out[3]);
+    assert_eq!(
+        drive(&mut a, json!([66,expected,{"items":[left],"next_index":1}]))[1],
+        json!([false, 1, false])
+    );
+    let hidden = json!({"withheld":"not_paid","bytes":10,"sha256":digest(left)});
+    let report = drive(
+        &mut a,
+        json!([66,expected,{"items":[hidden,{"id":"order.2","error":"absent"},"wtn-z1:10:data"]}]),
+    );
+    assert_eq!(report[2], json!([3, 4, 5]));
+    assert_eq!(
+        drive(&mut a, json!([66,[["x",null]],{"items":[left]}]))[2],
+        json!([1])
+    );
+    for invalid in [
+        json!({"items":[left,0,1]}),
+        json!({"items":[0,right,left]}),
+        json!({"items":[2,right,left]}),
+        json!({"items":[hidden,0,left]}),
+        json!({"items":[left]}),
+        json!({"items":[left],"next_index":2}),
+        json!({"items":[left,right,left],"next_index":3}),
+        json!({"items":[left,right,left],"revision":"snapshot"}),
+        json!({"items":[left,{"id":"other","error":"missing"},left]}),
+        json!({"positions":[0,0,0],"rows":[[4]]}),
+    ] {
+        assert!(a.request(&json!([66, expected, invalid])).is_err());
+    }
+    assert!(
+        a.request(&json!([66,[["x",null],["x",null]],{"items":[left,right]}]))
+            .is_err()
+    );
+}
+
+#[test]
+fn delivery_route_checks_all_baselines_and_exact_thresholds() {
+    let mut a = Agent::open(None).unwrap();
+    let table = json!([
+        [100, 200, 100, 100],
+        [100, 200, 100, 100],
+        [100, 200, 100, 100],
+        [97, 206, 103, 97]
+    ]);
+    let ok = json!([67, 3, 0, false]);
+    assert_eq!(drive(&mut a, json!([67, 2, table])), ok);
+    assert_eq!(
+        task(&mut a, json!(["run", "delivery_route", [2, table]]))["data"],
+        json!([ok])
+    );
+    assert_eq!(
+        drive(&mut a, json!([67, 1, table])),
+        json!([67, 1, 8, false])
+    );
+    let job = drive(&mut a, json!([67]));
+    assert_eq!(job[0], 19);
+    assert_eq!(drive(&mut a, job)[0], 19);
+    for j in 0..4 {
+        let mut v = table.clone();
+        v[3][j] = json!(v[3][j].as_u64().unwrap() + 1);
+        assert_eq!(drive(&mut a, json!([67, 256, v])), json!([67, 1, 7, false]));
+    }
+    for i in 0..3 {
+        let mut v = table.clone();
+        v[i][0] = json!(99);
+        assert_eq!(
+            drive(&mut a, json!([67, 256, v])),
+            json!([67, 1, 1 << i, false])
+        );
+    }
+    for (row, col, x) in [(0, 0, 0), (1, 3, 101), (2, 0, 201), (3, 2, u64::MAX)] {
+        let mut v = table.clone();
+        v[row][col] = json!(x);
+        assert!(a.request(&json!([67, 256, v])).is_err());
+    }
+}

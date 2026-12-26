@@ -1,0 +1,181 @@
+use super::{R, Value, json, list, n, pin};
+use sha2::{Digest, Sha256};
+use std::collections::BTreeMap;
+
+#[derive(Clone, Copy, PartialEq)]
+enum Item {
+    Body([u8; 32], bool),
+    Hidden,
+    Error,
+}
+
+pub(crate) fn check(request: &Value, page: &Value) -> R<Value> {
+    let expected = list(request)?;
+    let items = list(&page["items"])?;
+    let count = items.len();
+    if count == 0 || count > expected.len() || page.get("revision").is_some() {
+        return Err((27, 0));
+    }
+    let next = &page["next_index"];
+    if (count == expected.len() && !next.is_null())
+        || (count < expected.len() && next.as_u64() != Some(count as u64))
+    {
+        return Err((31, count));
+    }
+    let mut seal = Sha256::new();
+    seal.update(b"zyme.delivery.1");
+    seal.update((expected.len() as u16).to_le_bytes());
+    let mut seen = BTreeMap::new();
+    let mut decoded = Vec::with_capacity(count);
+    let mut states = Vec::with_capacity(count);
+    let mut bytes = 0usize;
+    for (i, row) in expected.iter().enumerate() {
+        let [id, want] = list(row)? else {
+            return Err((27, i));
+        };
+        let name = id
+            .as_str()
+            .filter(|s| !s.is_empty() && s.len() <= 500 && s.bytes().all(|b| b.is_ascii_graphic()))
+            .ok_or((27, i))?;
+        if !want.is_null() && !pin(want, 64) {
+            return Err((27, i));
+        }
+        seal.update((name.len() as u16).to_le_bytes());
+        seal.update(name.as_bytes());
+        seal.update([u8::from(!want.is_null())]);
+        if let Some(value) = want.as_str() {
+            seal.update(value.as_bytes());
+        }
+        let Some(item) = items.get(i) else { continue };
+        let value = match item {
+            Value::String(text) => {
+                bytes = bytes
+                    .checked_add(text.len())
+                    .filter(|n| *n <= 1 << 20)
+                    .ok_or((4, i))?;
+                Item::Body(
+                    Sha256::digest(text.as_bytes()).into(),
+                    text.starts_with("wtn-z1:"),
+                )
+            }
+            Value::Number(_) => {
+                let j = usize::try_from(n(item)?).map_err(|_| (27, i))?;
+                if j >= i || !items[j].is_string() {
+                    return Err((31, i));
+                }
+                decoded[j]
+            }
+            Value::Object(obj)
+                if item["withheld"] == "not_paid"
+                    && pin(&item["sha256"], 64)
+                    && item["bytes"].is_u64()
+                    && obj.keys().all(|k| {
+                        matches!(k.as_str(), "withheld" | "sha256" | "bytes" | "proof")
+                    }) =>
+            {
+                Item::Hidden
+            }
+            Value::Object(obj)
+                if obj.len() == 2 && item["id"] == *id && item["error"].is_string() =>
+            {
+                Item::Error
+            }
+            _ => return Err((27, i)),
+        };
+        if seen.insert(name, value).is_some_and(|prior| prior != value) {
+            return Err((31, i));
+        }
+        let status = match value {
+            Item::Body(digest, encoded) => {
+                if encoded {
+                    5
+                } else if want.is_null() {
+                    1
+                } else {
+                    let mut target = [0u8; 32];
+                    hex::decode_to_slice(want.as_str().unwrap(), &mut target)
+                        .map_err(|_| (27, i))?;
+                    if target == digest { 0 } else { 2 }
+                }
+            }
+            Item::Hidden => 3,
+            Item::Error => 4,
+        };
+        seal.update([status]);
+        if let Item::Body(digest, _) = value {
+            seal.update(digest);
+        }
+        decoded.push(value);
+        states.push(status);
+    }
+    seal.update((count as u16).to_le_bytes());
+    let matched = next.is_null() && states.iter().all(|&x| x == 0);
+    Ok(json!([
+        66,
+        [matched, next, false],
+        states,
+        hex::encode(seal.finalize())
+    ]))
+}
+
+pub(crate) fn job() -> Value {
+    let mut ops = (0..8).map(|i| json!([10, i])).collect::<Vec<_>>();
+    ops.extend([json!([1, 97]), json!([1, 103]), json!([1, 100])]);
+    let mut prev = None;
+    for (i, limit) in [8, 9, 9, 8].into_iter().enumerate() {
+        let at = ops.len();
+        ops.extend([
+            json!([34, i, limit]),
+            json!([34, i + 4, 10]),
+            json!([35, at, at + 1]),
+        ]);
+        if let Some(x) = prev {
+            ops.push(json!([41, x, at + 2]));
+        }
+        prev = Some(ops.len() - 1);
+    }
+    let i = ops.len();
+    ops.extend([json!([1, 1]), json!([45, i - 1, i]), json!([48, i + 1])]);
+    json!([1, 0, [], ops])
+}
+
+pub(crate) fn route(size: &Value, observations: &Value) -> R<Value> {
+    static PLAN: std::sync::OnceLock<R<crate::Plan>> = std::sync::OnceLock::new();
+    let size = n(size)?;
+    let rows = list(observations)?;
+    if !(1..=256).contains(&size) || rows.len() != 4 {
+        return Err((27, 0));
+    }
+    let mut metrics = [[0; 4]; 4];
+    for (i, row) in rows.iter().enumerate() {
+        let [p50, p95, rss, bytes] = list(row)? else {
+            return Err((27, i));
+        };
+        let values = [n(p50)?, n(p95)?, n(rss)?, n(bytes)?];
+        if values.contains(&0)
+            || values[1] < values[0]
+            || values.iter().any(|&x| x > u64::MAX / 103)
+        {
+            return Err((27, i));
+        }
+        metrics[i] = values;
+    }
+    if metrics[..3].iter().any(|row| row[3] != metrics[0][3]) {
+        return Err((31, 0));
+    }
+    let plan = PLAN
+        .get_or_init(|| Ok(crate::library::Bank::default().product(&job())?.plan))
+        .as_ref()
+        .map_err(|e| *e)?;
+    let mut kernel = plan.kernel()?;
+    let mut bits = u8::from(size == 1) << 3;
+    let mut input = [0; 8];
+    input[4..].copy_from_slice(&metrics[3]);
+    for (i, row) in metrics[..3].iter().enumerate() {
+        input[..4].copy_from_slice(row);
+        if kernel.apply(&input)? != [1] {
+            bits |= 1 << i;
+        }
+    }
+    Ok(json!([67, if bits == 0 { 3 } else { 1 }, bits, false]))
+}

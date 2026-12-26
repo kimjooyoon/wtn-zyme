@@ -1,4 +1,11 @@
 {
+  "delivery":{
+    "issue":127,
+    "source":[
+      ["b3c22b73089d846e09b06853a9bd6f44179bb392","14f802bc65eafa159fb58637f9debe4d40c091bf"],
+      ["469dc23bdc4a70d10c8e83e685020f317d2279a2","4ff5657caef6624acc6438a41398fc47f82cfc33"]
+    ]
+  },
   "issue":126,
   "lock":"79626921f82b48add5e915b53dc92a97167fbf39c11c0a05ec72b5dcf48852b7",
   "repo":"kimjooyoon/wtn",

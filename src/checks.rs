@@ -6,6 +6,7 @@ use std::{
 };
 
 pub(crate) mod choice;
+pub(crate) mod delivery;
 pub use choice::purchase;
 pub mod queue;
 pub(crate) mod supply;

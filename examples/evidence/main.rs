@@ -1,4 +1,5 @@
 mod bench;
+mod delivery;
 mod disk;
 mod feedback;
 mod guards;
@@ -67,6 +68,7 @@ fn main() {
         "8" => disk::bench(&mut c),
         "74" => joined::check(&mut c),
         "65" => supply::check(&mut c),
+        "66" => delivery::check(&mut c, args.get(1).is_some_and(|s| s == "smoke")),
         "9" => bench::run(&mut c, &z, &args[1]),
         "12" => score::run(&mut c, &args[1]),
         "10" => feedback::loopback(),

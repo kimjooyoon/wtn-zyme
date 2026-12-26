@@ -213,7 +213,9 @@ pub(super) fn run(frame: Value) -> R<Value> {
             a.request(command)
         }
         [op, _] if op == 19 || op == 30 => Agent::open(None)?.request(&frame),
-        [op, ..] if op == 64 || op == 65 => Agent::open(None)?.request(&frame),
+        [op, ..] if op.as_u64().is_some_and(|n| (64..=67).contains(&n)) => {
+            Agent::open(None)?.request(&frame)
+        }
         [op, _, _] if op == 55 || op == 57 => Agent::open(None)?.request(&frame),
         _ => Err((26, 0)),
     }

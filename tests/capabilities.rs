@@ -667,3 +667,29 @@ fn supply_review_connects_only_to_evidence_and_read_only_decisions() {
         );
     }
 }
+
+#[test]
+fn delivery_checks_have_no_consumption_or_payment_effect() {
+    let mut a = fresh();
+    let d = all(&mut a, json!(["show", "delivery_check"]));
+    assert_eq!(d[1]["op"], 66);
+    assert_eq!(d[1]["states"][3], "withheld");
+    for key in ["dispatch", "retry", "consumed"] {
+        assert_eq!(d[1][key], false);
+    }
+    assert_eq!(
+        all(
+            &mut a,
+            json!([
+                "guard",
+                "task_graph",
+                "offers",
+                "delivery_check",
+                "delivery_check",
+                "checked_by",
+                "proof/ledger/Delivery.lean"
+            ])
+        ),
+        vec![json!([1, 2])]
+    );
+}
