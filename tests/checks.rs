@@ -302,6 +302,78 @@ fn purchase_dag_rejects_compensating_regressions_while_preserving_target_evidenc
 }
 
 #[test]
+fn lowering_binds_the_authorized_request_and_only_returns_verified_read_frames() {
+    use sha2::{Digest, Sha256};
+    let mut a = Agent::open(None).unwrap();
+    let open = include_bytes!("../fixtures/buyer-open-25.bin");
+    let config: Value =
+        serde_json::from_str(include_str!("../ecosystem/equivalence/current.json")).unwrap();
+    let receipts: Value =
+        serde_json::from_str(include_str!("../src/checks/confirmation.json")).unwrap();
+    let found = a.tool(&json!({"call":"find","args":["purchase_lowering"]}));
+    assert_eq!(found["data"][0][0], 517);
+    let input = hex::encode(open);
+    assert_eq!(
+        config["open"]["hex_sha256"],
+        hex::encode(Sha256::digest(input.as_bytes()))
+    );
+    let row = &receipts
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["source"] == config["source"])
+        .unwrap()["batch"][4][0];
+    for (i, action) in [1, 0].into_iter().enumerate() {
+        let receipt = &row[4]["metrics"][i];
+        let grant = json!([row[2][2], 2, 16, action, receipt["pair"][0]]);
+        for metric in 520..=523 {
+            let detail = drive(&mut a, json!([62, 6, metric, 25, i]));
+            let compiled = drive(&mut a, json!([62, 8, metric, grant, input]));
+            let rows = &compiled[1];
+            assert_eq!(rows[0], json!([detail[1][0][4], 25, i, metric, 16, action]));
+            assert_eq!(rows[1], json!(["scope", detail[1][1][1], config["source"]]));
+            if rows[0][0] == 25 {
+                assert_eq!(
+                    rows[2],
+                    json!(["expect", receipt["size"][4], receipt["pair"][2]])
+                );
+                assert_eq!(rows[3][1], json!([3, 2, 3]));
+                let frame = hex::decode(rows[3][2].as_str().unwrap()).unwrap();
+                assert_eq!(frame.len(), 176);
+                assert_eq!(hex::encode(Sha256::digest(frame)), receipt["pair"][1]);
+            } else {
+                assert_eq!(rows[2], json!(["retain", [62, 6, metric, 25, i]]));
+                assert_eq!(rows.as_array().unwrap().len(), 3);
+            }
+        }
+        let page=a.tool(&json!({"call":"checks","args":["lower",520,grant,input],"remaining":4096,"tokens":192,"take":1}));
+        assert_eq!(page["data"][0][0], if action == 1 { 25 } else { 0 });
+        assert!(page["next"].is_object());
+        let mut wrong = grant.clone();
+        wrong[0] = config["wtn"]["source"].clone();
+        assert!(a.request(&json!([62, 8, 520, wrong, input])).is_err());
+        for (idx, bad) in [
+            (1, json!(3)),
+            (2, json!(15)),
+            (3, json!(1 - action)),
+            (4, json!("0".repeat(64))),
+        ] {
+            let mut changed = grant.clone();
+            changed[idx] = bad;
+            assert!(a.request(&json!([62, 8, 520, changed, input])).is_err());
+        }
+        for pos in 0..open.len() {
+            let mut changed = *open;
+            changed[pos] ^= 1;
+            assert!(
+                a.request(&json!([62, 8, 520, grant, hex::encode(changed)]))
+                    .is_err()
+            );
+        }
+    }
+}
+
+#[test]
 fn purchase_trials_reuse_exact_observations_and_stay_within_the_call_budget() {
     let mut a = Agent::open(None).unwrap();
     let choices = drive(&mut a, json!([62, 6]));
