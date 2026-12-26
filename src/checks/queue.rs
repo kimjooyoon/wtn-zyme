@@ -236,8 +236,12 @@ fn current(sha: &Value) -> bool {
         && git(&["status", "--porcelain", "--untracked-files=normal"]).is_some_and(|v| v.is_empty())
 }
 
-fn execute(dir: &Path, expected: &str, run: impl FnOnce(&Value) -> R<bool>) -> R<Value> {
-    let _owner = exclusive(dir)?;
+fn execute(
+    dir: &Path,
+    expected: &str,
+    run: impl FnOnce(&Value, File) -> R<(bool, Value)>,
+) -> R<Value> {
+    let owner = exclusive(dir)?;
     let batch = txn(dir, |(_, pending, active, log, _)| {
         if !active.is_null() {
             remember(log, json!([62, active[1], active[2], "interrupted"]));
@@ -253,13 +257,13 @@ fn execute(dir: &Path, expected: &str, run: impl FnOnce(&Value) -> R<bool>) -> R
         Ok(Some(next))
     })?
     .ok_or((31, 0))?;
-    let outcome = run(&batch[2]);
-    let result = match &outcome {
-        Ok(true) => "passed",
-        Ok(false) => "failed",
-        Err(_) => "invalid",
+    let outcome = run(&batch[2], owner.try_clone().map_err(io)?);
+    let (result, evidence) = match &outcome {
+        Ok((true, details)) => ("passed", details),
+        Ok((false, _)) => ("failed", &Value::Null),
+        Err(_) => ("invalid", &Value::Null),
     };
-    let receipt = json!([62, batch[1], batch[2], result]);
+    let receipt = json!([62, batch[1], batch[2], result, evidence]);
     txn(dir, |(_, _, active, log, _)| {
         if active != &batch {
             return Err((31, 0));
@@ -272,9 +276,47 @@ fn execute(dir: &Path, expected: &str, run: impl FnOnce(&Value) -> R<bool>) -> R
     Ok(receipt)
 }
 
+fn inspect(cmd: &mut Command, selectors: &Value) -> R<(bool, Value)> {
+    let mut child = cmd.stdout(Stdio::piped()).spawn().map_err(io)?;
+    let mut bytes = vec![];
+    let read = child
+        .stdout
+        .take()
+        .unwrap()
+        .take(1048577)
+        .read_to_end(&mut bytes);
+    if read.is_err() || bytes.len() > 1048576 {
+        let _ = child.kill();
+        let _ = child.wait();
+        return Err((4, 0));
+    }
+    if !child.wait().map_err(io)?.success() {
+        return Ok((false, Value::Null));
+    }
+    let mut rows = serde_json::Deserializer::from_slice(&bytes).into_iter::<Value>();
+    let mut links = vec![];
+    for target in list(selectors)? {
+        let r = rows.next().and_then(Result::ok).ok_or((31, 0))?;
+        if r["v"] != *target
+            || r["external_evidence"] != 0
+            || list(&r["source"])?.len() != 3
+            || list(&r["loaded"])?.len() != 4
+            || !list(&r["source"])?.iter().all(|v| pin(v, 40))
+            || !list(&r["loaded"])?.iter().all(|v| pin(v, 64))
+        {
+            return Err((31, 0));
+        }
+        links.push(json!([target, hash(&r), r["source"], r["loaded"]]))
+    }
+    if rows.next().is_some() {
+        return Err((31, 0));
+    }
+    Ok((true, Value::Array(links)))
+}
+
 pub fn worker(expected: &str) -> R<Value> {
     let dir = root()?;
-    execute(&dir, expected, |payload| {
+    execute(&dir, expected, |payload, slot| {
         if !current(&payload[1]) {
             return Err((31, 0));
         }
@@ -301,15 +343,22 @@ pub fn worker(expected: &str) -> R<Value> {
             cmd.env("CARGO_BUILD_JOBS", "1")
                 .env("RUST_TEST_THREADS", "1");
         }
-        let result = cmd
-            .stdin(Stdio::null())
-            .stdout(Stdio::from(std::io::stderr()))
-            .status()
-            .map_err(io)?;
+        cmd.stdin(Stdio::from(slot));
+        let result = if payload[0] == 1 {
+            (
+                cmd.stdout(Stdio::from(std::io::stderr()))
+                    .status()
+                    .map_err(io)?
+                    .success(),
+                Value::Null,
+            )
+        } else {
+            inspect(&mut cmd, &payload[3])?
+        };
         if !current(&payload[1]) {
             return Err((31, 0));
         }
-        Ok(result.success())
+        Ok(result)
     })
 }
 
@@ -337,27 +386,27 @@ mod tests {
         assert_eq!(call(json!(["feedback"])), anchor);
         if prior != promoted[1] {
             assert_eq!(
-                execute(&p, prior.as_str().unwrap(), |_| panic!()),
+                execute(&p, prior.as_str().unwrap(), |_, _| panic!()),
                 Err((31, 0))
             );
         }
-        let done = execute(&p, promoted[1].as_str().unwrap(), |job| {
+        let done = execute(&p, promoted[1].as_str().unwrap(), |job, _| {
             assert_eq!(list(&job[3])?.len(), 8);
             assert!(exclusive(&p).is_err());
             call(ticket(9));
-            Ok(true)
+            Ok((true, Value::Null))
         })
         .unwrap();
         assert_eq!(done[3], "passed");
         assert_eq!(call(json!(["list"])).len(), 1);
         let pin = call(json!(["next"]))[0][1].clone();
         assert_eq!(
-            execute(&p, pin.as_str().unwrap(), |_| Ok(false)).unwrap()[3],
+            execute(&p, pin.as_str().unwrap(), |_, _| Ok((false, Value::Null))).unwrap()[3],
             "failed"
         );
         assert_eq!(call(json!([]))[0], json!([0, null, 2, 1]));
         assert_eq!(
-            execute(&p, pin.as_str().unwrap(), |_| panic!()),
+            execute(&p, pin.as_str().unwrap(), |_, _| panic!()),
             Err((31, 0))
         );
         fs::remove_dir_all(p).unwrap()
