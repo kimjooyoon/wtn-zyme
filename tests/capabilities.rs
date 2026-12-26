@@ -1182,6 +1182,33 @@ fn recover_intake_binds_the_complete_stored_read_and_holds_other_receipts() {
 }
 
 #[test]
+fn recovery_calls_and_cost_lookups_fit_the_default_page() {
+    let mut a = fresh();
+    for key in [
+        "resume_read",
+        "recover_reward",
+        "recover_intake",
+        "intake_observations",
+    ] {
+        let args = json!(["show", key]);
+        let page = a.tool(&json!({"call":"find","remaining":8192,"args":args}));
+        assert!(page["next"].is_null(), "{page}");
+        assert_eq!(page["data"][0][1], key);
+        let authority = if key == "resume_read" {
+            "host"
+        } else {
+            "dispatch"
+        };
+        assert_eq!(page["data"][1][authority], false);
+        assert_eq!(page["data"], json!(all(&mut a, args)));
+        assert!(8192 - page["left"].as_u64().unwrap() <= 384);
+        if key == "intake_observations" {
+            assert_eq!(page["data"][1]["peer"], "wtn/reorder_start");
+        }
+    }
+}
+
+#[test]
 fn intake_observations_bind_equal_outputs_to_their_own_costs() {
     let scope: Value = serde_json::from_str(include_str!("../proof/ledger/scope.json")).unwrap();
     let spec = &scope["kernel"]["intake"];
