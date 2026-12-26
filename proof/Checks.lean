@@ -99,7 +99,7 @@ theorem chosen (cs : List Cost) (p : Cost) (h : admitted cs p) :
   refine ⟨smaller, ?_⟩
   unfold sign delta
   have ordered := Nat.le_of_lt smaller
-  rw [Nat.sub_eq_zero_of_le ordered, Nat.add_zero]
+  rw [Nat.sub_eq_zero_of_le ordered, Nat.zero_add, Nat.mul_comm p.tolerance p.original]
   have outside : p.original * p.tolerance < (p.original - p.candidate) * 10000 := h.2
   rw [if_neg (Nat.not_le.mpr outside), if_neg (Nat.not_lt_of_le ordered)]
 
