@@ -1,0 +1,46 @@
+{
+ "v":1,
+ "entry":["sh","proof/induction/snapshot/check.sh"],
+ "requires":["leanprover/lean4:v4.34.1","cargo","rustc"],
+ "namespace":"Snapshot",
+ "axioms":["propext","Classical.choice","Quot.sound"],
+ "warningAsError":true,
+ "imports":["proof/Wire.lean","proof/ledger/Transitions.lean","proof/ledger/Grouped.lean"],
+ "kernel":{
+  "Slot":["single","replace","substitution","parse_reg","parse_code","parse_project","capture"],
+  "Quote":["free_slot","strip","stack_graph","read_slot","compiled"],
+  "Spend":["concrete_quote","no_sum","no_free","complete","bounded_min","shortfall","full_quote","spend_exact"],
+  "Bridge":["snapshot_exact","priced_exact","grouped","offer_quote","partial_cover"],
+  "SnapshotCheck":["sound","stale","offer_live","observed"],
+  "Live":["certificate","semantics","captured","answers","reject_owner","reject_read","reject_slot","reject_type","reject_effect","reject_edge","reject_sink"]
+ },
+ "contract":{
+  "catalog":4,
+  "opcode_rewrite":[[16,0,0],[10,3,0]],
+  "prerequisites":["single_consistent_balance_p","fresh_slot_3","certify_live"],
+  "source":{"bytes":78,"owner":[2,1,112],"arity":3,"balance_instructions":3,"reads":["balance p"],"effects":1},
+  "graph":{"version":1,"query":[0,0,8,1,"balance p",[]],"registers":12,"roots":5,"sinks":[13,14,15,16,17],"checks":["kind","opcode","type","effect","immediate","edges","sinks","used","arity"]},
+  "input":{"type":"u64le","fields":["cost","stake","earned","has"]},
+  "output":{"type":"u64le","fields":["has","shortfall","covered","free","earned"],"bitmask":4},
+  "arithmetic":{"limit_exclusive":"2^64","reject":["cost+stake>=2^64","earned>has"],"failure":"none","covered":"has>=cost","priority":"free"},
+  "grouped":{"id":68,"item":["u64le","bit"],"accumulator":"Grouped.run","prefix":["cost","stake"]},
+  "ledger":{"step":5,"predicate":"Book.allowed","bounds":["cost+stake<2^64","balance.total<2^64"],"post":["reward.free","reward.earned","Book.plus post.balance reward = pre.balance"]},
+  "negative":[{"theorem":"capture","slot":3,"expected":9,"actual":14},{"theorem":"partial_cover","input":[9,4,3,10],"output":[10,3,1,7,2]},{"theorem":"stale","assumptions":["both_arithmetic_valid","current!=saved"],"equal":false}]
+ },
+ "differential":{
+  "runner":"proof/induction/snapshot/runner.rs",
+  "build":{"locked":true,"profile":"dev","override":"ZYME"},
+  "argv":[],
+  "transport":["u32le","msgpack"],
+  "binary_tags":[196,197,198],
+  "frames":[[51],[29,4],[12,"src"],[4,"src"],[34,"src","args","observed"],[51,4,"bin"],[51,68,"bin"],[38,"events"]],
+  "host_negative":["wrong_owner","error","negative_balance"],
+  "lanes":64,
+  "fault_positions":[0,1,62,63,64,65,126,127,128],
+  "groups":["empty","mixed","overflow","proof_range","truncation","first_error"],
+  "ledger":["grant","deposit","read","offer","claim","cancel","read"],
+  "temporary":["oleans","cargo_target","runner","Live.lean","result.json"],
+  "persistent_ledger":false
+ },
+ "unproved":["rust_source_refinement","messagepack_codec","host_identity_and_freshness","price_step_specialization","batch_error_index","allocation_limits","persistent_io"]
+}
