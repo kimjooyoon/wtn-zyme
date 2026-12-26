@@ -5,6 +5,8 @@ use crate::{
 use serde_json::{Value, json};
 use std::sync::OnceLock;
 
+pub(crate) mod cost;
+
 pub(super) fn ops() -> &'static Value {
     static TABLE: OnceLock<Value> = OnceLock::new();
     TABLE.get_or_init(|| serde_json::from_str(include_str!("../ci/ops.json")).unwrap())
@@ -51,8 +53,42 @@ pub(super) fn emit(src: &Value, params: &Value) -> R<Value> {
             if spec[0] != id || need & !state != 0 || state & (set | 8192) != 0 {
                 return Err((35, i));
             }
-            steps.push(spec[3].clone());
+            if let Some(phases) = spec[3].get("phases") {
+                let phases = array(phases, i)?;
+                if !(1..=32).contains(&phases.len()) {
+                    return Err((35, i));
+                }
+                for (j, phase) in phases.iter().enumerate() {
+                    let [tag, command] = array(phase, i)? else {
+                        return Err((35, i));
+                    };
+                    let tag = tag
+                        .as_str()
+                        .filter(|s| {
+                            !s.is_empty()
+                                && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.')
+                        })
+                        .ok_or((35, i))?;
+                    let cmd = command.as_str().ok_or((35, i))?;
+                    let cmd = if id == 3 && tag == "release" && !actions.contains(&7) {
+                        "cargo build --release --locked --bin wtn-zyme"
+                    } else {
+                        cmd
+                    };
+                    let key = id * 32 + j as u64;
+                    steps.push(json!({"name":tag,"env":{"ZYME_PHASE":cmd},"run":format!("sh ci/observe.sh {key} {tag}")}));
+                }
+            } else {
+                steps.push(spec[3].clone());
+            }
             state |= set;
+        }
+        if actions.contains(&24)
+            && (actions.last() != Some(&13)
+                || !actions.contains(&28)
+                || actions.contains(&12) != actions.contains(&27))
+        {
+            return Err((35, i));
         }
         let edges: Vec<_> = (0..i).filter(|j| mask & (1 << j) != 0).collect();
         let mut job = json!({"runs-on":"macos-15","timeout-minutes":minutes,"steps":steps});
@@ -67,7 +103,7 @@ pub(super) fn emit(src: &Value, params: &Value) -> R<Value> {
         "on":{"push":{"branches":["main"]},"pull_request":{},"workflow_dispatch":{}},
         "permissions":{"contents":"read"},
         "concurrency":{"group":"z5-${{ github.workflow }}-${{ github.ref }}","cancel-in-progress":true},
-        "env":{"ZYME":"target/release/wtn-zyme","WTN":"../wtn/target/release/wtn","CARGO_TERM_COLOR":"never","RUSTFLAGS":"-Ctarget-cpu=native","HOMEBREW_NO_INSTALL_CLEANUP":"1"},
+        "env":{"ZYME":"target/release/wtn-zyme","WTN":"../wtn/target/release/wtn","CARGO_TERM_COLOR":"never","RUSTFLAGS":"-Ctarget-cpu=native","HOMEBREW_NO_INSTALL_CLEANUP":"1","CARGO_PROFILE_DEV_DEBUG":"0","CARGO_PROFILE_TEST_DEBUG":"0","CARGO_INCREMENTAL":"0"},
         "jobs":jobs
     });
     Ok(json!([30, dag, hash(&workflow), workflow]))

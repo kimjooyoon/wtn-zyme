@@ -18,9 +18,14 @@ fn workflows_are_compiled() {
     assert_eq!(full[1][2][1], json!([]));
     assert_eq!(
         full[1][2][3],
-        json!([0, 1, 2, 18, 3, 10, 11, 12, 15, 19, 21, 22, 16, 17, 13])
+        json!([
+            0, 1, 24, 25, 26, 27, 29, 2, 18, 3, 10, 11, 12, 15, 19, 21, 22, 16, 17, 28, 13
+        ])
     );
-    assert_eq!(full[1][1][3], json!([0, 1, 8, 3, 9, 14, 20, 23, 13]));
+    assert_eq!(
+        full[1][1][3],
+        json!([0, 1, 24, 8, 3, 9, 14, 20, 23, 28, 13])
+    );
     for job in full[3]["jobs"].as_object().unwrap().values() {
         assert_eq!(job["runs-on"], "macos-15");
     }
@@ -99,4 +104,40 @@ fn evidence_has_bounded_isolated_replay() {
         ]))
         .unwrap();
     assert_eq!(exhausted[2], json!([-1, 32, 3]));
+}
+
+#[test]
+fn cost_gate_tracks_growth_without_unsigned_wrap() {
+    let mut a = Agent::open(None).unwrap();
+    let result = a
+        .request(&json!([
+            55,
+            [[2, u64::MAX, 8], [1, 8, u64::MAX], [27, 8, 1]],
+            [[2, 0, 10], [1, 80, 32], [8, 0, 0]]
+        ]))
+        .unwrap();
+    assert_eq!(
+        result[1],
+        json!([
+            [1, 8, u64::MAX, [0, u64::MAX - 32, 72, 0]],
+            [2, u64::MAX, 8, [u64::MAX, 0, 0, 2]],
+            [27, 8, 1, null]
+        ])
+    );
+    assert_eq!(result[2][0], json!([[u64::MAX, 2], [8, 1], [8, 27]]));
+    assert_eq!(result[2][1][0], json!([u64::MAX, 1]));
+    assert_eq!(result[2][2], json!([[u64::MAX, 2]]));
+    assert_eq!(result[2][3], json!([[u64::MAX - 32, 1]]));
+    let sample = a.tool(&json!({"q":"cost"}));
+    let view = a.tool(&sample["data"][0]["example"]);
+    assert_eq!(view["data"][0], json!([1, 2, 1, 1]));
+    for v in [
+        json!([[0, 1, 2], [0, 1, 3]]),
+        json!([[2, 3]]),
+        json!([[0, 1, -1]]),
+        json!(vec![[0, 0, 0]; 257]),
+    ] {
+        assert!(a.request(&json!([55, v, []])).is_err());
+        assert!(a.request(&json!([55, [], v])).is_err());
+    }
 }

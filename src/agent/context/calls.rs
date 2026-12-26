@@ -29,7 +29,7 @@ const OPS: [&str; 15] = [
     "mask",
     "xor",
 ];
-const FLOW: [&str; 17] = [
+const FLOW: [&str; 18] = [
     "price",
     "quote",
     "ledger",
@@ -47,6 +47,7 @@ const FLOW: [&str; 17] = [
     "restore",
     "focus",
     "compare",
+    "cost",
 ];
 const EVENTS: [&str; 8] = [
     "balance", "claim", "deposit", "grant", "withdraw", "offer", "cancel", "pay",
@@ -138,6 +139,11 @@ fn describe(name: &str, active: Option<(u32, &Program)>) -> R<Value> {
             } else {
                 "program"
             }),
+        ),
+        "cost" => (
+            json!(["[id,ms,rss_B][]", "previous[]"]),
+            json!([[[1, 10, 20], [2, 5, 40]], [[1, 8, 19]]]),
+            json!(["max_ids:ms,rss,+ms,+rss", "id,ms,rss,+ms/+rss/-ms/-rss"]),
         ),
         "compare" => (
             json!(["other_ref"]),
@@ -513,6 +519,19 @@ impl Context {
             return packed(agent, j as u8, args);
         }
         match name {
+            "cost" => {
+                let [now, prev] = args else {
+                    return Err((25, args.len()));
+                };
+                let report = crate::actions::cost::rank(now, prev)?;
+                let top: Vec<_> = array(&report[2], 0)?
+                    .iter()
+                    .map(|v| v[0][1].clone())
+                    .collect();
+                let mut data = vec![json!(top)];
+                data.extend_from_slice(array(&report[1], 0)?);
+                rows(data)
+            }
             "price" | "quote" => packed(agent, if name == "price" { 67 } else { 68 }, args),
             "ledger" => ledger(args),
             "operators" => rows(operators()),

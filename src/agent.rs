@@ -229,6 +229,7 @@ impl Agent {
                 let b = crate::compile(&crate::session::bytes(r)?)?;
                 Ok(json!([27, a.arity(), a.comparison(&b)?]))
             }
+            [op, current, baseline] if op == 55 => crate::actions::cost::rank(current, baseline),
             [op, q] if op == 52 => Ok(json!([52, self.tool(q)])),
             [op] if op == 52 => Ok(json!([52, self.tool(&json!({}))])),
             [op] if op == 51 => Catalog::get()?.shape(),

@@ -7,6 +7,13 @@ if [ -z "${ZYME:-}" ] && [ ! -x target/release/wtn-zyme ]; then
     cargo build --offline --locked --release --quiet --bin wtn-zyme
     export ZYME="$CARGO_TARGET_DIR/release/wtn-zyme"
 fi
+if [ "${ZYME_REFS:-}" = hit ]; then
+    mkdir -p "$d/target/debug"
+    cp target/refs/oracle "$d/target/debug/oracle"
+    for name in wtn wtn-scale wtn-mdm wtn-vpn; do cp "target/refs/$name" "$d/$name"; done
+    PYTHONOPTIMIZE=0 python3 -B ecosystem/check.py "$d"
+    exit
+fi
 mkdir "$d/helper"
 ln -s "$PWD/.." "$d/peers"
 cat >"$d/helper/Cargo.toml" <<'TOML'
@@ -53,3 +60,8 @@ peer_binary wtn-scale wtn wtn ../wtn-scale/src
 peer_binary wtn-mdm wtn-mdm wtn-mdm ../wtn-mdm/src
 peer_binary wtn-vpn access-market access-market ../wtn-vpn/market ../wtn-vpn/contract ../wtn-vpn/issuer
 PYTHONOPTIMIZE=0 python3 -B ecosystem/check.py "$d"
+if [ "${ZYME_REFS:-}" = miss ]; then
+    cp "$d/target/debug/oracle" target/refs/oracle
+    for name in wtn wtn-scale wtn-mdm wtn-vpn; do cp -L "$d/$name" "target/refs/$name"; done
+    sh ci/refs.sh seal
+fi
