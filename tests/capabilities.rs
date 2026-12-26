@@ -24,6 +24,35 @@ fn all(a: &mut Agent, args: Value) -> Vec<Value> {
 }
 
 #[test]
+fn discover_verify_and_replay_stream() {
+    let mut a = fresh();
+    let index = all(&mut a, json!(["show", "compact_index"]));
+    let tune = all(&mut a, json!(["show", "tune_stream"]));
+    let frame = &tune[1]["example"];
+    assert_eq!(frame[2], index[1]["example"][2]);
+    let receipts = a.request(&index[1]["example"]).unwrap();
+    for objective in 0..3 {
+        let mut request = frame.clone();
+        request[3] = json!(objective);
+        let t = a.request(&request).unwrap();
+        assert_eq!(t[4][4], json!([]));
+        assert!(t[4][3].as_array().unwrap().iter().any(|r| r[0] == 7));
+        let v = a
+            .request(&json!([tune[1]["replay"][0], t[1], t[2], t[3], frame[2]]))
+            .unwrap();
+        assert_eq!(v[3], 3);
+        for i in 0..3 {
+            assert_eq!(v[5][i][2], receipts[1][i]);
+        }
+    }
+    assert!(
+        all(&mut a, json!(["why", "compact_index"]))
+            .iter()
+            .any(|v| v[3] == "proof/ledger/check.sh")
+    );
+}
+
+#[test]
 fn registry_matches_live_calls_events_and_ports() {
     let mut a = fresh();
     let mut names = vec![];

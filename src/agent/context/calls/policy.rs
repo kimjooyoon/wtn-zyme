@@ -67,6 +67,8 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         (63,"runtime_python",Excluded,"python runtime interpreter dependency 파이썬 인터프리터 실행시"),
         (64,"rss_floor",Rule,"rss page memory lower bound granularity process 1000x 메모리 페이지 하한 한계"),
         (65,"balance_page",Wire(57),"wtn balance held escrow offered pending claim page cursor next 57 잔액 보류 제안 다음 커서 조회"),
+        (66,"tune_stream",Wire(42),"flow autotune choose optimizer memory workspace receipts speed audit heap book 42 43 최적화 후보 메모리 영수증 비교"),
+        (67,"compact_index",Wire(38),"lossless stride pattern account balances compact index storage 7 원장 압축 계정 인덱스 메모리"),
         (70,"unchecked_text_drift",Rule,"untyped stale prose unchecked meaning drift 설명 불일치"),
         (71,"rounding_breaks_conservation",Rule,"inexact rounding residual conservation 잔액 오차"),
         (72,"duplicate_debit",Rule,"unknown receipt duplicate payment debit 중복 차감"),
@@ -91,6 +93,9 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         (91,"tests/program_image.rs",Check,"image roundtrip"),
         (92,"src/agent/work.rs",Check,"lease local exclusive"),
         (93,"src/lib.rs",Check,"target neon architecture"),
+        (94,"src/book/index.rs",Check,"compact wrap spill"),
+        (95,"src/flow/compare.rs",Check,"stream equality"),
+        (96,"src/flow/source.rs",Check,"source graph image"),
     ] {
         g.add(id,key,kind,tags)?;
     }
@@ -146,6 +151,13 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         ("measured_cost",Uses,"phase_budget rank cost"),
         ("phase_budget",Uses,"actions"),
         ("adaptive",Uses,"learn check improve feedback extend evolve activate"),
+        ("adaptive",Uses,"tune_stream"),
+        ("tune_stream",Requires,"verify_before_commit measured_cost"),
+        ("tune_stream",Uses,"feedback compact_index"),
+        ("tune_stream",CheckedBy,"src/flow/compare.rs src/flow/source.rs tests/flows.rs ci/score.py"),
+        ("compact_index",Requires,"exact_ledger"),
+        ("compact_index",CheckedBy,"src/book/index.rs proof/ledger/check.sh"),
+        ("lossy_money",Alternative,"compact_index"),
         ("feedback",Requires,"verify_before_commit"),
         ("verify_before_commit",Uses,"proof trace"),
         ("proof",Uses,"check prove"),

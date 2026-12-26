@@ -114,6 +114,18 @@ impl Graph {
             }
             Event => json!({"q":"ledger","event":id-300}),
             Type => json!({"type":id-400}),
+            Wire(38) => json!({"op":38,"variant":7,"in":["event[4][]"],"out":["receipt[11][]"],
+                "example":[38,7,[[2,1,0,50],[7,1,3,10],[0,3,0,0]]],
+                "keys":"u16_stride","fallback":"exact","persist":false}),
+            Wire(42) => {
+                let spec: Value=serde_json::from_str(include_str!(concat!(
+                    env!("CARGO_MANIFEST_DIR"),"/streams/1.json"
+                ))).unwrap();
+                json!({"op":42,"example":[42,spec,[[2,1,0,50],[7,1,3,10],[0,3,0,0]],0],
+                    "objectives":["ns*B","ns","B"],"B":"workspace_estimate",
+                    "out":["op","key","package","id","evidence","result?"],
+                    "replay":[40,"key","package","id","rows"],"execute":43,"persist":false})
+            }
             Wire(_) if n.key == "packed_ledger" => json!({"schema":[51,crate::book::tape::ID]}),
             Wire(57) => json!({"op":57,"in":["events[2..7]","[actor,from?][]"],
                 "kernel":[57,"job","inputs","queries"],

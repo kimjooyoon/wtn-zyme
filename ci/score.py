@@ -59,11 +59,12 @@ def verify(c, root):
     assert raw["tape"][:5] == [69,2047,35+9*4096,3+9*4096,52*4096]
     bridge = read(root, 7)
     assert bridge["tape"][:5] == [17,11,3,155,884]
-    matched = json.loads(Path("perf/protocol.json").read_bytes())["matched"]
+    schema = json.loads(Path("perf/protocol.json").read_bytes())
+    matched = schema["matched"]
     assert bridge["matched"] == matched["expected"]
     assert raw["matched"] == matched["witness"]
     assert raw["holdout"][2] == raw["matched"][1][0][1]
-    spec = json.loads(Path("perf/protocol.json").read_bytes())["held"]
+    spec = schema["held"]
     held = raw["held"]
     assert bridge["held"] == spec["check"]
     assert held["train"] == spec["train"] and held["holdout"] == spec["holdout"]
@@ -89,19 +90,35 @@ def verify(c, root):
     version, perf = read(root, 9)
     assert version == 5 and len(perf) == 4
     for index, (k, n, seed, digest, plan, trace, ratios, samples, heaps, encoded) in enumerate(perf):
-        assert index == k and n == [16384, 16384, 32768, 65536][k] and seed == 37253 and len(digest) == 64
+        assert index == k and n == schema["method"]["n"][k] and seed == schema["method"]["holdout_seed"]
+        spec = read("streams", [0, 1, 5, 1][k])
+        _, key, package, graph = c(39, spec)
+        assert plan[:2] == [key, package] and type(plan[2]) is int
+        assert len(trace) == 6 and trace[1] == n * 3 // 4
+        assert [row[0] for row in trace[3]] == graph[3]
+        assert len(trace[5]) == 2 and all(type(x) is int and x > 0 for x in trace[5])
+        for variant, mem, durations, ns in trace[3]:
+            assert type(variant) is int and len(durations) == 5
+            assert all(type(x) is int and x > 0 for x in [mem, ns, *durations])
         assert len(samples) == len(heaps) == 3 and list(map(len, ratios)) == [5, 5] and trace[4] == [] and trace[0] == 0
         assert min((ns * mem, ns, mem, i) for i, mem, _, ns in trace[3])[-1] == plan[2]
         assert all(median(xs) == ns for _, _, xs, ns in trace[3])
         assert all(len(x) == 5 for x in samples)
-        assert len({r[3] for r in sum(samples, []) + heaps}) == 1
+        checksum = samples[0][0][3]
+        assert [digest, trace[2], checksum] == schema["native_witness"][k]
+        for i, (rows, meter) in enumerate(zip(samples, heaps)):
+            for row in [*rows, meter]:
+                assert len(row) == 7 and all(type(x) is int and x >= 0 for x in row)
+                assert row[0] > 0 and row[2] > 0 and row[3] == checksum
+                assert row[6] == meter[6] and (row[6] > 0) == (i > 0)
+            assert meter[5] >= meter[1] > 0 and all(x[1] == x[5] == 0 for x in rows)
+        assert heaps[1][6] == heaps[2][6]
         assert c(40, *plan, [[2, 1, 0, 10]])[2][0] == 1
         plans.append(plan)
         checks = [[median(r[0] for r in xs) for xs in samples],
                   [median(r[0] + r[4] for r in xs) for xs in samples],
                   [x[1] for x in heaps], [x[5] for x in heaps],
                   [median(r[2] for r in xs) for xs in samples]]
-        spec = read("streams", [0, 1, 5, 1][k])
         assert c(50, spec, plan[2]) == [50, plan[0], plan[2], encoded]
         for mode, pairs in enumerate(ratios):
             for metric, (a, b, ratio, goal) in enumerate(pairs):

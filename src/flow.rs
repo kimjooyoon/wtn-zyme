@@ -1,3 +1,4 @@
+mod compare;
 mod image;
 mod program;
 mod source;
@@ -396,8 +397,11 @@ impl Flow {
             .collect()
     }
     fn output(&self, id: u8, rows: &Value) -> R<Value> {
+        self.output_rows(id, &self.input(rows)?)
+    }
+    fn output_rows(&self, id: u8, rows: &[Row]) -> R<Value> {
         let mut log = vec![];
-        let result = self.execute(id, self.input(rows)?.into_iter().map(Ok), |i, e, r| {
+        let result = self.execute(id, rows.iter().map(Ok), |i, e, r| {
             log.push(json!([i, e, r]));
             Ok(())
         })?;
@@ -442,21 +446,6 @@ impl Flow {
 }
 
 impl Flow {
-    fn sample(&self, id: u8, rows: &[Row]) -> R<(Vec<u64>, usize)> {
-        let mut words = vec![];
-        let result = self.execute(id, rows.iter().map(Ok), |i, e, r| {
-            words.push(i as u64);
-            if let Some(e) = e {
-                words.extend(e)
-            }
-            words.extend(r);
-            Ok(())
-        })?;
-        words.extend([result.consumed as u64, result.emitted as u64]);
-        words.extend(result.state);
-        words.extend(result.last);
-        Ok((words, result.memory))
-    }
     fn timed(&self, id: u8, rows: &[Row]) -> R<u64> {
         use std::{hint::black_box, time::Instant};
         let start = Instant::now();
@@ -486,7 +475,7 @@ impl Flow {
         }
         let split = (rows.len() * 3 / 4).max(1);
         let train = &rows[..split];
-        let (reference, base) = f.sample(0, &rows)?;
+        let (reference, base) = f.reference(&rows)?;
         let mut hash_state = Sha256::new();
         for n in &reference {
             hash_state.update(n.to_le_bytes());
@@ -495,19 +484,15 @@ impl Flow {
         let mut variants = vec![(0u8, base, [0u64; 5])];
         let mut rejected = vec![];
         for id in f.strategies().into_iter().skip(1) {
-            match f.sample(id, &rows) {
-                Ok((out, mem)) if out == reference => variants.push((id, mem, [0; 5])),
-                Ok((out, _)) => {
-                    let i = reference
-                        .iter()
-                        .zip(&out)
-                        .position(|(a, b)| a != b)
-                        .unwrap_or(reference.len().min(out.len()));
-                    rejected.push(json!([id, i, reference.get(i), out.get(i)]))
+            match f.compare(id, &rows, &reference) {
+                Ok((None, mem)) => variants.push((id, mem, [0; 5])),
+                Ok((Some(compare::Mismatch(i, expected, actual)), _)) => {
+                    rejected.push(json!([id, i, expected, actual]))
                 }
                 Err((e, i)) => rejected.push(json!([id, -1, e, i])),
             }
         }
+        drop(reference);
         let count = variants.len();
         for round in 0..5 {
             for i in 0..count {
@@ -532,7 +517,7 @@ impl Flow {
         let id = ranking.into_iter().min().unwrap().3;
         let full = [f.timed(0, &rows)?, f.timed(id, &rows)?];
         let output = if run {
-            f.output(id, input)?
+            f.output_rows(id, &rows)?
         } else {
             Value::Null
         };
