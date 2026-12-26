@@ -783,6 +783,7 @@ fn main() {
         Some(tag) if tag == "20" => direct::reorder::route::verify(&lab, 20),
         Some(tag) if tag == "21" => direct::reorder::route::verify(&lab, 21),
         Some(tag) if tag == "22" => direct::reorder::route::verify(&lab, 22),
+        Some(tag) if tag == "23" => direct::reorder::route::verify(&lab, 23),
         _ => panic!(),
     }
     .to_string();

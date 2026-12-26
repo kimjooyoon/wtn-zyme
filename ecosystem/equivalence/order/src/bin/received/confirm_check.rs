@@ -1,5 +1,10 @@
 use super::*;
 
+#[path = "anchor.rs"]
+mod anchor;
+#[path = "span_check.rs"]
+pub(crate) mod span;
+
 const CONFIG: &[u8] = include_bytes!("../../../received.confirm.cases.json");
 const POLICY: &[u8] = include_bytes!("../../../received.confirm.json");
 const LINKS: &str = "io.github.kimjooyoon/links";
@@ -9,6 +14,7 @@ pub(super) struct Approval {
     seed: Seed,
     args: Value,
     buy: Value,
+    anchor: Option<anchor::Anchor>,
 }
 
 impl Approval {
@@ -50,6 +56,7 @@ impl Approval {
         assert_eq!(proof["quote_id"], details["quote_id"]);
         assert_eq!(proof["free"], details["spend"]["free"]);
         proof["offers"] = details["offers"].clone();
+        self.anchor = Some(anchor::Anchor::save(&args).unwrap());
         self.seed = root.read();
         self.args = args;
         self.buy = review["params"]["arguments"].clone();
@@ -200,6 +207,8 @@ struct Sample {
     page: Value,
     results: Vec<Value>,
     size: [usize; 5],
+    request: Vec<u8>,
+    response: Vec<u8>,
 }
 
 impl Request<'_> {
@@ -331,6 +340,8 @@ impl Request<'_> {
             page,
             results,
             size,
+            request,
+            response,
         }
     }
 }
@@ -616,7 +627,7 @@ pub(crate) fn verify(market: &Market<'_>) -> Value {
     json!({"checks":checks,"metrics":proof.metrics,"policy":deals::hash(POLICY),"source":spec["source"]})
 }
 
-fn skipped(market: &Market<'_>, proof: &mut Evidence) {
+fn skipped(market: &Market<'_>, proof: &mut Evidence) -> (Approval, Seed) {
     let room=Root::new(&[b"product low by mill gives item cost=4\nproduct alt by lee gives item cost=7\nneed box by mina wants item\n".to_vec(),
         b"deposit mina 100\ndeposit mill 100\noffer old.low mina 4 mill\nday\nday\ncancel old.low mina\n".to_vec()]);
     let before = room.read();
@@ -697,6 +708,7 @@ fn skipped(market: &Market<'_>, proof: &mut Evidence) {
     assert_eq!(denied["unchanged"], false);
     assert_eq!(denied["revision"], deals::hash(&seed[1]));
     assert_eq!(room.read(), seed);
+    (saved, seed)
 }
 
 fn guards(

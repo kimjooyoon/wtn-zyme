@@ -332,8 +332,12 @@ pub(crate) fn verify(lab: &Lab, mode: u8) -> Value {
         cases: config,
     };
     let public: Value = serde_json::from_slice(PUBLIC).unwrap();
-    if mode == 22 {
-        let verified = purchase::confirmation::verify(&market);
+    if matches!(mode, 22 | 23) {
+        let verified = if mode == 23 {
+            purchase::confirmation::span::verify(&market)
+        } else {
+            purchase::confirmation::verify(&market)
+        };
         let (host, digest) = market.pinned.as_ref().unwrap();
         assert_eq!(&fingerprint(host), digest);
         assert_eq!(before, lab.stamp());
