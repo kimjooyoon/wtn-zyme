@@ -1,8 +1,9 @@
 set -eu
 case "$1" in
-    sources)
+    sources|stores)
         ids=''
-        for name in wtn needs deals lines; do
+        if [ "$1" = stores ]; then set -- deals lines; else set -- wtn needs deals lines; fi
+        for name do
             rev=$(jq -er --arg name "$name" '[.[] |select(.[0]==$name and .[1]==$name) | .[2]]|select(length==1)|.[0]|select(test("^[a-f0-9]{40}$"))' ci/peers.json)
             (
                 mkdir "../$name"
