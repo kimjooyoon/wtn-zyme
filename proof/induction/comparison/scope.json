@@ -1,0 +1,37 @@
+{
+ "v":1,
+ "entry":["sh","proof/induction/comparison/check.sh"],
+ "args":["level?","profile?"],
+ "levels":["rust","rust_lean"],
+ "requires":["cargo","rustc","jq"],
+ "source":["src/flow/compare.rs","src/flow.rs","streams/5.json","streams/2.json","streams/3.json"],
+ "contract":{
+  "input":["reference:u64[]","actual:u64[][]"],
+  "cursor":["offset:usize","first:diff?"],
+  "diff":["index:usize","expected:u64?","actual:u64?"],
+  "frames":[43,40],
+  "profile":["mask","view","ids","chunks","words"],
+  "alphabet":[0,18446744073709551615],
+  "length":[0,5],
+  "chunking":["all_contiguous","empty_between","empty_boundaries"],
+  "invalid":["xor_bit_63","cut_each_word","extend_max"]
+ },
+ "kernel":{
+  "version":"4.34.1",
+  "axioms":["propext","Classical.choice","Quot.sound"],
+  "domain":["arbitrary_u64_lists","arbitrary_partitions","nat_offsets"],
+  "live":{"theorems":["recorded"],"cases":14},
+  "theorems":{"Comparison":["exact","earliest","matched_head","mismatch","skip","sticky","safe","stop","resume","partition","accepted","rejected"]}
+ },
+ "rust":{
+  "partitions":43029,
+  "profiles":10,
+  "strategies":60,
+  "rejected":574
+ },
+ "boundary":{
+  "proved":["index_bound","matched_offset_bound","first_failure_stable","exact_acceptance","least_difference_position_and_words"],
+  "executed":["src/flow/compare.rs::Compare","Agent[43].reference_digest","Agent[43].admitted","Agent[40].observations"],
+  "excluded":["rust_refinement","injective_encoding","optimal_timing","future_inputs","external_state"]
+ }
+}
