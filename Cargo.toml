@@ -16,3 +16,7 @@ wasmparser = { version = "=0.264.0", default-features = false, features = ["std"
 lto = "thin"
 codegen-units = 1
 overflow-checks = true
+
+[[example]]
+name = "zyme-decoder"
+path = "proof/induction/repack/decoder.rs"
