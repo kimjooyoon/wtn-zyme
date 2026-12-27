@@ -93,8 +93,14 @@ pub(super) fn prepared(c: &Value) -> Option<(Fixed, Fixed)> {
     Some(([n, c[2][5][0].as_u64()?, 0], [n, c[2][5][1].as_u64()?, 0]))
 }
 
+pub(crate) fn scheduled(row: &Value) -> bool {
+    row[0] == "columns"
+        && row[6]
+            .as_str()
+            .is_some_and(|s| crate::native::duel::columns::restart::SOURCES[1..].contains(&s))
+}
 pub(crate) fn skipped(row: &Value) -> bool {
-    row[0] == "columns" && row[6] == "wtn_replay" && row[8][1].is_string()
+    scheduled(row) && row[8][1].is_string()
 }
 
 pub(super) fn columns(g: &Graph) -> std::collections::BTreeMap<&str, &Value> {

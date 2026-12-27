@@ -43,7 +43,7 @@ pub(crate) use review::tickets::FILE as TABLE_FILE;
 pub(crate) use scale::FILE as SCALE_FILE;
 pub(crate) use scatter::FILE as SCATTER_FILE;
 pub(crate) use scatter::short::FILE as SHORT_FILE;
-pub(crate) const OPTIONAL_PROOFS: [(&str, (&str, &[u8])); 15] = [
+pub(crate) const OPTIONAL_PROOFS: [(&str, (&str, &[u8])); 16] = [
     (REVIEW_FILE, REVIEW_PROOF),
     (GATHER_FILE, GATHER_PROOF),
     (FLIGHT_FILE, FLIGHT_PROOF),
@@ -59,6 +59,7 @@ pub(crate) const OPTIONAL_PROOFS: [(&str, (&str, &[u8])); 15] = [
     (columns::heap::FILE, columns::heap::PROOF),
     (columns::bindings::FILE, columns::bindings::PROOF),
     (columns::schedule::FILE, columns::schedule::PROOF),
+    (columns::restart::FILE, columns::restart::PROOF),
 ];
 pub(crate) const REVIEW_FILE: &str = review::PATH;
 pub(crate) const REVIEW_PROOF: (&str, &[u8]) = review::PROOF;

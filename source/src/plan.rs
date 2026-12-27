@@ -7,6 +7,9 @@ mod benefit;
 mod find;
 pub(crate) mod fixtures;
 mod intent;
+pub(crate) fn references(family: &str) -> [&'static str; 2] {
+    intent::intents()[family].reference
+}
 mod ledger;
 mod ledger_map;
 mod observe;

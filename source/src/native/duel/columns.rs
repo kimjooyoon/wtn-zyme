@@ -8,6 +8,7 @@ const BINDING_DESIGN: &str = "bac2cbb3c37c8aea580a9c22e8430e9e86075b376e96dc8ac6
 pub(crate) mod heap;
 mod program;
 pub(crate) mod resident;
+pub(crate) mod restart;
 pub(crate) mod schedule;
 pub(crate) const ACCESS_FILE: &str = "wtn-zyme/source/src/native/duel/columns/access.rs";
 pub(super) const ACCESS_PROOF: (&str, &[u8]) = (
@@ -29,7 +30,11 @@ pub(super) fn uses_positions(family: &str) -> bool {
         "wtn-zyme#evidence_recheck" | "wtn-zyme#consumption_check"
     )
 }
-pub(crate) fn ids(access: bool, positions: bool) -> impl Iterator<Item = &'static str> {
+pub(crate) fn ids(
+    access: bool,
+    positions: bool,
+    continuity: bool,
+) -> impl Iterator<Item = &'static str> {
     crate::plan::catalog()
         .order
         .iter()
@@ -37,6 +42,7 @@ pub(crate) fn ids(access: bool, positions: bool) -> impl Iterator<Item = &'stati
         .filter(move |v| match crate::plan::catalog().items[*v].family {
             "wtn-zyme#delivery_octets" => true,
             family if uses_positions(family) => positions,
+            family if restart::family(family) => continuity,
             "wtn-zyme#grant_snapshot" | "wtn-zyme#delivery_index" => access,
             _ => false,
         })
@@ -78,6 +84,7 @@ pub(super) fn version(g: &Value, v: &Value) -> Result<()> {
         (heap::FILE, 5, "heap_version"),
         (bindings::FILE, 6, "position_version"),
         (schedule::FILE, 7, "screen_version"),
+        (restart::FILE, 8, "restart_version"),
     ] {
         check(
             g["files"].get(file).is_some() == v["raw"]["columns"].get(pos).is_some(),
@@ -97,15 +104,21 @@ pub(super) fn verify(v: &Value, binding: &Value) -> Result<()> {
     let valid = match extra {
         [] => base == DESIGN,
         [ext] => access_design(&base, ext)? == ACCESS_DESIGN,
-        [ext, hot, more @ ..] if more.len() <= 3 => {
+        [ext, hot, more @ ..] if more.len() <= 4 => {
             let positions = more.get(1);
-            resident::pages(hot, entries, positions.is_some())?;
+            let restart = more.get(3);
+            resident::pages(hot, entries, (positions.is_some(), restart.is_some()))?;
             if let Some(h) = more.first() {
                 heap::pages(h, &hot[1])?;
             }
             let key = access_design(&base, ext)?;
             if let Some(p) = positions {
-                binding_design(&key, p)? == BINDING_DESIGN
+                let k = binding_design(&key, p)?;
+                if let Some(r) = restart {
+                    restart::design(&k, r)? == restart::DESIGN
+                } else {
+                    k == BINDING_DESIGN
+                }
             } else {
                 key == ACCESS_DESIGN
             }
@@ -159,12 +172,9 @@ pub(super) fn pages(v: &Value) -> Result<Vec<Value>> {
         } else {
             format!("column/{}", hash(&serde_json::to_vec(s)?))
         };
-        let scope = if s[3][1] == 0 {
-            "compiler_only"
-        } else {
-            bound += 1;
-            "wtn_replay"
-        };
+        let class = restart::source(s[0].as_str().ok_or("column_id")?, s[3][1] != 0);
+        bound += usize::from(class != 0);
+        let scope = restart::SOURCES[class];
         let pointer = format!("/ledger/raw/columns/2/{i}/1");
         let a = s[5][0].as_u64().ok_or("column_71")?;
         let b = s[5][1].as_u64().ok_or("column_106")?;
@@ -219,7 +229,7 @@ pub(super) fn pages(v: &Value) -> Result<Vec<Value>> {
         out.extend(resident::pages(
             hot,
             v[2].as_array().ok_or("resident_base")?,
-            v.get(6).is_some(),
+            (v.get(6).is_some(), v.get(8).is_some()),
         )?);
     }
     if let Some(heap) = v.get(5) {
@@ -227,6 +237,9 @@ pub(super) fn pages(v: &Value) -> Result<Vec<Value>> {
     }
     if let Some(positions) = v.get(6) {
         out[0][2]["positions"] = positions.clone();
+    }
+    if let Some(r) = v.get(8) {
+        restart::pages(&mut out, r)?;
     }
     Ok(out)
 }
@@ -299,15 +312,24 @@ fn execute(original: &Value, cases: &[Case], meter: &Path, limit: usize) -> Resu
 }
 
 pub(super) fn collect(meter: &Path) -> Result<Value> {
-    let (original, cases, extension, positions) = program::build(&super::path("ZYME")?)?;
+    let program::Batch {
+        original,
+        cases,
+        extension,
+        positions,
+        restart,
+    } = program::build(&super::path("ZYME")?)?;
     check(
-        binding_design(
-            &access_design(
-                &design(&original, cases.iter().map(|c| &c.spec))?,
-                &extension,
+        restart::design(
+            &binding_design(
+                &access_design(
+                    &design(&original, cases.iter().map(|c| &c.spec))?,
+                    &extension,
+                )?,
+                &positions,
             )?,
-            &positions,
-        )? == BINDING_DESIGN,
+            &restart,
+        )? == restart::DESIGN,
         "column_design",
     )?;
     let (measured, plan) = schedule::measure(&cases, meter)?;
@@ -318,20 +340,34 @@ pub(super) fn collect(meter: &Path) -> Result<Value> {
     rows.push(heap::collect(&cases)?);
     rows.push(positions);
     rows.push(plan);
+    rows.push(restart);
     Ok(v)
 }
 
 pub(in crate::native) fn probe(bin: &Path, args: &[String]) -> Result<Value> {
-    let (original, mut cases, extension, positions) = program::build(bin)?;
+    let program::Batch {
+        original,
+        mut cases,
+        extension,
+        positions,
+        restart,
+    } = program::build(bin)?;
     let seal = access_design(
         &design(&original, cases.iter().map(|c| &c.spec))?,
         &extension,
     )?;
-    let seal = binding_design(&seal, &positions)?;
-    let mut data = json!({"access":extension,"positions":positions,"digest":seal,"steps":cases.len(),"proof":hash(PROOF.1),"original":original["sha256"],"promote":false,"authority":[],"dispatch":false});
+    let seal = restart::design(&binding_design(&seal, &positions)?, &restart)?;
+    let mut data = json!({"access":extension,"positions":positions,"restart":restart,"resident":resident::derive(&cases,&seal)?.0,"digest":seal,"steps":cases.len(),"proof":hash(PROOF.1),"original":original["sha256"],"promote":false,"authority":[],"dispatch":false});
     match args {
+        [op] if op == "0" => {
+            data["scope"] = json!("derive_only");
+        }
         [] => {
             data["specs"] = json!(cases.iter().map(|c| &c.spec).collect::<Vec<_>>());
+            check(
+                seal == restart::DESIGN && data["resident"] == restart::RESIDENT,
+                "restart_design",
+            )?;
             data["plan"] = schedule::plan(&cases)?;
             data["screen"] = schedule::summary(&data["plan"])?;
         }
@@ -350,34 +386,5 @@ pub(in crate::native) fn probe(bin: &Path, args: &[String]) -> Result<Value> {
     Ok(data)
 }
 
-#[test]
-fn retained_batches_require_consistent_subjects_order_and_nonzero_resources() -> Result<()> {
-    assert_eq!(ids(false, false).count(), 10);
-    assert_eq!(ids(true, false).count(), 30);
-    let delivery: Vec<_> = ids(true, true).collect();
-    assert_eq!(delivery.len(), 50);
-    let mut selected = std::collections::BTreeSet::new();
-    for (id, _, _, _) in crate::plan::fixtures::column_cases() {
-        assert!(crate::plan::catalog().items.contains_key(id));
-        selected.insert(id);
-    }
-    assert_eq!(selected.len(), 90);
-    assert!(delivery.iter().all(|k| selected.contains(k)));
-    let costs = (0..PAIRS)
-        .map(|i| [i, i % 2, 100, 300, 80, 270])
-        .collect::<Vec<_>>();
-    let mut batch = json!([[], costs]);
-    assert_eq!(choice::assess(&points(&batch)?).unwrap()["eligible"], true);
-    for (k, value) in [(0, 0), (1, 1), (2, 0), (3, 0), (4, 0), (5, 0)] {
-        batch[1][30][k] = json!(value);
-        assert!(choice::assess(&points(&batch)?).is_none());
-        batch[1][30][k] = json!(costs[30][k]);
-    }
-    batch[1].as_array_mut().unwrap().pop();
-    assert!(points(&batch).is_err());
-    let mut bad = json!([hash(PROOF.1),{"source":"bad"},vec![batch;90]]);
-    assert!(verify(&bad, &json!({"pins":[["wtn","bad"]]})).is_err());
-    bad[2].as_array_mut().unwrap().pop();
-    assert!(verify(&bad, &Value::Null).is_err());
-    Ok(())
-}
+#[cfg(test)]
+mod tests;

@@ -14,6 +14,7 @@ mod join;
 mod market;
 mod mixtures;
 pub(super) mod paired;
+pub(super) mod reopen;
 mod scope;
 pub(super) mod tickets;
 

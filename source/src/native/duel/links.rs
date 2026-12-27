@@ -43,6 +43,26 @@ pub(crate) fn link_ledger(g: &mut crate::Graph, node: &str) {
                 g.data.nodes.insert(subject.to_owned());
                 g.data.link(id, "compiled_as", subject);
                 g.data.link(subject, "observed_on", node);
+                if matches!(r[6].as_str(), Some("wtn_reopen" | "flow_restore")) {
+                    let layer = if r[6] == "wtn_reopen" {
+                        "frames"
+                    } else {
+                        "feedback"
+                    };
+                    let source =
+                        format!("wtn-zyme/source/src/native/duel/columns/restart/{layer}.rs");
+                    g.data.link(subject, "measured_by", &source);
+                    g.data
+                        .link(subject, "checked_by", "wtn-zyme/proof/ledger/restart.smt2");
+                    g.data.link(
+                        subject,
+                        "measured_by",
+                        "wtn-zyme/source/src/native/duel/review/reopen.rs",
+                    );
+                    for k in crate::plan::references(crate::plan::catalog().items[id].family) {
+                        g.data.link(subject, "uses", k);
+                    }
+                }
                 if r[0] == "resident" {
                     g.data.link(subject, "uses", "wtn-zyme#indexed_plan");
                     if !r[3].is_null() {
@@ -90,6 +110,9 @@ pub(crate) fn link_ledger(g: &mut crate::Graph, node: &str) {
         "proof/ledger/indexed.smt2",
         "proof/ledger/heap.smt2",
         "proof/ledger/positions.smt2",
+        "proof/ledger/restart.smt2",
+        "source/src/native/duel/columns/restart.rs",
+        "source/src/native/duel/review/reopen.rs",
         "src/octets/payouts.rs",
         "source/src/native/octets/retained/positions.rs",
         "source/src/native/duel/columns/bindings/proof.rs",

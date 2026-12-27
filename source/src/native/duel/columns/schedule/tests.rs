@@ -2,7 +2,7 @@ use super::*;
 
 fn fixture(family: &str, bound: bool, bytes: [u64; 3]) -> Value {
     let [a, b, c] = bytes;
-    let id = super::super::ids(true, true)
+    let id = super::super::ids(true, true, false)
         .find(|id| id.starts_with(family))
         .unwrap();
     let spec = json!([

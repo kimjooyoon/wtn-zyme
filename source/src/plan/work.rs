@@ -144,6 +144,7 @@ impl Graph {
                     | "columns"
                     | "resident"
                     | "heap"
+                    | "restart"
             )
         ) {
             return request::ledger(self, key);

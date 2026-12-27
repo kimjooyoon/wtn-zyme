@@ -1,7 +1,7 @@
 use super::super::columns;
 use super::{Episode, Result, Value, check, json, u};
 pub(super) fn extend(episodes: &mut Vec<Episode>, v: &Value) -> Result<()> {
-    for id in columns::ids(v.get(3).is_some(), v.get(6).is_some()) {
+    for id in columns::ids(v.get(3).is_some(), v.get(6).is_some(), v.get(8).is_some()) {
         let i = columns::index(v, id).ok_or("delivery_step")?;
         let entry = &v[2][i];
         if v.get(7).is_some() && !v[7][1][i][1].is_null() {
@@ -13,6 +13,14 @@ pub(super) fn extend(episodes: &mut Vec<Episode>, v: &Value) -> Result<()> {
         let item = &crate::plan::catalog().items[id];
         let (metric, _, _, unit) = item.check;
         let (test, references) = match item.family {
+            "wtn-zyme#crash_replay" => (
+                "wtn-zyme/tests/capabilities/crash.rs",
+                crate::plan::references(item.family),
+            ),
+            "wtn-zyme#feedback_resume" => (
+                "wtn-zyme/tests/capabilities/resume.rs",
+                crate::plan::references(item.family),
+            ),
             "wtn-zyme#grant_snapshot" => (
                 "wtn-zyme/tests/capabilities/grants.rs",
                 ["wtn#read", "deals#input_evidence"],
@@ -35,7 +43,10 @@ pub(super) fn extend(episodes: &mut Vec<Episode>, v: &Value) -> Result<()> {
             ),
             _ => return Err("delivery_family".into()),
         };
-        let evidence = if columns::uses_positions(item.family) {
+        let restart = columns::restart::family(item.family);
+        let evidence = if restart {
+            columns::restart::evidence(v)
+        } else if columns::uses_positions(item.family) {
             json!([
                 "payout_positions",
                 v[6]["source"]["digest"],
@@ -69,7 +80,11 @@ pub(super) fn extend(episodes: &mut Vec<Episode>, v: &Value) -> Result<()> {
                     } else {
                         "prepared_71_vs_106"
                     },
-                    "WTN.MCP.replay_outside_timer",
+                    if restart {
+                        "WTN.add_snapshot_MCP+Flow.restore_outside_timer"
+                    } else {
+                        "WTN.MCP.replay_outside_timer"
+                    },
                     s[3],
                     s[6][1],
                     s[5][2],

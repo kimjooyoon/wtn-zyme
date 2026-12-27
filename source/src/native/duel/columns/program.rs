@@ -76,6 +76,15 @@ impl Source {
         let n = self.rows.len();
         let samples = &self.rows[..n - self.wtn];
         let observed = match self.op {
+            "resume_need" => json!(
+                self.rows
+                    .iter()
+                    .map(|(_, want)| serde_json::to_vec(&want[0]).map(|b| b.len()))
+                    .collect::<std::result::Result<Vec<_>, _>>()?
+                    .into_iter()
+                    .max()
+                    .ok_or("restart_bytes")?
+            ),
             "body_mode" => json!(
                 samples
                     .iter()
@@ -156,7 +165,14 @@ impl Source {
     }
 }
 
-pub(super) fn build(bin: &Path) -> Result<(Value, Vec<Case>, Value, Value)> {
+pub(super) struct Batch {
+    pub original: Value,
+    pub cases: Vec<Case>,
+    pub extension: Value,
+    pub positions: Value,
+    pub restart: Value,
+}
+pub(super) fn build(bin: &Path) -> Result<Batch> {
     let mut sets = BTreeMap::new();
     let mut grouped = BTreeMap::new();
     for (id, op, args, want) in fixtures::column_cases() {
@@ -177,6 +193,7 @@ pub(super) fn build(bin: &Path) -> Result<(Value, Vec<Case>, Value, Value)> {
     check(original["zyme_calls"] == jobs.len(), "column_wtn_total")?;
     let extension = super::access::append(&mut jobs)?;
     let positions = super::bindings::append(&mut jobs)?;
+    let restart = super::restart::append(&mut jobs)?;
     for j in jobs {
         let op = j["op"].as_str().ok_or("column_wtn_op")?;
         let id = *grouped.get(op).ok_or("column_wtn_id")?;
@@ -208,7 +225,7 @@ pub(super) fn build(bin: &Path) -> Result<(Value, Vec<Case>, Value, Value)> {
     for key in &catalog().order {
         if let Some(s) = sets.remove(key.as_str()) {
             check(
-                (s.wtn > 0) == super::ids(true, true).any(|k| k == s.id),
+                (s.wtn > 0) == super::ids(true, true, true).any(|k| k == s.id),
                 "column_wtn_scope",
             )?;
             let id = s.id;
@@ -216,5 +233,11 @@ pub(super) fn build(bin: &Path) -> Result<(Value, Vec<Case>, Value, Value)> {
         }
     }
     check(sets.is_empty() && cases.len() == 90, "column_set")?;
-    Ok((original, cases, extension, positions))
+    Ok(Batch {
+        original,
+        cases,
+        extension,
+        positions,
+        restart,
+    })
 }

@@ -139,7 +139,7 @@ pub(super) fn pages(data: &Value, specs: &Value) -> Result<Vec<Value>> {
 }
 
 pub(in crate::native) fn probe(bin: &Path) -> Result<Value> {
-    let (_, cases, _, _) = program::build(bin)?;
+    let cases = program::build(bin)?.cases;
     let (design, specs) = resident::prepare(&cases)?;
     let raw = collect(&cases)?;
     Ok(json!({"design":design,"heap":pages(&raw,&json!(specs))?}))

@@ -85,22 +85,21 @@ impl Prepared {
     }
 }
 
-fn design<'a>(positions: bool, specs: impl Iterator<Item = &'a Value>) -> Result<String> {
+fn design<'a>(base: &str, specs: impl Iterator<Item = &'a Value>) -> Result<String> {
     Ok(hash(&serde_json::to_vec(&(
         "zyme.resident.1",
-        if positions {
-            super::BINDING_DESIGN
-        } else {
-            super::ACCESS_DESIGN
-        },
+        base,
         hash(PROOF.1),
         specs.collect::<Vec<_>>(),
     ))?))
 }
 
 pub(super) fn prepare(cases: &[Case]) -> Result<(String, Vec<Value>)> {
+    derive(cases, super::restart::DESIGN)
+}
+pub(super) fn derive(cases: &[Case], base: &str) -> Result<(String, Vec<Value>)> {
     let specs: Vec<_> = cases.iter().map(|c| c.prepared.spec(c)).collect();
-    Ok((design(true, specs.iter())?, specs))
+    Ok((design(base, specs.iter())?, specs))
 }
 
 fn pairs(meter: &Path, dir: &Path, c: &Case, spec: &Value, n: usize) -> Result<Vec<Row>> {
@@ -150,14 +149,29 @@ fn measure(
     Ok(json!(out))
 }
 
-pub(super) fn pages(data: &Value, base: &[Value], positions: bool) -> Result<Vec<Value>> {
+pub(super) fn pages(data: &Value, base: &[Value], features: (bool, bool)) -> Result<Vec<Value>> {
     let [proof, specs, measured] = data.as_array().ok_or("resident_data")?.as_slice() else {
         return Err("resident_header".into());
     };
     let specs = specs.as_array().ok_or("resident_specs")?;
     check(
         proof == &hash(PROOF.1)
-            && design(positions, specs.iter())? == if positions { POSITIONS } else { DESIGN }
+            && design(
+                if features.1 {
+                    super::restart::DESIGN
+                } else if features.0 {
+                    super::BINDING_DESIGN
+                } else {
+                    super::ACCESS_DESIGN
+                },
+                specs.iter(),
+            )? == if features.1 {
+                super::restart::RESIDENT
+            } else if features.0 {
+                POSITIONS
+            } else {
+                DESIGN
+            }
             && specs.len() == base.len(),
         "resident_design",
     )?;
@@ -167,7 +181,7 @@ pub(super) fn pages(data: &Value, base: &[Value], positions: bool) -> Result<Vec
         .iter()
         .enumerate();
     let mut out = vec![Value::Null];
-    let mut bytes = [[0u64; 2]; 2];
+    let mut bytes = vec![[0u64; 2]; if features.1 { 4 } else { 2 }];
     let mut scored = 0;
     let mut eligible = 0;
     let mut shorter = 0;
@@ -194,19 +208,20 @@ pub(super) fn pages(data: &Value, base: &[Value], positions: bool) -> Result<Vec
         };
         let [a, b, _]: [u64; 3] = serde_json::from_value(s[3].clone())?;
         shorter += usize::from(b < a);
-        let scope = if bound { "wtn_replay" } else { "compiler_only" };
-        let sum = &mut bytes[usize::from(bound)];
+        let class = super::restart::source(s[0].as_str().ok_or("resident_topic")?, bound);
+        let scope = super::restart::SOURCES[class];
+        let sum = bytes.get_mut(class).ok_or("resident_class")?;
         sum[0] += a;
         sum[1] += b;
         out.push(json!(["resident",s[0],s,points,path,key,scope,{"dispatch":false,"authority":[],"promote":false}]));
     }
     check(samples.next().is_none(), "resident_extra")?;
     out[0] = json!(["resident","summary",{
-        "steps":specs.len(),"shorter":shorter,"bytes":bytes,"scope":["compiler_only","wtn_replay"],
+        "steps":specs.len(),"shorter":shorter,"bytes":bytes,"scope":&super::restart::SOURCES[..bytes.len()],
         "paired":scored,"pairs":scored*PAIRS,"timed_passes":replays,"eligible":eligible,
         "method":"warm_decode_eval_encode_compare","clock":"elapsed_ns_per_block",
         "peak":"wait4_child_B_including_warmup","warmup":1,"arms":[[71,106],[71,106,109]],
-        "pick":"min_input_B_per_page","measured":"wtn_replay_and_changed_input",
+        "pick":"min_input_B_per_page","measured":if features.1{"reference_and_changed_input"}else{"wtn_replay_and_changed_input"},
         "WTN_timed":false,"compiler_timed":false,"io_timed":false,"dispatch":false,"promote":false,
         "next":["work",["resident","id"]],"spec":["id","step","counts_71_106_109","bytes","sha256","repeats"]
     }]);
@@ -215,7 +230,7 @@ pub(super) fn pages(data: &Value, base: &[Value], positions: bool) -> Result<Vec
 
 pub(super) fn collect(cases: &[Case], meter: &Path) -> Result<Value> {
     let (digest, specs) = prepare(cases)?;
-    check(digest == POSITIONS, "resident_design")?;
+    check(digest == super::restart::RESIDENT, "resident_design")?;
     let measured = measure(cases, &specs, meter, PAIRS, None)?;
     Ok(json!([hash(PROOF.1), specs, measured]))
 }
@@ -244,13 +259,13 @@ fn prior_receipts_cannot_supply_a_missing_resident_benchmark() {
         .unwrap()
         .push(json!([]));
     assert!(super::version(&graph, &proof).is_ok());
-    assert!(pages(&proof["raw"]["columns"][4], &[], false).is_err());
+    assert!(pages(&proof["raw"]["columns"][4], &[], (false, false)).is_err());
     graph["files"].as_object_mut().unwrap().remove(FILE);
     assert!(super::version(&graph, &proof).is_err());
 }
 
 pub(in crate::native) fn probe(bin: &Path, args: &[String]) -> Result<Value> {
-    let (_, cases, _, _) = program::build(bin)?;
+    let cases = program::build(bin)?.cases;
     let (digest, specs) = prepare(&cases)?;
     let mut data = json!({"digest":digest,"proof":hash(PROOF.1),"dispatch":false,"promote":false,"authority":[]});
     match args {

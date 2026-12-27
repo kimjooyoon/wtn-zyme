@@ -61,6 +61,7 @@ impl Graph {
                 json!(["work","scatter","compiled irregular snapshot 103 ordered balance revision paired WTN 73 75"]),
                 json!(["work","fused","add snapshot WTN 76 104 precondition retained commit text binary no retry"]),
                 json!(["work","gather","snapshot cursor reuse WTN 73 75 shared reference active canceled read-only"]),
+                json!(["work","restart|[restart,id]","WTN add snapshot receipts reopens synthetic cut points feedback flow restore no retry"]),
                 json!(["work","trials","paired task admission","id hold pairs spread_bp worth"]),
                 json!(["work","screen|[screen,id]","fixed calls bytes errors before timing, no promotion"]),
                 json!(["work","gaps|[gaps,family]","pending ranked evidence gaps missing implementations comparisons holds consume verified CI only"]),

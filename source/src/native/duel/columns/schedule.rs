@@ -44,7 +44,7 @@ fn pick(s: &Value, indexed: &Value) -> Result<Value> {
 pub(super) fn plan(cases: &[Case]) -> Result<Value> {
     let (design, specs) = resident::prepare(cases)?;
     check(
-        design == resident::POSITIONS && specs.len() == cases.len(),
+        design == super::restart::RESIDENT && specs.len() == cases.len(),
         "screen_design",
     )?;
     let routes = cases
