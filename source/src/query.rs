@@ -44,14 +44,21 @@ impl Graph {
         match op {
             "api" => rows.extend([
                 json!([
+                    "jsonl",
+                    ["op", "key|null", "128..4096 B?", "next?"],
+                    ["query", "n", "next", "rows"]
+                ]),
+                json!(["lookup","id|token|field","current+target+historical"]),
+                json!(["feature|why|worth","target_id"]),
+                json!(["next","outcome|goal|family|target?","design_only"]),
+                json!(["forecast",["target_id","before","after"],["calls","input_bytes","elapsed_ns","peak_bytes","decision_errors"],"no_promotion"]),
+                json!(["checkpoint","10..100",["id","state","outcome"]]),
+                json!(["terms","prefix|[field,prefix]"]),
+                json!(["milestones|criteria|samples"]),
+                json!([
                     "argv",
                     ["HEAD", "index", "ci", "report", "partition"],
                     "repo..."
-                ]),
-                json!([
-                    "jsonl",
-                    ["op", "key?", "128..4096 B?", "next?"],
-                    ["query", "n", "next", "rows"]
                 ]),
                 json!([
                     "where",
@@ -77,20 +84,13 @@ impl Graph {
                 json!(["goals",["planned","in_progress","done"]]),
                 json!(["choose",["goal|family",{"goal":"resume","known":["wtn#reconcile"]}],"development_only"]),
                 json!(["roadmap","goal|stage|id_prefix|io|state",["id","state","stage","goal"]]),
-                json!(["feature|why|worth","target_id"]),
-                json!(["lookup","id|token|field","current+target+historical"]),
-                json!(["forecast",["target_id","before","after"],["calls","input_bytes","elapsed_ns","peak_bytes","decision_errors"],"no_promotion"]),
                 json!(["spec|example","family_id"]),
                 json!(["probe","family_id|[family_id,sample]","synthetic_only"]),
                 json!(["metric","key"]),
-                json!(["milestones|criteria|samples"]),
                 json!(["outcomes","goal?",["id","goal","deliverable","state_counts"]]),
                 json!(["outcome","id"]),
-                json!(["terms","prefix|[field,prefix]"]),
                 json!(["find",{"term":["receipt","scope"],"reference":"wtn#reconcile"},"exact_intersection",
                     ["term","goal","family","outcome","input","output","metric","reference","needs","decision","gain","lower","state?","ready?"]]),
-                json!(["next","outcome|goal|family|target?","design_only"]),
-                json!(["checkpoint","10..100",["id","state","outcome"]]),
                 json!(["mcp",[17,"62.json","sha256"],"zyme_graph"]),
                 json!(["stage", "10..100", ["metric", "op", "limit", "unit"]]),
                 json!([
@@ -269,7 +269,7 @@ impl Graph {
         let fields = v.as_array()?;
         let op = fields.first()?.as_str()?;
         let empty = json!("");
-        let key = fields.get(1).unwrap_or(&empty);
+        let key = fields.get(1).filter(|k| !k.is_null()).unwrap_or(&empty);
         if fields.len() > 4 {
             return None;
         }

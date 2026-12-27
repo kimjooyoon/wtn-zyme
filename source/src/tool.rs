@@ -46,7 +46,7 @@ fn definition() -> Value {
         "annotations":{"readOnlyHint":true,"destructiveHint":false,"openWorldHint":false,"idempotentHint":true},
         "inputSchema":{"type":"object","additionalProperties":false,"required":["op"],
         "default":{"op":"next"},"properties":{
-            "op":{"type":"string","enum":OPS},"key":{"type":["string","integer","array","object"]},
+            "op":{"type":"string","enum":OPS},"key":{"type":["string","integer","array","object","null"]},
             "bytes":{"type":"integer","minimum":128,"maximum":4096,"default":768},
             "remaining":{"type":"integer","minimum":0},"reserve":{"type":"integer","minimum":0},
             "next":{"type":"array","minItems":2,"maxItems":2}}}})
@@ -67,7 +67,11 @@ fn answer(g: &Graph, args: &Value) -> Option<Value> {
     if !OPS.contains(&op) {
         return None;
     }
-    let key = fields.get("key").cloned().unwrap_or_else(|| json!(""));
+    let key = fields
+        .get("key")
+        .filter(|v| !v.is_null())
+        .cloned()
+        .unwrap_or_else(|| json!(""));
     if !(key.is_string() || key.is_u64() || key.is_array() || key.is_object()) {
         return None;
     }

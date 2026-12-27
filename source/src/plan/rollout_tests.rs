@@ -114,3 +114,37 @@ fn incomplete_unrelated_domains_do_not_schedule_future_checks() {
     assert_eq!(verdict["rejected"][&c.order[0]], "no_benefit");
     assert_eq!(verdict["progress"], 0);
 }
+
+#[test]
+fn discovery_from_agent_terms_fits_one_budget() {
+    let g = Graph::default();
+    let api = g.ask(&json!(["api"])).unwrap();
+    assert!(api[3].as_array().unwrap().iter().any(|x| x[0] == "lookup"));
+    assert!(!api[2].is_null());
+    assert_eq!(
+        g.ask(&json!(["api", null, 768, api[2]])).unwrap(),
+        g.ask(&json!(["api", "", 768, api[2]])).unwrap()
+    );
+    assert!(g.ask(&json!(["lookup", null])).is_none());
+    for (term, id) in [
+        ("dependency", "wtn-zyme#incremental_image.impact_preview"),
+        ("pattern", "wtn-zyme#bounded_generation.rewrite_batch"),
+        (
+            "uncertain",
+            "wtn-zyme#recovery_step.uncertain_action_filter",
+        ),
+    ] {
+        let page = g.ask(&json!(["lookup", term])).unwrap();
+        assert!(
+            page[3].as_array().unwrap().iter().any(|r| r[1] == id),
+            "{term}"
+        );
+        let mut bytes = api.to_string().len() + page.to_string().len() + 2;
+        for op in ["feature", "worth", "next"] {
+            let ans = g.ask(&json!([op, id])).unwrap();
+            assert!(ans[2].is_null());
+            bytes += ans.to_string().len() + 1;
+        }
+        assert!(bytes <= 5120);
+    }
+}

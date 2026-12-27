@@ -128,7 +128,7 @@ pub(super) static ROWS: &[Group] = &[
         ("binary_recipe", "production_refs_and_constants", "canonical_binary_ir", "assemble_without_text_then_decode_and_compare_graph", "structural_diff_after_decode", "unverified_promotions", "grammar_capsule"),
         ("hole_solver", "partial_graph_and_constraints", "bounded_legal_completions", "compare_hole_filling_to_small_exhaustive_oracle", "inconsistent_completion_offered", "agent_error", "grammar_capsule"),
         ("obligation_synth", "typed_candidate_graph", "machine_proof_goals", "strip_bounds_guard_from_generated_loop", "missing_termination_or_range_goal", "unverified_promotions", "binary_recipe"),
-        ("rewrite_batch", "proven_local_rewrite_and_matches", "many_site_rewrite_patch", "expand_rewrite_on_disjoint_and_overlapping_paths", "captured_variable_or_double_edit", "unverified_promotions", "obligation_synth"),
+        ("rewrite_batch", "proven_local_rewrite_pattern_and_matches", "many_site_rewrite_patch", "expand_rewrite_on_disjoint_and_overlapping_paths", "captured_variable_or_double_edit", "unverified_promotions", "obligation_synth"),
         ("grammar_extension", "production_and_checker_delta", "scoped_dialect_capsule", "extend_opcode_space_then_remove_extension_and_replay_base", "base_op_reinterpreted", "unverified_promotions", "grammar_capsule"),
         ("workflow_emit", "verification_graph_and_resources", "restricted_action_dag", "lower_ci_workflow_twice_and_compare_required_jobs", "unrequested_permission_or_omitted_job", "unverified_promotions", "obligation_synth"),
         ("counterexample_patch", "failed_obligation_and_trace", "smallest_valid_repair_set", "synthesize_guard_then_replay_unseen_boundary_inputs", "repair_breaks_previous_success", "task_success", "hole_solver"),
