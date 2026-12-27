@@ -1,6 +1,19 @@
 use super::*;
 use crate::Graph;
 
+#[test]
+fn pinned_receipt_replays_the_author_program_and_matches_compact_host_output() -> Result<()> {
+    let original = reference();
+    let mut compact = serde_json::to_vec(&original)?;
+    compact.push(10);
+    assert_eq!(checked_source(&compact)?, original);
+    assert_eq!(checked_source(ORIGINAL)?, original);
+    let mut other = original;
+    other["affected"][16] = json!([]);
+    assert!(checked_source(&serde_json::to_vec(&other)?).is_err());
+    assert!(checked_source(br#"{"v":1,"v":2}"#).is_err());
+    Ok(())
+}
 fn reference() -> Value {
     crate::record::record(ORIGINAL).unwrap()
 }

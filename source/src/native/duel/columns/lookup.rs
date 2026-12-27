@@ -104,10 +104,17 @@ fn page(
     Ok(())
 }
 
+fn checked_source(raw: &[u8]) -> Result<Value> {
+    let input = crate::record::record(raw)?;
+    let layout = wtn_zyme::author::render(&input).map_err(|_| "lookup_format")?;
+    check(layout == ORIGINAL, "lookup_original")?;
+    Ok(input)
+}
+
 fn source() -> Result<Value> {
     if let Some(path) = std::env::var_os("ZYME_LOOKUP") {
         let raw = crate::gate::read(path.to_str().ok_or("lookup_path")?, 8192)?;
-        check(raw == ORIGINAL, "lookup_original")?;
+        return checked_source(&raw);
     }
     crate::record::record(ORIGINAL)
 }
