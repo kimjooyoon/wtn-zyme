@@ -3,7 +3,7 @@ umask 077
 d=$(mktemp -d)
 trap 'rm -r "$d"' EXIT
 case "$1" in
-record)
+record|cadence)
     test "$#" = 2
     case "$2" in ''|*[!0-9]*) exit 2 ;; esac
     root=repos/kimjooyoon/wtn-zyme/actions/runs/$2
@@ -15,6 +15,11 @@ record)
     attempt=$(jq -er '.[2]|numbers' "$d/ref")
     git --no-replace-objects show "$rev:.github/workflows/0.yml" >"$d/plan"
     gh api "$root/attempts/$attempt/jobs?per_page=60" >"$d/jobs"
+    if [ "$1" = cadence ]; then
+        sh ci/record.sh "$2" checkpoint >"$d/checkpoint"
+        jq -ce --slurpfile run "$d/run" --slurpfile record "$d/checkpoint" -f ci/cadence.jq "$d/jobs"
+        exit 0
+    fi
     jq -ce --slurpfile ref "$d/ref" --slurpfile plan "$d/plan" '
         def elapsed: (.completed_at|fromdateiso8601)-(.started_at|fromdateiso8601);
         [.jobs[]|select((.name|test("^[zl][0-3]$")) and .conclusion=="success" and .head_sha==$ref[0][0])] |

@@ -135,6 +135,8 @@ impl Graph {
             "wtn-zyme/ci/checkpoint.sh",
             "wtn-zyme/ci/record-checkpoint.sh",
             "wtn-zyme/ci/batch.jq",
+            "wtn-zyme/ci/cadence.jq",
+            "wtn-zyme/ci/place.sh",
             "wtn-zyme/ci/plan.sh",
         ] {
             self.data.link(&c.anchor, "checked_by", file);
