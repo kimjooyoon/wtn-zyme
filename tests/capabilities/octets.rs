@@ -139,6 +139,8 @@ mod octets {
         bad(op, json!([big, 1, 1, [[1, 0, "ff"]]]));
         let good = json!([key("a"), 1, 1, [[1, 0, "f"], [1, 1, "f"]]]);
         assert_eq!(run(op, good)[2], json!([[255], 1, false]));
+        bad(op, json!([key("a"), 1, 1, [[1, 0, "ff"], [1, 2, "f"]]]));
+        bad(op, json!([key("a"), 1, 1, [[1, 0, "ffff"], [2, 4, "aa"]]]));
     }
 
     #[test]
@@ -162,6 +164,7 @@ mod octets {
         }
         bad(op, json!([key("a"), 2, [[0, "ff"], [0, "ff"]]]));
         bad(op, json!([key("a"), 1, [[0, "f"], [0, "f"]]]));
+        bad(op, json!([key("a"), 4097, [[0, "AB"]]]));
     }
 
     #[test]

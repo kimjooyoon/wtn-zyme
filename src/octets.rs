@@ -10,7 +10,7 @@ const LIMIT: usize = 4096;
 const PEER: &str = "peer:[mcp_date,original_bool]";
 const NEED: &str = "need:body|claim_body";
 const SOURCE: &str = "source:[revision,id,offset]";
-const REPLY: &str = "reply:[original,utf8|{hex}|denial]|[display,text]";
+const REPLY: &str = "reply:[original,utf8|{hex}|denial]|[display,text|denial]";
 const ASSEMBLED: &str = "[source,end,[octets,size,is_utf8],sha256]|hold";
 
 #[rustfmt::skip]
@@ -127,14 +127,16 @@ fn id(v: &Value) -> Option<&str> {
     })
 }
 
-fn lower(s: &str, max: usize) -> bool {
-    (1..=max).contains(&s.len())
-        && s.bytes()
-            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+fn nibble(c: u8) -> Option<u8> {
+    match c {
+        b'0'..=b'9' => Some(c - b'0'),
+        b'a'..=b'f' => Some(c - b'a' + 10),
+        _ => None,
+    }
 }
 
 fn fingerprint(s: &str) -> bool {
-    s.len() == 64 && lower(s, 64)
+    s.len() == 64 && s.bytes().all(|b| nibble(b).is_some())
 }
 
 fn revision(v: &Value) -> Option<&str> {
