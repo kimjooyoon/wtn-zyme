@@ -135,6 +135,10 @@ pub(super) fn issue(binding: &Value, platform: &str, raw: &Value) -> Result<Valu
                             if let Some(r) = raw.get("epochs") {
                                 super::epochs::verify(r)?;
                                 fields += 1;
+                                if let Some(c) = raw.get("columns") {
+                                    super::columns::verify(c, binding)?;
+                                    fields += 1;
+                                }
                             }
                         }
                     }
@@ -274,6 +278,9 @@ pub(super) fn page(v: &Value, sha: &str) -> Result<Value> {
     }
     if let Some(pages) = v.get("fused") {
         rows.extend(pages.as_array().ok_or("fused_pages")?.iter().cloned());
+    }
+    if let Some(c) = v["raw"].get("columns") {
+        rows.extend(super::columns::pages(c)?);
     }
     Ok(rows.into())
 }

@@ -1,0 +1,75 @@
+use super::*;
+
+pub(crate) fn link_ledger(g: &mut crate::Graph, node: &str) {
+    for (id, file) in [
+        (REVIEW_ID, REVIEW_FILE),
+        (GATHER_ID, GATHER_FILE),
+        ("wtn-zyme#scatter_reads", SCATTER_FILE),
+        ("wtn-zyme#wtn_snapshot_scatter", SCATTER_FILE),
+        ("wtn-zyme#scatter_costs", SHORT_FILE),
+        ("wtn-zyme#review_table", TABLE_FILE),
+        ("wtn-zyme#review_table_costs", TABLE_FILE),
+        ("wtn-zyme#commit_scatter", fused::FILE),
+        ("wtn-zyme#wtn_commit_scatter", fused::FILE),
+        ("wtn-zyme#commit_scatter_costs", fused::FILE),
+        ("wtn-zyme#epoch_batch", EPOCH_FILE),
+        ("wtn-zyme#epoch_costs", EPOCH_FILE),
+        ("wtn-zyme#column_plan", columns::FILE),
+        ("wtn-zyme#column_batch", columns::FILE),
+        ("wtn-zyme#column_costs", columns::FILE),
+    ] {
+        if g.data.files.contains(file) {
+            g.data.link(id, "observed_on", node);
+            g.data.link(node, "measured_by", file);
+        }
+    }
+    if let Some(rows) = g.ledger.as_ref().and_then(Value::as_array) {
+        for r in rows
+            .iter()
+            .filter(|r| r[0] == "columns" && r[1] != "summary")
+        {
+            if let (Some(id), Some(subject)) = (r[1].as_str(), r[5].as_str()) {
+                g.data.nodes.insert(subject.to_owned());
+                g.data.link(id, "compiled_as", subject);
+                g.data.link(subject, "observed_on", node);
+                g.data.link(subject, "measured_by", columns::FILE);
+                g.data.link(subject, "uses", "wtn-zyme#column_batch");
+            }
+        }
+    }
+    for path in [
+        "ci/ledger-pairs.sh",
+        "source/src/native/duel/columns/program.rs",
+        "src/agent/context/tasks/bundle/stream/columns.rs",
+        "proof/ledger/columns.smt2",
+        "source/src/native/duel/scale.rs",
+        "source/src/native/duel/scale/build.rs",
+        "proof/ledger/scale.smt2",
+        "proof/ledger/scatter.smt2",
+        "proof/ledger/Tickets.smt2",
+        "proof/ledger/fused.smt2",
+        "proof/ledger/epochs.smt2",
+        "source/src/native/duel/epochs/image.rs",
+        "source/src/native/duel/epochs/fixture.rs",
+        "source/src/native/duel/epochs/worker.rs",
+        "src/isolate/batch.rs",
+        "src/book/fused.rs",
+        "src/agent/commit.rs",
+        "src/book/post/input.rs",
+        "bridge/src/native/matched/scatter/commit.rs",
+        "source/src/native/duel/fused/run.rs",
+        "source/src/native/duel/fused/controls.rs",
+        "src/recovery/tickets.rs",
+        "bridge/src/native/matched/scatter.rs",
+        "src/book/scatter.rs",
+        "bridge/src/native/matched.rs",
+        "bridge/src/native/matched/fold/gather.rs",
+        "src/book/held.rs",
+        "source/src/native/duel.rs",
+    ] {
+        let file = format!("wtn-zyme/{path}");
+        if g.data.files.contains(&file) {
+            g.data.link(node, "measured_by", &file);
+        }
+    }
+}

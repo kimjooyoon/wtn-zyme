@@ -92,7 +92,8 @@ pub fn serve(
                 return Err((13, 0));
             }
             if mode == 0
-                && let Some(bytes) = Agent::stream_bundle(&buf)
+                && let Some(bytes) =
+                    Agent::stream_bundle(&buf).or_else(|| Agent::stream_columns(&buf))
             {
                 out.write_all(&bytes).map_err(ioerr)?;
             } else {

@@ -39,6 +39,16 @@ pub(super) fn rows(g: &Graph, args: &[Value]) -> Option<Vec<Value>> {
                         json!(["worth", id])
                     },
                 ),
+                (2, _)
+                    if g.ledger
+                        .as_ref()
+                        .and_then(Value::as_array)
+                        .is_some_and(|rows| {
+                            rows.iter().any(|r| r[0] == "columns" && r[1] == *id)
+                        }) =>
+                {
+                    (json!("compiler_only"), json!(["work", ["columns", id]]))
+                }
                 (2, _) => (Value::Null, json!(["worth", id])),
                 _ => (Value::Null, json!(["work", id])),
             };

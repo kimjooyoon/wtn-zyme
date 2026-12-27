@@ -52,16 +52,13 @@ impl Graph {
                     std::sync::OnceLock::new();
                 let entries=ENTRIES.get_or_init(||{
                   let mut entries=vec![
-                json!([
-                    "jsonl",
-                    ["op", "key|null", "128..4096 B?", "next?"],
-                    ["query", "n", "next", "rows"]
-                ]),
+                json!(["jsonl",["op", "key|null", "128..4096 B?", "next?"],["query", "n", "next", "rows"]]),
                 json!(["lookup","id|token|field","current+target+historical"]),
                 json!(["preview","exact_id|task|[id,args]|[id,null,field]","field=inputs|result|seal","pure_no_dispatch"]),
                 json!(["work","workers=1..32|[workers,lane,ticket]|id|checks|pins|versions|advance","single_owner_per_family","one_check_per_file"]),
                 json!(["work","advance","CI GitHub Actions native verify merge","read_only"]),
                 json!(["work","ledger","paired WTN add snapshot latency peak RSS thresholds read-only"]),
+                json!(["work","columns|[columns,id]","prepared 71 vs 106 bytes ns peak compiler_only or WTN bound"]),
                 json!(["work","scale","WTN add snapshot adaptive paired 18432 24576 cargo peak RSS phases no dispatch"]),
                 json!(["work","scatter","compiled irregular snapshot 103 ordered balance revision paired WTN 73 75"]),
                 json!(["work","fused","add snapshot WTN 76 104 precondition retained commit text binary no retry"]),
@@ -90,8 +87,9 @@ impl Graph {
                 json!(["native",[13,65,"run|emit","directory"],"synthetic fixture parity","host_only"]),
                 json!(["native",[13,62,"wtn"],"pinned WTN source","host_only"]),
                 json!(["native",[13,66,"file","append?"],"original parity","host_only"]),
-                json!(["native",[13,67,"1?"],"WTN ZYME delivery evidence and batch costs","temporary_only","no_promotion"]),
-                json!(["native",[13,68,"graph","run","attempt","build_dir? local only if absent"],"WTN ZYME_BRIDGE ZYME_METER release matched ledger pairs","temporary_only"]),
+                json!(["native",[13,67,"1?|2 receipt"],"WTN ZYME delivery evidence and batch costs","temporary_only","no_promotion"]),
+                json!(["native",[13,73,"1|step?"],"design or single pair all or 31 paired prepared step","no_promotion"]),
+                json!(["native",[13,68,"graph","run","attempt","build_dir? local only if absent"],"WTN ZYME ZYME_BRIDGE ZYME_METER release matched ledger pairs","temporary_only"]),
                 json!(["native",[13,69,"graph","run","attempt","receipt","previous_samples?"],"replay paired ledger observations","no_dispatch"]),
                 json!(["native",[13,"71|22","matrix=0|gate=1|proof=2"],"batch stream","host_only"]),
                 json!(["native",[13,18,"pairs=1..31"],"queue enrollment paired timing identical pending snapshot","temporary_only"]),

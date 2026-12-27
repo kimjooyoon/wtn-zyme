@@ -88,5 +88,8 @@
 ["epoch_batch","reads","wtn#reads"],
 ["epoch_costs","compares","wtn#snapshot"],
 ["epoch_costs","compares","wtn#reads"],
-["epoch_costs","compares","wtn#commit_group"]
+["epoch_costs","compares","wtn#commit_group"],
+["column_costs","compares","wtn#read"],
+["column_costs","compares","wtn#reads"],
+["column_costs","compares","wtn#claims"]
 ]

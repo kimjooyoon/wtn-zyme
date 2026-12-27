@@ -34,6 +34,12 @@ fn digest(value: &std::ffi::OsStr) -> bool {
 fn main() -> io::Result<()> {
     let args: Vec<_> = env::args_os().skip(1).collect();
     let mut cmd = match args.as_slice() {
+        [op] if !cfg!(debug_assertions) && op == "3" => {
+            let mut c = Command::new(env::current_exe()?);
+            c.arg("4");
+            c
+        }
+        [op] if !cfg!(debug_assertions) && op == "4" => return columns(),
         [op, bin, arm]
             if !cfg!(debug_assertions)
                 && (op == "1" || op == "2")
@@ -100,4 +106,25 @@ fn main() -> io::Result<()> {
         return Err(io::ErrorKind::InvalidData.into());
     }
     io::stderr().write_all(&[elapsed.to_le_bytes(), peak.to_le_bytes()].concat())
+}
+
+fn columns() -> io::Result<()> {
+    use wtn_zyme::Agent;
+    let bytes =
+        pipe::receive(io::stdin().lock(), 8 << 20).map_err(|_| io::ErrorKind::InvalidData)?;
+    let data = bytes
+        .strip_suffix(b"\n")
+        .ok_or(io::ErrorKind::InvalidInput)?;
+    let mut out = io::BufWriter::new(io::stdout().lock());
+    for (i, row) in data.split(|b| *b == 10).enumerate() {
+        if i >= 512 {
+            return Err(io::ErrorKind::InvalidInput.into());
+        }
+        let result = Agent::stream_bundle(row)
+            .or_else(|| Agent::stream_columns(row))
+            .ok_or(io::ErrorKind::InvalidData)?;
+        out.write_all(&result)?;
+        out.write_all(b"\n")?;
+    }
+    out.flush()
 }

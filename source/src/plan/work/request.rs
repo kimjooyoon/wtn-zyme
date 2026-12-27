@@ -1,13 +1,16 @@
 use super::{BTreeMap, Graph, Value, checks, groups, hash, json, observe, pack, refill, speed};
 
 pub(super) fn ledger(g: &Graph, key: &Value) -> Option<Vec<Value>> {
+    if key == "columns" {
+        return columns(g, None);
+    }
     let base = key == "ledger";
     if let Some(v) = &g.ledger {
         let rows = v.as_array()?;
         if base || rows.iter().any(|r| &r[0] == key) {
             let include = |r: &&Value| match r[0].as_str() {
                 Some("source" | "pins") => true,
-                Some("scale" | "gather" | "scatter" | "fused") => &r[0] == key,
+                Some("scale" | "gather" | "scatter" | "fused" | "columns") => &r[0] == key,
                 _ => base,
             };
             return Some(rows.iter().filter(include).cloned().collect());
@@ -19,6 +22,26 @@ pub(super) fn ledger(g: &Graph, key: &Value) -> Option<Vec<Value>> {
         key,
         g.repos.get("wtn-zyme")
     ])])
+}
+
+fn columns(g: &Graph, id: Option<&str>) -> Option<Vec<Value>> {
+    let mut out = Vec::new();
+    if let Some(v) = &g.ledger {
+        for r in v.as_array()? {
+            if r[0] == "columns" && r[1] == id.unwrap_or("summary") {
+                out.push(r.clone());
+            }
+        }
+    }
+    if out.is_empty() {
+        if let Some(id) = id
+            && !super::catalog().items.contains_key(id)
+        {
+            return None;
+        }
+        out.push(json!(["hold", "unmeasured", "columns", id]));
+    }
+    Some(out)
 }
 
 pub(super) fn costs(g: &Graph) -> Option<Vec<Value>> {
@@ -50,6 +73,14 @@ pub(super) fn costs(g: &Graph) -> Option<Vec<Value>> {
 
 pub(super) fn query(g: &Graph, op: &str, args: &[Value]) -> Option<Vec<Value>> {
     match op {
+        "columns" => {
+            let [id] = args else { return None };
+            let id = id.as_str()?;
+            if id == "summary" {
+                return None;
+            }
+            columns(g, Some(id))
+        }
         "spread" => g.spread(args),
         "gaps" => super::gaps::rows(g, args),
         "frontier" => {

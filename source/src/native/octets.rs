@@ -72,6 +72,7 @@ fn temp() -> Result<Session> {
 struct Trace {
     batches: Vec<Value>,
     points: volume::Volumes,
+    jobs: Vec<Value>,
 }
 
 impl Trace {
@@ -116,11 +117,23 @@ impl Trace {
         let answers = self.call("zyme", &session.0, Command::new(bin).arg("0"), &requests)?;
         let rows = verify::verify(jobs, &answers)?;
         self.points.add(jobs, &requests, &answers)?;
+        self.jobs.extend_from_slice(jobs);
         Ok(rows)
     }
 }
 
 pub(super) fn capture(zyme: &Path, detailed: bool) -> Result<Value> {
+    let (actual, mut run, _) = verified(zyme)?;
+    if detailed {
+        run["verified"] = actual;
+        Ok(run)
+    } else {
+        eprintln!("{run}");
+        Ok(actual)
+    }
+}
+
+pub(super) fn verified(zyme: &Path) -> Result<(Value, Value, Vec<Value>)> {
     let zyme = zyme.canonicalize()?;
     let wtn = PathBuf::from(std::env::var_os("WTN").ok_or("wtn_bin")?).canonicalize()?;
     let (ledger, rows) = fixture::build();
@@ -182,16 +195,10 @@ pub(super) fn capture(zyme: &Path, detailed: bool) -> Result<Value> {
         return Err("delivery_parity".into());
     }
     let points = trace.points.finish(&actual)?;
-    let mut run = json!({
+    let run = json!({
         "v":1,"batches":trace.batches,
         "batch_fields":["arm","inputs","outputs","input_frame_bytes","output_frame_bytes","wall_ns"],
         "operations":points,"fields":["cases","canonical_request_bytes","canonical_response_bytes"],
         "paired":false,"promote":false,"authority":[]});
-    if detailed {
-        run["verified"] = actual;
-        Ok(run)
-    } else {
-        eprintln!("{run}");
-        Ok(actual)
-    }
+    Ok((actual, run, trace.jobs))
 }

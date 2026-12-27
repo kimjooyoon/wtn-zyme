@@ -80,14 +80,20 @@ pub(crate) fn envelope(preview: &Value) -> Value {
     json!({"preview":preview,"authority":"none","dispatch":false})
 }
 
+impl Family {
+    pub(crate) fn eval(&self, step: &Step, params: &[&Value]) -> R<Value> {
+        if params.len() != step.fields.len() {
+            return Err((27, 0));
+        }
+        (self.run)(step.name, params).map(|data| envelope(&data))
+    }
+}
+
 pub(crate) fn execute(op: &Value, params: &[&Value]) -> Option<R<Value>> {
     let name = op.as_str()?;
     for f in FAMILIES {
         if let Some(step) = f.steps.iter().find(|s| s.name == name) {
-            if params.len() != step.fields.len() {
-                return Some(Err((27, 0)));
-            }
-            return Some((f.run)(name, params).map(|data| envelope(&data)));
+            return Some(f.eval(step, params));
         }
     }
     None

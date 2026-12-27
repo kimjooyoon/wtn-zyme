@@ -13,6 +13,21 @@ mod scope;
 pub(super) use scope::facts;
 pub(crate) use scope::{attach, rows};
 
+pub(crate) fn column_cases() -> impl Iterator<Item = (&'static str, &'static str, Value, Value)> {
+    continuity::cases()
+        .into_iter()
+        .chain(authority::cases())
+        .chain(lookup::cases())
+        .filter(|p| {
+            !p.id.starts_with("wtn-zyme#recovery_step.")
+                && !p.id.starts_with("wtn-zyme#reader_isolation.")
+        })
+        .map(|p| {
+            let expected = p.expected();
+            (p.id, p.op, p.args, expected)
+        })
+}
+
 struct Probe {
     id: &'static str,
     op: &'static str,

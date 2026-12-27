@@ -1,6 +1,11 @@
 use super::*;
 
 pub(super) fn more(key: &str) -> Vec<Value> {
+    if matches!(key, "column_plan" | "column_batch") {
+        let row = json!(["body_mode", [["2025-11-25", true], "read", "body"]]);
+        return vec![json!({"example":[64,107,[row,row],512],"next":[3],
+            "if_null":"increase_cap_or_partition","implicit_execution":false})];
+    }
     if key == "epoch_batch" {
         return vec![json!({
             "example":[64,105,[[1,7,[[2,1,0,11]]],[1,8,[[2,1,0,12]]]],
@@ -57,6 +62,17 @@ pub(super) fn more(key: &str) -> Vec<Value> {
 
 pub(super) fn details(n: &Node) -> Option<Value> {
     Some(match n.kind {
+        Wire(64) if n.key == "column_plan" => json!({
+            "wire":[64,107,"[name,args]*","max_wire_B"],"out":[64,107,
+                ["id","fixed_mask","count","71_B","106_B"],"71|106|null",false],
+            "choose":"shorter_request_ties_71","same_step":true,"batch":1466,"costs":1468}),
+        Wire(64) if n.key == "column_batch" => json!({
+            "wire":[64,106,"id","fixed_mask","fixed","dynamic_rows","max_reply_B"],
+            "out":[71,"distinct","ordered_results"],"bit0":"arg0","max":[16,512,262144],
+            "scope":"pure_preview","authority":[],"dispatch":false,"plan":1467}),
+        Contract if n.key == "column_costs" => json!({
+            "query":["work","columns"],"step_query":["work",["columns","id"]],
+            "method":"prepared_71_vs_106","pairs":31,"WTN_timed":false,"dispatch":false}),
         Wire(64) if n.key == "epoch_batch" => json!({
             "wire":[64,105,"roots:[view,rev,rows]*","[step_id,...args]*","max_reply_B"],
             "out":[64,105,"ordered_results",false],"max":[16,256,65536],"rows_per_root":256,

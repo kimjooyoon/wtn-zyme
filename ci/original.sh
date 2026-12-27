@@ -15,6 +15,10 @@ export ZYME
 sh ci/arm.sh bin "$target/release/wtn"
 sh ci/arm.sh bin "$target/release/wtn-trial"
 WTN_TRIAL="$target/release/wtn-trial" sh ci/resale.sh >"$d/resale"
-WTN="$target/release/wtn" sh ci/octets.sh >"$d/octets"
+if [ -f "$d/ledger-pairs.json" ]; then
+    "$tool" 13 67 2 "$d/ledger-pairs.json" >"$d/octets"
+else
+    WTN="$target/release/wtn" sh ci/octets.sh >"$d/octets"
+fi
 WTN="$target/release/wtn" sh ci/append-oracle.sh >"$d/append"
 "$tool" 13 66 "$d/octets" "$d/append"

@@ -8,6 +8,7 @@ use std::{
 
 mod boundaries;
 mod choice;
+pub(crate) mod columns;
 mod controls;
 mod corpus;
 #[cfg(test)]
@@ -42,7 +43,7 @@ pub(crate) use review::tickets::FILE as TABLE_FILE;
 pub(crate) use scale::FILE as SCALE_FILE;
 pub(crate) use scatter::FILE as SCATTER_FILE;
 pub(crate) use scatter::short::FILE as SHORT_FILE;
-pub(crate) const OPTIONAL_PROOFS: [(&str, (&str, &[u8])); 9] = [
+pub(crate) const OPTIONAL_PROOFS: [(&str, (&str, &[u8])); 10] = [
     (REVIEW_FILE, REVIEW_PROOF),
     (GATHER_FILE, GATHER_PROOF),
     (FLIGHT_FILE, FLIGHT_PROOF),
@@ -52,6 +53,7 @@ pub(crate) const OPTIONAL_PROOFS: [(&str, (&str, &[u8])); 9] = [
     (TABLE_FILE, review::tickets::PROOF),
     (fused::FILE, fused::PROOF),
     (EPOCH_FILE, epochs::PROOF),
+    (columns::FILE, columns::PROOF),
 ];
 pub(crate) const REVIEW_FILE: &str = review::PATH;
 pub(crate) const REVIEW_PROOF: (&str, &[u8]) = review::PROOF;
@@ -220,11 +222,12 @@ fn tools(binding: &Value, platform: &str, base: Option<&str>) -> Result<Value> {
     let clocks = [control_ns, small_ns, scale_ns, recovery_ns, elapsed()];
     let fused = fused::collect(&wt, &zy)?;
     let epochs = epochs::collect(&meter, [&wt, &zy])?;
+    let columns = columns::collect(&meter)?;
     check(bins == [digests(&wt)?, digests(&zy)?], "pair_binary_change")?;
     check(monitor == digests(&meter)?, "pair_meter_changed")?;
     let mut raw = json!({"bins":bins,"rejected":rejected,"winners":winners,"samples":rows,"review":recovery,"gather":gather,
         "meter":["wait4_child_ns_B",monitor,probe],"paired":paired,"flights":flights,"close":close,
-        "scale":[build,clocks,scaled],"scatter":scatter,"fused":fused,"epochs":epochs});
+        "scale":[build,clocks,scaled],"scatter":scatter,"fused":fused,"epochs":epochs,"columns":columns});
     raw["seal"] = trials::seal(binding, platform, &raw)?.into();
     Ok(raw)
 }
@@ -261,7 +264,7 @@ pub(super) fn entry(op: &str, args: &[String]) -> Result<Value> {
             receipt::issue(&binding, platform, &trial)
         }
         ("69", [file, previous @ ..]) if previous.len() <= 1 => {
-            let r = crate::record::record(&crate::gate::read(file, 256 << 10)?)?;
+            let r = crate::record::record(&crate::gate::read(file, columns::LIMIT)?)?;
             receipt::verify(&binding, &r)?;
             let mut sample = receipt::samples(&binding);
             if let [path] = previous {
@@ -283,59 +286,8 @@ pub(super) fn entry(op: &str, args: &[String]) -> Result<Value> {
     }
 }
 
-pub(crate) fn link_ledger(g: &mut crate::Graph, node: &str) {
-    for (id, file) in [
-        (REVIEW_ID, REVIEW_FILE),
-        (GATHER_ID, GATHER_FILE),
-        ("wtn-zyme#scatter_reads", SCATTER_FILE),
-        ("wtn-zyme#wtn_snapshot_scatter", SCATTER_FILE),
-        ("wtn-zyme#scatter_costs", SHORT_FILE),
-        ("wtn-zyme#review_table", TABLE_FILE),
-        ("wtn-zyme#review_table_costs", TABLE_FILE),
-        ("wtn-zyme#commit_scatter", fused::FILE),
-        ("wtn-zyme#wtn_commit_scatter", fused::FILE),
-        ("wtn-zyme#commit_scatter_costs", fused::FILE),
-        ("wtn-zyme#epoch_batch", EPOCH_FILE),
-        ("wtn-zyme#epoch_costs", EPOCH_FILE),
-    ] {
-        if g.data.files.contains(file) {
-            g.data.link(id, "observed_on", node);
-            g.data.link(node, "measured_by", file);
-        }
-    }
-    for path in [
-        "ci/ledger-pairs.sh",
-        "source/src/native/duel/scale.rs",
-        "source/src/native/duel/scale/build.rs",
-        "proof/ledger/scale.smt2",
-        "proof/ledger/scatter.smt2",
-        "proof/ledger/Tickets.smt2",
-        "proof/ledger/fused.smt2",
-        "proof/ledger/epochs.smt2",
-        "source/src/native/duel/epochs/image.rs",
-        "source/src/native/duel/epochs/fixture.rs",
-        "source/src/native/duel/epochs/worker.rs",
-        "src/isolate/batch.rs",
-        "src/book/fused.rs",
-        "src/agent/commit.rs",
-        "src/book/post/input.rs",
-        "bridge/src/native/matched/scatter/commit.rs",
-        "source/src/native/duel/fused/run.rs",
-        "source/src/native/duel/fused/controls.rs",
-        "src/recovery/tickets.rs",
-        "bridge/src/native/matched/scatter.rs",
-        "src/book/scatter.rs",
-        "bridge/src/native/matched.rs",
-        "bridge/src/native/matched/fold/gather.rs",
-        "src/book/held.rs",
-        "source/src/native/duel.rs",
-    ] {
-        let file = format!("wtn-zyme/{path}");
-        if g.data.files.contains(&file) {
-            g.data.link(node, "measured_by", &file);
-        }
-    }
-}
+mod links;
+pub(crate) use links::link_ledger;
 
 pub(crate) fn proof_files() -> impl Iterator<Item = (&'static str, &'static [u8])> {
     rules::MODELS.into_iter()
@@ -360,6 +312,7 @@ pub(crate) fn replay(
         (SCATTER_FILE, "scatter", "scatter_version"),
         (fused::FILE, "fused", "fused_version"),
         (EPOCH_FILE, "epochs", "epoch_version"),
+        (columns::FILE, "columns", "columns_version"),
     ] {
         check(
             g["files"].get(path).is_some() == v["raw"].get(raw).is_some(),

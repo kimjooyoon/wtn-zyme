@@ -2,9 +2,14 @@ use super::{
     GATHER_ID, PAIRS, REVIEW_ID, Result, Row, Value, check, choice, gather, hash, json, review,
 };
 use crate::plan::Trial;
+mod delivery;
 mod spread;
 
 pub(super) fn seal(binding: &Value, platform: &str, raw: &Value) -> Result<String> {
+    check(
+        raw.get("columns").is_none() || raw.get("epochs").is_some(),
+        "columns_parent",
+    )?;
     check(
         raw.get("epochs").is_none() || raw.get("fused").is_some(),
         "epochs_parent",
@@ -51,9 +56,13 @@ pub(super) fn seal(binding: &Value, platform: &str, raw: &Value) -> Result<Strin
         return Ok(v5);
     };
     let v6 = hash(&serde_json::to_vec(&("zyme.trial.6", v5, p))?);
-    match raw.get("epochs") {
-        Some(series) => Ok(hash(&serde_json::to_vec(&("zyme.trial.7", v6, series))?)),
-        None => Ok(v6),
+    let Some(series) = raw.get("epochs") else {
+        return Ok(v6);
+    };
+    let v7 = hash(&serde_json::to_vec(&("zyme.trial.7", v6, series))?);
+    match raw.get("columns") {
+        Some(c) => Ok(hash(&serde_json::to_vec(&("zyme.trial.8", v7, c))?)),
+        None => Ok(v7),
     }
 }
 
@@ -64,7 +73,7 @@ struct Episode {
     measurement: (&'static str, u64, &'static str),
     work: [Value; 3],
     calls: [u64; 2],
-    bytes: u64,
+    bytes: [u64; 2],
     pairs: Vec<Row>,
     blocked: Vec<Value>,
 }
@@ -90,8 +99,8 @@ impl Episode {
                 i,
                 order,
                 measured,
-                [self.calls[0], self.bytes, a, b, 0],
-                [self.calls[1], self.bytes, c, d, 0]
+                [self.calls[0], self.bytes[0], a, b, 0],
+                [self.calls[1], self.bytes[1], c, d, 0]
             ]));
         }
         let batch = json!([
@@ -157,7 +166,7 @@ fn recovery(raw: &Value) -> Result<Episode> {
         measurement: ("repeated_payment", 0, "writes"),
         work: [descriptor[1].clone(), descriptor[2].clone(), scope],
         calls: [u(&descriptor[0][0])?, u(&descriptor[0][1])?],
-        bytes: u(&trace[1])?,
+        bytes: [u(&trace[1])?; 2],
         pairs,
         blocked: Vec::new(),
     })
@@ -227,7 +236,7 @@ fn projection(raw: &Value) -> Result<Episode> {
             ]),
         ],
         calls: [2, 2],
-        bytes: add(u(&a[1])?, u(&b[1])?)?,
+        bytes: [add(u(&a[1])?, u(&b[1])?)?; 2],
         pairs: join(&before, &after)?,
         blocked,
     })
@@ -260,7 +269,7 @@ pub(super) fn extract(receipt: &Value) -> Result<Vec<Trial>> {
                     ]),
                 ],
                 calls: [u(&s[5][0][0])?, u(&s[5][1][0])?],
-                bytes: u(&s[2])?,
+                bytes: [u(&s[2])?; 2],
                 pairs,
                 blocked: Vec::new(),
             });
@@ -299,7 +308,7 @@ pub(super) fn extract(receipt: &Value) -> Result<Vec<Trial>> {
                     ]),
                 ],
                 calls: [u(&s[5][0][0])?, u(&s[5][1][0])?],
-                bytes: u(&s[2])?,
+                bytes: [u(&s[2])?; 2],
                 pairs,
                 blocked: Vec::new(),
             });
@@ -337,11 +346,14 @@ pub(super) fn extract(receipt: &Value) -> Result<Vec<Trial>> {
                     ]),
                 ],
                 calls: [u(&s[5][0])?, u(&s[5][1])?],
-                bytes: u(&s[2])?,
+                bytes: [u(&s[2])?; 2],
                 pairs,
                 blocked: Vec::new(),
             });
         }
+    }
+    if let Some(c) = raw.get("columns") {
+        delivery::extend(&mut episodes, c)?;
     }
     episodes
         .into_iter()
@@ -349,43 +361,5 @@ pub(super) fn extract(receipt: &Value) -> Result<Vec<Trial>> {
         .collect()
 }
 
-#[test]
-fn paired_head_totals_cannot_mask_reordering_or_wrap() -> Result<()> {
-    let a = vec![[0, 0, 12, 41, 6, 21]; PAIRS];
-    let mut b = vec![[0, 0, 31, 17, 11, 32]; PAIRS];
-    assert_eq!(join(&a, &b)?[0], [0, 0, 43, 41, 17, 32]);
-    b[5][1] = 1;
-    assert!(join(&a, &b).is_err());
-    b[5][1] = 0;
-    b[5][4] = u64::MAX;
-    assert!(join(&a, &b).is_err());
-    Ok(())
-}
-
-#[test]
-fn execution_identity_covers_both_series_and_binaries() -> Result<()> {
-    let raw = json!({"bins":[1,2],"meter":3,"paired":4,"gather":5,"review":6,"samples":7});
-    let binding = json!([[8, 9, 10, 11]]);
-    let expected = seal(&binding, "arm64_apple", &raw)?;
-    let mut joined = raw.clone();
-    joined["close"] = json!([12]);
-    assert!(seal(&binding, "arm64_apple", &joined).is_err());
-    joined["flights"] = json!([14]);
-    let current = seal(&binding, "arm64_apple", &joined)?;
-    assert_ne!(current, expected);
-    for field in ["close", "flights", "gather", "paired"] {
-        let mut changed = joined.clone();
-        changed[field] = json!([]);
-        assert_ne!(seal(&binding, "arm64_apple", &changed)?, current);
-    }
-    assert_ne!(expected, seal(&binding, "arm64_linux", &raw)?);
-    assert_ne!(expected, seal(&json!([]), "arm64_apple", &raw)?);
-    for path in [
-        "/bins/0", "/bins/1", "/meter", "/paired", "/gather", "/review", "/samples",
-    ] {
-        let mut bad = raw.clone();
-        *bad.pointer_mut(path).unwrap() = json!(0);
-        assert_ne!(expected, seal(&binding, "arm64_apple", &bad)?);
-    }
-    Ok(())
-}
+#[cfg(test)]
+mod tests;

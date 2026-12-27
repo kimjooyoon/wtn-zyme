@@ -376,6 +376,8 @@ include!("capabilities/fdelta.rs");
 include!("capabilities/dindex.rs");
 include!("capabilities/isolate.rs");
 include!("capabilities/epochs.rs");
+#[path = "capabilities/columns.rs"]
+mod columns;
 include!("capabilities/spans.rs");
 include!("capabilities/proofplan.rs");
 include!("capabilities/refine.rs");

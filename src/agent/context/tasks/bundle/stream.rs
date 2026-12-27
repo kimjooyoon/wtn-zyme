@@ -4,6 +4,7 @@ use serde::{
     de::{Error, SeqAccess, Visitor},
 };
 use std::{collections::HashMap, fmt, io, ops::Range};
+mod columns;
 
 struct Capped<'a> {
     bytes: &'a mut Vec<u8>,
@@ -27,16 +28,34 @@ impl io::Write for Capped<'_> {
 struct Batch {
     rows: usize,
     remaining: usize,
+    limit: usize,
     key: Vec<u8>,
     memo: HashMap<Box<[u8]>, Range<usize>>,
     output: Vec<u8>,
 }
 
 impl Batch {
-    fn push(&mut self, row: &Value) -> Option<()> {
+    fn new(limit: usize) -> Self {
+        Self {
+            rows: 0,
+            remaining: BYTES - 2,
+            limit,
+            key: Vec::new(),
+            memo: HashMap::new(),
+            output: b"[71,0,[".to_vec(),
+        }
+    }
+
+    fn push(
+        &mut self,
+        row: &Value,
+        extra: usize,
+        make: impl FnOnce() -> Option<Value>,
+    ) -> Option<()> {
         if self.rows == 512 {
             return None;
         }
+        self.remaining = self.remaining.checked_sub(extra)?;
         if self.rows != 0 {
             self.remaining = self.remaining.checked_sub(1)?;
             self.output.push(b',');
@@ -51,15 +70,15 @@ impl Batch {
         self.remaining -= self.key.len();
         let start = self.output.len();
         if let Some(range) = self.memo.get(self.key.as_slice()) {
-            if start + range.len() > BYTES - 2 {
+            if start + range.len() > self.limit - 2 {
                 return None;
             }
             self.output.extend_from_within(range.clone());
         } else {
-            let data = run(row).ok()?;
+            let data = make()?;
             let sink = Capped {
                 bytes: &mut self.output,
-                limit: BYTES - 2,
+                limit: self.limit - 2,
             };
             serde_json::to_writer(sink, &data).ok()?;
             self.memo
@@ -70,7 +89,7 @@ impl Batch {
 
     fn finish(mut self) -> Option<Reply> {
         let count = self.memo.len().to_string();
-        if self.rows == 0 || self.output.len() + count.len() + 1 > BYTES {
+        if self.rows == 0 || self.output.len() + count.len() + 1 > self.limit {
             return None;
         }
         self.output.splice(4..5, count.bytes());
@@ -90,7 +109,7 @@ impl<'de> Visitor<'de> for Batch {
 
     fn visit_seq<A: SeqAccess<'de>>(mut self, mut seq: A) -> Result<Reply, A::Error> {
         while let Some(row) = seq.next_element::<Value>()? {
-            self.push(&row)
+            self.push(&row, 0, || run(&row).ok())
                 .ok_or_else(|| A::Error::custom("task row"))?;
         }
         self.finish().ok_or_else(|| A::Error::custom("batch size"))
@@ -99,13 +118,7 @@ impl<'de> Visitor<'de> for Batch {
 
 impl<'de> Deserialize<'de> for Reply {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        d.deserialize_seq(Batch {
-            rows: 0,
-            remaining: BYTES - 2,
-            key: Vec::new(),
-            memo: HashMap::new(),
-            output: b"[71,0,[".to_vec(),
-        })
+        d.deserialize_seq(Batch::new(BYTES))
     }
 }
 
