@@ -29,10 +29,7 @@ pub(super) fn delta(
                 Some(prior)
                     if !before.is_null()
                         && prior.live == phase(before)?
-                        && prior.payer == next.payer =>
-                {
-                    ()
-                }
+                        && prior.payer == next.payer => {}
                 None if before.is_null() && rows.len() < MAX => (),
                 _ => return rescan(),
             }
