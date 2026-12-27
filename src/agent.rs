@@ -245,6 +245,9 @@ impl Agent {
             [op, v, scope, observation] if op == 55 && v == 4 => {
                 crate::actions::references::review(scope, observation)
             }
+            [op, v, scope, raw, receipt] if op == 55 && v == 5 => {
+                crate::actions::references::reuse(scope, raw, receipt)
+            }
             [op, v, pair, policy] if op == 55 && v == 3 => {
                 crate::actions::phases::compare(pair, policy)
             }

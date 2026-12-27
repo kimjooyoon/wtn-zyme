@@ -20,4 +20,12 @@ select($verify.source==$view.source and $c.execution!=null and $c.promote==false
      $view.bundle.score.dispatch==false and $view.bundle.score.pairs==31 and
      $view.bundle.score.retry==false and $view.bundle.score.promote==false) |
    {bundle:($view.bundle+{gate:$verify.bundle_gate})}
+ else {} end) +
+(if ($verify|has("stream_gate")) or ($view|has("stream")) then
+   select($verify.stream_gate.proof.safety=="unsat" and
+     $verify.stream_gate.proof.eager==$verify.bundle_gate.proof.model and
+     $verify.stream_gate.matrix.tasks==$c.execution.vectors.accepted and
+     $view.stream.score.dispatch==false and $view.stream.score.pairs==31 and
+     $view.stream.score.retry==false and $view.stream.score.promote==false) |
+   {stream:($view.stream+{gate:$verify.stream_gate})}
  else {} end)

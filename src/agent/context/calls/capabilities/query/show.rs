@@ -1,4 +1,5 @@
 mod claims;
+mod streaming;
 use super::*;
 
 impl Graph {
@@ -12,7 +13,7 @@ impl Graph {
             result.extend(value);
             return result;
         }
-        if let Some(value) = claims::details(n) {
+        if let Some(value) = claims::details(n).or_else(|| streaming::details(n)) {
             result.push(value);
             return result;
         }

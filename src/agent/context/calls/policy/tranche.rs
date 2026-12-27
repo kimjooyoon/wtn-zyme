@@ -159,5 +159,65 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         g.add(id, file, Check, "native batch cache contract")?;
         g.link(owner, CheckedBy, file)?;
     }
+    let fast = "stream_bundle";
+    let compare = "stream_costs";
+    let stamp = "ci_recent";
+    g.add(
+        1319,
+        fast,
+        Wire(71),
+        "stream exact task batch ordered bytes duplicate atomic input compact",
+    )?;
+    g.add(
+        1320,
+        compare,
+        Wire(62),
+        "task same batch comparison eager stream memory observation",
+    )?;
+    g.add(
+        1321,
+        stamp,
+        Wire(55),
+        "WTN verified last use build cache age renewal immutable slot",
+    )?;
+    for (a, rel, b) in [
+        (batch, Offers, fast),
+        (fast, Requires, batch),
+        (fast, Requires, "bounded_context"),
+        (fast, Excludes, "implicit_write"),
+        (fast, MeasuredBy, "view_costs"),
+        (compare, MeasuredBy, "view_costs"),
+        (compare, Uses, fast),
+        (compare, Uses, mode),
+        ("checks", Offers, compare),
+        ("ci_reference", Offers, stamp),
+        (stamp, Requires, "ci_reference"),
+        (stamp, Requires, "host_authority"),
+        (stamp, MeasuredBy, "phase_wall"),
+        (stamp, CheckedBy, "src/actions/references.rs"),
+        (stamp, CheckedBy, "tests/meta/references.rs"),
+        (stamp, CheckedBy, "ci/references.sh"),
+        (fast, CheckedBy, "src/agent/context.rs"),
+        (fast, CheckedBy, "src/main.rs"),
+        (fast, CheckedBy, "src/agent/context/tasks/bundle.rs"),
+    ] {
+        g.link(a, rel, b)?;
+    }
+    for (id, file, owner) in [
+        (1322, "src/agent/context/tasks/bundle/stream.rs", fast),
+        (1323, "src/transport.rs", fast),
+        (1324, "proof/ledger/stream.smt2", fast),
+        (1325, "ci/stream-proof.sh", fast),
+        (1326, "ci/stream-check.sh", fast),
+        (1327, "ci/stream-check.jq", fast),
+        (1328, "src/checks/stream.rs", compare),
+        (1329, "ci/stream.json", compare),
+        (1330, "ci/stream.sh", compare),
+        (1331, "examples/evidence/stream.rs", compare),
+        (1332, "ci/renew.sh", stamp),
+    ] {
+        g.add(id, file, Check, "bounded execution evidence")?;
+        g.link(owner, CheckedBy, file)?;
+    }
     Ok(())
 }

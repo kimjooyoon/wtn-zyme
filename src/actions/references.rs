@@ -6,6 +6,48 @@ use std::{collections::BTreeSet, sync::OnceLock};
 
 const LIFE: u64 = 3600;
 
+fn last_use(key: &Value, raw: &Value, receipt: &Value) -> Option<Value> {
+    let [created, now, files] = raw.as_array()?.as_slice() else {
+        return None;
+    };
+    let [cache, born, start, end, checked] = receipt.as_array()?.as_slice() else {
+        return None;
+    };
+    let elapsed = |a: &Value, b: &Value| num(b).ok()?.checked_sub(num(a).ok()?);
+    if cache != key
+        || born != created
+        || files != checked
+        || elapsed(born, start)? >= LIFE
+        || elapsed(start, end)? >= LIFE
+        || elapsed(end, now)? >= LIFE
+    {
+        return None;
+    }
+    Some(json!([end, now, files]))
+}
+
+pub(crate) fn reuse(scope: &Value, raw: &Value, receipt: &Value) -> R<Value> {
+    let first = review(scope, raw)?;
+    let renewal = (first[3] == 4 && first[4] == 0)
+        .then(|| last_use(&first[2], raw, receipt))
+        .flatten();
+    let used = renewal.is_some();
+    let observed = renewal.as_ref().unwrap_or(raw);
+    let decision = if used {
+        review(scope, observed)?
+    } else {
+        first
+    };
+    Ok(json!([
+        55,
+        5,
+        [55, 4, scope, observed],
+        decision,
+        used,
+        false
+    ]))
+}
+
 pub(super) fn steps() -> [Value; 2] {
     [
         json!({"name":"reference.key","id":"reference","if":"github.event_name == 'push' && github.ref == 'refs/heads/main'","run":"sh ci/references.sh key"}),

@@ -21,7 +21,18 @@ if git --no-replace-objects cat-file -e "$rev:ci/bundle.json" 2>/dev/null; then
         select(.==[$s[0].gate] and .[0].proof.model==$h and .[0].proof.safety=="unsat" and
             .[0].matrix.vectors==$v and .[0].matrix.dispatch==false and .[0].matrix.retry==false) | .[0]' "$d/bundle-gate" >"$d/bundle-controls"
 fi
+printf 'null\n' >"$d/stream-controls"
+if git --no-replace-objects cat-file -e "$rev:ci/stream.json" 2>/dev/null; then
+    git --no-replace-objects show "$rev:ci/stream.json" >"$d/stream-spec"
+    git --no-replace-objects show "$rev:proof/ledger/stream.smt2" >"$d/stream-model"
+    (ulimit -f 256; unzip -p "$d/a.zip" stream-gate.json >"$d/stream-gate")
+    jq -cse --slurpfile s "$d/stream-spec" --slurpfile b "$d/bundle-controls" --arg h "$(shasum -a 256 <"$d/stream-model"|cut -d' ' -f1)" '
+        select(.==[$s[0].gate] and .[0].proof.model==$h and .[0].proof.safety=="unsat" and
+            .[0].proof.eager==$b[0].proof.model and .[0].matrix.tasks==$b[0].matrix.tasks and
+            .[0].renew.measurements_reused==0 and .[0].matrix.dispatch==false) | .[0]' "$d/stream-gate" >"$d/stream-controls"
+fi
 jq -L ci -cse --slurpfile run "$d/run" --slurpfile art "$d/art" --slurpfile gate "$d/gate.json" --slurpfile plan "$d/plan.json" --slurpfile gph "$d/62.json" --slurpfile models "$d/model-keys" \
+    --slurpfile stream "$d/stream-controls" \
     --slurpfile expected "$d/expected" --slurpfile controls "$d/bundle-controls" --arg vectors "$vectors" '
     include "batch";
     $gate[0] as $g | checkpoint_ids($plan[0];$g) as $ids | ($ids|length) as $n |
@@ -59,4 +70,5 @@ jq -L ci -cse --slurpfile run "$d/run" --slurpfile art "$d/art" --slurpfile gate
         .restart.dispatch==false and .restart.promote==false and .restart.scopes==32 and
         .restart.retained==1 and .restart.cuts==[0,1,1,2,0,0,3]) |
     {source:$run[0][:3],artifact:$art[0],checkpoint:.,progress:$g.progress,verified:$g.verified} |
-    if $controls==[null] then . else .+{bundle_gate:$controls[0]} end' "$d/checkpoint.json"
+    (if $controls==[null] then . else .+{bundle_gate:$controls[0]} end) |
+    if $stream==[null] then . else .+{stream_gate:$stream[0]} end' "$d/checkpoint.json"

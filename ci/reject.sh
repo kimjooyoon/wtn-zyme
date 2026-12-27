@@ -1,5 +1,7 @@
 set -eu
 src=$1
+sh ci/stream.sh bench >"$src/stream.json"
+jq -ce '.score|[.choice,.rows[]|if type=="object" then [.before,.after,.met_1000x] else . end]' "$src/stream.json" >&2
 sh ci/bundle.sh bench >"$src/bundle.json"
 jq -ce '.score|[.choice,.rows[]|if type=="object" then [.before,.after,.met_1000x] else . end]' "$src/bundle.json" >&2
 sh ci/fold.sh "$src" test cycle >"$src/cycle.json"

@@ -3,6 +3,15 @@ d=$1
 z=${ZYME:-target/release/wtn-zyme}
 rev=$(jq -er 'select(.[3]=="main" and (.[0]|test("^[0-9a-f]{40}$")))|.[0]' "$d/run")
 printf 'null\n' >"$d/bundle"
+printf 'null\n' >"$d/stream"
+if git --no-replace-objects cat-file -e "$rev:ci/stream.json" 2>/dev/null; then
+    for path in ci/stream.json ci/stream.sh ci/vectors.jsonl src/checks/stream.rs examples/evidence/stream.rs;do
+        git --no-replace-objects show "$rev:$path" |cmp - "$path"
+    done
+    (ulimit -f 256; unzip -p "$d/a.zip" stream.json >"$d/stream.json")
+    ZYME="$z" sh ci/stream.sh replay "$d/stream.json" >"$d/stream"
+    cmp "$d/stream" "$d/stream.json"
+fi
 if git --no-replace-objects cat-file -e "$rev:ci/bundle.json" 2>/dev/null; then
     for path in ci/bundle.json ci/bundle.sh ci/vectors.jsonl src/checks/bundle.rs examples/evidence/bundle.rs;do
         git --no-replace-objects show "$rev:$path" |cmp - "$path"
@@ -63,7 +72,7 @@ sha() { shasum -a 256 <"$1" | cut -d' ' -f1; }
 jq -nce --argjson extra "$extra" --argjson kind "$kind" --slurpfile guards "$d/7.json" --slurpfile raw "$d/8.json" '
     select(($guards|length)==1 and ($raw|length)==1) | [62,10,$guards[0],$raw[0]] | ., (range(1;2+$extra) as $k | .+[if $k==5 then $kind else $k end])' >"$d/query"
 "$z" 0 <"$d/query" >"$d/replayed"
-jq -nce --argjson extra "$extra" --argjson kind "$kind" --slurpfile checked "$d/7.json" --slurpfile run "$d/run" --slurpfile art "$d/art" --slurpfile cpu "$d/21.json" --slurpfile paired "$d/paired" --slurpfile fold "$d/fold" \
+jq -nce --slurpfile stream "$d/stream" --argjson extra "$extra" --argjson kind "$kind" --slurpfile checked "$d/7.json" --slurpfile run "$d/run" --slurpfile art "$d/art" --slurpfile cpu "$d/21.json" --slurpfile paired "$d/paired" --slurpfile fold "$d/fold" \
     --slurpfile cycle "$d/cycle" --slurpfile verify "$d/31.json" --slurpfile answer "$d/replayed" --slurpfile score "$d/12.json" --slurpfile disk "$d/8.json" \
     --arg guards "$(sha "$d/7.json")" --arg raw "$(sha "$d/8.json")" --slurpfile peers ci/peers.json --slurpfile bundle "$d/bundle" '
     ($answer[0][1]) as $v | $answer[1][1] as $peaks | $answer[2][1] as $prior | $answer[3][1] as $bin |
@@ -117,5 +126,6 @@ jq -nce --argjson extra "$extra" --argjson kind "$kind" --slurpfile checked "$d/
         (if $fold==[null] then {} else {fold:$fold[0]} end) +
         (if $cycle==[null] then {} else {cycle:$cycle[0]} end) +
         (if $bundle==[null] then {} else {bundle:$bundle[0]} end) +
+        (if $stream==[null] then {} else {stream:$stream[0]} end) +
         (if $extra==4 then {program:$program} else {} end) +
         (if $kind==6 then {program_prior:$disk[0].program_prior,program_scope:$checked[0].scope} else {} end)'

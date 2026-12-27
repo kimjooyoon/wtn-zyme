@@ -66,7 +66,7 @@ fn ioerr(_: std::io::Error) -> Fault {
 }
 
 pub fn serve(
-    binary: bool,
+    mode: u8,
     certified: bool,
     path: Option<&String>,
     mut input: impl BufRead,
@@ -80,7 +80,7 @@ pub fn serve(
     let mut buf = Vec::new();
     while !input.fill_buf().map_err(ioerr)?.is_empty() {
         buf.clear();
-        if !binary {
+        if mode != 1 {
             let n = (&mut input)
                 .take(MAX as u64)
                 .read_until(b'\n', &mut buf)
@@ -88,8 +88,17 @@ pub fn serve(
             if n == MAX {
                 return Err((4, n));
             }
-            let reply = agent.respond_json(&buf);
-            serde_json::to_writer(&mut out, &reply).map_err(|_| (11, 0))?;
+            if mode == 22 && !buf.starts_with(b"[71,[") {
+                return Err((13, 0));
+            }
+            if mode == 0
+                && let Some(bytes) = Agent::stream_bundle(&buf)
+            {
+                out.write_all(&bytes).map_err(ioerr)?;
+            } else {
+                let reply = agent.respond_json(&buf);
+                serde_json::to_writer(&mut out, &reply).map_err(|_| (11, 0))?;
+            }
             out.write_all(b"\n").map_err(ioerr)?;
             out.flush().map_err(ioerr)?;
             continue;

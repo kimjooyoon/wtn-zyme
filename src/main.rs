@@ -159,13 +159,14 @@ fn run() -> Result<(), Fault> {
                 return Err((31, 0));
             }
         }
-        [] => return transport::serve(true, false, None, stdin, out),
+        [] => return transport::serve(1, false, None, stdin, out),
+        [mode] if mode == "22" => return transport::serve(22, false, None, stdin, out),
         [mode, rest @ ..] if matches!(mode.as_str(), "0" | "1") && rest.len() <= 1 => {
-            return transport::serve(mode == "1", false, rest.first(), stdin, out);
+            return transport::serve(u8::from(mode == "1"), false, rest.first(), stdin, out);
         }
         [mode, path] if mode == "2" => return transport::stream(path, stdin, out),
         [mode] if matches!(mode.as_str(), "14" | "15") => {
-            return transport::serve(mode == "15", true, None, stdin, out);
+            return transport::serve(u8::from(mode == "15"), true, None, stdin, out);
         }
         [mode, path] if mode == "13" || mode == "16" => {
             return transport::flow(path, mode == "16", stdin, out);

@@ -134,12 +134,27 @@ pub fn attach(g: &mut Graph, gate: &Value, bytes: &[u8], pin: &str) -> Result<()
     } else {
         require(report.get("bundle").is_none())?;
     }
+    let stream = g.data.nodes.contains(bundle::STREAM);
+    if stream {
+        require(
+            bundled && g.data.nodes.contains(bundle::COST) && g.data.nodes.contains(bundle::REUSE),
+        )?;
+        bundle::verify_stream(&report["stream"], &report["bundle"])?;
+        measured.extend([bundle::STREAM.to_owned(), bundle::COST.to_owned()]);
+    } else {
+        require(report.get("stream").is_none())?;
+    }
     let source = format!("run/{}/{attempt}", gate["run"]);
     for (i, mut subjects) in [ids, measured].into_iter().enumerate() {
         let node = format!("{source}/{}", artifacts[i][0]);
         g.data.nodes.insert(node.clone());
         if i == 0 && bundled {
             g.data.link(bundle::KEY, "exercised_by", &node);
+        }
+        if i == 0 && stream {
+            for name in [bundle::STREAM, bundle::REUSE] {
+                g.data.link(name, "exercised_by", &node);
+            }
         }
         for id in subjects.drain(..) {
             g.data.link(

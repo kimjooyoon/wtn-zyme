@@ -12,6 +12,10 @@ mod tasks;
 pub(super) use tasks::bundle::bundle;
 
 impl Agent {
+    pub fn stream_bundle(bytes: &[u8]) -> Option<Vec<u8>> {
+        tasks::bundle::stream(bytes)
+    }
+
     pub(super) fn export_events(&self, id: &Value) -> R<Value> {
         let ctx = self.context.as_ref().ok_or((36, 0))?;
         let Retained::Packet(data) = &ctx.record(id)?.retained else {

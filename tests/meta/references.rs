@@ -87,6 +87,58 @@ fn reference_admission_binds_every_executable_clock_and_source_to_two_cold_runs(
 }
 
 #[test]
+fn verified_use_can_refresh_the_same_immutable_slot_once() {
+    let mut a = Agent::open(None).unwrap();
+    let allow: Value = serde_json::from_str(include_str!("../../ci/references.json")).unwrap();
+    for group in allow.as_array().unwrap() {
+        let scope = json!([group[0], group[1]]);
+        let files = &group[2];
+        let raw=json!([177,5167,files]);
+        let old = a.request(&json!([55,4,scope,raw])).unwrap();
+        assert_eq!(old[3],4);
+        let touch = json!([old[2],177,1952,2077,files]);
+        let query = json!([55,5,scope,raw,touch]);
+        let selected = a.request(&query).unwrap();
+        assert_eq!(selected[2],json!([55,4,scope,[2077,5167,files]]));
+        assert_eq!(selected[3],a.request(&selected[2]).unwrap());
+        assert_eq!(selected[3][3],0);
+        assert_eq!(selected[4],true);
+        assert_eq!(selected[5],false);
+        for (i, value) in [
+            (0,json!("old")), (1,json!(0)),(2,json!(176)),(2,json!(2078)),
+            (3,json!(5168)),(3,json!(-1)),(4,json!([]))
+        ] {
+            let mut x=query.clone();
+            x[4][i]=value;
+            let v=a.request(&x).unwrap();
+            assert_eq!(v[3],old);
+            assert_eq!(v[4],false);
+        }
+        for (start,end,now,expected) in [
+            (177,177,3777,false),(3777,3778,3778,false),(3776,3776,3777,true),
+            (177,3777,3778,false),(1952,2077,5676,true),(1952,2077,5677,false)
+        ] {
+            let x=json!([55,5,scope,[177,now,files],[old[2],177,start,end,files]]);
+            assert_eq!(a.request(&x).unwrap()[4],expected);
+        }
+        for i in 0..4 {
+            let mut x=query.clone();
+            x[3][2][i]=files[(i+1)%4].clone();
+            x[4][4]=x[3][2].clone();
+            let v=a.request(&x).unwrap();
+            assert_eq!(v[4],false);
+            assert_ne!(v[3][3],0);
+            assert_eq!(v[3][4],1<<i);
+        }
+        for input in [Value::Null, json!([177,178,files]), json!([0,177,files]), json!([177,176,files])] {
+            let v=a.request(&json!([55,5,scope,input,touch])).unwrap();
+            assert_eq!(v[4],false);
+            assert_eq!(v[3],a.request(&json!([55,4,scope,input])).unwrap());
+        }
+    }
+}
+
+#[test]
 fn reference_restore_only_precedes_the_same_pinned_main_phase() {
     let mut a = Agent::open(None).unwrap();
     for mode in [1, 2, 3] {
