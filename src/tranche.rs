@@ -37,6 +37,11 @@ pub(crate) const FAMILIES: &[Family] = &[
     family!(820, recheck, Some("proof/ledger/recheck.smt2")),
     family!(840, usage, Some("proof/ledger/usage.smt2")),
     family!(860, resume, Some("proof/ledger/resume.smt2")),
+    family!(880, crash, None),
+    family!(900, findex, None),
+    family!(920, fdelta, None),
+    family!(940, dindex, None),
+    family!(960, isolate, None),
 ];
 
 fn steps() -> impl Iterator<Item = &'static Step> {

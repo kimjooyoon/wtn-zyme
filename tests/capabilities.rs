@@ -361,3 +361,8 @@ mod bind;
 mod program_scope;
 #[path = "capabilities/reuse.rs"]
 mod reuse;
+include!("capabilities/crash.rs");
+include!("capabilities/findex.rs");
+include!("capabilities/fdelta.rs");
+include!("capabilities/dindex.rs");
+include!("capabilities/isolate.rs");
