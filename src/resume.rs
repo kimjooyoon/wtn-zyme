@@ -1,10 +1,15 @@
 use crate::{R, Value, json, library::hash, tranche::Step};
 use std::collections::{BTreeMap, BTreeSet};
 
+mod continuation;
+
 const GRAPH: &str = "[goal,root,[[pure|read|effect,parents]]]";
 const TRACE: &str = "[node,issued|committed|verified]*";
 const SAVED: &str = "[intent,host,policy,artifact,until]";
 const NOW: &str = "[intent,host,policy,artifact,now]";
+const ACTIONS: &str = "[intent,[[sha256,pure|read|effect,read_id_or_0]...]]";
+const DENIALS: &str = "[intent,[[sha256,failed|unsupported|uncertain]...]]";
+const GRANTS: &str = "read_ids";
 
 #[rustfmt::skip]
 pub(crate) const STEPS:&[Step]=&[
@@ -13,6 +18,11 @@ pub(crate) const STEPS:&[Step]=&[
     Step{id:862,key:"feedback_resume.evidence_refresh",name:"resume_fresh",fields:&[SAVED,NOW],tags:"resume_fresh policy digest expiry host",out:"valid|intent|host|policy|artifact|expired",after:Some(860)},
     Step{id:863,key:"feedback_resume.reopen_scope",name:"resume_reads",fields:&[SAVED,NOW,"saved:[op,id]*","live:[op,id]*"],tags:"resume_reads grants reopen read intersection",out:"[reason,read_ids]",after:Some(862)},
     Step{id:864,key:"feedback_resume.missing_only",name:"resume_need",fields:&[GRAPH,TRACE,"max_preview_envelope_B<=4096"],tags:"resume_need missing minimal immediate inputs budget",out:"[state,node,verified_parents]",after:Some(860)},
+    Step{id:865,key:"feedback_resume.failure_branch",name:"resume_branch",fields:&[ACTIONS,DENIALS,GRANTS],tags:"resume_branch denial history novel permitted alternative",out:"[next|hold|stop,sha256|null]",after:Some(861)},
+    Step{id:866,key:"feedback_resume.claim_transfer",name:"resume_transfer",fields:&["[graph,subject_sha256,bindings]","old:[intent,worker,epoch,until]","live:[intent,worker,epoch,since,until]","[worker,epoch,now]","[intent,epoch,trace]"],tags:"resume_transfer lease expiry successor fence progress",out:"[next|hold|verify|done|fenced,node|null]",after:Some(861)},
+    Step{id:867,key:"feedback_resume.patch_rebase",name:"resume_rebase",fields:&[SAVED,NOW,"live:[sha256,parents]*","edits:[node,before,after,[[parent,sha256]...]]*"],tags:"resume_rebase graph patch interrupted dependency preconditions",out:"[reason,remaining_nodes,stale_nodes]",after:Some(862)},
+    Step{id:868,key:"feedback_resume.handoff_capsule",name:"resume_handoff",fields:&[SAVED,NOW,"saved:[op,id]*","recipient:[op,id]*","[id,share|secret,sha256]*<=32"],tags:"resume_handoff redacted checkpoint recipient scope",out:"[reason,[[read_id,sha256]...]]",after:Some(863)},
+    Step{id:869,key:"feedback_resume.stop_witness",name:"resume_stop",fields:&[ACTIONS,DENIALS,GRANTS],tags:"resume_stop denied remaining missing read authority witness",out:"[available|hold|need_read|exhausted,sha256|read_id|null]",after:Some(865)},
 ];
 
 const LIMIT: usize = 256;
@@ -190,19 +200,29 @@ fn reads(v: &Value) -> Option<BTreeSet<u64>> {
     Some(ids)
 }
 
+fn read_scope(
+    saved: &Value,
+    live: &Value,
+    prior: &Value,
+    now: &Value,
+) -> Option<(&'static str, BTreeSet<u64>)> {
+    let reason = refresh(saved, live)?;
+    let a = reads(prior)?;
+    let b = reads(now)?;
+    let ids = if reason == "valid" {
+        a.intersection(&b).copied().collect()
+    } else {
+        BTreeSet::new()
+    };
+    Some((reason, ids))
+}
+
 fn decide(name: &str, args: &[&Value]) -> Option<Value> {
     match (name, args) {
         ("resume_intent", [graph, subject, inputs]) => fingerprint(graph, subject, inputs),
         ("resume_fresh", [saved, live]) => Some(json!(refresh(saved, live)?)),
         ("resume_reads", [saved, live, prior, now]) => {
-            let reason = refresh(saved, live)?;
-            let a = reads(prior)?;
-            let b = reads(now)?;
-            let ids = if reason == "valid" {
-                a.intersection(&b).copied().collect::<Vec<_>>()
-            } else {
-                vec![]
-            };
+            let (reason, ids) = read_scope(saved, live, prior, now)?;
             Some(json!([reason, ids]))
         }
         ("resume_cut" | "resume_need", [graph, trace, ..]) => {
@@ -219,7 +239,7 @@ fn decide(name: &str, args: &[&Value]) -> Option<Value> {
             };
             Some(json!([status, i, parents]))
         }
-        _ => None,
+        _ => continuation::decide(name, args),
     }
 }
 
