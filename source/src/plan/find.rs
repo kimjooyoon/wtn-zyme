@@ -226,8 +226,11 @@ impl Graph {
         };
         let mut current = Vec::new();
         let mut historical = Vec::new();
+        let bound = |id: &str| {
+            inv.tasks.get(word).is_some_and(|set| set.contains(id)) && inv.live.contains_key(id)
+        };
         for (id, kind) in &inv.live {
-            if matched(id) {
+            if matched(id) || bound(id) {
                 current.push(json!(["current", id, kind]));
             }
         }
@@ -256,12 +259,14 @@ impl Graph {
         .collect();
         let mut planned = vec![];
         for (pos, id) in c.order.iter().enumerate() {
-            if !positions.contains(&pos) && !matched(id) {
+            if !positions.contains(&pos) && !matched(id) && !bound(id) {
                 continue;
             }
             let family = c.items[id].family;
             let how = if matched(id) {
                 "key"
+            } else if bound(id) {
+                "task_name"
             } else if intents()[family].reference.contains(&word) {
                 "reference"
             } else if idx["needs"]
@@ -281,7 +286,14 @@ impl Graph {
         if current.is_empty() && planned.is_empty() && historical.is_empty() {
             rows.push(json!(["unknown", "no_registered_reason", ["terms", word]]));
         }
-        rows.extend(current);
+        for row in current {
+            let id = row[1].as_str()?;
+            let inspect = (id == word || bound(id))
+                .then(|| inv.inspection(id))
+                .flatten();
+            rows.push(row);
+            rows.extend(inspect);
+        }
         rows.extend(planned);
         rows.extend(historical);
         Some(rows)

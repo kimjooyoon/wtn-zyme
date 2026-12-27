@@ -24,7 +24,7 @@ mod system;
 mod system_map;
 mod workflow;
 pub use backlog::{catalog, targets};
-pub use status::{assess, family_done, frontier};
+pub use status::{assess, family_done};
 type Key = &'static str;
 type Group = (Key, &'static [(Key, Key, Key, Key, Key, Key, Key)]);
 mod stages;

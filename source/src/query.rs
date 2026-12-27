@@ -52,7 +52,7 @@ impl Graph {
                 json!(["feature|why|worth","target_id"]),
                 json!(["next","outcome|goal|family|target?","design_only"]),
                 json!(["forecast",["target_id","before","after"],["calls","input_bytes","elapsed_ns","peak_bytes","decision_errors"],"no_promotion"]),
-                json!(["checkpoint","10..100",["id","state","outcome"]]),
+                json!(["checkpoint","null=active|10..100",["id","state","outcome"]]),
                 json!(["terms","prefix|[field,prefix]"]),
                 json!(["milestones|criteria|samples"]),
                 json!([

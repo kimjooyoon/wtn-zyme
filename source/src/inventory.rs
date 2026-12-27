@@ -3,6 +3,8 @@ use crate::{BTreeMap, BTreeSet, Graph, Result, Value, json, plan};
 #[derive(Default)]
 pub struct Inventory {
     pub live: BTreeMap<String, String>,
+    pub tools: BTreeSet<String>,
+    pub tasks: BTreeMap<String, BTreeSet<String>>,
     pub historical: BTreeMap<String, String>,
     pub verified: BTreeSet<String>,
     pub observed: BTreeMap<String, Value>,
@@ -96,6 +98,11 @@ impl Graph {
 }
 
 impl Inventory {
+    pub fn inspection(&self, id: &str) -> Option<Value> {
+        (self.tools.contains(id) && self.live.contains_key(id))
+            .then(|| json!(["inspect", "zyme", inspection(id)]))
+    }
+
     pub fn collect(g: &Graph) -> Self {
         let mut out = Self::default();
         for (a, r, b) in &g.data.edges {
@@ -106,6 +113,9 @@ impl Inventory {
                         .is_some_and(|(repo, id)| g.repos.contains_key(repo) && !id.is_empty())
                 {
                     out.live.insert(b.clone(), kind.into());
+                    if a == "wtn-zyme#zyme" && b.starts_with("wtn-zyme#") {
+                        out.tools.insert(b.clone());
+                    }
                 }
             } else if a
                 .split_once('#')
@@ -119,6 +129,13 @@ impl Inventory {
             }
         }
         for (a, r, b) in &g.data.edges {
+            if r == "task_name"
+                && out.tools.contains(a)
+                && let Some(name) = b.strip_prefix("task/")
+                && g.data.nodes.contains(b)
+            {
+                out.tasks.entry(name.into()).or_default().insert(a.clone());
+            }
             if r == "historical" && out.live.remove(a).is_some() {
                 out.historical.insert(a.clone(), b.clone());
             }
@@ -250,4 +267,8 @@ impl Inventory {
         }
         Some(rows)
     }
+}
+
+pub fn inspection(id: &str) -> Value {
+    json!({"call":"find","args":["show",id],"tokens":640})
 }

@@ -1,6 +1,93 @@
 use super::{assess, catalog, families, intent::intents, pairs, reduce};
 use crate::{BTreeSet, Graph, Value, json};
 
+#[test]
+fn only_the_active_checkpoint_can_supply_work_or_fill_a_hole() {
+    let mut g = Graph::default();
+    let c = catalog();
+    let n = c.order.len();
+    for id in &c.order {
+        g.inventory.live.insert(id.clone(), "wire".into());
+    }
+    for k in 1..=10 {
+        let first = (n * (k - 1)).div_ceil(10);
+        let cut = (n * k).div_ceil(10);
+        let hole = (first + cut) / 2;
+        g.inventory.verified = c.order[..cut].iter().cloned().collect();
+        g.inventory.verified.remove(&c.order[hole]);
+        if let Some(later) = c.order.get(cut + 1) {
+            g.inventory.verified.insert(later.clone());
+            let query = g.ask(&json!(["next", c.order[cut]])).unwrap();
+            assert_eq!(query[3][0][2], "blocked");
+            assert_eq!(query[3][0][3], json!([format!("checkpoint/{}", k * 10)]));
+        }
+        let page = g.ask(&json!(["checkpoint"])).unwrap();
+        assert_eq!(page[1], cut - first);
+        assert_eq!(page[3][0][0], c.order[first]);
+        let report = g.ask(&json!(["milestones"])).unwrap()[3][0].take();
+        assert_eq!(report["window"]["ranks"], json!([first + 1, cut]));
+        assert_eq!(report["needed"], 1);
+        assert_eq!(report["next"], k * 10);
+        assert_eq!(report["progress"], (k - 1) * 10);
+        assert_eq!(report["outside"], usize::from(k < 10));
+        g.inventory.verified.insert(c.order[hole].clone());
+        assert_eq!(
+            g.ask(&json!(["milestones"])).unwrap()[3][0]["progress"],
+            k * 10
+        );
+    }
+    assert_eq!(g.ask(&json!(["checkpoint"])).unwrap()[1], 0);
+    assert_eq!(g.ask(&json!(["next"])).unwrap()[1], 0);
+    assert_eq!(
+        g.ask(&json!(["milestones"])).unwrap()[3][0]["window"],
+        Value::Null
+    );
+}
+
+#[test]
+fn task_edges_return_only_read_only_inspection_of_a_current_tool() {
+    let mut g = Graph::default();
+    let id = "wtn-zyme#recovery_step.payment_term_reconciliation";
+    g.repos.insert("wtn-zyme".into(), "c".repeat(40));
+    g.data
+        .nodes
+        .extend([id.to_owned(), "task/receipt_status".into()]);
+    g.data.link("wtn-zyme#zyme", "feature.wire", id);
+    g.data.link(id, "task_name", "task/receipt_status");
+    g.inventory = crate::inventory::Inventory::collect(&g);
+    let mut agent = wtn_zyme::Agent::open(None).unwrap();
+    for q in [
+        json!(["lookup", "receipt_status"]),
+        json!(["lookup", id]),
+        json!(["feature", id]),
+    ] {
+        let result = g.ask(&q).unwrap();
+        assert!(result[2].is_null());
+        let route = result[3]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r[0] == "inspect")
+            .unwrap();
+        assert_eq!(
+            route,
+            &json!(["inspect","zyme",{"call":"find","args":["show",id],"tokens":640}])
+        );
+        let schema = agent.tool(&route[2]);
+        assert_eq!(schema["data"][1]["args"][1], "receipt_status");
+        assert_eq!(schema["data"][1]["authority"], "none");
+    }
+    for k in ["receipt_statu", "Receipt_status", "wtn#receipt_status"] {
+        assert_eq!(g.ask(&json!(["lookup", k])).unwrap()[3][1][0], "unknown");
+    }
+    g.data.link(id, "historical", "wtn#reconcile");
+    g.inventory = crate::inventory::Inventory::collect(&g);
+    assert_eq!(
+        g.ask(&json!(["lookup", "receipt_status"])).unwrap()[3][1][0],
+        "unknown"
+    );
+}
+
 fn fixtures() -> (Value, Value, Vec<Value>) {
     let c = catalog();
     let path = "wtn-zyme/tests/paired.rs";

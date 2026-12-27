@@ -1,4 +1,4 @@
-use crate::{Data, Graph, Result, Value};
+use crate::{Data, Graph, Result, Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use wtn_zyme::Agent;
 
@@ -100,8 +100,15 @@ impl Graph {
             }
             self.data.link(&start, r, &end);
         }
+        let mut inspector = Agent::open(None).map_err(|_| "inspection")?;
         for (key, kind) in Agent::source_features().map_err(|_| "inventory")? {
             let id = resource(key);
+            if repo == "wtn-zyme"
+                && let Some(task) = inspect(&mut inspector, &id, key, kind)?
+            {
+                self.data.nodes.insert(task.clone());
+                self.data.link(&id, "task_name", &task);
+            }
             self.data.nodes.insert(id.clone());
             self.data
                 .link(&resource("zyme"), &format!("feature.{kind}"), &id);
@@ -214,4 +221,43 @@ impl Graph {
         self.data.dupes.retain(|_, v| v.len() > 1);
         Ok(())
     }
+}
+
+fn inspect(agent: &mut Agent, id: &str, key: &str, kind: &str) -> Result<Option<String>> {
+    let mut request = crate::inventory::inspection(id);
+    request["remaining"] = json!(4096);
+    let rows = agent.tool(&request)["data"].take();
+    if rows[0][1] != key || rows[0][3] != kind {
+        return Err(format!("unresolved {id}").into());
+    }
+    let spec = &rows[1];
+    if spec["call"] != "task" || spec["args"][0] != "run" {
+        return Ok(None);
+    }
+    let name = spec["args"][1].as_str().ok_or("task")?;
+    let fields = spec["args"][2].as_array().ok_or("arguments")?;
+    if name.is_empty()
+        || name.len() > 96
+        || !name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+        || spec["authority"] != "none"
+        || spec["dispatch"] != false
+        || spec["retry"] != false
+    {
+        return Err("task scope".into());
+    }
+    let plan =
+        agent.tool(&json!({"call":"task","args":["needs",name],"tokens":2048,"remaining":4096}));
+    let parts = plan["data"].as_array().ok_or("needs")?;
+    if parts.len() != fields.len() + 1
+        || parts[0][0] != "plan"
+        || parts[0][3] != "pure"
+        || !plan["next"].is_null()
+        || parts[1..]
+            .iter()
+            .enumerate()
+            .any(|(i, r)| r[0] != "require" || r[1] != i || r[2] != fields[i])
+    {
+        return Err("task signature".into());
+    }
+    Ok(Some(format!("task/{name}")))
 }

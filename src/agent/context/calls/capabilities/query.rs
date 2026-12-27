@@ -33,6 +33,9 @@ impl Graph {
         if term.len() > 96 || !term.is_ascii() || term.as_bytes().iter().any(u8::is_ascii_control) {
             return Err((27, 1));
         }
+        if term.contains('#') {
+            return Ok(self.exact_key(term).into_iter().collect());
+        }
         let term = term.trim_ascii();
         if let Some(&id) = self.names.get(term) {
             return Ok(vec![id]);

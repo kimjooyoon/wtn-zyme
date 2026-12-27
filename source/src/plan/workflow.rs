@@ -201,7 +201,14 @@ impl Graph {
                 }
             }
             "checkpoint" => {
-                let step = key.as_u64()? as usize;
+                let step = if key == "" {
+                    let Some((step, _)) = self.active() else {
+                        return Some(rows);
+                    };
+                    step
+                } else {
+                    key.as_u64()? as usize
+                };
                 if !(10..=100).contains(&step) || !step.is_multiple_of(10) {
                     return None;
                 }

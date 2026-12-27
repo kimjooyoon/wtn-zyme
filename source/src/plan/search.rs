@@ -2,8 +2,18 @@ use super::{STAGES, backlog, catalog, intent::intents};
 use crate::{BTreeMap, BTreeSet, Graph, Value, json};
 
 impl Graph {
-    pub(super) fn blocked<'a>(&self, id: &'a str) -> Vec<&'a str> {
+    pub(super) fn active(&self) -> Option<(usize, std::ops::Range<usize>)> {
+        super::status::active(|id| self.inventory.verified.contains(id))
+    }
+
+    pub(super) fn blocked(&self, id: &str) -> Vec<String> {
         let c = catalog();
+        if let Some((step, range)) = self.active()
+            && !self.inventory.verified.contains(id)
+            && !c.order[range].iter().any(|x| x == id)
+        {
+            return vec![format!("checkpoint/{step}")];
+        }
         let l = &c.items[id];
         let mut missing: Vec<_> = c.specs[l.family]["needs"]
             .as_array()
@@ -11,11 +21,12 @@ impl Graph {
             .iter()
             .filter_map(Value::as_str)
             .filter(|key| !self.inventory.available(key))
+            .map(str::to_owned)
             .collect();
         if let Some(prev) = &l.after
             && self.inventory.state(prev) != "done"
         {
-            missing.push(prev.as_str());
+            missing.push(prev.clone());
         }
         missing
     }
@@ -133,6 +144,7 @@ impl Graph {
                 let task = &intents()[leaf.family];
                 if op == "feature" {
                     out.push(json!([id, inv.state(id), leaf.family, leaf.stage]));
+                    out.extend(inv.inspection(id));
                     out.push(json!(["io", leaf.input, leaf.output]));
                     out.push(json!(["probe", leaf.probe]));
                     out.push(json!(["reject", leaf.reject]));
@@ -209,9 +221,10 @@ impl Graph {
                     json!({"accepted":backlog::probe(id,sample),"synthetic":true,"promote":false}),
                 )
             }
-            "milestones" if key == "" => {
-                out.push(super::frontier(c.items.len(), inv.verified.len()))
-            }
+            "milestones" if key == "" => out.push(super::status::progress(
+                |id| inv.verified.contains(id),
+                |id| inv.live.contains_key(id),
+            )),
             "worth" => return self.worth(key),
             "forecast" => return super::benefit::forecast(key),
             "lookup" => return self.lookup(key),

@@ -31,6 +31,13 @@ pub(super) enum Kind {
 use Kind::*;
 
 impl Kind {
+    fn exported(self) -> bool {
+        matches!(
+            self,
+            Call | Managed | Certified | Wire(_) | Bridge(_, _) | Op | Event
+        )
+    }
+
     fn key(self) -> &'static str {
         match self {
             Identity => "identity",
@@ -146,17 +153,24 @@ pub(super) struct Graph {
 }
 
 include!("capabilities/registry.rs");
+impl Graph {
+    fn exact_key(&self, key: &str) -> Option<Id> {
+        if !key.contains('#') {
+            return self.names.get(key).copied();
+        }
+        let key = key.strip_prefix("wtn-zyme#")?;
+        let id = *self.names.get(key)?;
+        self.nodes[&id].kind.exported().then_some(id)
+    }
+}
+
 impl Agent {
     pub fn source_features() -> R<Vec<(&'static str, &'static str)>> {
         Ok(Graph::get()?
             .nodes
             .values()
-            .filter_map(|n| match n.kind {
-                Call | Managed | Certified | Wire(_) | Bridge(_, _) | Op | Event => {
-                    Some((n.key, n.kind.key()))
-                }
-                _ => None,
-            })
+            .filter(|n| n.kind.exported())
+            .map(|n| (n.key, n.kind.key()))
             .collect())
     }
 
@@ -179,7 +193,7 @@ pub(super) fn exact(value: &Value) -> R<Option<(Id, &'static str)>> {
         if key.len() > 96 || !key.is_ascii() {
             return Err((27, 1));
         }
-        g.names.get(key).copied()
+        g.exact_key(key)
     } else {
         Some(
             value

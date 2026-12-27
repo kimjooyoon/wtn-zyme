@@ -10,7 +10,8 @@ pub fn contract() -> Value {
         "basis":"distinct_target_ids",
         "trigger":"ceil(targets*k/10)",
         "domains":"source_always_and_each_fully_covered_domain",
-        "sequence":"advisory_order_never_count_an_id_twice",
+        "sequence":"verified_prefix_by_checkpoint_no_substitution",
+        "window":"[first_rank,last_rank] inclusive; only active checkpoint may supply next work",
         "receipt":["id","test","subject","measurement","pairs","error_bp","before","after"],
         "subject":"sha256_same_task_oracle_host_scope",
         "measurement":["key","observed","unit"],
@@ -25,13 +26,45 @@ pub fn contract() -> Value {
     })
 }
 
-pub fn frontier(total: usize, done: usize) -> Value {
+fn frontier(total: usize, done: usize) -> Value {
     let thresholds: Vec<_> = (1..=10).map(|i| (total * i).div_ceil(10)).collect();
     let pass = thresholds.iter().take_while(|&&n| n <= done).count();
     json!({"targets":total,"done":done,"thresholds":thresholds,"progress":pass*10,
         "next":(pass<10).then_some((pass+1)*10),
         "needed":thresholds.get(pass).map(|&n|n-done),
         "run_stages":(1..=pass).map(|i|10*i).collect::<Vec<_>>()})
+}
+
+pub(super) fn active(verified: impl Fn(&str) -> bool) -> Option<(usize, std::ops::Range<usize>)> {
+    let order = &catalog().order;
+    let i = order.iter().position(|id| !verified(id))?;
+    let k = super::workflow::tranche(i, order.len()) / 10;
+    let cut = |step: usize| (order.len() * step).div_ceil(10);
+    Some((k * 10, cut(k - 1)..cut(k)))
+}
+
+pub(super) fn progress(verified: impl Fn(&str) -> bool, present: impl Fn(&str) -> bool) -> Value {
+    let ids = &catalog().order;
+    let total = ids.len();
+    let Some((_, range)) = active(&verified) else {
+        let mut report = frontier(total, total);
+        report["window"] = Value::Null;
+        report["outside"] = json!(0);
+        return report;
+    };
+    let batch = &ids[range.clone()];
+    let passed = batch.iter().filter(|id| verified(id)).count();
+    let started = batch
+        .iter()
+        .filter(|id| present(id) || verified(id))
+        .count();
+    let outside = ids[range.end..].iter().filter(|id| verified(id)).count();
+    let mut report = frontier(total, range.start + passed);
+    report["done"] = json!(range.start + passed + outside);
+    report["outside"] = json!(outside);
+    report["window"] = json!({"ranks":[range.start+1,range.end],"planned":batch.len()-started,
+        "in_progress":started-passed,"done":passed});
+    report
 }
 
 pub(super) fn cost(v: &Value) -> Result<[u64; 5]> {
@@ -151,7 +184,7 @@ pub fn assess(p: &Value, graph: &Value, rows: Option<&Value>) -> Result<Value> {
         .keys()
         .filter(|id| live.contains(id.as_str()))
         .count();
-    let mut result = frontier(total, done.len());
+    let mut result = progress(|id| done.contains(id), |id| live.contains(id));
     result["states"] =
         json!({"planned":total-active,"in_progress":active-done.len(),"done":done.len()});
     let mut changes = BTreeMap::new();

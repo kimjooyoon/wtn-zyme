@@ -7,7 +7,7 @@ impl Graph {
             return Err((27, 0));
         }
         let exact = |v: &Value| match v {
-            Value::String(s) => self.names.get(s.as_str()).copied(),
+            Value::String(s) => self.exact_key(s),
             _ => v
                 .as_u64()
                 .and_then(|n| Id::try_from(n).ok())
