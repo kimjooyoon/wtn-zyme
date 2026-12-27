@@ -32,6 +32,23 @@ pub(super) fn more(key: &str) -> Vec<Value> {
 
 pub(super) fn details(n: &Node) -> Option<Value> {
     Some(match n.kind {
+        Wire(64) if n.key == "period_reads" => json!({
+            "wire":[64,98,"count","pattern"],"example":[64,98,5,[[1],[65,0],[65535,65535]]],
+            "task":[1,2,[[64,98,{"1":[0]},{"1":[1]}]],[{"0":[0]}]],
+            "out":[64,98,"mode","count","period","frame77_hex",false],
+            "host":[[77,1196],[98,1359]],"optimize":"response_bytes","dispatch":false}),
+        Bridge(98, 0) => json!({
+            "bridge":98,"argv":[98,"dir"],"optional":["min","max"],"compile":1358,
+            "stdin":"unhex(frame77_hex)","schema":"ci/period.json#/contract","window":1360,
+            "scope":"read_only","retry":false,"dispatch":false}),
+        Bridge(99, 0) => json!({
+            "bridge":99,"argv":[99,"offset","take","limit_B"],"input":1359,
+            "max":[65536,8388608],"schema":"ci/period.json#/contract",
+            "out":"balance_jsonl","validation":"frame_only","authority":[],"retry":false,"dispatch":false}),
+        Wire(62) if n.key == "period_costs" => json!({
+            "wire":[62,18,"cycle[0]","period"],"source":"8.json",
+            "pairs":31,"limit_bp":300,"metrics":["serial_elapsed_ns","max_child_peak_rss_B"],
+            "wire_choice":"response_bytes","dispatch":false,"retry":false,"promote":false}),
         Wire(62) if n.key == "resale_totals" => json!({
             "wire":[62,17,["model_totals"],"operator_total"],"groups":[0,512],
             "out":[62,17,"groups",["both","first_only","second_only","neither","unknown"],

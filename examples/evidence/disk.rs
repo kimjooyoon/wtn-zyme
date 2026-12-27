@@ -281,7 +281,9 @@ pub(super) fn bench(c: &mut Channel) -> Value {
     holdout(c, &mut record, &code);
     record["paired"] = paired::collect(&record);
     record["fold"] = fold::collect(31);
-    record["cycle"] = cycle::collect(c, 31);
+    let (cycle, period) = cycle::joint(c, 31);
+    record["cycle"] = cycle;
+    record["period"] = period;
     record["held"] = super::held::bench(c);
     record["append"] = super::append::bench(c);
     record["series"] = series(c);

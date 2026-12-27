@@ -47,7 +47,10 @@
     [76,"dir","rev_hex","seal","scope3..."],
     [78,"dir","rev_hex","seal","scope3..."],
     [77,"dir"],
-    [77,"dir","actor_min","actor_max"]
+    [77,"dir","actor_min","actor_max"],
+    [98,"dir"],
+    [98,"dir","actor_min","actor_max"],
+    [99,"offset","take","limit_B"]
   ],
   "balances":{
     "argv":[5,"dir"],
@@ -222,7 +225,19 @@
       "74":[3,"native_retained"],
       "75":[0,"verified_page_period_or_73"],
       "76":[3,"projection_retained"],
-      "77":[0,"cycle_or_native"]
+      "77":[0,"cycle_or_native"],
+      "98":[0,"period_or_native"]
+    },
+    "period":{
+      "authority":"read_only",
+      "contract":"ci/period.json#/contract",
+      "dispatch":false,
+      "proof":"proof/ledger/Period.smt2",
+      "retry":false,
+      "scope":"actor_min..=actor_max",
+      "snapshot":"one",
+      "stdin":"matched.cycle",
+      "window":[99,"offset","take","limit_B"]
     },
     "program":{
       "bin":["wtn-zyme-program",78,"perf/protocol.json#/program"],

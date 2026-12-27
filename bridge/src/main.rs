@@ -105,6 +105,13 @@ fn serve(
 
 fn run() -> R<()> {
     let opts: Vec<_> = env::args().skip(1).collect();
+    if env!("CARGO_BIN_NAME") == "wtn-zyme-bridge" && opts.first().is_some_and(|s| s == "99") {
+        return Host::expand_cycle(
+            &opts[1..],
+            io::stdin().lock(),
+            io::BufWriter::new(io::stdout().lock()),
+        );
+    }
     let [mode, dir, rest @ ..] = opts.as_slice() else {
         return Err((27, 0));
     };
@@ -149,10 +156,11 @@ fn run() -> R<()> {
     {
         return Err((27, 0));
     }
-    if mode == "77" {
+    if matches!(mode.as_str(), "77" | "98") {
         return Host::cycle_read(
             Path::new(dir),
             Scope::read_range(rest)?,
+            mode == "98",
             io::stdin().lock(),
             io::BufWriter::new(io::stdout().lock()),
         );

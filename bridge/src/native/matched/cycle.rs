@@ -1,5 +1,6 @@
 use super::*;
 use wtn_zyme::book::cycle::{Cycle, MAX_BYTES};
+use wtn_zyme::book::period;
 
 fn checked<'a>(scope: &Scope, frame: &'a [u8]) -> R<Cycle<'a>> {
     let code = Cycle::parse(frame)?;
@@ -9,29 +10,86 @@ fn checked<'a>(scope: &Scope, frame: &'a [u8]) -> R<Cycle<'a>> {
     Ok(code)
 }
 
+#[derive(Default)]
+struct Rows(Vec<u8>);
+
+impl Write for Rows {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        if bytes.len() > period::MAX_FRAME - 5 - self.0.len() {
+            return Err(std::io::ErrorKind::FileTooLarge.into());
+        }
+        self.0.extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
 impl Host {
-    pub fn cycle_read(root: &Path, scope: Scope, input: impl Read, out: impl Write) -> R<()> {
+    pub fn expand_cycle(words: &[String], input: impl Read, mut out: impl Write) -> R<()> {
+        let [start, count, limit] = words else {
+            return Err((27, 0));
+        };
+        let arg = |s: &str| {
+            if s.len() > 7
+                || (s.len() > 1 && s.starts_with('0'))
+                || !s.bytes().all(|b| b.is_ascii_digit())
+            {
+                return Err((27, 0));
+            }
+            s.parse::<usize>().map_err(|_| (27, 0))
+        };
+        let (start, count, limit) = (arg(start)?, arg(count)?, arg(limit)?);
+        let mut frame = Vec::new();
+        input
+            .take(period::MAX_FRAME as u64 + 1)
+            .read_to_end(&mut frame)
+            .map_err(|_| (13, 0))?;
+        period::expand(&frame, start, count, limit, &mut out)?;
+        out.flush().map_err(|_| (11, start + count))
+    }
+
+    pub fn cycle_read(
+        root: &Path,
+        scope: Scope,
+        packed: bool,
+        input: impl Read,
+        mut out: impl Write,
+    ) -> R<()> {
         let mut frame = Vec::with_capacity(MAX_BYTES + 1);
         input
             .take(MAX_BYTES as u64 + 1)
             .read_to_end(&mut frame)
             .map_err(|_| (13, 0))?;
         let code = checked(&scope, &frame)?;
+        let count = code.queries().len();
+        let p = code.period();
+        if packed && !period::selects(count, p) {
+            return Err((4, p));
+        }
         let mut host = Self::open(root, scope)?;
         let (guard, _) = host.lock(false)?;
+        let mut rows = Rows::default();
         if let Ok((doc, _)) = projection::store(&host.file).read_versioned() {
             drop(guard);
-            return fold::emit(
-                doc,
-                &doc.book.holdings(),
-                code.queries(),
-                code.period(),
-                out,
-            );
+            let view = doc.book.holdings();
+            if !packed {
+                return fold::emit(doc, &view, code.queries(), p, out);
+            }
+            fold::direct(doc, &view, code.queries().take(p), &mut rows)?;
+        } else {
+            let (doc, _) = host.store.read_versioned().map_err(|_| (10, 0))?;
+            drop(guard);
+            if !packed {
+                return native(doc, code.queries(), true, out);
+            }
+            native(doc, code.queries().take(p), true, &mut rows)?;
         }
-        let (doc, _) = host.store.read_versioned().map_err(|_| (10, 0))?;
-        drop(guard);
-        native(doc, code.queries(), true, out)
+        let packet = period::pack(count, p, &rows.0)?;
+        out.write_all(&packet)
+            .and_then(|_| out.flush())
+            .map_err(|_| (11, 0))
     }
 }
 

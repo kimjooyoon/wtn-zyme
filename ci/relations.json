@@ -63,5 +63,9 @@
   ["external_listed","reads","needs#diff"],
   ["external_listed","models","needs#plan"],
   ["external_listed","reads","wtn#quotes"],
-  ["resale_totals","reads","wtn#outside"]
+  ["resale_totals","reads","wtn#outside"],
+  ["period_reads","reads","wtn#snapshot"],
+  ["wtn_snapshot_period","reads","wtn#snapshot"],
+  ["period_window","reads","wtn#snapshot"],
+  ["period_costs","compares","wtn#snapshot"]
 ]

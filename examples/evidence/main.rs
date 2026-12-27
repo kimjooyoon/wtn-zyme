@@ -99,6 +99,10 @@ fn main() {
         "8" if args.get(1).is_some_and(|x| x == "cycle") => {
             disk::cycle::collect(&mut c, if args.len() == 2 { 31 } else { 1 })
         }
+        "8" if args.get(1).is_some_and(|x| x == "period") => {
+            let (cycle, period) = disk::cycle::joint(&mut c, if args.len() == 2 { 31 } else { 1 });
+            json!({"cycle":cycle,"period":period})
+        }
         "8" if args.get(1).is_some_and(|x| x == "fold") => {
             disk::fold::collect(if args.len() == 2 { 31 } else { 1 })
         }

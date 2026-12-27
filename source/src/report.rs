@@ -1,6 +1,7 @@
 use crate::{Graph, Result, Value, hash, json};
 pub(crate) mod bundle;
 pub(crate) mod fold;
+mod period;
 
 fn require(ok: bool) -> Result<()> {
     if ok { Ok(()) } else { Err("report".into()) }
@@ -115,6 +116,7 @@ pub fn attach(g: &mut Graph, gate: &Value, bytes: &[u8], pin: &str) -> Result<()
             require(report.get(key).is_none())?;
         }
     }
+    period::attach(g, &report, &mut measured)?;
     let ids: Vec<_> = g
         .data
         .edges

@@ -50,6 +50,21 @@ impl<'a> Cycle<'a> {
 }
 
 pub(super) fn compile(count: &Value, pattern: &Value) -> R<Value> {
+    let (n, p, frame) = encode(count, pattern)?;
+    Ok(json!([64, TAG, n, p, hex::encode(frame)]))
+}
+
+pub(super) fn route(count: &Value, pattern: &Value) -> R<Value> {
+    let (n, p, frame) = encode(count, pattern)?;
+    let chosen = if super::period::selects(n, p) {
+        98
+    } else {
+        TAG
+    };
+    Ok(json!([64, 98, chosen, n, p, hex::encode(frame), false]))
+}
+
+fn encode(count: &Value, pattern: &Value) -> R<(usize, usize, Vec<u8>)> {
     let n = count.as_u64().ok_or((27, 2))?;
     if !(1..=MAX_EVENTS as u64).contains(&n) {
         return Err((4, 2));
@@ -68,7 +83,7 @@ pub(super) fn compile(count: &Value, pattern: &Value) -> R<Value> {
         frame.push(u8::from(cursor.is_some()));
         frame.extend(cursor.unwrap_or_default().to_le_bytes());
     }
-    Ok(json!([64, TAG, n, p, hex::encode(frame)]))
+    Ok((n as usize, p, frame))
 }
 
 pub(super) fn infer(queries: &Value) -> R<Value> {

@@ -13,6 +13,12 @@ select($verify.source==$view.source and $c.execution!=null and $c.promote==false
    select($view.cycle.pairs==31 and $view.cycle.retry==false and $view.cycle.dispatch==false and
       $view.cycle.proof.safety=="unsat" and $view.cycle.matrix.source==$view.peer[2]) | {cycle:$view.cycle}
  else {} end) +
+(if $view|has("period") then
+   select($view.period.score.pairs==31 and $view.period.score.retry==false and
+      $view.period.score.dispatch==false and $view.period.score.promote==false and
+      $view.period.proof.safety=="unsat" and $view.period.matrix.source==$view.peer[2] and
+      $view.period.controls[0]==$view.cycle.profiles[0].subject) | {period:$view.period}
+ else {} end) +
 (if ($verify|has("bundle_gate")) or ($view|has("bundle")) then
    select($verify.bundle_gate.proof.safety=="unsat" and
      $verify.bundle_gate.matrix.vectors==$c.execution.vectors.hashes.vectors and
