@@ -61,6 +61,15 @@ pub(crate) fn link(graph: &mut crate::Graph, anchor: &str) {
                     file.clone(),
                 ));
             }
+            if file == duel::GATHER_FILE
+                || file.starts_with("wtn-zyme/source/src/native/duel/gather/")
+            {
+                graph.data.edges.insert((
+                    duel::GATHER_ID.into(),
+                    "checked_by".into(),
+                    file.clone(),
+                ));
+            }
         }
     }
 }

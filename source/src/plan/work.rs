@@ -123,16 +123,28 @@ impl Graph {
         if key == "costs" {
             return request::costs(self);
         }
-        if key == "ledger" {
-            return match &self.ledger {
-                Some(rows) => rows.as_array().cloned(),
-                None => Some(vec![json!([
-                    "hold",
-                    "unmeasured",
-                    "ledger",
-                    self.repos.get("wtn-zyme")
-                ])]),
-            };
+        if key == "ledger" || key == "gather" {
+            if let Some(v) = &self.ledger {
+                let rows = v.as_array()?;
+                let gather = key == "gather";
+                if !gather || rows.iter().any(|r| r[0] == "gather") {
+                    return Some(
+                        rows.iter()
+                            .filter(|r| {
+                                (r[0] == "gather") == gather
+                                    || (gather && matches!(r[0].as_str(), Some("source" | "pins")))
+                            })
+                            .cloned()
+                            .collect(),
+                    );
+                }
+            }
+            return Some(vec![json!([
+                "hold",
+                "unmeasured",
+                key,
+                self.repos.get("wtn-zyme")
+            ])]);
         }
         if key == "advance" {
             let path = "wtn-zyme/source/src/advance.rs";

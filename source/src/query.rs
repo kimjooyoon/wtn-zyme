@@ -62,6 +62,7 @@ impl Graph {
                 json!(["work","workers=1..32|[workers,lane,ticket]|id|checks|pins|versions|advance","single_owner_per_family","one_check_per_file"]),
                 json!(["work","advance","CI GitHub Actions native verify merge","read_only"]),
                 json!(["work","ledger","paired WTN add snapshot latency peak RSS thresholds read-only"]),
+                json!(["work","gather","snapshot cursor reuse WTN 73 75 shared reference active canceled read-only"]),
                 json!(["work",["affected","repo/path..."],"parallel dedup suggested checks","no_skip"]),
                 json!(["work",["mask","repo/path..."],"parallel affected checks 64 bit hex","sorted unique path index 0=lsb"]),
                 json!(["work",["resume","refill_cursor","[lane,group][]"],"parallel acknowledged groups only","no_global_lease"]),

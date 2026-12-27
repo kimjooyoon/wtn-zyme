@@ -128,7 +128,7 @@ fn command(bin: &Path, mode: u8, root: &Path) -> Result<Command> {
             cmd
         }
         70 | 72 => scoped(bin, mode, root, &hash(b""), &SCOPE),
-        71 | 73 => {
+        71 | 73 | 75 => {
             let mut cmd = Command::new(bin);
             cmd.arg(mode.to_string()).arg(root);
             cmd

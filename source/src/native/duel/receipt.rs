@@ -27,21 +27,24 @@ pub(super) fn binding(g: &Value, sha: &str, run: u64, attempt: u64) -> Result<Va
     Ok(json!({"source":[sha,run,attempt,crate::plan::catalog().anchor],"pins":pins}))
 }
 
-fn route(measures: &[Value], read: usize) -> Result<Value> {
+pub(super) fn select(
+    task: &str,
+    modes: [u8; 2],
+    train: &[Value],
+    holdout: &[Value],
+) -> Result<Value> {
+    check(train.len() == 2 && holdout.len() == 2, "pair_routes")?;
     let mut qualified = Vec::new();
-    let mut routes = Vec::new();
-    for i in [2 * read, 2 * read + 1] {
-        let v = measures.get(i).ok_or("pair_point")?;
+    for (i, v) in train.iter().enumerate() {
         let m = v["candidate"][0][2].as_u64().ok_or("pair_p95")?;
         let peak = v["candidate"][1][4].as_u64().ok_or("pair_peak")?;
         if v["eligible"] == true {
-            qualified.push((m, peak, VARIANTS[i], i));
+            qualified.push((m, peak, modes[i], i));
         }
-        routes.push(VARIANTS[i]);
     }
     let mut selected = None;
     let status = if let Some((_, _, mode, i)) = qualified.into_iter().min() {
-        if measures.get(VARIANTS.len() + i).ok_or("pair_holdout")?["eligible"] == true {
+        if holdout[i]["eligible"] == true {
             selected = Some(mode);
             "validated"
         } else {
@@ -50,13 +53,22 @@ fn route(measures: &[Value], read: usize) -> Result<Value> {
     } else {
         "training"
     };
-    Ok(
-        json!({"task":(["add","snapshot"][read]),"modes":routes,"selected":selected,
-        "fallback":"wtn","decision":status,"dispatch":false}),
+    Ok(json!({"task":task,"modes":modes,"selected":selected,
+        "fallback":"wtn","decision":status,"dispatch":false}))
+}
+
+fn route(measures: &[Value], read: usize) -> Result<Value> {
+    let start = read * 2;
+    let h = VARIANTS.len() + start;
+    select(
+        ["add", "snapshot"][read],
+        [VARIANTS[start], VARIANTS[start + 1]],
+        measures.get(start..start + 2).ok_or("pair_point")?,
+        measures.get(h..h + 2).ok_or("pair_holdout")?,
     )
 }
 
-fn identity(t: &Task, mode: u8) -> Value {
+pub(super) fn identity(t: &Task, mode: u8) -> Value {
     let (input, output) = t.io(mode);
     json!([
         mode,
@@ -74,7 +86,7 @@ pub(super) fn issue(binding: &Value, platform: &str, raw: &Value) -> Result<Valu
         "pair_host",
     )?;
     let bins = raw["bins"].as_array().ok_or("pair_bins")?;
-    let fields = if let Some(review) = raw.get("review") {
+    let mut fields = if let Some(review) = raw.get("review") {
         check(
             review == &super::review::collect(None)?,
             "pair_review_replay",
@@ -94,6 +106,11 @@ pub(super) fn issue(binding: &Value, platform: &str, raw: &Value) -> Result<Valu
     } else {
         4
     };
+    let gather = raw.get("gather").map(super::gather::replay).transpose()?;
+    if gather.is_some() {
+        check(fields == 6, "gather_parent")?;
+        fields += 1;
+    }
     check(
         raw.as_object().is_some_and(|v| v.len() == fields)
             && bins.len() == 2
@@ -124,16 +141,18 @@ pub(super) fn issue(binding: &Value, platform: &str, raw: &Value) -> Result<Valu
         }
     }
     let picks = [route(&measures, 0)?, route(&measures, 1)?];
-    Ok(
-        json!({"v":1,"binding":binding,"platform":platform,"profile":"release","warmup":WARM,
+    let mut result = json!({"v":1,"binding":binding,"platform":platform,"profile":"release","warmup":WARM,
         "cache":"warm_files_cold_process","boundary":"spawn_through_exit_with_io",
         "scope":"unsigned_exact_numeric_synthetic_empty_root","corpora":SUBJECTS,
         "subject_fields":["mode","stdin_B","stdin_sha256","stdout_B","stdout_sha256","ledger_sha256"],
         "row_fields":["index","candidate_first","wtn_ns","wtn_peak_B","zyme_ns","zyme_peak_B"],
         "subjects":subjects,"raw":raw,"measures":measures,"routes":picks,
         "proofs":rules::proofs(),"observed":[[50,"rejected_state_changes",0,"B"]],
-        "dispatch":false,"promote":false,"authority":[]}),
-    )
+        "dispatch":false,"promote":false,"authority":[]});
+    if let Some(report) = gather {
+        result["gather"] = report;
+    }
+    Ok(result)
 }
 
 pub(super) fn verify(binding: &Value, v: &Value) -> Result<()> {
@@ -202,6 +221,9 @@ pub(super) fn page(v: &Value, sha: &str) -> Result<Value> {
     if let Some(review) = v["raw"].get("review") {
         rows.push(json!(["meter", v["raw"]["meter"], "touch_MiB", [2, 18]]));
         rows.push(super::review::page(review)?);
+    }
+    if let Some(report) = v.get("gather") {
+        rows.extend(super::gather::pages(report)?);
     }
     Ok(rows.into())
 }

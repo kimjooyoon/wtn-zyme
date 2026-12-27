@@ -12,6 +12,7 @@ mod controls;
 mod corpus;
 #[cfg(test)]
 mod corpus_tests;
+mod gather;
 mod launch;
 mod meter;
 mod race;
@@ -19,6 +20,12 @@ mod receipt;
 mod review;
 mod rules;
 
+pub(crate) const GATHER_ID: &str = "wtn-zyme#ledger_refinement.snapshot_field_projection";
+pub(crate) const GATHER_FILE: &str = "wtn-zyme/source/src/native/duel/gather.rs";
+pub(crate) const GATHER_PROOF: (&str, &[u8]) = (
+    "proof/ledger/gather.smt2",
+    include_bytes!("../../../proof/ledger/gather.smt2"),
+);
 pub(crate) const REVIEW_ID: &str = review::ID;
 pub(crate) const REVIEW_FILE: &str = review::PATH;
 pub(crate) const REVIEW_PROOF: (&str, &[u8]) = review::PROOF;
@@ -172,10 +179,11 @@ fn tools() -> Result<Value> {
         }
     }
     let recovery = review::collect(Some(&wt))?;
+    let gather = gather::collect(&wt, &zy)?;
     check(bins == [digests(&wt)?, digests(&zy)?], "pair_binary_change")?;
     check(monitor == digests(&meter)?, "pair_meter_changed")?;
     Ok(
-        json!({"bins":bins,"rejected":rejected,"winners":winners,"samples":rows,"review":recovery,
+        json!({"bins":bins,"rejected":rejected,"winners":winners,"samples":rows,"review":recovery,"gather":gather,
         "meter":["wait4_child_ns_B",monitor,probe]}),
     )
 }
@@ -249,6 +257,10 @@ pub(crate) fn replay(
     check(
         g["files"].get(REVIEW_FILE).is_some() == v["raw"].get("review").is_some(),
         "pair_review_version",
+    )?;
+    check(
+        g["files"].get(GATHER_FILE).is_some() == v["raw"].get("gather").is_some(),
+        "gather_version",
     )?;
     receipt::verify(&b, v)?;
     for row in receipt::samples(&b)[1].as_array().ok_or("pair_rows")? {

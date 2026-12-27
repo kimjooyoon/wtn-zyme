@@ -30,6 +30,7 @@ tar -xf "$base/zyme.tar" -C "$base/wtn-zyme"
 if [ -n "$graph" ]; then "$tool" 13 62 "$graph" "$(git rev-parse HEAD)" >/dev/null; fi
 export CARGO_PROFILE_RELEASE_INCREMENTAL=false CARGO_PROFILE_RELEASE_STRIP=symbols
 export RUSTFLAGS="-Ctarget-cpu=native"
+cargo test -q --locked --manifest-path "$base/wtn-zyme/bridge/Cargo.toml" --target-dir "$target" --bin wtn-zyme-bridge native::matched::fold >&2
 cargo build -q --locked --release --manifest-path "$base/wtn-zyme/bridge/Cargo.toml" --target-dir "$target" --bin wtn-zyme-bridge
 cargo build -q --locked --release --manifest-path "$base/wtn/Cargo.toml" --target-dir "$target" --bin wtn --bin wtn-trial
 test "$(git hash-object --no-filters "$base/wtn/Cargo.lock")" = "$lock"

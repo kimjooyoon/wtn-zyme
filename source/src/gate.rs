@@ -295,6 +295,9 @@ pub fn attach(
             && gate["qualified"] == true
             && gate["rejected"] == json!({}),
     )?;
+    check(
+        !g.data.files.contains(crate::native::duel::GATHER_FILE) || gate.get("ledger").is_some(),
+    )?;
     bind_review(g, &gate, digest)?;
     if let Some(pin) = report {
         crate::report::attach(g, &gate, &load("report.json", 65536)?, pin)?;
@@ -309,15 +312,21 @@ pub(crate) fn bind_review(g: &mut crate::Graph, gate: &V, digest: &str) -> Resul
     if let Some(series) = gate.get("ledger") {
         g.ledger = Some(series.clone());
         g.data.link("plan/50", "observed_on", &node);
-        if g.data.files.contains(crate::native::duel::REVIEW_FILE) {
-            g.data
-                .link(crate::native::duel::REVIEW_ID, "observed_on", &node);
-            g.data
-                .link(&node, "measured_by", crate::native::duel::REVIEW_FILE);
+        use crate::native::duel;
+        for (id, file) in [
+            (duel::REVIEW_ID, duel::REVIEW_FILE),
+            (duel::GATHER_ID, duel::GATHER_FILE),
+        ] {
+            if g.data.files.contains(file) {
+                g.data.link(id, "observed_on", &node);
+                g.data.link(&node, "measured_by", file);
+            }
         }
         for path in [
             "ci/ledger-pairs.sh",
             "bridge/src/native/matched.rs",
+            "bridge/src/native/matched/fold/gather.rs",
+            "src/book/held.rs",
             "source/src/native/duel.rs",
         ] {
             let file = format!("wtn-zyme/{path}");
