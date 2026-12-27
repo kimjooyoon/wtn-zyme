@@ -65,7 +65,7 @@ fn plan<'a>(plans: &'a [Value], version: &str, method: &str) -> R<&'a Value> {
     Ok(value)
 }
 
-fn call(id: &str, plan: &Value, args: Value) -> Value {
+pub(super) fn call(id: &str, plan: &Value, args: Value) -> Value {
     let mut params = json!({"name":plan["method"],"arguments":args});
     if let Some(meta) = plan.get("_meta") {
         params["_meta"] = meta.clone();

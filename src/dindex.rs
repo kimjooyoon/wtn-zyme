@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 mod cursor;
 mod page;
+pub(crate) use page::retained;
 use page::{Mode, Page};
 
 const STAMP: &str = "host:[market,session,actor0,revision]";

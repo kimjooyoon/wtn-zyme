@@ -10,6 +10,7 @@ pub(super) struct Case {
     pub spec: Value,
     pub input: [Vec<u8>; 2],
     pub answer: Vec<u8>,
+    mismatches: usize,
 }
 
 struct Source {
@@ -40,11 +41,14 @@ impl Page {
         let want = serde_json::to_vec(&(71, distinct.len(), &self.expected))?;
         let reference = serde_json::to_vec(&(71, &rows))?;
         let candidate = serde_json::to_vec(&frame)?;
-        check(
-            Agent::stream_bundle(&reference).as_deref() == Some(&want)
-                && Agent::stream_columns(&candidate).as_deref() == Some(&want),
-            "column_reference",
-        )?;
+        case.mismatches += [
+            Agent::stream_bundle(&reference),
+            Agent::stream_columns(&candidate),
+        ]
+        .iter()
+        .filter(|out| out.as_deref() != Some(want.as_slice()))
+        .count();
+        check(case.mismatches == 0, "column_reference")?;
         for (buf, data) in case.input.iter_mut().zip([reference, candidate]) {
             buf.extend(data);
             buf.push(10);
@@ -63,6 +67,7 @@ impl Source {
             spec: Value::Null,
             input: Default::default(),
             answer: Vec::new(),
+            mismatches: 0,
         };
         let mut page = Page::default();
         let n = self.rows.len();
@@ -100,7 +105,7 @@ impl Source {
                 }
                 json!(leaks)
             }
-            _ if self.wtn > 0 => json!(samples.len()),
+            _ if self.op.starts_with("body_") => json!(samples.len()),
             _ => Value::Null,
         };
         let code = Agent::column_frame(&json!([self.rows.first().ok_or("column_empty")?.0]))
@@ -122,6 +127,11 @@ impl Source {
             page.expected.push(expected)
         }
         page.flush(&mut case)?;
+        let observed = if self.wtn > 0 && observed.is_null() {
+            json!(case.mismatches)
+        } else {
+            observed
+        };
         let [a, b] = &case.input;
         let y = &case.answer;
         let pages = y.iter().filter(|b| **b == 10).count();
@@ -143,7 +153,7 @@ impl Source {
     }
 }
 
-pub(super) fn build(bin: &Path) -> Result<(Value, Vec<Case>)> {
+pub(super) fn build(bin: &Path) -> Result<(Value, Vec<Case>, Value)> {
     let mut sets = BTreeMap::new();
     let mut grouped = BTreeMap::new();
     for (id, op, args, want) in fixtures::column_cases() {
@@ -160,14 +170,15 @@ pub(super) fn build(bin: &Path) -> Result<(Value, Vec<Case>)> {
         )?;
         s.rows.push((json!([op, args]), want));
     }
-    let (original, _, jobs) = octets::verified(bin)?;
+    let (original, _, mut jobs) = octets::verified(bin)?;
     check(original["zyme_calls"] == jobs.len(), "column_wtn_total")?;
+    let extension = super::access::append(&mut jobs)?;
     for j in jobs {
         let op = j["op"].as_str().ok_or("column_wtn_op")?;
         let id = *grouped.get(op).ok_or("column_wtn_id")?;
         let s = sets.get_mut(id).ok_or("column_wtn")?;
         let row = json!([op, j["args"]]);
-        if j["want"].is_null() {
+        if j["want"].is_null() && j["valid"] != true {
             let rows = json!([row]);
             let f = Agent::column_frame(&rows).map_err(|_| "column_negative_layout")?;
             check(
@@ -188,7 +199,7 @@ pub(super) fn build(bin: &Path) -> Result<(Value, Vec<Case>)> {
     for key in &catalog().order {
         if let Some(s) = sets.remove(key.as_str()) {
             check(
-                (s.wtn > 0) == s.id.starts_with("wtn-zyme#delivery_octets."),
+                (s.wtn > 0) == super::ids(true).any(|k| k == s.id),
                 "column_wtn_scope",
             )?;
             let id = s.id;
@@ -196,5 +207,5 @@ pub(super) fn build(bin: &Path) -> Result<(Value, Vec<Case>)> {
         }
     }
     check(sets.is_empty() && cases.len() == 90, "column_set")?;
-    Ok((original, cases))
+    Ok((original, cases, extension))
 }

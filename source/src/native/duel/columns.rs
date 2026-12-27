@@ -2,7 +2,14 @@ use super::{PAIRS, Path, Result, Row, Value, WARM, check, choice, hash, json, la
 use crate::native::octets;
 use program::Case;
 use std::process::Command;
+mod access;
 mod program;
+pub(crate) const ACCESS_FILE: &str = "wtn-zyme/source/src/native/duel/columns/access.rs";
+pub(super) const ACCESS_PROOF: (&str, &[u8]) = (
+    "proof/ledger/retained_page.smt2",
+    include_bytes!("../../../../proof/ledger/retained_page.smt2"),
+);
+const ACCESS_DESIGN: &str = "383cc9be37863dd8dc2337df8e59bf2f0006a04895a7aa3ffaa3353efb1d9366";
 
 pub(crate) const FILE: &str = "wtn-zyme/source/src/native/duel/columns.rs";
 pub(super) const PROOF: (&str, &[u8]) = (
@@ -11,12 +18,16 @@ pub(super) const PROOF: (&str, &[u8]) = (
 );
 const DESIGN: &str = "4a788b185983758a805292671e7c975e1b07db8ec0712f0a961a03bbdada499f";
 pub(super) const LIMIT: u64 = 384 << 10;
-pub(crate) fn ids() -> impl Iterator<Item = &'static str> {
+pub(crate) fn ids(access: bool) -> impl Iterator<Item = &'static str> {
     crate::plan::catalog()
         .order
         .iter()
         .map(String::as_str)
-        .filter(|v| v.starts_with("wtn-zyme#delivery_octets."))
+        .filter(move |v| match crate::plan::catalog().items[*v].family {
+            "wtn-zyme#delivery_octets" => true,
+            "wtn-zyme#grant_snapshot" | "wtn-zyme#delivery_index" => access,
+            _ => false,
+        })
 }
 
 pub(super) fn index(series: &Value, id: &str) -> Option<usize> {
@@ -39,15 +50,22 @@ pub(super) fn points(entry: &Value) -> Result<Vec<Row>> {
 }
 
 pub(super) fn verify(v: &Value, binding: &Value) -> Result<()> {
-    let [proof, original, entries] = v.as_array().ok_or("column_receipt")?.as_slice() else {
+    let [proof, original, entries, extra @ ..] = v.as_array().ok_or("column_receipt")?.as_slice()
+    else {
         return Err("column_header".into());
     };
     let entries = entries.as_array().ok_or("column_entries")?;
+    let base = design(original, entries.iter().map(|v| &v[0]))?;
+    let valid = match extra {
+        [] => base == DESIGN,
+        [ext] => access_design(&base, ext)? == ACCESS_DESIGN,
+        _ => false,
+    };
     check(
         entries.len() == 90
             && proof == &hash(PROOF.1)
             && original["source"] == binding["pins"][0][1]
-            && design(original, entries.iter().map(|v| &v[0]))? == DESIGN,
+            && valid,
         "column_design",
     )?;
     let mut seen = std::collections::BTreeSet::new();
@@ -96,7 +114,15 @@ pub(super) fn pages(v: &Value) -> Result<Vec<Value>> {
         "counts":total,"scope":"prepared_71_vs_106","WTN_timed":false,
         "arms":[71,106],"profile":"cold_process_warm_files","dispatch":false,"promote":false,
         "next":["work",["columns","id"]],"spec":["id","op","step","counts","pages","bytes","sha256","observation"]}]);
+    if let Some(ext) = v.get(3) {
+        out[0][2]["access"] = ext.clone();
+    }
     Ok(out)
+}
+
+fn access_design(base: &str, ext: &Value) -> Result<String> {
+    check(ext["proof"] == hash(ACCESS_PROOF.1), "access_proof")?;
+    Ok(hash(&serde_json::to_vec(&("zyme.columns.2", base, ext))?))
 }
 
 fn design<'a>(original: &Value, specs: impl Iterator<Item = &'a Value>) -> Result<String> {
@@ -145,18 +171,26 @@ fn execute(original: &Value, cases: &[Case], meter: &Path, limit: usize) -> Resu
 }
 
 pub(super) fn collect(meter: &Path) -> Result<Value> {
-    let (original, cases) = program::build(&super::path("ZYME")?)?;
+    let (original, cases, extension) = program::build(&super::path("ZYME")?)?;
     check(
-        design(&original, cases.iter().map(|c| &c.spec))? == DESIGN,
+        access_design(
+            &design(&original, cases.iter().map(|c| &c.spec))?,
+            &extension,
+        )? == ACCESS_DESIGN,
         "column_design",
     )?;
-    execute(&original, &cases, meter, PAIRS)
+    let mut v = execute(&original, &cases, meter, PAIRS)?;
+    v.as_array_mut().ok_or("access_shape")?.push(extension);
+    Ok(v)
 }
 
 pub(in crate::native) fn probe(bin: &Path, args: &[String]) -> Result<Value> {
-    let (original, mut cases) = program::build(bin)?;
-    let seal = design(&original, cases.iter().map(|c| &c.spec))?;
-    let mut data = json!({"digest":seal,"steps":cases.len(),"proof":hash(PROOF.1),"original":original["sha256"],"promote":false,"authority":[],"dispatch":false});
+    let (original, mut cases, extension) = program::build(bin)?;
+    let seal = access_design(
+        &design(&original, cases.iter().map(|c| &c.spec))?,
+        &extension,
+    )?;
+    let mut data = json!({"access":extension,"digest":seal,"steps":cases.len(),"proof":hash(PROOF.1),"original":original["sha256"],"promote":false,"authority":[],"dispatch":false});
     match args {
         [] => {
             data["specs"] = json!(cases.iter().map(|c| &c.spec).collect::<Vec<_>>());
@@ -178,8 +212,9 @@ pub(in crate::native) fn probe(bin: &Path, args: &[String]) -> Result<Value> {
 
 #[test]
 fn retained_batches_require_consistent_subjects_order_and_nonzero_resources() -> Result<()> {
-    let delivery: Vec<_> = ids().collect();
-    assert_eq!(delivery.len(), 10);
+    assert_eq!(ids(false).count(), 10);
+    let delivery: Vec<_> = ids(true).collect();
+    assert_eq!(delivery.len(), 30);
     let mut selected = std::collections::BTreeSet::new();
     for (id, _, _, _) in crate::plan::fixtures::column_cases() {
         assert!(crate::plan::catalog().items.contains_key(id));

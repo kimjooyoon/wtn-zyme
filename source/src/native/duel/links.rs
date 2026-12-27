@@ -17,6 +17,7 @@ pub(crate) fn link_ledger(g: &mut crate::Graph, node: &str) {
         ("wtn-zyme#column_plan", columns::FILE),
         ("wtn-zyme#column_batch", columns::FILE),
         ("wtn-zyme#column_costs", columns::FILE),
+        ("wtn-zyme#retained_page", columns::ACCESS_FILE),
     ] {
         if g.data.files.contains(file) {
             g.data.link(id, "observed_on", node);
@@ -40,6 +41,9 @@ pub(crate) fn link_ledger(g: &mut crate::Graph, node: &str) {
     for path in [
         "ci/ledger-pairs.sh",
         "source/src/native/duel/columns/program.rs",
+        "source/src/native/duel/columns/access/pages.rs",
+        "source/src/native/octets/retained.rs",
+        "proof/ledger/retained_page.smt2",
         "src/agent/context/tasks/bundle/stream/columns.rs",
         "proof/ledger/columns.smt2",
         "source/src/native/duel/scale.rs",

@@ -28,7 +28,9 @@ pub(crate) fn assessed(
         ids.extend(duel::epoch_ids());
     }
     if graph["files"].get(duel::columns::FILE).is_some() {
-        ids.extend(duel::columns::ids());
+        ids.extend(duel::columns::ids(
+            graph["files"].get(duel::columns::ACCESS_FILE).is_some(),
+        ));
     }
     if graph["files"].get(duel::TRIAL_FILE).is_some() {
         if rows
@@ -118,7 +120,7 @@ pub(crate) fn bind_trials(g: &mut Graph, gate: &Value, node: &str) -> Result<()>
                 duel::CLOSE_FILE
             } else if duel::epoch_ids().any(|s| s == id) {
                 duel::EPOCH_FILE
-            } else if duel::columns::ids().any(|s| s == id) {
+            } else if duel::columns::ids(true).any(|s| s == id) {
                 duel::columns::FILE
             } else {
                 duel::GATHER_FILE

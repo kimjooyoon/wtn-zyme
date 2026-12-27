@@ -1,16 +1,42 @@
 use super::super::columns;
 use super::{Episode, Result, Value, check, json, u};
 pub(super) fn extend(episodes: &mut Vec<Episode>, v: &Value) -> Result<()> {
-    for id in columns::ids() {
+    for id in columns::ids(v.get(3).is_some()) {
         let i = columns::index(v, id).ok_or("delivery_step")?;
         let entry = &v[2][i];
         let s = &entry[0];
         check(s[0] == id && u(&s[3][1])? > 0, "delivery_wtn")?;
-        let (metric, _, _, unit) = crate::plan::catalog().items[id].check;
+        let item = &crate::plan::catalog().items[id];
+        let (metric, _, _, unit) = item.check;
+        let (test, references) = match item.family {
+            "wtn-zyme#grant_snapshot" => (
+                "wtn-zyme/tests/capabilities/grants.rs",
+                ["wtn#read", "deals#input_evidence"],
+            ),
+            "wtn-zyme#delivery_index" => (
+                "wtn-zyme/tests/capabilities/dindex.rs",
+                ["wtn#claims", "wtn#reads"],
+            ),
+            "wtn-zyme#delivery_octets" => (
+                "wtn-zyme/tests/capabilities/octets.rs",
+                ["wtn#read", "wtn#reads"],
+            ),
+            _ => return Err("delivery_family".into()),
+        };
+        let evidence = if item.family == "wtn-zyme#delivery_octets" {
+            v[1]["sha256"].clone()
+        } else {
+            json!([
+                "actor_snapshot",
+                v[3]["retained"]["digest"],
+                v[3]["pages"]["digest"],
+                v[3]["proof"]
+            ])
+        };
         episodes.push(Episode {
             id,
-            test: "wtn-zyme/tests/capabilities/octets.rs",
-            references: ["wtn#read", "wtn#reads"],
+            test,
+            references,
             measurement: (metric, s[7].as_u64().ok_or("delivery_value")?, unit),
             work: [
                 s[6][0].clone(),
@@ -24,7 +50,7 @@ pub(super) fn extend(episodes: &mut Vec<Episode>, v: &Value) -> Result<()> {
                     s[6][1],
                     s[5][2],
                     v[0],
-                    v[1]["sha256"],
+                    evidence,
                     "wait4_child_ns_B"
                 ]),
             ],

@@ -43,11 +43,7 @@ impl<'a> Order<'a> {
         if !(1..=500).contains(&id.len())
             || id.contains(['#', '"'])
             || id.chars().any(|c| c.is_whitespace() || c.is_control())
-            || !(2..=8192).contains(&raw.len())
-            || !raw.len().is_multiple_of(2)
-            || !raw
-                .bytes()
-                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+            || !valid_hex(raw)
         {
             return None;
         }
@@ -66,10 +62,7 @@ impl<'a> Order<'a> {
         if !mode.original {
             return Some(json!(self.raw));
         }
-        Some(match String::from_utf8(hex::decode(self.raw).ok()?) {
-            Ok(s) => Value::String(s),
-            Err(_) => json!({"hex":self.raw}),
-        })
+        original(self.raw)
     }
 }
 
@@ -190,31 +183,86 @@ impl<'a> Page<'a> {
     }
 
     pub fn fit(&self, start: usize, mode: Mode, limit: usize) -> Option<(Vec<Value>, usize)> {
-        let mut used = 2;
-        let mut items = Vec::new();
-        for (i, anchor) in self.anchors(start, mode.same).into_iter().enumerate() {
-            let item = self.item(start, i, anchor, mode)?;
-            let next = used + usize::from(i != 0) + serde_json::to_vec(&item).ok()?.len();
-            if next > limit.min((1 << 18) - 256) {
-                if i == 0 {
-                    return Some((items, next));
-                }
-                break;
-            }
-            used = next;
-            items.push(item);
-        }
-        Some((items, used))
+        fit(
+            self.anchors(start, mode.same)
+                .into_iter()
+                .enumerate()
+                .map(|(i, anchor)| self.item(start, i, anchor, mode)),
+            limit,
+        )
     }
 
     pub fn prefix(&self, mode: Mode, prior: &Value, limit: usize) -> Option<Value> {
         let start = self.resume(mode, prior)?;
-        let (items, bytes) = self.fit(start, mode, limit)?;
-        if items.is_empty() {
-            return Some(json!({"hold":"oversize_head","required":bytes}));
-        }
-        let count = items.len();
-        let next = (start + count < self.rows.len()).then_some(count);
-        Some(json!({"items":items,"bytes":bytes,"count":count,"next_index":next}))
+        Some(prefix(
+            self.fit(start, mode, limit)?,
+            self.rows.len() - start,
+        ))
     }
+}
+
+fn valid_hex(s: &str) -> bool {
+    (2..=8192).contains(&s.len())
+        && s.len().is_multiple_of(2)
+        && s.bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
+fn original(s: &str) -> Option<Value> {
+    Some(match String::from_utf8(hex::decode(s).ok()?) {
+        Ok(text) => Value::String(text),
+        Err(_) => json!({"hex":s}),
+    })
+}
+
+fn fit(items: impl Iterator<Item = Option<Value>>, limit: usize) -> Option<(Vec<Value>, usize)> {
+    let mut used = 2;
+    let mut page = Vec::new();
+    for (i, item) in items.enumerate() {
+        let item = item?;
+        let next = used + usize::from(i != 0) + serde_json::to_vec(&item).ok()?.len();
+        if next > limit.min((1 << 18) - 256) {
+            if i == 0 {
+                return Some((page, next));
+            }
+            break;
+        }
+        used = next;
+        page.push(item);
+    }
+    Some((page, used))
+}
+
+fn prefix((items, bytes): (Vec<Value>, usize), remaining: usize) -> Value {
+    if items.is_empty() {
+        return json!({"hold":"oversize_head","required":bytes});
+    }
+    let count = items.len();
+    let next = (count < remaining).then_some(count);
+    json!({"items":items,"bytes":bytes,"count":count,"next_index":next})
+}
+
+pub(crate) fn retained(
+    slots: &[crate::grants::View],
+    bodies: &BTreeMap<u64, &str>,
+    limit: usize,
+) -> Option<Value> {
+    if !bodies.values().all(|s| valid_hex(s)) {
+        return None;
+    }
+    for (i, slot) in slots.iter().enumerate() {
+        if let Some(at) = slot.literal
+            && (at > i
+                || slots[at].literal != Some(at)
+                || bodies.get(&slot.order)? != bodies.get(&slots[at].order)?)
+        {
+            return None;
+        }
+    }
+    let items = slots.iter().enumerate().map(|(i, v)| match v.literal {
+        None => Some(Value::Null),
+        Some(at) if at < i => Some(json!(at)),
+        Some(_) => original(bodies.get(&v.order)?),
+    });
+    Some(prefix(fit(items, limit)?, slots.len()))
 }

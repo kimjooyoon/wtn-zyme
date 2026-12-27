@@ -213,6 +213,54 @@ fn preview(s: &Step, fields: &[&Value]) -> Option<Value> {
     Some(Value::Array(rows.collect()))
 }
 
+pub(crate) fn retained(args: &[Value]) -> Option<Value> {
+    let [scope, exposed, budget] = args else {
+        return None;
+    };
+    let [pin, orders, pinned, head, live, seal] = scope.as_array()?.as_slice() else {
+        return None;
+    };
+    let cap = budget.as_u64().filter(|n| (1..=262144).contains(n))? as usize;
+    let orders = vector(orders, order)?;
+    let mut bodies = BTreeMap::new();
+    let mut free = 1usize << 18;
+    let shown = exposed.as_array().filter(|a| a.len() <= LIMIT)?;
+    for row in shown {
+        let [id, text] = row.as_array()?.as_slice() else {
+            return None;
+        };
+        let raw = text.as_str()?;
+        free = free.checked_sub(raw.len())?;
+        if bodies.insert(id.as_u64()?, raw).is_some() {
+            return None;
+        }
+    }
+    let prior = vector(pinned, edge)?;
+    let current = vector(live, edge)?;
+    let plan = Plan::prepare(
+        Page {
+            at: stamp(pin)?,
+            inputs: &prior,
+        },
+        &orders,
+    )?;
+    let reply = plan.seal(
+        Page {
+            at: stamp(head)?,
+            inputs: &current,
+        },
+        stamp(seal)?,
+        &bodies.keys().copied().collect::<Vec<_>>(),
+        READ,
+    )?;
+    let out = if reply.fresh {
+        crate::dindex::retained(&reply.slots, &bodies, cap)?
+    } else {
+        json!({"hold":"stale"})
+    };
+    Some(json!([64, 108, out, false]))
+}
+
 pub(crate) fn run(s: &Step, params: &[&Value]) -> R<Value> {
     if params.len() != s.n {
         return Err((27, 0));

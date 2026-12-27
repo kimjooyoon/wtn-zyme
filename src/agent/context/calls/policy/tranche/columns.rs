@@ -51,5 +51,43 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
             g.link(k, CheckedBy, file)?;
         }
     }
+    let key = "retained_page";
+    g.add(
+        1474,
+        key,
+        Wire(64),
+        "retained grant snapshot visibility alias original bounded page stale",
+    )?;
+    g.link("task_graph", Offers, key)?;
+    for rule in ["host_authority", "pure_runtime", "bounded_context"] {
+        g.link(key, Requires, rule)?;
+    }
+    g.link(key, Excludes, "implicit_write")?;
+    for edge in [
+        "grant_snapshot.revocation_reply_barrier",
+        "grant_snapshot.order_alias_isolation",
+        "delivery_index.prefix_page_solver",
+    ] {
+        g.link(key, Uses, edge)?;
+    }
+    for (i, file) in [
+        "proof/ledger/retained_page.smt2",
+        "tests/capabilities/retained_page.rs",
+        "source/src/native/octets/retained.rs",
+        "source/src/native/duel/columns/access.rs",
+        "source/src/native/duel/columns/access/pages.rs",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        g.add(
+            1475 + i as u16,
+            file,
+            Check,
+            "pinned WTN grant seal page visibility",
+        )?;
+        g.link(key, CheckedBy, file)?;
+        g.link(costs, CheckedBy, file)?;
+    }
     Ok(())
 }

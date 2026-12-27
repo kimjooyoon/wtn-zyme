@@ -91,5 +91,9 @@
 ["epoch_costs","compares","wtn#commit_group"],
 ["column_costs","compares","wtn#read"],
 ["column_costs","compares","wtn#reads"],
-["column_costs","compares","wtn#claims"]
+["column_costs","compares","wtn#claims"],
+["retained_page","reads","wtn#read"],
+["retained_page","reads","wtn#reads"],
+["retained_page","reads","wtn#claims"],
+["retained_page","reads","deals#input_evidence"]
 ]

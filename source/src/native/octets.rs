@@ -13,6 +13,7 @@ mod decisions;
 mod fixture;
 mod plans;
 mod report;
+pub(super) mod retained;
 mod slices;
 mod verify;
 mod volume;

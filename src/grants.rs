@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 mod wire;
-pub(crate) use wire::{STEPS, describe, run, templates};
+pub(crate) use wire::{STEPS, describe, retained, run, templates};
 
 pub const LIMIT: usize = 256;
 pub const READ: u32 = 1;

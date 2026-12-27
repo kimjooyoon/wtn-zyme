@@ -6,6 +6,14 @@ pub(super) fn more(key: &str) -> Vec<Value> {
         return vec![json!({"example":[64,107,[row,row],512],"next":[3],
             "if_null":"increase_cap_or_partition","implicit_execution":false})];
     }
+    if key == "retained_page" {
+        return vec![
+            json!({"example":[64,108,[[1,2,1,1],[[1,0,1,3,1,0]],[],[1,2,1,2],[],[1,2,1,2]],[[1,"ff"]],16],
+            "scope_fields":["pin","orders","pinned","head","live","seal"],"scope_schema":785,
+            "output_item":"original|prior_visible_index|null","hold":["stale","oversize_head"],
+            "surface":"preview","issuer":"WTN","verify":["wtn-zyme-source",13,74]}),
+        ];
+    }
     if key == "epoch_batch" {
         return vec![json!({
             "example":[64,105,[[1,7,[[2,1,0,11]]],[1,8,[[2,1,0,12]]]],
@@ -62,6 +70,11 @@ pub(super) fn more(key: &str) -> Vec<Value> {
 
 pub(super) fn details(n: &Node) -> Option<Value> {
     Some(match n.kind {
+        Wire(64) if n.key == "retained_page" => {
+            json!({"wire":[64,108,"scope","[order,visible_hex]*","max_items_B"],
+            "out":[64,108,"{items,bytes,count,next_index}|{hold}",false],"authority":[],"dispatch":false,"retry":false,
+            "grant":"pin_and_head_and_witness","alias":"first_visible_local","budget":"compact_items_array"})
+        }
         Wire(64) if n.key == "column_plan" => json!({
             "wire":[64,107,"[name,args]*","max_wire_B"],"out":[64,107,
                 ["id","fixed_mask","count","71_B","106_B"],"71|106|null",false],
