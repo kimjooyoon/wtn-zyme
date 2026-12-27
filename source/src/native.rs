@@ -1,8 +1,15 @@
 mod bundle;
+mod deciles;
 mod enrollment;
+mod manifest;
+mod pins;
+mod probes;
 mod queue;
 mod renew;
+mod resume;
+mod review;
 mod stream;
+mod thresholds;
 mod trial;
 
 use crate::{Result, Value, hash, json};
@@ -13,6 +20,25 @@ use std::{
     path::{Path, PathBuf},
     process::{Command, Output, Stdio},
 };
+
+pub(crate) fn link(graph: &mut crate::Graph, anchor: &str) {
+    const ROOT: &str = "wtn-zyme/source/src/native";
+    for file in graph
+        .data
+        .files
+        .range(ROOT.to_owned()..)
+        .take_while(|f| f.starts_with(ROOT))
+    {
+        if file.ends_with(".rs")
+            && (file == "wtn-zyme/source/src/native.rs" || file[ROOT.len()..].starts_with('/'))
+        {
+            graph
+                .data
+                .edges
+                .insert((anchor.into(), "checked_by".into(), file.clone()));
+        }
+    }
+}
 
 const VECTORS: &[u8] = include_bytes!("../../ci/vectors.jsonl");
 const BUNDLE: &[u8] = include_bytes!("../../proof/ledger/bundle.smt2");
@@ -169,6 +195,11 @@ pub(super) fn entry(args: &[String]) -> Result<bool> {
         .map(PathBuf::from)
         .unwrap_or_else(|| "target/debug/wtn-zyme".into());
     let result = match args {
+        [op, rest @ ..]
+            if matches!(op.as_str(), "60" | "61" | "62" | "63" | "64" | "65" | "66") =>
+        {
+            return review::entry(&bin, op, rest);
+        }
         [op, repeats] if op == "18" => enrollment::compare(&bin, repeats.parse()?)?,
         [op] if op == "53" => trial::feedback()?,
         [op] if op == "54" => queue::previews()?,

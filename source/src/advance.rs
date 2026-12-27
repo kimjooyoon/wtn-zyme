@@ -1,5 +1,6 @@
 mod archive;
 mod checkpoint;
+pub(crate) use checkpoint::coverage;
 mod remote;
 #[cfg(test)]
 mod tests;
@@ -29,6 +30,23 @@ struct Proof {
     controls: Value,
 }
 
+pub(crate) fn pending(graph: &Graph, gate: &Value) -> Result<Vec<String>> {
+    let batch = graph.pending_batch();
+    let c = plan::catalog();
+    let done = &graph.inventory.verified;
+    require(
+        gate["batch"] == batch.summary
+            && gate["done"] == done.len()
+            && gate["targets"] == c.order.len()
+            && gate["effects"]
+                .as_object()
+                .is_some_and(|m| m.len() == done.len() && m.keys().all(|k| done.contains(k))),
+        "batch",
+    )?;
+    let pending: Vec<_> = batch.ranks.iter().map(|&i| c.order[i].clone()).collect();
+    Ok(pending)
+}
+
 fn replay_files(run: &Run, artifact: Value, files: &Bytes, repo: &Bytes) -> Result<Proof> {
     let raw = get(files, "62.json")?;
     let program = get(files, "plan.json")?;
@@ -51,20 +69,8 @@ fn replay_files(run: &Run, artifact: Value, files: &Bytes, repo: &Bytes) -> Resu
     require(graph.repos == expected, "pinned_source")?;
     gate::exact(&graph, program)?;
     gate::bind_review(&mut graph, &gate, &hash(review))?;
-    let batch = graph.pending_batch();
-    let c = plan::catalog();
-    let done = &graph.inventory.verified;
-    require(
-        gate["batch"] == batch.summary
-            && gate["done"] == done.len()
-            && gate["targets"] == c.order.len()
-            && gate["effects"]
-                .as_object()
-                .is_some_and(|m| m.len() == done.len() && m.keys().all(|k| done.contains(k))),
-        "batch",
-    )?;
-    let pending: Vec<_> = batch.ranks.iter().map(|&i| c.order[i].clone()).collect();
-    let ids: &[String] = if batch.summary["action"] == "check" {
+    let pending = pending(&graph, &gate)?;
+    let ids: &[String] = if gate["batch"]["action"] == "check" {
         &pending
     } else {
         &[]
@@ -78,13 +84,13 @@ fn replay_files(run: &Run, artifact: Value, files: &Bytes, repo: &Bytes) -> Resu
     } else {
         Value::Null
     };
-    let need = batch.summary["minimum"].as_u64().ok_or("minimum")? as usize;
+    let need = gate["batch"]["minimum"].as_u64().ok_or("minimum")? as usize;
     Ok(Proof {
         source: run.source(),
         artifact,
         pending,
         need,
-        total: c.order.len(),
+        total: plan::catalog().order.len(),
         graph,
         controls,
     })

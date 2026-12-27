@@ -1,0 +1,212 @@
+use super::{deciles, manifest, pins, probes, resume, run, thresholds};
+use crate::{Graph, Result, Value, advance, gate, hash, json, plan, record, replay};
+use std::{path::Path, process::Command};
+
+const EIGHT: u64 = 8 << 20;
+const TWO: u64 = 2 << 20;
+
+fn read(path: &Path, limit: u64) -> Result<Vec<u8>> {
+    gate::read(path.to_str().ok_or("review_path")?, limit)
+}
+
+fn json_file(path: &Path, limit: u64) -> Result<Value> {
+    record::record(&read(path, limit)?)
+}
+
+fn table() -> Result<Value> {
+    let raw = gate::read("ci/source.json", 4096)?;
+    if raw != include_bytes!("../../../ci/source.json") {
+        return Err("source_revision".into());
+    }
+    record::record(&raw)
+}
+
+fn verify_queries(graph: &Graph, plan: &Value, gate: &Value, attached: bool) -> Result<()> {
+    let queries = probes::queries(gate, attached)?;
+    let replies: Vec<Value> = queries
+        .iter()
+        .map(|q| graph.ask(q).ok_or("review_query"))
+        .collect::<std::result::Result<_, _>>()?;
+    for line in probes::verify(plan, gate, attached, &replies)? {
+        eprintln!("{line}");
+    }
+    Ok(())
+}
+
+fn evaluate(args: &[String]) -> Result<Value> {
+    let [source, program, run_id, attempt, digest, rest @ ..] = args else {
+        return Err("review_args".into());
+    };
+    let extra = match rest {
+        [] => None,
+        [file] => Some(gate::read(file, EIGHT)?),
+        _ => return Err("review_args".into()),
+    };
+    let source = gate::read(source, EIGHT)?;
+    let program = gate::read(program, TWO)?;
+    let run_id = run_id.parse()?;
+    let mut graph = replay::decode(&source, digest)?;
+    gate::exact(&graph, &program)?;
+    let plan = record::record(&program)?;
+    let gate = gate::evaluate(
+        &source,
+        &program,
+        run_id,
+        attempt.parse()?,
+        extra.as_deref(),
+    )?;
+    eprintln!(
+        "{}",
+        json!([
+            plan["counts"],
+            plan["observed"],
+            gate["states"],
+            gate["progress"],
+            gate["next"],
+            gate["needed"],
+            gate["stages"][0]["failed"]
+        ])
+    );
+    thresholds::verify(&plan, &gate, digest)?;
+    deciles::verify(&gate)?;
+    verify_queries(&graph, &plan, &gate, false)?;
+    gate::bind_review(&mut graph, &gate, &hash(format!("{gate}\n").as_bytes()))?;
+    let pending = advance::pending(&graph, &gate)?;
+    let checked = if gate["batch"]["action"] == "check" {
+        pending.len()
+    } else {
+        0
+    };
+    eprintln!("{}", json!([gate["batch"], checked]));
+    for k in gate["run_stages"].as_array().ok_or("review_steps")? {
+        let index = k
+            .as_u64()
+            .and_then(|n| n.checked_div(10)?.checked_sub(1))
+            .ok_or("step")?;
+        let cut = gate["thresholds"].get(index as usize).ok_or("cut")?;
+        eprintln!(
+            "{}",
+            json!(["checkpoint", k, cut, gate["done"], gate["domains_due"]])
+        );
+    }
+    if run_id > 0 || gate["domains_due"] != json!([]) {
+        verify_queries(&graph, &plan, &gate, true)?;
+    }
+    Ok(gate)
+}
+
+fn models() -> Result<Value> {
+    let mut rows = Vec::new();
+    for name in ["octets", "recheck", "usage", "crash", "spans", "race"] {
+        let file = format!("proof/ledger/{name}.smt2");
+        let bytes = gate::read(&file, TWO)?;
+        if matches!(name, "octets" | "recheck" | "usage") {
+            let out = run(Command::new("z3").args(["-T:8", "-in", "-smt2"]), &bytes)?;
+            if !out.status.success() || !out.stderr.is_empty() || out.stdout != b"unsat\n" {
+                return Err(format!("proof/{name}").into());
+            }
+        }
+        rows.push(json!([file, hash(&bytes)]));
+    }
+    Ok(Value::Array(rows))
+}
+
+fn approved(dir: &Path) -> Result<(Value, Value, Value, Vec<String>)> {
+    let source = read(&dir.join("62.json"), EIGHT)?;
+    let program = read(&dir.join("plan.json"), TWO)?;
+    let raw = read(&dir.join("gate.json"), TWO)?;
+    let receipt = record::record(&raw)?;
+    let evidence = if receipt.get("observations").is_some() {
+        Some(read(&dir.join("plan-observations.json"), EIGHT)?)
+    } else {
+        None
+    };
+    let gate = gate::evaluate(
+        &source,
+        &program,
+        receipt["run"].as_u64().ok_or("review_run")?,
+        receipt["attempt"].as_u64().ok_or("review_attempt")?,
+        evidence.as_deref(),
+    )?;
+    if gate != receipt || gate["qualified"] != true || gate["rejected"] != json!({}) {
+        return Err("review_receipt".into());
+    }
+    let mut graph = replay::decode(&source, gate["graph"].as_str().ok_or("review_graph")?)?;
+    gate::exact(&graph, &program)?;
+    gate::bind_review(&mut graph, &gate, &hash(&raw))?;
+    let mut ids = advance::pending(&graph, &gate)?;
+    if gate["batch"]["action"] != "check" {
+        ids.clear();
+    }
+    drop(graph);
+    Ok((
+        serde_json::from_slice(&source)?,
+        serde_json::from_slice(&program)?,
+        gate,
+        ids,
+    ))
+}
+
+fn checkpoint(bin: &Path, dir: &Path) -> Result<Value> {
+    let (graph, plan, gate, ids) = approved(dir)?;
+    let bin = bin.canonicalize()?;
+    let restart = resume::verify(&bin)?;
+    manifest::create(&bin, &graph, &plan, &gate, &ids, &restart, &models()?)
+}
+
+fn fixtures(bin: &Path, mode: &str, dir: &Path) -> Result<Value> {
+    let gate = json_file(&dir.join("gate.json"), TWO)?;
+    let graph = replay::load(
+        &dir.join("62.json"),
+        gate["graph"].as_str().ok_or("fixture_graph")?,
+    )?;
+    let receipt = plan::fixtures::execute(&graph)?;
+    let path = "ci/fixtures.json";
+    if mode == "emit" {
+        advance::coverage(&receipt["suite"], &receipt, &gate)?;
+        let result = run(
+            Command::new(bin).args(["20", "emit", path]),
+            format!("{}\n", receipt["suite"]).as_bytes(),
+        )?;
+        if !result.status.success() || !result.stderr.is_empty() {
+            return Err("fixture_emit".into());
+        }
+    }
+    let suite = json_file(Path::new(path), 65536)?;
+    advance::coverage(&suite, &receipt, &gate)?;
+    Ok(receipt)
+}
+
+pub(super) fn entry(bin: &Path, op: &str, args: &[String]) -> Result<bool> {
+    let reply = match (op, args) {
+        ("60", _) => evaluate(args)?,
+        ("61", [dir]) => checkpoint(bin, Path::new(dir))?,
+        ("62", []) => {
+            print!("{}", pins::list(&table()?)?);
+            return Ok(true);
+        }
+        ("62", [path, head]) => {
+            let graph = json_file(Path::new(path), EIGHT)?;
+            pins::check(&table()?, &graph, head)?
+        }
+        ("63", [path]) => {
+            deciles::verify(&json_file(Path::new(path), TWO)?)?;
+            return Ok(true);
+        }
+        ("64", []) => resume::verify(&bin.canonicalize()?)?,
+        ("65", [mode, dir]) if matches!(mode.as_str(), "run" | "emit") => {
+            fixtures(bin, mode, Path::new(dir))?
+        }
+        ("66", [path]) => {
+            let result = json_file(Path::new(path), TWO)?;
+            let spec = json_file(Path::new("ci/bulk.json"), TWO)?;
+            if result.is_null() || result != spec["original"] {
+                return Err("original".into());
+            }
+            result
+        }
+        _ => return Err("review_args".into()),
+    };
+    println!("{reply}");
+    Ok(true)
+}

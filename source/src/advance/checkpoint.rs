@@ -197,10 +197,14 @@ fn fixtures(files: &Files, repo: &Files, gate: &Value) -> Result<()> {
     }
     let suite = read(repo, "ci/fixtures.json")?;
     let receipt = read(files, "fixtures.json")?;
+    coverage(&suite, &receipt, gate)
+}
+
+pub(crate) fn coverage(suite: &Value, receipt: &Value, gate: &Value) -> Result<()> {
     let overlap = json!({"parallel_readers":256,"before":256,"pinned":256,
         "racing":256,"after_ack":256,"torn_snapshot":0});
     require(
-        receipt == json!({"suite":suite,"overlap":overlap})
+        *receipt == json!({"suite":suite,"overlap":overlap})
             && suite["v"] == 1
             && suite["kind"] == "synthetic"
             && suite["references"] == "required"
@@ -225,7 +229,9 @@ fn fixtures(files: &Files, repo: &Files, gate: &Value) -> Result<()> {
         total = total.checked_add(n).ok_or("checkpoint_overflow")?;
     }
     require(
-        suite["cases"] == total
+        targets > 0
+            && seen.last().is_some_and(|&rank| rank <= targets)
+            && suite["cases"] == total
             && suite["ids"] == seen.len()
             && seen.len() as u64 >= targets.div_ceil(5),
         "checkpoint_coverage",

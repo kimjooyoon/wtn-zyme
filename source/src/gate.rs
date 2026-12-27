@@ -18,7 +18,7 @@ fn check(ok: bool) -> Result<()> {
     }
     Ok(())
 }
-fn read(path: &str, max: u64) -> Result<Vec<u8>> {
+pub(crate) fn read(path: &str, max: u64) -> Result<Vec<u8>> {
     let meta = fs::symlink_metadata(path)?;
     check(meta.is_file() && meta.len() <= max)?;
     let mut bytes = Vec::new();

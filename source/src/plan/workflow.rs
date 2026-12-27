@@ -158,6 +158,7 @@ impl Graph {
         ] {
             self.data.link(&c.anchor, "checked_by", file);
         }
+        crate::native::link(self, &c.anchor);
         self.execution_edges();
         super::fixtures::index(self);
         for w in list() {

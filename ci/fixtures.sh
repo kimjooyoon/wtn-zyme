@@ -1,26 +1,18 @@
 set -eu
 umask 077
 test "$#" = 2
+case "$1" in
+    run|emit) exec "${ZYME_SOURCE:-target/debug/wtn-zyme-source}" 13 65 "$1" "$2" ;;
+    replay) dir=$2 ;;
+    *) exit 2 ;;
+esac
 stage=$(mktemp -d "${TMPDIR:-/tmp}/zyme-cases.XXXXXXXX")
 trap 'rm -r -- "$stage"' EXIT
 trap 'exit 1' HUP INT TERM
-case "$1" in
-    run|emit)
-        dir=$2
-        pin=$(jq -er '.graph' "$dir/gate.json")
-        "${ZYME_SOURCE:-target/debug/wtn-zyme-source}" 11 "$dir/62.json" "$pin" >"$stage/result"
-        if [ "$1" = emit ]; then
-            jq -ce '.suite' "$stage/result" | "${ZYME:-target/debug/wtn-zyme}" 20 emit ci/fixtures.json >&2
-        fi
-        suite=ci/fixtures.json ;;
-    replay)
-        dir=$2
-        rev=$(jq -er '.[0]' "$dir/run")
-        git --no-replace-objects show "$rev:ci/fixtures.json" >"$stage/spec"
-        suite="$stage/spec"
-        (ulimit -f 128; unzip -p "$dir/a.zip" fixtures.json >"$stage/result") ;;
-    *) exit 2 ;;
-esac
+rev=$(jq -er '.[0]' "$dir/run")
+git --no-replace-objects show "$rev:ci/fixtures.json" >"$stage/spec"
+suite="$stage/spec"
+(ulimit -f 128; unzip -p "$dir/a.zip" fixtures.json >"$stage/result")
 jq -cse --slurpfile s "$suite" --slurpfile g "$dir/gate.json" '
    select(length==1 and ($s|length)==1)|.[0] |
    select((keys==["overlap","suite"]) and .suite==$s[0] and

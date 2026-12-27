@@ -1,6 +1,12 @@
 use super::{Key, catalog, intent::intents, observe, workflow::workflow};
 use crate::{BTreeMap, BTreeSet, Graph, Value, hash, json};
 mod checks;
+mod claims;
+#[cfg(test)]
+mod isolation;
+#[cfg(test)]
+mod renewal_tests;
+use claims::groups;
 mod pack;
 mod refill;
 mod request;
@@ -16,41 +22,10 @@ fn split(g: &Graph, ranks: &[usize], workers: usize) -> Option<Vec<Vec<usize>>> 
     pack::pack(groups(g, ranks), workers, &BTreeMap::new())
 }
 
-fn groups(g: &Graph, ranks: &[usize]) -> Vec<Vec<usize>> {
-    let c = catalog();
-    let mut owners = BTreeMap::new();
-    let mut labels: Vec<_> = (0..ranks.len()).collect();
-    for (pos, &rank) in ranks.iter().enumerate() {
-        let id = &c.order[rank];
-        let start = (id.to_owned(), "fixture".to_string(), String::new());
-        let modules = g
-            .data
-            .edges
-            .range(start..)
-            .take_while(|(a, r, _)| a == id && r == "fixture")
-            .filter_map(|(_, _, path)| {
-                path.strip_prefix("wtn-zyme/source/src/plan/fixtures/")?
-                    .split(['/', '.'])
-                    .next()
-            });
-        let subject = std::iter::once(c.items[id].family);
-        for file in subject.chain(modules).chain(g.tests_for(id)) {
-            let other = *owners.entry(file).or_insert(pos);
-            let (a, b) = (labels[other], labels[pos]);
-            if a != b {
-                for group in &mut labels[..=pos] {
-                    if *group == a.max(b) {
-                        *group = a.min(b);
-                    }
-                }
-            }
-        }
-    }
-    let mut groups = BTreeMap::<usize, Vec<usize>>::new();
-    for (group, &rank) in labels.into_iter().zip(ranks) {
-        groups.entry(group).or_default().push(rank);
-    }
-    groups.into_values().collect()
+fn ticket(g: &Graph, slots: &[Vec<usize>]) -> Option<String> {
+    let mut stamp = hash(&serde_json::to_vec(&("work/3", &g.epoch, slots)).ok()?);
+    stamp.truncate(32);
+    Some(stamp)
 }
 
 impl Graph {
@@ -259,8 +234,7 @@ impl Graph {
             _ => return None,
         };
         let slots = split(self, &b.ranks, workers as usize)?;
-        let mut ticket = hash(&serde_json::to_vec(&("work/2", &self.epoch, &slots)).ok()?);
-        ticket.truncate(32);
+        let ticket = ticket(self, &slots)?;
         let skew = observe::pins(self).ok()?;
         if let Some((i, stamp)) = lane {
             if stamp != ticket || skew != 0 {
@@ -286,7 +260,7 @@ impl Graph {
         out.push(
             json!({"remaining":b.summary["remaining"],"minimum":b.summary["minimum"],
             "scheduled":b.ranks.len(),"verified":self.inventory.verified.len(),
-            "snapshot_mismatch":skew,"different_revisions":drift,"merge":false,"authority":[]}),
+            "scope":["work",["scope","[workers,lane,ticket]"]],"snapshot_mismatch":skew,"different_revisions":drift,"merge":false,"authority":[]}),
         );
         for (i, lane) in slots.iter().enumerate() {
             if lane.is_empty() {
