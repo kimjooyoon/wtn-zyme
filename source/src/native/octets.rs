@@ -1,4 +1,4 @@
-use super::{Session, run};
+use super::{Session, pipe};
 use crate::{Result, Value, hash, json};
 use sha2::{Digest, Sha256};
 use std::{
@@ -92,23 +92,20 @@ impl Trace {
             .env("LINES_CACHE", dir.join("cache"))
             .current_dir(dir);
         let start = Instant::now();
-        let out = run(cmd, &input)?;
+        let out = pipe::exchange(cmd, &input, slices::MAX, "delivery_child")?;
         let ns = start.elapsed().as_nanos();
-        if !out.status.success() || !out.stderr.is_empty() || out.stdout.len() > 8 << 20 {
-            return Err("delivery_child".into());
-        }
         let count = match kind {
             "wtn" => requests.iter().filter(|r| r.get("id").is_some()).count(),
             "zyme" => requests.len(),
             _ => return Err("delivery_arm".into()),
         };
-        let answers = slices::decode(&out.stdout, count)?;
+        let answers = slices::decode(&out, count)?;
         self.batches.push(json!([
             kind,
             requests.len(),
             answers.len(),
             input.len(),
-            out.stdout.len(),
+            out.len(),
             ns
         ]));
         Ok(answers)

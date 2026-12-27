@@ -1,12 +1,10 @@
 use crate::{Result, Value, record::record};
 use std::{
     env, fs,
-    io::{Read, Write},
     os::unix::fs::{DirBuilderExt, MetadataExt},
     path::{Path, PathBuf},
-    process::{Command, Stdio},
+    process::Command,
     sync::atomic::{AtomicU64, Ordering},
-    thread,
     time::{SystemTime, UNIX_EPOCH},
 };
 use wtn_zyme::Agent;
@@ -112,37 +110,12 @@ fn exchange(input: &[u8], dir: &Path) -> Result<Vec<u8>> {
     if binary.canonicalize()? != binary || !binary.symlink_metadata()?.is_file() {
         return Err("trial_binary".into());
     }
-    let mut child = Command::new(binary)
-        .env_clear()
-        .current_dir(dir)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()?;
-    let (Some(mut stdin), Some(stdout), Some(mut stderr)) =
-        (child.stdin.take(), child.stdout.take(), child.stderr.take())
-    else {
-        let _ = child.kill();
-        let _ = child.wait();
-        return Err("trial_pipes".into());
-    };
-    thread::scope(|scope| {
-        let errors = scope.spawn(move || stderr.read(&mut [0_u8; 1]));
-        let writer = scope.spawn(move || stdin.write_all(input));
-        let mut bytes = Vec::new();
-        let received = stdout.take(TOTAL as u64 + 1).read_to_end(&mut bytes);
-        if received.is_err() || bytes.len() > TOTAL {
-            let _ = child.kill();
-        }
-        let status = child.wait();
-        let sent = writer.join().map_err(|_| "trial_stdin")?;
-        let error = errors.join().map_err(|_| "trial_stderr")?;
-        if received? > TOTAL || !status?.success() || error? != 0 {
-            return Err("trial_process".into());
-        }
-        sent?;
-        Ok(bytes)
-    })
+    crate::native::pipe::exchange(
+        Command::new(binary).env_clear().current_dir(dir),
+        input,
+        TOTAL,
+        "trial_process",
+    )
 }
 
 pub(super) fn run(input: &[u8]) -> Result<Vec<Value>> {

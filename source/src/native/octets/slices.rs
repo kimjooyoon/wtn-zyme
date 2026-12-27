@@ -1,12 +1,13 @@
 use super::*;
 
 const LINE: usize = 262_144;
+pub(super) const MAX: usize = 8 << 20;
 
 pub(super) fn decode(bytes: &[u8], count: usize) -> R<Vec<Value>> {
     if !(1..=512).contains(&count) {
         return Err("delivery_count");
     }
-    if bytes.len() > 8 << 20 {
+    if bytes.len() > MAX {
         return Err("delivery_size");
     }
     let body = bytes.strip_suffix(b"\n").ok_or("delivery_lf")?;

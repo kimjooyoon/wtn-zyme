@@ -4,6 +4,7 @@ mod enrollment;
 mod manifest;
 mod octets;
 mod pins;
+mod pipe;
 mod probes;
 mod queue;
 mod renew;
