@@ -1,5 +1,5 @@
 use crate::{Data, Graph, Result, Value, json};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use wtn_zyme::Agent;
 
 fn list(v: &Value) -> Result<impl Iterator<Item = &str>> {
@@ -141,7 +141,7 @@ impl Graph {
     }
 
     fn crates(&mut self) -> Result<()> {
-        let mut pins = BTreeMap::new();
+        let mut pins = BTreeSet::new();
         for (file, body) in &self.files {
             if !file.ends_with("Cargo.lock") {
                 continue;
@@ -151,11 +151,11 @@ impl Graph {
                     && let Some((slug, pin)) = s.trim_end_matches('"').rsplit_once('#')
                 {
                     let peer = slug.split('?').next().unwrap().trim_end_matches(".git");
-                    pins.insert((file.to_string(), peer.to_string()), pin.to_string());
+                    pins.insert((file.to_string(), peer.to_string(), pin.to_string()));
                 }
             }
         }
-        for ((from, peer), pin) in pins {
+        for (from, peer, pin) in pins {
             self.data.link(&from, "pins", &format!("{peer}@{pin}"));
             if let Some(rev) = self.repos.get(&peer)
                 && *rev != pin

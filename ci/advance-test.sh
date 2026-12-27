@@ -31,6 +31,8 @@ decision '.[0],.[2]' | jq -e '(.eligible|not) and .resolved==9 and .hold==["mini
 decision '.[0],.[3]' | jq -e '(.eligible|not) and .resolved==0 and .missing==10' >/dev/null
 decision '.[0],(.[1]|.sources.repo.wtn[0]="v2"|.plan.plan.repo.wtn="v2")' |
     jq -e '.hold==["review_pins"] and .changed==["wtn"]' >/dev/null
+decision '.[0],(.[1]|.sources.unresolved=[["wtn/Cargo.lock","revision","needs@other"]])' |
+    jq -e '.hold==["new_revision"] and (.unresolved|length)==1' >/dev/null
 for edit in '.sources.repo.wtn[0]="x"' '.plan.plan.contract="other"' '.plan.gate.verified[1]="target0"' '.plan.gate.qualified=false' '.plan.gate.done+=1' '.checkpoint.source[1]+=1'; do
     if decision ".[0],(.[1]|$edit)" >"$stage/out"; then exit 1; fi
     test ! -s "$stage/out"

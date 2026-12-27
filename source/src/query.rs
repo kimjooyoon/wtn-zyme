@@ -50,7 +50,7 @@ impl Graph {
                 ]),
                 json!(["lookup","id|token|field","current+target+historical"]),
                 json!(["preview","exact_id|task|[id,args]|[id,null,field]","field=inputs|result|seal","pure_no_dispatch"]),
-                json!(["work","workers=1..32|[workers,lane,ticket]|id|checks|pins","single_owner_per_family","one_check_per_file"]),
+                json!(["work","workers=1..32|[workers,lane,ticket]|id|checks|pins|versions","single_owner_per_family","one_check_per_file"]),
                 json!(["feature|why|worth","target_id"]),
                 json!(["next","outcome|goal|family|target?","design_only"]),
                 json!(["forecast",["target_id","before","after"],["calls","input_bytes","elapsed_ns","peak_bytes","decision_errors"],"no_promotion"]),

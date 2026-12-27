@@ -1,19 +1,52 @@
 use super::{Key, catalog, intent::intents, observe, workflow::workflow};
 use crate::{BTreeMap, BTreeSet, Graph, Value, hash, json};
 
-fn split(ranks: &[usize], workers: usize) -> Option<Vec<Vec<usize>>> {
+fn split(g: &Graph, ranks: &[usize], workers: usize) -> Option<Vec<Vec<usize>>> {
     if !(1..=32).contains(&workers) {
         return None;
     }
     let c = catalog();
-    let mut owned = BTreeMap::new();
+    let mut owners = BTreeMap::new();
+    let mut labels: Vec<_> = (0..ranks.len()).collect();
+    for (pos, &rank) in ranks.iter().enumerate() {
+        let id = &c.order[rank];
+        let start = (id.to_owned(), "fixture".to_string(), String::new());
+        let modules = g
+            .data
+            .edges
+            .range(start..)
+            .take_while(|(a, r, _)| a == id && r == "fixture")
+            .filter_map(|(_, _, path)| {
+                path.strip_prefix("wtn-zyme/source/src/plan/fixtures/")?
+                    .split(['/', '.'])
+                    .next()
+            });
+        let subject = std::iter::once(c.items[id].family);
+        for file in subject.chain(modules).chain(g.tests_for(id)) {
+            let other = *owners.entry(file).or_insert(pos);
+            let (a, b) = (labels[other], labels[pos]);
+            if a != b {
+                for group in &mut labels[..=pos] {
+                    if *group == a.max(b) {
+                        *group = a.min(b);
+                    }
+                }
+            }
+        }
+    }
+    let mut groups = BTreeMap::<usize, Vec<usize>>::new();
+    for (group, &rank) in labels.into_iter().zip(ranks) {
+        groups.entry(group).or_default().push(rank);
+    }
+    let mut by_size: Vec<_> = groups.into_values().collect();
+    by_size.sort_by_key(|group| (std::cmp::Reverse(group.len()), group[0]));
     let mut lanes = vec![Vec::new(); workers];
-    for &i in ranks {
-        let family = c.items[&c.order[i]].family;
-        let slot = *owned
-            .entry(family)
-            .or_insert_with(|| (0..workers).min_by_key(|&j| lanes[j].len()).unwrap());
-        lanes[slot].push(i);
+    for group in by_size {
+        let slot = lanes.iter_mut().min_by_key(|slot| slot.len())?;
+        slot.extend(group);
+    }
+    for lane in &mut lanes {
+        lane.sort_unstable();
     }
     Some(lanes)
 }
@@ -105,6 +138,33 @@ impl Graph {
             }
             return Some(out);
         }
+        if key == "versions" {
+            let mut deps = BTreeMap::new();
+            for (file, r, from) in &self.data.unresolved {
+                if r != "revision" {
+                    continue;
+                }
+                let (name, sha) = from.split_once('@')?;
+                let role = if file == "wtn-zyme/ci/peers.json" {
+                    "reference"
+                } else {
+                    "lock"
+                };
+                deps.entry((role, file))
+                    .or_insert_with(Vec::new)
+                    .push(json!([name, sha, self.repos.get(name)]));
+            }
+            for ((role, file), entries) in deps {
+                out.push(json!([role, file, entries]));
+            }
+            return Some(out);
+        }
+        let drift = self
+            .data
+            .unresolved
+            .iter()
+            .filter(|(_, r, _)| r == "revision")
+            .count();
         if key == "pins" {
             let mut links = BTreeMap::<_, BTreeSet<_>>::new();
             for &i in &b.ranks {
@@ -112,7 +172,13 @@ impl Graph {
                     links.entry(n.split_once('#')?.0).or_default().insert(n);
                 }
             }
-            out.push(json!(["mismatch", observe::pins(self).ok()?]));
+            out.push(json!([
+                "snapshot_mismatch",
+                observe::pins(self).ok()?,
+                "different_revisions",
+                drift,
+                ["work", "versions"]
+            ]));
             for (repo, rev) in &self.repos {
                 out.push(json!([
                     repo,
@@ -134,8 +200,8 @@ impl Graph {
             None => (key.as_u64()?, None),
             _ => return None,
         };
-        let slots = split(&b.ranks, workers as usize)?;
-        let mut ticket = hash(&serde_json::to_vec(&("work/1", &self.epoch, &slots)).ok()?);
+        let slots = split(self, &b.ranks, workers as usize)?;
+        let mut ticket = hash(&serde_json::to_vec(&("work/2", &self.epoch, &slots)).ok()?);
         ticket.truncate(32);
         let skew = observe::pins(self).ok()?;
         if let Some((i, stamp)) = lane {
@@ -162,7 +228,7 @@ impl Graph {
         out.push(
             json!({"remaining":b.summary["remaining"],"minimum":b.summary["minimum"],
             "scheduled":b.ranks.len(),"verified":self.inventory.verified.len(),
-            "pins":skew,"merge":false,"authority":[]}),
+            "snapshot_mismatch":skew,"different_revisions":drift,"merge":false,"authority":[]}),
         );
         for (i, lane) in slots.iter().enumerate() {
             if lane.is_empty() {
@@ -194,7 +260,7 @@ mod tests {
         let g = Graph::default();
         let ranks = g.pending_batch().ranks;
         for n in 1..=32 {
-            let slots = split(&ranks, n).unwrap();
+            let slots = split(&g, &ranks, n).unwrap();
             let mut families = BTreeMap::new();
             for (i, lane) in slots.iter().enumerate() {
                 for &rank in lane {
@@ -207,8 +273,30 @@ mod tests {
             seen.sort_unstable();
             assert_eq!(seen, ranks);
         }
-        assert!(split(&ranks, 0).is_none());
-        assert!(split(&ranks, 33).is_none());
+        assert!(split(&g, &ranks, 0).is_none());
+        assert!(split(&g, &ranks, 33).is_none());
+    }
+
+    #[test]
+    fn a_shared_module_and_test_form_a_single_owner_even_transitively() {
+        let mut g = Graph::default();
+        let order = &catalog().order;
+        let file = "wtn-zyme/tests/joint.rs";
+        g.data.files.insert(file.into());
+        for i in [0, 10] {
+            g.data.link(&order[i], "checked_by", file);
+        }
+        for (i, s) in [(10, "x.rs"), (20, "x/file.rs")] {
+            g.data.link(
+                &order[i],
+                "fixture",
+                &format!("wtn-zyme/source/src/plan/fixtures/{s}"),
+            );
+        }
+        assert_eq!(
+            split(&g, &[0, 10, 20, 30], 3).unwrap(),
+            [vec![0, 10, 20], vec![30], vec![]]
+        );
     }
 
     #[test]
