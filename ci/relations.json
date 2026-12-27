@@ -44,5 +44,11 @@
   ["claim_apply","models","deals#claim"],
   ["claim_apply","models","lines#append"],
   ["claim_direct","models","deals#claim"],
-  ["claim_direct","models","lines#append"]
+  ["claim_direct","models","lines#append"],
+  ["claim_discover","reads","deals#offer"],
+  ["claim_discover","reads","wtn#balance"],
+  ["claim_discover","reads","lines#document"],
+  ["claim_inspect","reads","deals#offer"],
+  ["claim_reserve","models","deals#claim"],
+  ["claim_reserve","models","lines#append"]
 ]

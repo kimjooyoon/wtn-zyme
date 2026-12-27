@@ -49,13 +49,19 @@ fi
 if jq -e '.selected.claims|has("direct")' "$d/binding" >/dev/null; then
     jq -e '.selected.claims|.direct==1 and .selection==1' "$d/binding" >/dev/null
     jq -e '.rows[4].decision[0] as $q | $q[2][:6]==.rows[2].decision[0][2] and
-        ([.rows[2:][]|.decision[0][3]]|unique|length)==3 and
+        ([.rows[2:5][]|.decision[0][3]]|unique|length)==3 and
         .tests.direct=={graph:[706,712,711],winner:1,refused:[31,18,31,31,27,4,19,19],applied:$q[2][5][0]}' "$d/claims" >/dev/null
 else
     jq -e '.tests|has("direct")|not' "$d/claims" >/dev/null
 fi
+if jq -e '.selected.claims|has("market")' "$d/binding" >/dev/null; then
+    sh ci/market.sh "$d" "$2"
+else
+    jq -e '.tests|has("market")|not' "$d/claims" >/dev/null
+fi
 jq -ce '.rows[]|.decision[0][2] as $s | $s[0],
-    (if $s[0][1]==85 then [63,["run","claim_verify",$s[0][2:]]] else [64,81]+$s[0][2:]+[$s[1]] end),.decision[0]' "$d/claims" >"$d/claim-requests"
+    (if $s[0][1]==91 then [63,["run","claim_review",$s[0][2:]]]
+     elif $s[0][1]==85 then [63,["run","claim_verify",$s[0][2:]]] else [64,81]+$s[0][2:]+[$s[1]] end),.decision[0]' "$d/claims" >"$d/claim-requests"
 "$2" 0 <"$d/claim-requests" >"$d/claim-replies"
 jq -ce --slurpfile frames "$d/claim-replies" --slurpfile ref "$d/selected" --arg oracle "$oracle" '
     def pass($a;$b): all(range(4);100*$b[.]<=[97,103,103,97][.]*$a[.]);
@@ -66,7 +72,11 @@ jq -ce --slurpfile frames "$d/claim-replies" --slurpfile ref "$d/selected" --arg
         .writes as $n |
         ($raw[3]|utf8bytelength) as $len | $q[2][6] as $t |
         (if $k==3 then $t[1][0] else 0 end) as $extra |
-        $q[:2]==[67,4] and (if $k>=2 then
+        $q[:2]==[67,4] and (if $k==5 then
+            $request[2] as $p | $request==[64,91,$p,$tag,$grant] and $review[1].data==$raw[1:3] and
+            $p[:3]==[64,90,[92,3,$initial[1],$tag]] and $raw[1]==$p[2] and $raw[3]==($p|tojson) and
+            $raw[2]==[$n,$grant[7],1,$p[3][3][4],($p[3][3][4]+11)]
+        elif $k>=2 then
             $request[2] as $p | $request==[64,85,$p,$tag,$grant] and $review[1].data==[$raw] and
             $p==[64,84,[86,3,$initial[1],$tag],[65535,65280,537,65536,$n],$p[4],$grant] and
             $grant==[259,65535,65535,17,65531,0,0,76372032,43280,$n] and $raw[1]==$p[2] and
@@ -75,7 +85,7 @@ jq -ce --slurpfile frames "$d/claim-replies" --slurpfile ref "$d/selected" --arg
         $grant==[257,1,2,0,$n-1,0,0,40*$n,40,$n] and $raw[1]==[80,3,$initial[1],$tag] and
         $review==($raw[:3]+[$grant,0]) and $raw[2][:3]==[$n,40*$n,3] end) and
         $raw[2][3]+$initial[0]==$results[0][0][0] and
-        (if $k>=3 then
+        (if $k==5 then $t[0]==90 elif $k>=3 then
             ($q[2]|length)==7 and
             (if $k==3 then $t[0]==84 and .wire==[$raw[2][4],(2*$len+1+($request|tojson|utf8bytelength))]
              else $t[0]==88 and .wire==[$raw[2][4],($len+($request[2]|tojson|utf8bytelength))] end) and
@@ -88,7 +98,7 @@ jq -ce --slurpfile frames "$d/claim-replies" --slurpfile ref "$d/selected" --arg
             $r[3][$p]==(if pass($pairs[$p][0];$pairs[$p][1]) then 0 else 1 end)) and
         $r[2]==(if $r[3]==[0,0] then 1 else 0 end);
     .rows as $rows|.binary as $bin|
-    (if .tests.direct then [1,4096,3500,3500,3500] elif .tests.selection then [1,4096,3500,3500] else [1,4096] end) as $counts |
+    (if .tests.market then [1,4096,3500,3500,3500,.tests.market.n] elif .tests.direct then [1,4096,3500,3500,3500] elif .tests.selection then [1,4096,3500,3500] else [1,4096] end) as $counts |
     select(.v==1 and .graph==[676,677,678,679] and .scope=="WTN_add_snapshot_fresh_ledger_warm_fs" and
         .processes==[2,1] and .samples==[2,20,5] and .fields==["p50_ns","p95_ns","peak_rss_B","exe_B"] and
         .dispatch==false and .retry==false and .tests.winner==1 and .tests.uncertain==21 and
@@ -101,8 +111,12 @@ jq -ce --slurpfile frames "$d/claim-replies" --slurpfile ref "$d/selected" --arg
         stdin_1000x:(.wire[0]>=1000*.wire[1]),
         met_1000x:[range(4) as $i|all($r[5][];.[0][$i]>=1000*.[1][$i])]}+
         (if .decision[0][2][6] then .decision[0][2][6] as $t |
-            (if $t[0]==88 then {graph:[711,706,712,678],processes:[2,2],scope:"scan_direct_external_approval"}
+            (if $t[0]==90 then
+                {graph:[715,717,678],processes:[3,2],scope:"dense_plain_snapshot_add_balance_native_processes_external_approval",
+                 stages:[$t[1:][] as $side|[$side[] as $w|[range($w[0]|length) as $i |
+                    [($w[:20]|map(.[$i])),($w[20:]|map(.[$i]))]|readback]]]}
+             else (if $t[0]==88 then {graph:[711,706,712,678],processes:[2,2],scope:"scan_direct_external_approval"}
              else {graph:[711,706,705,707,678],processes:[2,3],scope:"scan_verify_apply_external_approval",verifier:$t[1]} end) |
-            .stages=[$t[-1][] as $w | [range($t|length) as $i | [($w[:20]|map(.[$i])),($w[20:]|map(.[$i]))]|readback]]
+            .stages=[$t[-1][] as $w | [range($t|length) as $i | [($w[:20]|map(.[$i])),($w[20:]|map(.[$i]))]|readback]] end)
          elif .decision[0][2][0][1]==85 then {graph:[705,707,678],processes:[2,1],scope:"preverified_apply"}
          else {} end)]}' "$d/claims"

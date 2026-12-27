@@ -219,6 +219,10 @@ pub(crate) fn dispatch(args: &[Value], bank: &crate::library::Bank) -> R<Value> 
         [kind, queries] => plan_reads(kind, queries),
         [mode, rev, who, pairs] if mode == 82 => super::draft::plan(rev, who, pairs),
         [mode, draft, tag, grant] if mode == 83 => super::draft::review(draft, tag, grant),
+        [mode, rev, policy, cash, offers] if mode == 90 => {
+            super::market::plan(rev, policy, cash, offers)
+        }
+        [mode, draft, tag, grant] if mode == 91 => super::market::prepare(draft, tag, grant),
         [mode, rev, who, pairs] if mode == 84 => super::selection::plan(rev, who, pairs),
         [mode, draft, tag, grant] if mode == 85 => super::selection::prepare(draft, tag, grant),
         [mode, rev, writes, reads, rest @ ..] if (mode == 79 || mode == 81) && rest.len() <= 1 => {

@@ -1,4 +1,5 @@
 mod draft;
+mod market;
 mod selection;
 use super::{Channel, host::*, joined::bind, judge::sha};
 use serde_json::{Value, json};
@@ -226,6 +227,7 @@ enum Flow {
     Prepared,
     Separate(Value),
     Direct,
+    Market(Vec<u8>),
 }
 
 fn measure(c: &mut Channel, initial: &[u8], p: &Plan, binary: &Value, flow: Flow) -> Value {
@@ -243,6 +245,9 @@ fn measure(c: &mut Channel, initial: &[u8], p: &Plan, binary: &Value, flow: Flow
         assert_eq!(values[1]["has"], 5);
         assert_eq!(values[1]["held"][0]["bond"], 40);
         assert_eq!(values[2]["has"], 0);
+    } else if p.mode == 92 {
+        assert_eq!(values.len(), 2);
+        assert_eq!(values[1]["has"], market::remaining(p));
     } else {
         assert_eq!(values.len(), 2);
         assert_eq!(values[1]["has"], 0);
@@ -251,7 +256,9 @@ fn measure(c: &mut Channel, initial: &[u8], p: &Plan, binary: &Value, flow: Flow
         let scratch = Stage::new();
         let root = scratch.dir("trial");
         install(&root, initial);
-        let (out, t, stages) = if side == 0 {
+        let (out, t, stages) = if let Flow::Market(search) = &flow {
+            market::pipeline(&root, p, search, side, rss)
+        } else if side == 0 {
             let (a, x) = observe(&mut wtn(&root, "add"), &p.writes, rss);
             let (b, y) = observe(&mut wtn(&root, "snapshot"), questions, rss);
             ([a, b].concat(), if rss { x.max(y) } else { x + y }, None)
@@ -271,6 +278,7 @@ fn measure(c: &mut Channel, initial: &[u8], p: &Plan, binary: &Value, flow: Flow
         digest(&[&ledger, &reply])
     });
     let mut windows = Vec::new();
+    let mut baseline = [Vec::new(), Vec::new()];
     let mut phases = [Vec::new(), Vec::new()];
     for (pass, parts) in phases.iter_mut().enumerate() {
         let mut samples = [[vec![], vec![]], [vec![], vec![]]];
@@ -279,7 +287,11 @@ fn measure(c: &mut Channel, initial: &[u8], p: &Plan, binary: &Value, flow: Flow
             let first = (pass + k) % 2;
             for side in [first, 1 - first] {
                 let (_, _, t, stages) = trial(side, rss);
-                parts.extend(stages);
+                if side == 0 {
+                    baseline[pass].extend(stages);
+                } else {
+                    parts.extend(stages);
+                }
                 samples[side][usize::from(rss)].push(t);
             }
         }
@@ -293,9 +305,18 @@ fn measure(c: &mut Channel, initial: &[u8], p: &Plan, binary: &Value, flow: Flow
         digest(&[initial])[0],
         results
     ]);
+    let mut lhs = p.writes.len() + questions.len();
     let mut stdin = p.frame.len();
     match &flow {
         Flow::Prepared => (),
+        Flow::Market(search) => {
+            lhs += search.len();
+            stdin += serde_json::to_vec(&p.request[2]).unwrap().len();
+            scope
+                .as_array_mut()
+                .unwrap()
+                .push(json!([90, baseline, phases]));
+        }
         Flow::Separate(compiler) => {
             stdin += p.frame.len() + line(&p.request).len();
             scope
@@ -313,7 +334,7 @@ fn measure(c: &mut Channel, initial: &[u8], p: &Plan, binary: &Value, flow: Flow
     assert_eq!(result[0], 67);
     let pick = result[2].as_u64().unwrap() as usize;
     let (ledger, out, ..) = trial(pick, false);
-    json!({"writes":n,"wire":[p.writes.len()+questions.len(),stdin],"decision":[decision,result],
+    json!({"writes":n,"wire":[lhs,stdin],"decision":[decision,result],
         "applied":[pick,digest(&[&ledger,&out])]})
 }
 
@@ -340,6 +361,15 @@ pub(super) fn run(c: &mut Channel) -> Value {
         Flow::Separate(json!([verifier.len(), sha(&verifier)])),
     ));
     rows.push(measure(c, &initial, &p, &json!(binary), Flow::Direct));
+    let (initial, p, search, controls) = market::check(c);
+    tests["market"] = controls;
+    rows.push(measure(
+        c,
+        &initial,
+        &p,
+        &json!(binary),
+        Flow::Market(search),
+    ));
     json!({"v":1,"graph":[676,677,678,679],"binary":binary,"tests":tests,"rows":rows,
         "scope":"WTN_add_snapshot_fresh_ledger_warm_fs","samples":[2,20,5],"processes":[2,1],
         "fields":["p50_ns","p95_ns","peak_rss_B","exe_B"],"dispatch":false,"retry":false})

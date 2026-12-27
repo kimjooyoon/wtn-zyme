@@ -703,6 +703,29 @@
       ],
       "task":[63,"recover_intake",591]
     },
+    "market":{
+      "actions":[713,714,715,716,717,723],
+      "assumes":[
+        "authorized_plain_open_or_assigned_to_actor",
+        "distinct_eligible_projection",
+        "ordered_bond_cut",
+        "WTN_reward_and_balance",
+        "external_approval_binds_revision_and_ordered_terms",
+        "trusted_revision_CAS",
+        "atomic_native_commit"
+      ],
+      "check":"proof/ledger/Check.lean",
+      "excludes":[
+        "Rust_refinement",
+        "filesystem_failure",
+        "signed_ledger",
+        "proof_offer",
+        "tie_break_refinement",
+        "digest_collision_analysis"
+      ],
+      "file":"Market.lean",
+      "proofs":["Market.lower","Market.tight","Market.optimal","Market.reserve_optimal"]
+    },
     "matched":{
       "assumes":[
         "canonical_decoded_events",

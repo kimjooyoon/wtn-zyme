@@ -110,25 +110,26 @@ fn run() -> R<()> {
     };
     let program = env!("CARGO_BIN_NAME") == "wtn-zyme-program";
     let claims = env!("CARGO_BIN_NAME") == "wtn-zyme-claim";
-    if claims && matches!(mode.as_str(), "82" | "84") {
+    if claims && matches!(mode.as_str(), "82" | "84" | "90" | "94") {
         let [digest, words @ ..] = rest else {
             return Err((27, 2));
         };
         let mut expected = [0; 32];
         hex::decode_to_slice(digest, &mut expected).map_err(|_| (27, 2))?;
-        let draft = Host::plan_claims(
-            Path::new(dir),
-            Scope::parse("3", words)?,
-            expected,
-            mode == "84",
-            io::stdin().lock(),
-        )?;
+        let dir = Path::new(dir);
+        let scope = Scope::parse("3", words)?;
+        let input = io::stdin().lock();
+        let draft = if mode == "90" || mode == "94" {
+            Host::read_market(dir, scope, expected, mode == "94", input)?
+        } else {
+            Host::plan_claims(dir, scope, expected, mode == "84", input)?
+        };
         let mut out = io::BufWriter::new(io::stdout().lock());
         serde_json::to_writer(&mut out, &draft).map_err(|_| (11, 0))?;
         return out.flush().map_err(|_| (11, 0));
     }
     if program != (mode == "78")
-        || claims != matches!(mode.as_str(), "80" | "86" | "88")
+        || claims != matches!(mode.as_str(), "80" | "86" | "88" | "92")
         || (!program && !claims && env!("CARGO_BIN_NAME") != "wtn-zyme-bridge" && mode != "76")
     {
         return Err((27, 0));
@@ -146,7 +147,9 @@ fn run() -> R<()> {
             return Err((18, 0));
         }
         if program || claims {
-            let submit = if mode == "88" {
+            let submit = if mode == "92" {
+                Host::commit_market
+            } else if mode == "88" {
                 Host::commit_approved
             } else if mode == "86" {
                 Host::commit_selection
