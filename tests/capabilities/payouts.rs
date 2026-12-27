@@ -1,5 +1,6 @@
 mod payouts {
     use super::*;
+    include!("fence.rs");
     use sha2::{Digest, Sha256};
     use wtn_zyme::recovery::Review;
 

@@ -26,8 +26,21 @@ pub fn contract() -> Value {
     })
 }
 
+fn cut(total: usize, k: usize) -> usize {
+    (total * k).div_ceil(10)
+}
+
+pub(super) fn ranks(step: usize) -> Option<std::ops::Range<usize>> {
+    if !(10..=100).contains(&step) || !step.is_multiple_of(10) {
+        return None;
+    }
+    let n = catalog().order.len();
+    let k = step / 10;
+    Some(cut(n, k - 1)..cut(n, k))
+}
+
 fn frontier(total: usize, done: usize) -> Value {
-    let thresholds: Vec<_> = (1..=10).map(|i| (total * i).div_ceil(10)).collect();
+    let thresholds: Vec<_> = (1..=10).map(|i| cut(total, i)).collect();
     let pass = thresholds.iter().take_while(|&&n| n <= done).count();
     json!({"targets":total,"done":done,"thresholds":thresholds,"progress":pass*10,
         "next":(pass<10).then_some((pass+1)*10),
@@ -38,9 +51,8 @@ fn frontier(total: usize, done: usize) -> Value {
 pub(super) fn active(verified: impl Fn(&str) -> bool) -> Option<(usize, std::ops::Range<usize>)> {
     let order = &catalog().order;
     let i = order.iter().position(|id| !verified(id))?;
-    let k = super::workflow::tranche(i, order.len()) / 10;
-    let cut = |step: usize| (order.len() * step).div_ceil(10);
-    Some((k * 10, cut(k - 1)..cut(k)))
+    let step = super::workflow::tranche(i, order.len());
+    Some((step, ranks(step)?))
 }
 
 pub(super) fn progress(verified: impl Fn(&str) -> bool, present: impl Fn(&str) -> bool) -> Value {

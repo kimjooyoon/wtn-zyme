@@ -2,8 +2,10 @@ use crate::{Value, json};
 use sha2::{Digest, Sha256};
 use std::collections::HashSet;
 
+mod fence;
 mod receipts;
 mod schema;
+pub use fence::divergence;
 pub(crate) use schema::{STEPS, describe, templates};
 
 const MAX: usize = 256;
@@ -252,6 +254,15 @@ pub(crate) fn run(op: &str, fields: &[&Value]) -> crate::R<Value> {
     };
     let review = Review::compile(host, approved);
     match (op, rest) {
+        ("replay_fence", [ticket, obs, frames]) => Ok(fence::fence(review, ticket, obs, frames)),
+        ("receipt_errors" | "receipt_replay", [ticket, anchor, page, extra]) => {
+            let view = receipts::project(review, ticket, anchor, page);
+            Ok(if op == "receipt_errors" {
+                fence::split(&view[1], extra)
+            } else {
+                fence::replay(&view[1], ticket, anchor, extra)
+            })
+        }
         ("receipt_join", [ticket, anchor, page]) => {
             Ok(receipts::project(review, ticket, anchor, page))
         }

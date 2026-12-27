@@ -226,7 +226,8 @@ impl Graph {
 fn inspect(agent: &mut Agent, id: &str, key: &str, kind: &str) -> Result<Option<String>> {
     let mut request = crate::inventory::inspection(id);
     request["remaining"] = json!(4096);
-    let rows = agent.tool(&request)["data"].take();
+    let page = agent.tool(&request);
+    let rows = &page["data"];
     if rows[0][1] != key || rows[0][3] != kind {
         return Err(format!("unresolved {id}").into());
     }
@@ -236,7 +237,8 @@ fn inspect(agent: &mut Agent, id: &str, key: &str, kind: &str) -> Result<Option<
     }
     let name = spec["args"][1].as_str().ok_or("task")?;
     let fields = spec["args"][2].as_array().ok_or("arguments")?;
-    if name.is_empty()
+    if !page["next"].is_null()
+        || name.is_empty()
         || name.len() > 96
         || !name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
         || spec["authority"] != "none"

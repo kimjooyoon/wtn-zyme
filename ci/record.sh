@@ -256,8 +256,15 @@ if [ "${2-}" = supply ]; then
         else
             jq -n 'null' >"$d/views"
         fi
-        jq -ce --slurpfile r "$d/run" --slurpfile a "$d/art" --slurpfile b "$d/binding" --slurpfile cpu "$d/21.json" --slurpfile views "$d/views" '
-            .+{source:$r[0][:3],artifact:$a[0],reference:$b[0].selected.source[1],host:$cpu[0],payout:$views[0]}' "$d/checked"
+        if git --no-replace-objects cat-file -e "$rev:proof/ledger/Fence.smt2" 2>/dev/null; then
+            git --no-replace-objects show "$rev:proof/ledger/Fence.smt2" >"$d/fence-model"
+            cmp "$d/fence-model" proof/ledger/Fence.smt2
+            sh ci/fence.sh "$d/reconnect.json" >"$d/fence"
+        else
+            jq -n 'null' >"$d/fence"
+        fi
+        jq -ce --slurpfile r "$d/run" --slurpfile a "$d/art" --slurpfile b "$d/binding" --slurpfile cpu "$d/21.json" --slurpfile views "$d/views" --slurpfile fence "$d/fence" '
+            .+{source:$r[0][:3],artifact:$a[0],reference:$b[0].selected.source[1],host:$cpu[0],payout:$views[0],fence:$fence[0]}' "$d/checked"
     elif [ "$mode" = claim-profile ]; then
         sh ci/supply.sh replay "$d" >"$d/receipt"
         sh ci/claim-profile.sh emit "$d"

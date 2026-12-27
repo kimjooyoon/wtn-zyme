@@ -90,7 +90,7 @@ impl Graph {
                 json!(["outcomes","goal?",["id","goal","deliverable","state_counts"]]),
                 json!(["outcome","id"]),
                 json!(["find",{"term":["receipt","scope"],"reference":"wtn#reconcile"},"exact_intersection",
-                    ["term","goal","family","outcome","input","output","metric","reference","needs","decision","gain","lower","state?","ready?"]]),
+                    ["term","goal","family","outcome","input","output","metric","reference","needs","decision","gain","lower","state?","ready?","checkpoint=active|10..100"]]),
                 json!(["mcp",[17,"62.json","sha256"],"zyme_graph"]),
                 json!(["stage", "10..100", ["metric", "op", "limit", "unit"]]),
                 json!([

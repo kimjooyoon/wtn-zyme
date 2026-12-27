@@ -120,6 +120,11 @@ WTN_NEW="$d/wtn-3" ZYME="$z" "${ZYME_EVIDENCE:-target/release/examples/evidence}
 binary=$(jq -er '.binary[1]' "$d/selected")
 sh ci/reconnect.sh "$out/reconnect.json" "$binary" >"$d/decision"
 sh ci/payout.sh "$out/reconnect.json" >"$d/payout"
+sh ci/fence.sh "$out/reconnect.json" >"$d/fence"
+for mutate in 'del(.fences)' '.fences[0][2][1][3][0]=0' '.fences[0][2][2][3]=1' '.fences[1][1][3][2][2][0]=1' '.fences[1][0][3][0][3][1][1]=1'; do
+    jq -ce "$mutate" "$out/reconnect.json" >"$d/invalid"
+    if sh ci/fence.sh "$d/invalid" >"$d/reject"; then exit 1; fi
+done
 for mutate in 'del(.views)' '.views[0][2][2]=[10,1,9,0,9]' '.views[1][1][2][4]+=1' '.views[0][2][1]=2'; do
     jq -ce "$mutate" "$out/reconnect.json" >"$d/invalid"
     if sh ci/payout.sh "$d/invalid" >"$d/reject"; then exit 1; fi

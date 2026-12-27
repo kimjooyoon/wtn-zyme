@@ -201,26 +201,18 @@ impl Graph {
                 }
             }
             "checkpoint" => {
-                let step = if key == "" {
-                    let Some((step, _)) = self.active() else {
-                        return Some(rows);
-                    };
-                    step
+                let range = if key == "" {
+                    self.active().map_or(0..0, |(_, range)| range)
                 } else {
-                    key.as_u64()? as usize
+                    super::status::ranks(usize::try_from(key.as_u64()?).ok()?)?
                 };
-                if !(10..=100).contains(&step) || !step.is_multiple_of(10) {
-                    return None;
-                }
-                for (i, id) in c.order.iter().enumerate() {
-                    if tranche(i, c.order.len()) == step {
-                        let leaf = &c.items[id];
-                        rows.push(json!([
-                            id,
-                            self.inventory.state(id),
-                            workflow(leaf.family).id
-                        ]));
-                    }
+                for id in &c.order[range] {
+                    let leaf = &c.items[id];
+                    rows.push(json!([
+                        id,
+                        self.inventory.state(id),
+                        workflow(leaf.family).id
+                    ]));
                 }
             }
             "next" => {

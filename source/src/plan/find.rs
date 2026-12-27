@@ -108,7 +108,9 @@ impl Graph {
         }
         let mut state = None;
         let mut ready = None;
+        let mut checkpoint = None;
         let mut lists: Vec<&[usize]> = vec![];
+        let c = catalog();
         for (field, value) in query {
             match field.as_str() {
                 "state" => {
@@ -119,6 +121,14 @@ impl Graph {
                     state = Some(s)
                 }
                 "ready" => ready = Some(value.as_bool()?),
+                "checkpoint" => {
+                    checkpoint = Some(if value == "active" {
+                        self.active().map_or(0..0, |(_, range)| range)
+                    } else {
+                        let step = usize::try_from(value.as_u64()?).ok()?;
+                        super::status::ranks(step)?
+                    });
+                }
                 f if TERMS.contains(&f) => {
                     let mut append = |v: &Value| -> Option<()> {
                         let word = v.as_str()?;
@@ -146,11 +156,19 @@ impl Graph {
                 _ => return None,
             }
         }
-        if lists.is_empty() {
-            return None;
+        let positions;
+        if checkpoint.is_some() || lists.is_empty() || ready == Some(true) {
+            let range = checkpoint.unwrap_or_else(|| {
+                if ready == Some(true) {
+                    self.active().map_or(0..0, |(_, range)| range)
+                } else {
+                    0..c.order.len()
+                }
+            });
+            positions = range.collect::<Vec<_>>();
+            lists.push(&positions);
         }
         lists.sort_by_key(|s| s.len());
-        let c = catalog();
         for &pos in lists[0] {
             if !lists[1..].iter().all(|s| s.binary_search(&pos).is_ok()) {
                 continue;

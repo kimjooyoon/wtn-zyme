@@ -1,5 +1,6 @@
 use super::{Channel, host, judge::sha, quotes};
 mod decisions;
+mod fence;
 use serde_json::{Value, json};
 use std::{
     env, fs,
@@ -109,7 +110,7 @@ fn read(c: &mut Channel, h: &Value, q: &Value, t: &Value) -> Value {
     read.clone()
 }
 
-fn fixture(c: &mut Channel, bin: &Path, version: u64) -> (Value, Value) {
+fn fixture(c: &mut Channel, bin: &Path, version: u64) -> (Value, Value, Value) {
     let stage = host::Stage::new();
     let path = stage.dir("fixture");
     let products = ["p00", "p01"];
@@ -176,6 +177,7 @@ fn fixture(c: &mut Channel, bin: &Path, version: u64) -> (Value, Value) {
     buyer.finish();
     let mut states = vec![];
     let mut views = vec![];
+    let mut checks = vec![];
     let mut stale = unconfirmed;
     for n in 0..=2 {
         if n != 0 {
@@ -183,8 +185,11 @@ fn fixture(c: &mut Channel, bin: &Path, version: u64) -> (Value, Value) {
             let text = id.as_str().unwrap().strip_prefix("kit.").unwrap();
             m.rpc(&["--as", "mill"], "give", &json!({"id":id,"text":text}));
         }
+        let baseline = host::history(&path);
         let first = m.read(true, &request);
+        let observed = host::history(&path);
         let second = m.read(true, &request);
+        let final_image = host::history(&path);
         assert_eq!(first, second);
         assert_eq!(
             first["purchase"]["payment"],
@@ -219,6 +224,13 @@ fn fixture(c: &mut Channel, bin: &Path, version: u64) -> (Value, Value) {
         let joined = task(&mut restarted, "receipt_join", input.clone());
         assert_eq!(joined, json!([net["revision"], 2, usize::from(n != 0)]));
         let report = task(&mut restarted, "receipt_status", input.clone());
+        checks.push(fence::check(
+            &mut restarted,
+            &input,
+            &report,
+            &request,
+            [baseline, observed, final_image],
+        ));
         assert_eq!(report["reported"], first["purchase"]["payment"]);
         assert_eq!(report["orders"], 2);
         assert_eq!(report["paid"], n);
@@ -270,6 +282,7 @@ fn fixture(c: &mut Channel, bin: &Path, version: u64) -> (Value, Value) {
             states
         ]),
         json!(views),
+        json!(checks),
     )
 }
 
@@ -277,6 +290,7 @@ pub(super) fn run(c: &mut Channel) -> Value {
     let bin = PathBuf::from(env::var_os("WTN_NEW").unwrap())
         .canonicalize()
         .unwrap();
-    let (cases, views): (Vec<_>, Vec<_>) = [1, 2].into_iter().map(|v| fixture(c, &bin, v)).unzip();
-    json!({"v":1,"wtn":sha(&fs::read(bin).unwrap()),"cases":cases,"views":views,"synthetic":true,"dispatch":false,"retry":false,"decisions":decisions::check(c)})
+    let (cases, views, fences): (Vec<_>, Vec<_>, Vec<_>) =
+        [1, 2].into_iter().map(|v| fixture(c, &bin, v)).collect();
+    json!({"v":1,"wtn":sha(&fs::read(bin).unwrap()),"cases":cases,"views":views,"fences":fences,"synthetic":true,"dispatch":false,"retry":false,"decisions":decisions::check(c)})
 }

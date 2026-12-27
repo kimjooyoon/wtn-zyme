@@ -270,5 +270,5 @@ impl Inventory {
 }
 
 pub fn inspection(id: &str) -> Value {
-    json!({"call":"find","args":["show",id],"tokens":640})
+    json!({"call":"find","args":["show",id],"tokens":768})
 }

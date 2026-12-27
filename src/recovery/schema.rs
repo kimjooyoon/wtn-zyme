@@ -17,6 +17,9 @@ pub(crate) const STEPS: &[Step] = &[
     Step{id:761,key:"recovery_step.receipt_revision_join",name:"receipt_join",arity:5,tags:"receipt_join purchase single revision page cursor pinned witness"},
     Step{id:762,key:"recovery_step.receipt_position_expansion",name:"receipt_rows",arity:5,tags:"receipt_rows repeated positions payout by original order"},
     Step{id:763,key:"recovery_step.payment_term_reconciliation",name:"receipt_status",arity:5,tags:"receipt_status reported paid payment not_paid unknown gross fee net amount"},
+    Step{id:768,key:"recovery_step.post_payment_error_split",name:"receipt_errors",arity:6,tags:"receipt_errors earnings_error next_error diagnostics payment"},
+    Step{id:769,key:"recovery_step.recovery_replay_guard",name:"receipt_replay",arity:6,tags:"receipt_replay duplicate reply reopen paid record"},
+    Step{id:770,key:"recovery_step.recovery_quarantine",name:"replay_fence",arity:5,tags:"replay_fence interrupted append replay ledger difference offset quarantine"},
 ];
 
 const FIELDS: [&str; 5] = [
@@ -38,18 +41,29 @@ impl Step {
     fn page(&self) -> bool {
         self.name.starts_with("receipt_")
     }
-    fn fields(&self) -> &'static [&'static str] {
-        if self.page() {
-            &PAGE
+    fn fields(&self) -> Vec<&'static str> {
+        let mut fields = if self.page() {
+            PAGE.to_vec()
         } else {
-            &FIELDS[..self.arity]
+            FIELDS[..self.arity].to_vec()
+        };
+        match self.name {
+            "receipt_errors" => fields.push("followup_object"),
+            "receipt_replay" => fields.push("saved_record|null"),
+            "replay_fence" => fields[4] = "[committed_hex,first_hex,second_hex]",
+            _ => {}
         }
+        fields
     }
 }
 
 pub(crate) fn templates() -> impl Iterator<Item = Value> {
     STEPS.iter().map(|s| {
-        let mut expr = vec![json!(if s.page() { "receipt_join" } else { s.name })];
+        let mut expr = vec![json!(if s.page() && s.arity == 5 {
+            "receipt_join"
+        } else {
+            s.name
+        })];
         expr.extend((0..s.arity).map(|i| json!({"1":[i]})));
         let mut nodes = vec![Value::Array(expr)];
         let outputs = match s.name {
@@ -81,6 +95,12 @@ pub(crate) fn describe(key: &str) -> Option<[Value; 2]> {
             "sum":["gross","fee","net","free","earned"],"authority":"none"});
     }
     info["out"] = match step.name {
+        "receipt_errors" => json!("payment,diagnostics"),
+        "receipt_replay" => json!("reported,record|null"),
+        "replay_fence" => {
+            boundary = json!({"scope":"local_fixture","max_image_B":65536,"host":"recovery::divergence","diff":["replay_index","offset_B"]});
+            json!("read|null,divergence|null|invalid")
+        }
         "receipt_join" => json!("[revision,orders,rows]|null"),
         "receipt_rows" => json!("status+[id,payout|phase]*"),
         "receipt_status" => json!("reported,paid,orders,sum"),

@@ -52,6 +52,10 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         (761, 751),
         (762, 761),
         (763, 762),
+        (768, 763),
+        (769, 768),
+        (770, 769),
+        (770, 752),
     ] {
         let key = |id| steps.iter().find(|s| s.id == id).unwrap().key;
         g.link(key(src), Requires, key(dst))?;
@@ -71,7 +75,24 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         (767, "ci/payout.sh", "payout projection parity"),
     ] {
         g.add(id, path, Check, tags)?;
-        for s in &steps[4..] {
+        for s in steps.iter().filter(|s| s.name.starts_with("receipt_")) {
+            g.link(s.key, CheckedBy, path)?;
+        }
+    }
+    for (id, path) in [
+        (771, "src/recovery/fence.rs"),
+        (772, "tests/capabilities/fence.rs"),
+        (773, "examples/evidence/reconnect/fence.rs"),
+        (774, "proof/ledger/Fence.smt2"),
+        (775, "ci/fence.sh"),
+    ] {
+        g.add(
+            id,
+            path,
+            Check,
+            "recovery interrupted read quarantine replay post payment",
+        )?;
+        for s in steps.iter().filter(|s| s.id >= 768) {
             g.link(s.key, CheckedBy, path)?;
         }
     }

@@ -22,6 +22,24 @@ fn only_the_active_checkpoint_can_supply_work_or_fill_a_hole() {
             assert_eq!(query[3][0][3], json!([format!("checkpoint/{}", k * 10)]));
         }
         let page = g.ask(&json!(["checkpoint"])).unwrap();
+        let tasks = g
+            .ask(&json!(["find",{"checkpoint":"active","state":"in_progress"}]))
+            .unwrap();
+        assert_eq!(tasks[1], 1);
+        assert_eq!(tasks[3][0][0], c.order[hole]);
+        let candidates = g.ask(&json!(["find",{"ready":true}])).unwrap();
+        assert!(
+            candidates[3]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|row| row[0] == c.order[hole])
+        );
+        assert_eq!(
+            g.ask(&json!(["find",{"checkpoint":k*10}])).unwrap()[1],
+            cut - first
+        );
+        assert!(g.ask(&json!(["find",{"checkpoint":k*10-1}])).is_none());
         assert_eq!(page[1], cut - first);
         assert_eq!(page[3][0][0], c.order[first]);
         let report = g.ask(&json!(["milestones"])).unwrap()[3][0].take();
@@ -71,7 +89,7 @@ fn task_edges_return_only_read_only_inspection_of_a_current_tool() {
             .unwrap();
         assert_eq!(
             route,
-            &json!(["inspect","zyme",{"call":"find","args":["show",id],"tokens":640}])
+            &json!(["inspect","zyme",{"call":"find","args":["show",id],"tokens":768}])
         );
         let schema = agent.tool(&route[2]);
         assert_eq!(schema["data"][1]["args"][1], "receipt_status");
