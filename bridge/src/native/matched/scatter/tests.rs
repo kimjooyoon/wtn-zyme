@@ -7,6 +7,34 @@ fn plan(q: &[Query]) -> Vec<u8> {
 }
 
 #[test]
+fn declared_length_keeps_one_trailing_byte_without_consuming_a_second_frame() {
+    let single = plan(&[(7, None)]);
+    for i in 0..PREFIX {
+        assert_eq!(receive(&single[..i]), Err((4, 0)));
+    }
+    let huge = plan(
+        &(0..65536)
+            .map(|i| ((i % 256) as u16, None))
+            .collect::<Vec<_>>(),
+    );
+    for bytes in [single, huge] {
+        let tag = seal(&bytes);
+        let exact = receive(bytes.as_slice()).unwrap();
+        assert_eq!(exact, bytes);
+        assert_eq!(exact.capacity(), bytes.len() + 1);
+        assert!(Map::open(&exact, &tag).is_ok());
+        let short = receive(&bytes[..bytes.len() - 1]).unwrap();
+        assert!(Map::open(&short, &seal(&short)).is_err());
+        let mut stream = std::io::Cursor::new(bytes.repeat(2));
+        let over = receive(&mut stream).unwrap();
+        assert_eq!(stream.position() as usize, bytes.len() + 1);
+        assert_eq!(over.len(), bytes.len() + 1);
+        assert!(Map::open(&over, &tag).is_err());
+        assert!(Map::open(&over, &seal(&over)).is_err());
+    }
+}
+
+#[test]
 fn last_distinct_read_denied_before_any_file_or_output() {
     let q = plan(&[(1, None), (1, None), (1, None), (2, Some(65535))]);
     let scope = Scope::read_range(&["1".into(), "1".into()]).unwrap();

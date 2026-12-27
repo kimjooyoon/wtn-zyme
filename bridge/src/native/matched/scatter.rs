@@ -1,5 +1,5 @@
 use super::*;
-use wtn_zyme::book::scatter::{KEYS, MAX_BYTES, Map};
+use wtn_zyme::book::scatter::{KEYS, Map, PREFIX, extent};
 
 const MAX_CACHE: usize = 65536;
 
@@ -80,7 +80,12 @@ impl Source<'_> {
         if map.keys().len() == map.slots().len() {
             return self.render(map.queries(), false, out);
         }
-        let mut cache = Cache::default();
+        let n = map.keys().len();
+        let mut cache = Cache {
+            payload: Vec::with_capacity(n * 80),
+            ends: Vec::with_capacity(n),
+            full: false,
+        };
         let result = self.render(map.keys(), false, &mut cache);
         if cache.full {
             drop(cache);
@@ -113,6 +118,22 @@ fn checked<'a>(scope: &Scope, tag: &Revision, bytes: &'a [u8]) -> R<Map<'a>> {
     Ok(map)
 }
 
+fn receive(mut input: impl Read) -> R<Vec<u8>> {
+    let mut prefix = [0; PREFIX];
+    input.read_exact(&mut prefix).map_err(|e| match e.kind() {
+        std::io::ErrorKind::UnexpectedEof => (4, 0),
+        _ => (13, 0),
+    })?;
+    let size = extent(prefix);
+    let mut bytes = Vec::with_capacity(size + 1);
+    bytes.extend_from_slice(&prefix);
+    input
+        .take((size - PREFIX + 1) as u64)
+        .read_to_end(&mut bytes)
+        .map_err(|_| (13, 0))?;
+    Ok(bytes)
+}
+
 impl Host {
     pub fn scatter(
         root: &Path,
@@ -121,11 +142,7 @@ impl Host {
         input: impl Read,
         out: impl Write,
     ) -> R<()> {
-        let mut bytes = Vec::with_capacity(4096);
-        input
-            .take(MAX_BYTES as u64 + 1)
-            .read_to_end(&mut bytes)
-            .map_err(|_| (13, 0))?;
+        let bytes = receive(input)?;
         let map = checked(&scope, &tag, &bytes)?;
         let mut host = Self::access(root, scope, false)?;
         let (guard, _) = host.lock(false)?;

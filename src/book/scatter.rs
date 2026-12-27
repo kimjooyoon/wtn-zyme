@@ -7,7 +7,8 @@ use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 
 const TAG: u8 = 103;
-const HEADER: usize = 37;
+const HEADER: usize = PREFIX + 32;
+pub const PREFIX: usize = 5;
 pub const KEYS: usize = 256;
 pub const MAX_BYTES: usize = HEADER + WIDTH * KEYS + MAX_EVENTS;
 pub type Query = (u16, Option<u16>);
@@ -18,6 +19,18 @@ pub struct Map<'a> {
     slots: &'a [u8],
 }
 
+fn dimensions([_, _, lo, hi, last]: [u8; PREFIX]) -> (usize, usize) {
+    (
+        usize::from(u16::from_le_bytes([lo, hi])) + 1,
+        usize::from(last) + 1,
+    )
+}
+
+pub fn extent(prefix: [u8; PREFIX]) -> usize {
+    let (count, width) = dimensions(prefix);
+    HEADER + width * WIDTH + count
+}
+
 impl<'a> Map<'a> {
     pub fn open(frame: &'a [u8], expected: &[u8; 32]) -> R<Self> {
         if !(HEADER..=MAX_BYTES).contains(&frame.len()) {
@@ -26,12 +39,11 @@ impl<'a> Map<'a> {
         if &seal(frame) != expected {
             return Err((31, 0));
         }
-        let [TAG, 1, lo, hi, last, body @ ..] = frame else {
+        let Some((prefix @ [TAG, 1, ..], body)) = frame.split_first_chunk::<PREFIX>() else {
             return Err((9, 0));
         };
-        let count = usize::from(u16::from_le_bytes([*lo, *hi])) + 1;
-        let width = usize::from(*last) + 1;
-        if width > count || frame.len() != HEADER + WIDTH * width + count {
+        let (count, width) = dimensions(*prefix);
+        if width > count || frame.len() != extent(*prefix) {
             return Err((25, 0));
         }
         let (revision, body) = body.split_first_chunk::<32>().ok_or((25, 0))?;

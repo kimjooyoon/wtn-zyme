@@ -18,6 +18,7 @@ fn every_alphabet_round_trips_in_first_use_order() {
             input.push(rows[(i * i + 19 * i + 111) % k]);
         }
         let bytes = frame(&input);
+        assert_eq!(extent(*bytes.first_chunk().unwrap()), bytes.len());
         let map = Map::open(&bytes, &seal(&bytes)).unwrap();
         assert_eq!(map.revision(), &[23; 32]);
         assert!(map.keys().eq(rows));
@@ -66,6 +67,7 @@ fn full_width_and_out_of_domain_inputs() {
         .collect::<Vec<_>>();
     let b = frame(&q);
     assert_eq!(b.len(), MAX_BYTES);
+    assert_eq!(extent([TAG, 1, 255, 255, 255]), MAX_BYTES);
     assert!(Map::open(&b, &seal(&b)).unwrap().queries().eq(q));
     assert_eq!(
         encode(&[0; 32], (0u16..257).map(|i| Ok((i, None)))),
