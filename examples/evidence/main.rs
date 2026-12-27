@@ -7,6 +7,7 @@ mod guards;
 mod held;
 mod holding_proof;
 mod host;
+mod inputs;
 mod joined;
 mod judge;
 mod ledger;
@@ -87,6 +88,7 @@ fn main() {
         "79" => joined::program::scope(&mut c),
         "65" => supply::check(&mut c),
         "66" => delivery::check(&mut c, args.get(1).is_some_and(|s| s == "smoke")),
+        "643" => inputs::run(&mut c),
         "9" => bench::run(&mut c, &z, &args[1]),
         "12" => score::run(&mut c, &args[1]),
         "10" => feedback::loopback(),

@@ -13,10 +13,13 @@ if [ "$1" = run ]; then
     test "$(shasum -a 256 <"$d/3/Cargo.lock" | cut -d' ' -f1)" = "$(jq -er .selected.lock "$spec")"
     pin=$(jq -er '.selected.needs|select(test("^[0-9a-f]{40}$"))' "$spec")
     grep -Fxq "source = \"git+https://github.com/kimjooyoon/needs#$pin\"" "$d/3/Cargo.lock"
+    dep=$(jq -er '.selected.inputs|select(.issue==145 and .v==1)|.deals|select(test("^[0-9a-f]{40}$"))' "$spec")
+    grep -Fxq "source = \"git+https://github.com/kimjooyoon/deals#$dep\"" "$d/3/Cargo.lock"
     cargo clean --offline --locked --manifest-path "$d/2/Cargo.toml" --target-dir "$d/build" --release -p wtn
     cargo build --locked --release --manifest-path "$d/3/Cargo.toml" --target-dir "$d/build" --bin wtn
     sh ci/arm.sh bin "$d/build/release/wtn"
     WTN_BASE="$d/wtn-2" WTN_NEW="$d/build/release/wtn" "${ZYME_EVIDENCE:-target/release/examples/evidence}" 637
+    WTN_NEW="$d/build/release/wtn" "${ZYME_EVIDENCE:-target/release/examples/evidence}" 643 >"$d/inputs"
     exit
 fi
 test "$1" = replay

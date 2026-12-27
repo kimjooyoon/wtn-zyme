@@ -16,5 +16,10 @@
   ["reuse_probe","compares","wtn#reuse_exact"],
   ["selected_supply","models","needs#plan"],
   ["selected_supply","compares","wtn#approved_route"],
-  ["selected_order","reads","wtn#quote"]
+  ["selected_order","reads","wtn#quote"],
+  ["input_review","reads","deals#input_evidence"],
+  ["input_review","compares","wtn#quote"],
+  ["input_review","models","wtn#next"],
+  ["input_plan","reads","wtn#quotes"],
+  ["input_route","compares","wtn#read"]
 ]

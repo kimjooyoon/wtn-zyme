@@ -86,6 +86,7 @@
   "src/checks/choice/purchase.rs",
   "src/checks/confirmation.json",
   "src/checks/delivery.rs",
+  "src/checks/delivery/inputs.rs",
   "src/checks/delivery/stream.rs",
   "src/checks/graph.json",
   "src/checks/observations.json",

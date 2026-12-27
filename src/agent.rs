@@ -249,7 +249,13 @@ impl Agent {
             [op, data] if op == 68 => crate::checks::delivery::profile(data),
             [op] if op == 67 => Ok(json!([19, crate::checks::delivery::job()])),
             [op, size, rows] if op == 67 => crate::checks::delivery::route(size, rows),
+            [op, v, scope, rows] if op == 67 && v == 2 => {
+                crate::checks::delivery::inputs::route(scope, rows)
+            }
             [op, req, page] if op == 66 => crate::checks::delivery::check(req, page),
+            [op, v, revision, rows, evidence] if op == 66 && v == 2 => {
+                crate::checks::delivery::inputs::review(revision, rows, evidence)
+            }
             [op] if op == 65 => Ok(json!([19, crate::checks::supply::job()])),
             [op, args @ ..] if op == 65 => crate::checks::supply::review(args),
             [op, kind, rows] if op == 64 && kind == 3 => crate::book::series::plan(rows),

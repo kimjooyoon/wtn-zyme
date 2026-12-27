@@ -8,7 +8,7 @@ use std::{
     time::Instant,
 };
 
-fn cmd(exe: &Path, root: &Path, role: &str) -> Command {
+pub(super) fn cmd(exe: &Path, root: &Path, role: &str) -> Command {
     let mut c = Command::new("/usr/bin/env");
     c.arg("-i")
         .arg(format!("HOME={}", root.display()))
@@ -20,7 +20,7 @@ fn cmd(exe: &Path, root: &Path, role: &str) -> Command {
     c
 }
 
-fn send(modern: bool, seq: usize, name: &str, args: Value) -> Vec<u8> {
+pub(super) fn send(modern: bool, seq: usize, name: &str, args: Value) -> Vec<u8> {
     let mut meta = json!({"io.github.kimjooyoon/structuredOnly":true});
     if modern {
         meta["io.modelcontextprotocol/protocolVersion"] = "2026-07-28".into();

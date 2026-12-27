@@ -2,6 +2,8 @@ use super::{R, Value, hash, json, list, n, pin};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 
+pub(crate) mod inputs;
+
 #[derive(Clone, Copy, PartialEq)]
 enum Item {
     Body([u8; 32], bool),
@@ -147,14 +149,14 @@ pub(crate) fn job() -> Value {
     json!([1, 0, [], ops])
 }
 
-pub(crate) fn route(size: &Value, observations: &Value) -> R<Value> {
+fn grade<const N: usize>(size: &Value, observations: &Value) -> R<u8> {
     static PLAN: std::sync::OnceLock<R<crate::Plan>> = std::sync::OnceLock::new();
     let size = n(size)?;
     let rows = list(observations)?;
-    if !(1..=256).contains(&size) || rows.len() != 4 {
+    if !(1..=256).contains(&size) || rows.len() != N {
         return Err((27, 0));
     }
-    let mut metrics = [[0; 4]; 4];
+    let mut metrics = [[0; 4]; N];
     for (i, row) in rows.iter().enumerate() {
         let [p50, p95, rss, bytes] = list(row)? else {
             return Err((27, i));
@@ -168,7 +170,7 @@ pub(crate) fn route(size: &Value, observations: &Value) -> R<Value> {
         }
         metrics[i] = values;
     }
-    if metrics[..3].iter().any(|row| row[3] != metrics[0][3]) {
+    if metrics[..N - 1].iter().any(|row| row[3] != metrics[0][3]) {
         return Err((31, 0));
     }
     let plan = PLAN
@@ -178,13 +180,18 @@ pub(crate) fn route(size: &Value, observations: &Value) -> R<Value> {
     let mut kernel = plan.kernel()?;
     let mut bits = u8::from(size == 1) << 3;
     let mut input = [0; 8];
-    input[4..].copy_from_slice(&metrics[3]);
-    for (i, row) in metrics[..3].iter().enumerate() {
+    input[4..].copy_from_slice(&metrics[N - 1]);
+    for (i, row) in metrics[..N - 1].iter().enumerate() {
         input[..4].copy_from_slice(row);
         if kernel.apply(&input)? != [1] {
             bits |= 1 << i;
         }
     }
+    Ok(bits)
+}
+
+pub(crate) fn route(size: &Value, observations: &Value) -> R<Value> {
+    let bits = grade::<4>(size, observations)?;
     Ok(json!([67, if bits == 0 { 3 } else { 1 }, bits, false]))
 }
 

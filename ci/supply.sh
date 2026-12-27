@@ -3,6 +3,13 @@ umask 077
 z=${ZYME:-target/release/wtn-zyme}
 if [ "${1-}" = replay ]; then
     d=$2
+    if jq -e '.selected.inputs.v==1' "$d/binding" >/dev/null; then
+        jq -ce 'select(.inputs.binary==.selected.binary[1])|.inputs' "$d/55.json" >"$d/inputs"
+        sh ci/inputs.sh "$d" "$z" >"$d/checked-inputs"
+    else
+        jq -e 'has("inputs")|not' "$d/55.json" >/dev/null
+        jq -n 'null' >"$d/checked-inputs"
+    fi
     if jq -e 'has("selected")' "$d/binding" >/dev/null; then
         jq -ce --slurpfile pin "$d/binding" '.selected|select(.v==($pin[0].selected.v//1))' "$d/55.json" >"$d/selected"
         ZYME="$z" sh ci/selected.sh replay "$d" >"$d/projection"
@@ -12,7 +19,7 @@ if [ "${1-}" = replay ]; then
     fi
     jq -ce '.rows[]|.frame|select(length==5 and .[0]==65)' "$d/55.json" >"$d/review"
     "$z" 0 <"$d/review" >"$d/answers"
-    jq -nce --slurpfile run "$d/run" --slurpfile art "$d/art" --slurpfile cpu "$d/21.json" \
+    jq -nce --slurpfile inputs "$d/checked-inputs" --slurpfile run "$d/run" --slurpfile art "$d/art" --slurpfile cpu "$d/21.json" \
         --slurpfile expected "$d/binding" --slurpfile src "$d/55.json" --slurpfile reply "$d/answers" --slurpfile selected "$d/projection" '
         $src[0] as $s | $s.rows as $r |
         select(([$run,$art,$cpu,$expected,$src]|all(length==1)) and
@@ -29,7 +36,8 @@ if [ "${1-}" = replay ]; then
         {v:1,source:$run[0][:3],artifact:$art[0],host:$cpu[0],peer:$s.peer,graph:$s.graph,
          delta:[$r[]|[.case,.extra,.cost,.review[1][:2]]],scope:$s.scope,samples:$s.samples,units:$s.units,
          matched:[$r[]|select(.same and .pair!=null)|[.case,.extra,.pair]],dispatch:false,retry:false}+
-         (if $selected==[null] then {} else {selected:$selected[0]} end)'
+         (if $selected==[null] then {} else {selected:$selected[0]} end)+
+         (if $inputs==[null] then {} else {inputs:$inputs[0]} end)'
     exit
 fi
 test "$#" = 0
@@ -80,6 +88,13 @@ for mutate in '.rows[0].holdout.input=.rows[0].input' '.rows[1].run.checked=1' '
 done
 ZYME="$z" sh ci/selected.sh run "$d" >"$d/selected"
 ZYME="$z" sh ci/selected.sh replay "$d" >"$d/projection"
-jq -ce --slurpfile peer "$spec" --slurpfile selected "$d/selected" --slurpfile latest "$d/reads" '
-    select((.rows|length)==9 and $selected[0].binary[0]==$latest[0].binary[1])|
-    .peer=$peer[0]|.selected=$selected[0]' "$d/raw"
+sh ci/inputs.sh "$d" "$z" >"$d/checked-inputs"
+mkdir "$d/fault"
+for mutate in '.gate[2][2][1][0][4][1][0][1]=true' '.rows[2].trace[0][3][5]="00"' '.rows[0].decision[1][2]=1' \
+    '.rows[1].wire[1][4]=0' '.rows[2].applied[1]="other"' '.rows[0].raw[1][1][1][0]=9999999999999'; do
+    jq -ce "$mutate" "$d/inputs" >"$d/fault/inputs"
+    if sh ci/inputs.sh "$d/fault" "$z" >"$d/reject"; then exit 1; fi
+done
+jq -ce --slurpfile peer "$spec" --slurpfile selected "$d/selected" --slurpfile latest "$d/reads" --slurpfile inputs "$d/inputs" '
+    select((.rows|length)==9 and $selected[0].binary[0]==$latest[0].binary[1] and $selected[0].binary[1]==$inputs[0].binary)|
+    .peer=$peer[0]|.selected=$selected[0]|.inputs=$inputs[0]' "$d/raw"

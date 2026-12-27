@@ -166,6 +166,26 @@ fn commit_view_links_both_host_grants_to_the_exact_trial_and_proof() {
 }
 
 #[test]
+fn input_review_links_the_probe_contract_and_authority_before_execution() {
+    let mut a = fresh();
+    let spec = all(&mut a, json!(["show","input_review"]));
+    assert_eq!(spec[0][0],643);
+    assert_eq!(spec[1]["wire"],json!([66,2]));
+    let output=all(&mut a,json!(["show",spec[1]["out"]]));
+    assert_eq!(output[0][0],644);
+    for result in [&spec[1],&output[1]] {
+        assert_eq!(result["retry"],false);
+        assert_eq!(result["dispatch"],false);
+        assert!(result.to_string().len()<=384);
+    }
+    assert_eq!(all(&mut a,json!([
+        "guard","input_review","requires","host_authority",
+        "input_review","checked_by","proof/ledger/Delivery.lean",
+        "input_plan","excludes","implicit_write"
+    ])),vec![json!([1,3])]);
+}
+
+#[test]
 fn selected_supply_is_bounded_and_links_to_the_ordered_proof() {
     let mut a = fresh();
     let spec = all(&mut a, json!(["show", "selected_supply"]));
