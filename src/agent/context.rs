@@ -9,6 +9,7 @@ mod image;
 mod page;
 use page::Reply;
 mod tasks;
+pub(super) use tasks::bundle::bundle;
 
 impl Agent {
     pub(super) fn export_events(&self, id: &Value) -> R<Value> {

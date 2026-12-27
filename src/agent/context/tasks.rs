@@ -6,6 +6,7 @@ use std::{
     sync::{Arc, OnceLock},
 };
 
+pub(super) mod bundle;
 mod ops;
 pub(super) use ops::reuse::{Probe, Snapshot};
 
