@@ -71,3 +71,35 @@ fn reject_partial_or_inconsistent_cache_scans() {
     req[2].as_array_mut().unwrap().pop();
     assert!(a.request(&req).is_err());
 }
+
+#[test]
+fn visible_profiles_include_locks_and_count_directories_in_the_walk() {
+    let mut a = Agent::open(None).unwrap();
+    for start in [1, 14] {
+        for count in 0..=3 {
+            let mut req = footprint_fixture();
+            let rows = &mut req[2];
+            rows[start] = json!([3, count, 0]);
+            rows[start + 1] = json!([3, 0, 0]);
+            rows[start + 2] = json!([6, count, 0]);
+            for part in (3..13).step_by(2) {
+                rows[start + part] = json!([0, 0, 0]);
+                rows[start + part + 1] = json!([6, 0, 0]);
+            }
+            assert_eq!(a.request(&req).is_ok(), count == 3);
+            if count != 3 {
+                continue;
+            }
+            for part in (3..13).step_by(2) {
+                for extra in 0..=2 {
+                    let mut case = req.clone();
+                    let n = 262144 - 3 - extra;
+                    case[2][start] = json!([3, n + 3, 0]);
+                    case[2][start + 1] = json!([3, n, 0]);
+                    case[2][start + part] = json!([3, n, 0]);
+                    assert_eq!(a.request(&case).is_ok(), extra >= if part < 9 { 2 } else { 1 });
+                }
+            }
+        }
+    }
+}

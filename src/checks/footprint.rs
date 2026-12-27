@@ -1,4 +1,8 @@
-use super::{Value, json};
+use super::{
+    Value,
+    cache::{ENTRIES, LOCKS, PARTS, TTL, leaf},
+    json,
+};
 
 type Row = [u64; 3];
 
@@ -18,6 +22,7 @@ fn profile(rows: &[Row], base: usize) -> Option<Value> {
     let [state, files, bytes] = *total;
     let visible = matches!(state, 1 | 3);
     if !matches!(state, 0..=3 | 5 | 6)
+        || (visible && root[1] < LOCKS.len() as u64)
         || (!visible && (*total != [state, 0, 0] || *root != [6, 0, 0]))
         || root[0] != 6
     {
@@ -26,7 +31,8 @@ fn profile(rows: &[Row], base: usize) -> Option<Value> {
     let mut sum = [state, 0, 0];
     let mut idle = [3, 0, 0];
     add(&mut sum, *root)?;
-    for pair in parts.as_chunks::<2>().0 {
+    let mut entries = files;
+    for (name, pair) in PARTS.into_iter().zip(parts.as_chunks::<2>().0) {
         let [kind, n, b] = pair[0];
         if pair[1][0] != 6
             || (!visible && kind != state)
@@ -36,13 +42,16 @@ fn profile(rows: &[Row], base: usize) -> Option<Value> {
         {
             return None;
         }
+        if visible && kind != 0 {
+            entries = entries.checked_add(1 + u64::from(n != 0 && !leaf(name)))?;
+        }
         if state == 3 {
             add(&mut idle, pair[0])?;
         }
         add(&mut sum, pair[0])?;
         add(&mut sum, pair[1])?;
     }
-    if sum != *total || idle != *sweep || files > 1 << 18 {
+    if sum != *total || idle != *sweep || entries > ENTRIES as u64 {
         return None;
     }
     if !visible {
@@ -67,7 +76,7 @@ pub(super) fn rank(report: &Value) -> Option<Value> {
         };
         *row = [a.as_u64()?, b.as_u64()?, c.as_u64()?];
     }
-    let [21, 3600, enrolled @ 0..=1] = rows[0] else {
+    let [21, TTL, enrolled @ 0..=1] = rows[0] else {
         return None;
     };
     let debug = profile(&rows[1..14], 1)?;

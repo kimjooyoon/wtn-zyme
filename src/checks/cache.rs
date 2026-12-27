@@ -10,11 +10,16 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-const TTL: u64 = 3600;
+pub(super) const TTL: u64 = 3600;
+pub(super) const ENTRIES: usize = 1 << 18;
 const STAMP: &str = "target/.zyme-ttl-v1";
 const PROFILES: [&str; 2] = ["debug", "release"];
-const PARTS: [&str; 5] = [".fingerprint", "build", "incremental", "deps", "examples"];
-const LOCKS: [&str; 3] = [".cargo-lock", ".cargo-build-lock", ".cargo-artifact-lock"];
+pub(super) const PARTS: [&str; 5] = [".fingerprint", "build", "incremental", "deps", "examples"];
+pub(super) const LOCKS: [&str; 3] = [".cargo-lock", ".cargo-build-lock", ".cargo-artifact-lock"];
+
+pub(super) fn leaf(part: &str) -> bool {
+    matches!(part, "deps" | "examples")
+}
 
 fn require(pass: bool) -> io::Result<()> {
     pass.then_some(()).ok_or(ErrorKind::InvalidData.into())

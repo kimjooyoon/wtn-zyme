@@ -1,7 +1,6 @@
 use super::*;
 use std::os::unix::fs::DirEntryExt;
 
-const ENTRIES: usize = 1 << 18;
 const ROWS: usize = 3 + 2 * PARTS.len();
 const RECENT: u64 = 1;
 const BUSY: u64 = 2;
@@ -179,7 +178,7 @@ impl Walk {
                 self.step()?;
                 let entry = entry?;
                 if generated(name, &entry.file_name().to_string_lossy()) {
-                    require(entry.file_type()?.is_file() == matches!(name, "deps" | "examples"))?;
+                    require(entry.file_type()?.is_file() == leaf(name))?;
                     idle &= self.visit(entry, 1, true, &mut part.generated)?;
                     if !idle && !self.reporting() {
                         break;
@@ -241,6 +240,7 @@ fn inspect(path: &Path, device: u64, now: SystemTime, purpose: Purpose) -> io::R
             }
             walk.visit(entry, 1, false, &mut p.root)?;
         }
+        require(p.root.files >= LOCKS.len() as u64)?;
         p.total.add(p.root)?;
     }
     Ok(p)
