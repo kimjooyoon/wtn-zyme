@@ -73,6 +73,15 @@ fn comparison(row: &Value, check: super::Check) -> Result<Option<&'static str>> 
     )
 }
 
+pub fn family_done(id: &str, mut verified: impl FnMut(&str) -> bool) -> bool {
+    let mut matching = catalog()
+        .items
+        .iter()
+        .filter(|(_, l)| l.family == id)
+        .peekable();
+    matching.peek().is_some() && matching.all(|(k, _)| verified(k))
+}
+
 pub fn assess(p: &Value, graph: &Value, rows: Option<&Value>) -> Result<Value> {
     let c = catalog();
     let live: BTreeSet<&str> = p["current"]
@@ -123,7 +132,8 @@ pub fn assess(p: &Value, graph: &Value, rows: Option<&Value>) -> Result<Value> {
                 .as_array()
                 .unwrap()
                 .iter()
-                .any(|v| !live.contains(v.as_str().unwrap()))
+                .filter_map(Value::as_str)
+                .any(|d| !live.contains(d) && !family_done(d, |k| done.contains(k)))
             || intents()[l.family]
                 .reference
                 .iter()

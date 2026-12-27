@@ -2,7 +2,7 @@ use super::{STAGES, backlog, catalog, intent::intents};
 use crate::{BTreeMap, BTreeSet, Graph, Value, json};
 
 impl Graph {
-    fn blocked<'a>(&self, id: &'a str) -> Vec<&'a str> {
+    pub(super) fn blocked<'a>(&self, id: &'a str) -> Vec<&'a str> {
         let c = catalog();
         let l = &c.items[id];
         let mut missing: Vec<_> = c.specs[l.family]["needs"]
@@ -10,7 +10,7 @@ impl Graph {
             .unwrap()
             .iter()
             .filter_map(Value::as_str)
-            .filter(|key| !self.inventory.live.contains_key(*key))
+            .filter(|key| !self.inventory.available(key))
             .collect();
         if let Some(prev) = &l.after
             && self.inventory.state(prev) != "done"
@@ -211,6 +211,11 @@ impl Graph {
             }
             "milestones" if key == "" => {
                 out.push(super::frontier(c.items.len(), inv.verified.len()))
+            }
+            "samples" if key == "" => {
+                for (field, value) in super::pairs::schema().as_object()? {
+                    out.push(json!([field, value]))
+                }
             }
             "criteria" if key == "" => {
                 for (field, value) in super::status::contract().as_object()? {

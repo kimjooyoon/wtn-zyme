@@ -2,20 +2,26 @@ use crate::{BTreeSet, Graph, Result, Value, hash, json, replay};
 use std::path::Path;
 
 mod backlog;
+mod find;
 mod intent;
 mod ledger;
 mod ledger_map;
 mod observe;
+mod pairs;
+pub use pairs::reduce;
 mod performance;
 mod performance_map;
 mod product;
 mod product_map;
+#[cfg(test)]
+mod rollout_tests;
 mod search;
 mod status;
 mod system;
 mod system_map;
+mod workflow;
 pub use backlog::{catalog, targets};
-pub use status::{assess, frontier};
+pub use status::{assess, family_done, frontier};
 type Key = &'static str;
 type Group = (Key, &'static [(Key, Key, Key, Key, Key, Key, Key)]);
 mod stages;
@@ -159,7 +165,7 @@ impl Graph {
             "current":current,"historical":self.inventory.historical,"targets":targets(),"pending":pending,
             "families":families(),"contract":catalog().anchor,"spec":catalog().specs,
             "backlog":self.inventory.backlog(),"decision":intent::intents().iter().map(|(id,i)|json!([id,i.goal,i.decision,i.gain,i.reference])).collect::<Vec<_>>(),
-            "completion":status::contract(),
+            "completion":status::contract(),"samples":pairs::schema(),"workflows":workflow::contract(),"sequence":catalog().order,
             "by_repo":self.inventory.totals(),"stages":policy,
             "safety":{"write":false,"publish":false,"sign":false,"grant":false,"retry":false},
             "sampling":{"pair":"same_revision_fixture_output_scope_cpu_cache","clock":"monotonic_ns",

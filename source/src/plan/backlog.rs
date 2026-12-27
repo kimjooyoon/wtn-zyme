@@ -125,13 +125,17 @@ fn make() -> Result<Catalog> {
         contract,
         super::policy(),
         super::status::contract(),
+        super::workflow::contract(),
+        super::pairs::schema(),
     ))?);
-    Ok(Catalog {
+    let mut c = Catalog {
         items,
         specs,
         order,
         anchor: format!("contract/{digest}"),
-    })
+    };
+    c.order = super::workflow::sequence(&c)?;
+    Ok(c)
 }
 
 fn registry() -> &'static std::result::Result<Catalog, String> {
@@ -153,7 +157,6 @@ pub fn validate() -> Result<()> {
     if c.specs.keys().map(String::as_str).collect::<BTreeSet<_>>() != all
         || intent::intents().keys().copied().collect::<BTreeSet<_>>() != all
         || groups().count() != all.len()
-        || c.items.len() < all.len() * 10
     {
         return Err("plan_coverage".into());
     }

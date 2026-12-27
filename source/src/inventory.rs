@@ -88,6 +88,7 @@ impl Graph {
                 }
             }
             self.plan_nodes();
+            self.delivery_edges();
         }
         Ok(())
     }
@@ -122,6 +123,11 @@ impl Inventory {
             }
         }
         out
+    }
+
+    pub fn available(&self, id: &str) -> bool {
+        self.live.contains_key(id)
+            || (!self.verified.is_empty() && plan::family_done(id, |k| self.verified.contains(k)))
     }
 
     pub fn state(&self, id: &str) -> &'static str {
@@ -232,14 +238,10 @@ impl Inventory {
                 let stage = plan::STAGES.iter().find(|s| s.id == id)?;
                 rows.push(json!([id, stage.node(), stage.method]));
                 for &feature in stage.features {
-                    rows.push(json!([
-                        "delivers",
-                        feature,
-                        self.live.contains_key(feature)
-                    ]));
+                    rows.push(json!(["delivers", feature, self.available(feature)]));
                 }
                 for &req in stage.requires {
-                    rows.push(json!(["depends", req, self.live.contains_key(req)]));
+                    rows.push(json!(["depends", req, self.available(req)]));
                 }
                 rows.extend(stage.checks.iter().map(|row| json!(row)));
             }

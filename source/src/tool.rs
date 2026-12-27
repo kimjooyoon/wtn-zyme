@@ -2,6 +2,12 @@ use crate::{Graph, Result, Value, json, rpc};
 
 const OPS: &[&str] = &[
     "api",
+    "next",
+    "terms",
+    "find",
+    "outcome",
+    "outcomes",
+    "checkpoint",
     "goals",
     "choose",
     "counts",
@@ -14,6 +20,7 @@ const OPS: &[&str] = &[
     "example",
     "probe",
     "criteria",
+    "samples",
     "milestones",
     "metric",
     "features",
@@ -32,10 +39,10 @@ const OPS: &[&str] = &[
 ];
 
 fn definition() -> Value {
-    json!({"name":"zyme_graph","description":"Pinned graph. goals -> choose -> feature, why. Probe is synthetic. Budget counts JSON payload bytes including LF.",
+    json!({"name":"zyme_graph","description":"Read-only plans. next -> feature|why by id. terms(prefix) -> find(word or fields) -> feature. outcomes -> outcome by key. Synthetic probe. Page [stamp,n,next,rows]. Bytes include LF.",
         "annotations":{"readOnlyHint":true,"destructiveHint":false,"openWorldHint":false,"idempotentHint":true},
         "inputSchema":{"type":"object","additionalProperties":false,"required":["op"],
-        "default":{"op":"goals"},"properties":{
+        "default":{"op":"next"},"properties":{
             "op":{"type":"string","enum":OPS},"key":{"type":["string","integer","array","object"]},
             "bytes":{"type":"integer","minimum":128,"maximum":4096,"default":768},
             "remaining":{"type":"integer","minimum":0},"reserve":{"type":"integer","minimum":0},

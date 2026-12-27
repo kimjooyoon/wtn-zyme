@@ -1,0 +1,91 @@
+use super::{assess, catalog, families, intent::intents, pairs, reduce};
+use crate::{BTreeSet, Graph, Value, json};
+
+fn fixtures() -> (Value, Value, Vec<Value>) {
+    let c = catalog();
+    let path = "wtn-zyme/tests/paired.rs";
+    let mut graph = json!({"edges":[],"files":{(path):[1,1,"c".repeat(40)]}});
+    let mut ids = BTreeSet::new();
+    let mut rows = Vec::new();
+    let groups = families();
+    for id in &c.order {
+        let leaf = &c.items[id];
+        graph["edges"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!([id, "checked_by", path]));
+        ids.insert(id.as_str());
+        ids.extend(intents()[leaf.family].reference);
+        for need in c.specs[leaf.family]["needs"].as_array().unwrap() {
+            let dep = need.as_str().unwrap();
+            if !groups.contains(dep) || super::STAGES[0].features.contains(&dep) {
+                ids.insert(dep);
+            }
+        }
+        let batch = pairs::sample(id, path);
+        rows.push(reduce(&json!([batch])).unwrap()[0].take());
+    }
+    (json!({"current":ids}), graph, rows)
+}
+
+#[test]
+fn simulated_evidence_drives_every_boundary_without_requiring_future_parent_stubs() {
+    let (plan, graph, rows) = fixtures();
+    let n = rows.len();
+    for k in 1..=10 {
+        let cut = (n * k).div_ceil(10);
+        for count in [cut - 1, cut] {
+            let out = assess(&plan, &graph, Some(&json!(&rows[..count]))).unwrap();
+            assert_eq!(out["rejected"], json!({}));
+            assert_eq!(out["verified"].as_array().unwrap().len(), count);
+            assert_eq!(
+                out["states"],
+                json!({"planned":0,"in_progress":n-count,"done":count})
+            );
+            assert_eq!(out["progress"], 10 * (k - usize::from(count < cut)));
+            assert_eq!(out["run_stages"].as_array().unwrap().len(), count * 10 / n);
+        }
+    }
+}
+
+#[test]
+fn stale_parent_evidence_blocks_consumers_and_receipt_cursors_do_not_cross_epochs() {
+    let (plan, graph, mut rows) = fixtures();
+    let id = "wtn-zyme#evidence_recheck.evidence_subject_lookup";
+    let consumer = "wtn-zyme#consumption_check.payment_fact_projection";
+    rows.retain(|r| r[0] != id);
+    let out = assess(&plan, &graph, Some(&json!(rows))).unwrap();
+    assert_eq!(out["rejected"][consumer], "dependency");
+    let mut g = Graph::default();
+    let page = g.ask(&json!(["checkpoint", 10, 320])).unwrap();
+    g.epoch = "different".into();
+    assert!(g.ask(&json!(["checkpoint", 10, 320, page[2]])).is_none());
+}
+
+#[test]
+fn every_planned_action_has_a_bounded_exact_query_and_no_synthetic_promotion() {
+    let mut g = Graph::default();
+    for id in &catalog().order {
+        for op in ["feature", "why"] {
+            let x = g.ask(&json!([op, id, 512])).unwrap();
+            assert_eq!(x[3][0][0], id.as_str());
+            assert_eq!(x[3][0][1], "planned");
+            assert!(x.to_string().len() < 512);
+        }
+    }
+    for family in families() {
+        let sample = g.ask(&json!(["example", family, 4096])).unwrap();
+        assert!(sample[2].is_null());
+        let x = g.ask(&json!(["probe", [family, sample[3][0][2]]])).unwrap();
+        assert_eq!(
+            x[3][0],
+            json!({"synthetic":true,"accepted":true,"promote":false})
+        );
+    }
+    assert_eq!(g.inventory.counts()["done"], 0);
+    g.inventory
+        .live
+        .insert(catalog().order[0].clone(), "wire".into());
+    assert_eq!(g.inventory.counts()["in_progress"], 1);
+    assert_eq!(g.inventory.counts()["done"], 0);
+}

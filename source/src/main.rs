@@ -139,8 +139,8 @@ fn run() -> Result<bool> {
     if mode == "7" || mode == "9" {
         return plan::run(&mode, args);
     }
-    if mode == "8" {
-        gate::entry(&args.collect::<Vec<_>>())?;
+    if mode == "8" || mode == "10" {
+        gate::entry(&args.collect::<Vec<_>>(), mode == "10")?;
         return Ok(true);
     }
     if mode == "6" {
@@ -157,10 +157,19 @@ fn run() -> Result<bool> {
     if mode == "5" || mode == "17" {
         let path = args.next().ok_or("path")?;
         let pin = args.next().ok_or("digest")?;
-        if args.next().is_some() {
-            return Err("args".into());
+        let mut graph = replay::load(Path::new(&path), &pin)?;
+        if graph.data.nodes.contains("plan/10")
+            && !graph.data.nodes.contains(&plan::catalog().anchor)
+        {
+            return Err("contract_mismatch".into());
         }
-        let graph = replay::load(Path::new(&path), &pin)?;
+        if let Some(dir) = args.next() {
+            let digest = args.next().ok_or("gate_digest")?;
+            if args.next().is_some() {
+                return Err("args".into());
+            }
+            gate::attach(&mut graph, &path, &dir, &digest)?;
+        }
         return if mode == "17" {
             tool::serve(graph)
         } else {

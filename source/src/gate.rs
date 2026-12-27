@@ -123,12 +123,11 @@ fn evaluate(
             e["binding"] == out
                 && e.as_object().is_some_and(|m| {
                     m.keys()
-                        .all(|key| matches!(key.as_str(), "binding" | "rows" | "targets"))
+                        .all(|key| matches!(key.as_str(), "binding" | "rows" | "batches"))
                 }),
         )?;
-        if let Some(t) = e.get("targets") {
-            check(!array(t)?.is_empty())?;
-            targets = Some(t.clone());
+        if let Some(batches) = e.get("batches") {
+            targets = Some(crate::plan::reduce(batches)?);
         }
         let rows = array(&e["rows"])?;
         check((targets.is_some() || !rows.is_empty()) && rows.len() <= 90)?;
@@ -141,7 +140,17 @@ fn evaluate(
         }
         out["observations"] = hash(raw).into();
     }
-    let current = set(&p["current"])?;
+    let graph: V = serde_json::from_slice(source)?;
+    let result = crate::plan::assess(&p, &graph, targets.as_ref())?;
+    let mut current = set(&p["current"])?;
+    let done = set(&result["verified"])?;
+    if !done.is_empty() {
+        for id in crate::plan::families() {
+            if crate::plan::family_done(id, |k| done.contains(k)) {
+                current.insert(id);
+            }
+        }
+    }
     let stages = array(&p["stages"])?;
     check(stages.len() == 10)?;
     let mut results = Vec::new();
@@ -205,8 +214,6 @@ fn evaluate(
     out["ready"] = (progress >= 10).into();
     out["ready_stages"] = scheduled.into();
     out["next_check"] = (progress < 100).then_some(progress + 10).into();
-    let graph: V = serde_json::from_slice(source)?;
-    let result = crate::plan::assess(&p, &graph, targets.as_ref())?;
     out.as_object_mut()
         .ok_or("gate")?
         .extend(result.as_object().ok_or("result")?.clone());
@@ -216,14 +223,11 @@ fn evaluate(
     Ok(out)
 }
 
-pub fn entry(args: &[String]) -> Result<()> {
-    check(matches!(args.len(), 4 | 5))?;
-    let source = read(&args[0], 8 << 20)?;
-    let plan = read(&args[1], 2 << 20)?;
+fn exact(g: &crate::Graph, plan: &[u8]) -> Result<()> {
     crate::plan::validate()?;
-    let g = crate::replay::load(std::path::Path::new(&args[0]), &hash(&source))?;
+    check(g.data.nodes.contains(&crate::plan::catalog().anchor))?;
     let policy = crate::plan::policy();
-    let supplied: V = serde_json::from_slice(&plan)?;
+    let supplied: V = serde_json::from_slice(plan)?;
     check(
         supplied["stages"] == json!(policy)
             && supplied["policy"] == hash(&serde_json::to_vec(&policy)?)
@@ -232,10 +236,91 @@ pub fn entry(args: &[String]) -> Result<()> {
     let mut expected = g.plan();
     expected["observed"] = supplied["observed"].clone();
     expected["ready"] = supplied["ready"].clone();
-    check(expected == supplied)?;
+    check(expected == supplied)
+}
+
+pub fn attach(g: &mut crate::Graph, source_path: &str, dir: &str, digest: &str) -> Result<()> {
+    let load = |file: &str, max| {
+        read(
+            std::path::Path::new(dir)
+                .join(file)
+                .to_str()
+                .ok_or("path")?,
+            max,
+        )
+    };
+    let raw = load("gate.json", 2 << 20)?;
+    check(hash(&raw) == digest)?;
+    let gate: V = serde_json::from_slice(&raw)?;
+    let source = read(source_path, 8 << 20)?;
+    let plan = load("plan.json", 2 << 20)?;
+    exact(g, &plan)?;
+    let extra = if gate.get("observations").is_some() {
+        Some(load("plan-observations.json", 8 << 20)?)
+    } else {
+        None
+    };
+    let run = number(&gate["run"])?;
+    let replay = evaluate(
+        &source,
+        &plan,
+        run,
+        number(&gate["attempt"])?,
+        extra.as_deref(),
+    )?;
+    check(
+        g.epoch == hash(&source)
+            && run > 0
+            && replay == gate
+            && gate["ready"] == true
+            && gate["progress"].as_u64() <= gate["readiness"].as_u64()
+            && gate["rejected"] == json!({}),
+    )?;
+    let node = format!("evidence/{digest}");
+    g.data.nodes.insert(node.clone());
+    g.data.link(&crate::plan::catalog().anchor, "review", &node);
+    for id in set(&gate["verified"])? {
+        check(
+            g.inventory.live.contains_key(id)
+                && g.data
+                    .edges
+                    .remove(&(id.into(), "state".into(), "state/in_progress".into())),
+        )?;
+        g.inventory.verified.insert(id.to_owned());
+        g.data.nodes.insert("state/done".into());
+        g.data.link(id, "state", "state/done");
+        g.data.link(id, "verified_by", &node);
+    }
+    g.epoch = hash(format!("{}:{}", g.epoch, digest).as_bytes());
+    Ok(())
+}
+
+pub fn entry(args: &[String], pack: bool) -> Result<()> {
+    check(matches!(args.len(), 4 | 5))?;
+    let source = read(&args[0], 8 << 20)?;
+    let plan = read(&args[1], 2 << 20)?;
+    let g = crate::replay::load(std::path::Path::new(&args[0]), &hash(&source))?;
+    exact(&g, &plan)?;
     let run = args[2].parse::<u64>()?;
     let attempt = args[3].parse::<u64>()?;
-    let extra = args.get(4).map(|s| read(s, 1 << 20)).transpose()?;
+    let extra = args.get(4).map(|s| read(s, 8 << 20)).transpose()?;
+    if pack {
+        let v: V = serde_json::from_slice(extra.as_deref().ok_or("samples")?)?;
+        check(
+            array(&v)?.len() == 3
+                && v[0] == json!([g.epoch, run, attempt, crate::plan::catalog().anchor]),
+        )?;
+        let (_, binding) = bind(&source, &plan, run, attempt)?;
+        let mut e = json!({"binding":binding,"rows":v[1]});
+        if !array(&v[2])?.is_empty() {
+            e["batches"] = v[2].clone()
+        }
+        let bytes = serde_json::to_vec(&e)?;
+        check(bytes.len() < 8 << 20)?;
+        evaluate(&source, &plan, run, attempt, Some(&bytes))?;
+        println!("{e}");
+        return Ok(());
+    }
     let answer = evaluate(&source, &plan, run, attempt, extra.as_deref())?;
     println!("{answer}");
     Ok(())

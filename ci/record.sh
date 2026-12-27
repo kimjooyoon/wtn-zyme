@@ -26,7 +26,7 @@ case "${2-}" in supply|delivery|references)
     ;;
 esac
 gh api "$api/runs/$1/artifacts" | jq -ce --arg mode "${2-}" --arg pair "$pair" --slurpfile run "$d/run" '
-  [.artifacts[]|select(.expired==false and .size_in_bytes<1048576 and
+  [.artifacts[]|select(.expired==false and .size_in_bytes<(if $mode=="sources" then 8388608 else 1048576 end) and
       (if $mode=="approved" or $mode=="builds" then $run[0][3]=="main" and (.name=="z5-z3-\($run[0][2])" or .name=="z5-l3-\($run[0][2])")
        elif $mode=="supply" or $mode=="delivery" or $mode=="references" then $run[0][3]=="main" and (.name=="z5-z\($pair)-\($run[0][2])" or .name=="z5-l\($pair)-\($run[0][2])")
        elif $mode=="view" or $mode=="reuse" then $run[0][3]=="main" and (.name=="z5-z2-\($run[0][2])" or .name=="z5-l2-\($run[0][2])")
@@ -37,7 +37,7 @@ gh api "$api/runs/$1/artifacts" | jq -ce --arg mode "${2-}" --arg pair "$pair" -
   select(length==1)|.[0]|[.id,.digest,.name]' >"$d/art"
 id=$(jq -er '.[0]|numbers' "$d/art")
 (
-    ulimit -f 4096
+    if [ "${2-}" = sources ]; then ulimit -f 16384; else ulimit -f 4096; fi
     gh api "$api/artifacts/$id/zip" > "$d/a.zip"
     test "sha256:$(shasum -a 256 "$d/a.zip"|cut -d' ' -f1)" = "$(jq -er '.[1]' "$d/art")"
     if [ "${2-}" = sources ]; then
