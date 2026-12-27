@@ -107,10 +107,14 @@
 (define-fun earnings () Int (+ (select initial-earned payer) deposit))
 (define-fun expected-charge () Int (percent-fee payment))
 (define-fun expected-debit () Int (+ offer payment withdrawal grant deposit))
-(define-fun left-free () Int (positive-part (- funds payment)))
-(define-fun left-earned () Int (- earnings (positive-part (- payment funds)) withdrawal))
-(define-fun net-free () Int (- (positive-part (- funds expected-charge)) left-free))
-(define-fun net-earned () Int (- payment expected-charge net-free))
+(declare-const left-free Int)
+(assert (= left-free (positive-part (- funds payment))))
+(declare-const left-earned Int)
+(assert (= left-earned (- earnings (positive-part (- payment funds)) withdrawal)))
+(declare-const net-free Int)
+(assert (= net-free (- (positive-part (- funds expected-charge)) left-free)))
+(declare-const net-earned Int)
+(assert (= net-earned (- payment expected-charge net-free)))
 (define-fun expected-free ((who Int)) Int
  (ite (= who payer) left-free
   (+ (select initial-free who) (ite (= who destination) net-free 0))))
