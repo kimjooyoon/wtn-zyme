@@ -47,6 +47,13 @@ mod usage {
             assert_eq!(show[1]["dispatch"], false);
             let op = &show[1]["args"][1];
             assert_eq!(all(&mut agent, json!(["search", op]))[0][0], 840 + i);
+            let query = json!({"call":"task","args":["needs",op],"remaining":1024,"tokens":768});
+            let needs = agent.tool(&query);
+            assert_eq!(needs["data"][0][3], "pure", "{needs}");
+            assert!(needs["next"].is_null());
+            let ports = &needs["data"].as_array().unwrap()[1..];
+            let labels: Vec<_> = ports.iter().map(|p| &p[2]).collect();
+            assert_eq!(json!(labels), show[1]["args"][2]);
             let required: Vec<_> = relations
                 .iter()
                 .filter_map(|&(src, rel, dst)| {
@@ -358,12 +365,32 @@ mod usage {
     #[test]
     fn a_full_dependency_chain_accepts_the_limit_and_never_evicts_seen_events() {
         let mut a = fresh();
-        let slots: Vec<_> = (1..=256).map(|i| [i, 1_000_000_000, 2, 3]).collect();
+        let mut slots: Vec<_> = (1..=256).map(|i| [i, 1_000_000_000, 2, 3]).collect();
         let events: Vec<_> = slots.iter().map(|&b| (b[0], b)).collect();
         let edges: Vec<_> = (1..256).map(|i| [i, i - 1]).collect();
         let args = json!([slots, events, null, edges]);
         assert_eq!(run(&mut a, "use_missing", args), json!([]));
         invalid(&mut a, "use_dedup", json!([events, [[257, A]]]));
         invalid(&mut a, "use_dedup", json!([events, [[256, A]]]));
+        let mut a = fresh();
+        let save = json!(["run", "use_resume", [slots, events, null, edges]]);
+        let response = a.request(&json!([63, save, 4096])).unwrap();
+        assert_eq!(response[1]["next"]["at"], 0);
+        let path = json!([response[1]["next"]["get"], 0, "preview", "checkpoint"]);
+        let all: Vec<_> = (0..256).collect();
+        for changed in [false, true] {
+            if changed {
+                slots[255][3] += 1;
+            }
+            let params = json!([slots,events,{"2":path},edges]);
+            let check = json!(["scoped", "use_route", params, [[2, path]]]);
+            let reply = a.request(&json!([63, check, 4096])).unwrap();
+            let expected = if changed {
+                json!([[2, [], all]])
+            } else {
+                json!([[2, all, []]])
+            };
+            assert_eq!(reply[1]["data"][0]["preview"], expected, "{reply}");
+        }
     }
 }
