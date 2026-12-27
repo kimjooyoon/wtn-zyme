@@ -261,7 +261,10 @@ fn maintain(base: &Path, meta: Metadata, args: &[String], now: SystemTime) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::{os::unix::fs::symlink, path::PathBuf};
+    use std::{
+        os::unix::fs::{PermissionsExt, symlink},
+        path::PathBuf,
+    };
     const ITEM: &str = "target/debug/deps/libzyme-0123456789abcdef.rlib";
     struct Tmp(PathBuf);
     impl Drop for Tmp {
@@ -275,6 +278,9 @@ mod tests {
         let t = Tmp(p);
         let d = t.0.join("target/debug");
         fs::create_dir_all(d.join("deps")).unwrap();
+        for part in ["target", "target/debug", "target/debug/deps"] {
+            fs::set_permissions(t.0.join(part), fs::Permissions::from_mode(0o700)).unwrap();
+        }
         for k in LOCKS {
             File::create(d.join(k)).unwrap();
         }

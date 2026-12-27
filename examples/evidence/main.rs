@@ -1,5 +1,6 @@
 mod append;
 mod bench;
+mod bundle;
 mod claims;
 mod delivery;
 mod disk;
@@ -72,6 +73,10 @@ fn file(name: &str) -> Value {
 }
 fn main() {
     let args: Vec<_> = env::args().skip(1).collect();
+    if args.first().is_some_and(|a| a == "71") {
+        println!("{}", bundle::run(if args.len() == 1 { 31 } else { 1 }));
+        return;
+    }
     if args.first().is_some_and(|a| a == "741") {
         println!("{}", claims::profile::measure(&args[1]));
         return;

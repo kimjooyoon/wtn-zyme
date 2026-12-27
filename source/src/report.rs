@@ -1,4 +1,5 @@
 use crate::{Graph, Result, Value, hash, json};
+pub(crate) mod bundle;
 pub(crate) mod fold;
 
 fn require(ok: bool) -> Result<()> {
@@ -125,10 +126,21 @@ pub fn attach(g: &mut Graph, gate: &Value, bytes: &[u8], pin: &str) -> Result<()
         expected["vectors"]["accepted"] == ids.len()
             && expected["vectors"]["rejected"] == ids.len(),
     )?;
+    let bundled = g.data.nodes.contains(bundle::KEY);
+    if bundled {
+        require(g.data.nodes.contains(bundle::MEASURE))?;
+        bundle::verify(&report["bundle"], &expected["vectors"])?;
+        measured.extend([bundle::KEY.to_owned(), bundle::MEASURE.to_owned()]);
+    } else {
+        require(report.get("bundle").is_none())?;
+    }
     let source = format!("run/{}/{attempt}", gate["run"]);
     for (i, mut subjects) in [ids, measured].into_iter().enumerate() {
         let node = format!("{source}/{}", artifacts[i][0]);
         g.data.nodes.insert(node.clone());
+        if i == 0 && bundled {
+            g.data.link(bundle::KEY, "exercised_by", &node);
+        }
         for id in subjects.drain(..) {
             g.data.link(
                 &id,

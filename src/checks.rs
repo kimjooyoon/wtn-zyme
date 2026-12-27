@@ -5,6 +5,7 @@ use std::{
     sync::OnceLock,
 };
 
+pub mod bundle;
 pub mod cache;
 pub(crate) mod choice;
 pub(crate) mod delivery;
@@ -253,6 +254,32 @@ pub(crate) fn run(args: &[Value]) -> R<Value> {
         [op, request @ ..] if op == 8 => Ok(json!([62, purchase::lower(request)?])),
         [op, request @ ..] if op == 9 => Ok(json!([62, choice::approval(request)?])),
         [op, profile] if op == 12 => Ok(json!([62, view::probe(profile)?])),
+        [op, samples] if op == 13 => Ok(json!([62, bundle::score(samples)?])),
+        [op, report] if op == 14 => {
+            let [[21, 3600, auto], debug, release]: [[u64; 3]; 3] =
+                serde_json::from_value(report.clone()).map_err(|_| (27, 0))?
+            else {
+                return Err((27, 0));
+            };
+            if auto > 1 {
+                return Err((27, 0));
+            }
+            let mut eligible = Vec::new();
+            let mut skipped = Vec::new();
+            for (i, [state, files, bytes]) in [debug, release].into_iter().enumerate() {
+                if state == 3 && files > 0 {
+                    eligible.push([i as u64, files, bytes]);
+                } else if state > 5 || state == 4 || bytes != 0 || files != 0 {
+                    return Err((27, i + 1));
+                } else if state != 0 {
+                    skipped.push([i as u64, state])
+                }
+            }
+            Ok(
+                json!([62,{"eligible":eligible,"held":skipped,"enrolled":auto==1,
+                "host_recheck":(!eligible.is_empty()).then_some([21,1]),"dispatch":false,"authority":[]}]),
+            )
+        }
         [op, profile] if op == 11 => Ok(json!([62, view::reuse(profile)?])),
         [op, guards, raw, kind] if op == 10 && kind == 9 => {
             view::replay(guards, raw, true)?;

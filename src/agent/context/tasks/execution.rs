@@ -157,6 +157,17 @@ impl Context {
         };
         let calls = &self.history.calls;
         let rows = match args {
+            [op, tasks] if op == "batch" => {
+                let mut result = bundle::bundle(tasks)?;
+                let unique = number(&result[1])?;
+                let data = result[2].as_array_mut().ok_or((27, 0))?;
+                let len = data.len();
+                data.insert(0,json!([71,len,unique]));
+                return Ok((std::mem::take(data), Retained::Lookup, Pending {
+                    count:len,reused:len-unique,edges:vec![json!(["batch",id,71,len,unique])],
+                    ..Pending::default()
+                }));
+            }
             [op, rest @ ..] if op == "claim" => {
                 let profile = self.profile.as_deref().ok_or((28, 0))?;
                 let (data, edge) = profile.read(rest)?;

@@ -106,5 +106,58 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
             g.link(key, CheckedBy, file)?;
         }
     }
+    let batch = "task_bundle";
+    let mode = "bundle_costs";
+    let cache = "cargo_cache";
+    g.add(
+        1304,
+        batch,
+        Wire(71),
+        "task batch coalesce deduplicate exact preview pure ordered atomic bounded",
+    )?;
+    g.add(
+        1305,
+        mode,
+        Wire(62),
+        "batch cost paired aggregate elapsed peak no regression",
+    )?;
+    g.add(
+        1306,
+        cache,
+        Wire(62),
+        "cargo disk storage artifacts idle expiry cleanup lock queue profile 3600",
+    )?;
+    g.link("task_graph", Offers, batch)?;
+    g.link("task", Uses, batch)?;
+    g.link(batch, Requires, "pure_runtime")?;
+    g.link(batch, Requires, "bounded_context")?;
+    g.link(batch, Excludes, "implicit_write")?;
+    g.link(batch, Alternative, "task")?;
+    g.link(mode, Uses, batch)?;
+    g.link("checks", Offers, mode)?;
+    g.link(mode, MeasuredBy, "view_costs")?;
+    g.link(batch, MeasuredBy, "view_costs")?;
+    g.link("daemon", Uses, cache)?;
+    g.link("checks", Offers, cache)?;
+    g.link("build_cache", Uses, cache)?;
+    g.link(cache, Requires, "host_authority")?;
+    g.link(batch, CheckedBy, "src/agent/context/tasks/execution.rs")?;
+    for (id, file, owner) in [
+        (1307, "src/agent/context/tasks/bundle.rs", batch),
+        (1308, "tests/capabilities/bundle.rs", batch),
+        (1309, "proof/ledger/bundle.smt2", batch),
+        (1310, "ci/bundle-check.sh", batch),
+        (1311, "ci/bundle-check.jq", batch),
+        (1312, "ci/bundle-proof.sh", batch),
+        (1313, "src/checks/bundle.rs", mode),
+        (1314, "examples/evidence/bundle.rs", mode),
+        (1315, "ci/bundle.json", mode),
+        (1316, "ci/bundle.sh", mode),
+        (1317, "src/checks/cache.rs", cache),
+        (1318, "src/checks/queue/worker.rs", cache),
+    ] {
+        g.add(id, file, Check, "native batch cache contract")?;
+        g.link(owner, CheckedBy, file)?;
+    }
     Ok(())
 }

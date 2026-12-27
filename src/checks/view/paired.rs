@@ -12,7 +12,7 @@ fn bounds(values: &mut [u64; N]) -> [u64; 4] {
     [lo, values[N / 2], hi, spread.try_into().unwrap_or(u64::MAX)]
 }
 
-fn grade(op: &str, mode: u64, mut costs: Costs) -> Value {
+pub(in crate::checks) fn grade(op: &str, mode: u64, mut costs: Costs) -> Value {
     let [a, b] = costs.each_mut().map(|s| s.each_mut().map(bounds));
     let metrics = [0, 1];
     let stable = metrics.map(|i| a[i][3].max(b[i][3]) <= MAX_SPREAD);

@@ -4,6 +4,7 @@ out=target/evidence
 mkdir -p "$out"
 cargo build --locked --bin wtn-zyme --example wtn-zyme-trial --example trial-frames
 z=target/debug/wtn-zyme
+ZYME="$z" sh ci/bundle.sh guard >"$out/bundle-gate.json"
 sh ci/author.sh "$z" "$out/45.json"
 ZYME="$z" ZYME_PHASE='sh ci/source.sh target/evidence/62.json original' sh ci/observe.sh 161 graph.original
 ZYME="$z" ZYME_PHASE='sh ci/checkpoint.sh target/evidence >target/evidence/checkpoint.json' sh ci/observe.sh 162 graph.execution

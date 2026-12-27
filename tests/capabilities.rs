@@ -1,5 +1,7 @@
 use serde_json::{Value, json};
 use wtn_zyme::Agent;
+#[path = "capabilities/bundle.rs"]
+mod bundle;
 
 fn fresh() -> Agent {
     Agent::open(None).unwrap()

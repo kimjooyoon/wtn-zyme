@@ -57,6 +57,26 @@ fn every_vector_matches_task_run_including_spread_and_reversed_duplicates() {
 }
 
 #[test]
+fn tool_deduplicates_and_retains_one_page_only_on_success() {
+    let mut a = fresh();
+    let v = vectors().next().unwrap();
+    let row = json!([v[2], v[3]]);
+    let request =
+        |rows: Value| json!({"call":"task","args":["batch",rows],"tokens":4096,"remaining":8192});
+    let refused = a.tool(&request(json!([row, ["claim", []]])));
+    assert!(refused["data"].is_null());
+    let r = a.tool(&request(json!([row, row])));
+    assert_eq!(r["ref"], 1, "{r}");
+    assert_eq!(r["data"], json!([[71, 2, 1], v[4], v[4]]));
+    let saved = a.tool(&json!({"get":1,"tokens":4096,"remaining":8192}));
+    assert_eq!(r["data"], saved["data"]);
+    let recent = a.tool(&json!({"call":"task","args":["recent"],"remaining":8192}));
+    assert_eq!(recent["data"], json!([[1, "task", 2, 1, []]]));
+    let edges = a.tool(&json!({"call":"task","args":["edges",1],"remaining":8192}));
+    assert_eq!(edges["data"][1], json!(["batch", 1, 71, 2, 1]));
+}
+
+#[test]
 fn exact_name_and_compact_argument_bytes_define_identity() {
     let mut a = fresh();
     let args = vec![Value::Null; 5];

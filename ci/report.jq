@@ -12,4 +12,12 @@ select($verify.source==$view.source and $c.execution!=null and $c.promote==false
 (if $view|has("cycle") then
    select($view.cycle.pairs==31 and $view.cycle.retry==false and $view.cycle.dispatch==false and
       $view.cycle.proof.safety=="unsat" and $view.cycle.matrix.source==$view.peer[2]) | {cycle:$view.cycle}
+ else {} end) +
+(if ($verify|has("bundle_gate")) or ($view|has("bundle")) then
+   select($verify.bundle_gate.proof.safety=="unsat" and
+     $verify.bundle_gate.matrix.vectors==$c.execution.vectors.hashes.vectors and
+     $verify.bundle_gate.matrix.tasks==$c.execution.vectors.accepted and
+     $view.bundle.score.dispatch==false and $view.bundle.score.pairs==31 and
+     $view.bundle.score.retry==false and $view.bundle.score.promote==false) |
+   {bundle:($view.bundle+{gate:$verify.bundle_gate})}
  else {} end)

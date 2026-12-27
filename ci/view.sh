@@ -2,6 +2,15 @@ set -eu
 d=$1
 z=${ZYME:-target/release/wtn-zyme}
 rev=$(jq -er 'select(.[3]=="main" and (.[0]|test("^[0-9a-f]{40}$")))|.[0]' "$d/run")
+printf 'null\n' >"$d/bundle"
+if git --no-replace-objects cat-file -e "$rev:ci/bundle.json" 2>/dev/null; then
+    for path in ci/bundle.json ci/bundle.sh ci/vectors.jsonl src/checks/bundle.rs examples/evidence/bundle.rs;do
+        git --no-replace-objects show "$rev:$path" |cmp - "$path"
+    done
+    (ulimit -f 256; unzip -p "$d/a.zip" bundle.json >"$d/bundle.json")
+    ZYME="$z" sh ci/bundle.sh replay "$d/bundle.json" >"$d/bundle"
+    cmp "$d/bundle" "$d/bundle.json"
+fi
 for input in ci/5.json ci/peers.json; do
     git --no-replace-objects show "$rev:$input" >"$d/input"
     cmp -s "$input" "$d/input"
@@ -56,7 +65,7 @@ jq -nce --argjson extra "$extra" --argjson kind "$kind" --slurpfile guards "$d/7
 "$z" 0 <"$d/query" >"$d/replayed"
 jq -nce --argjson extra "$extra" --argjson kind "$kind" --slurpfile checked "$d/7.json" --slurpfile run "$d/run" --slurpfile art "$d/art" --slurpfile cpu "$d/21.json" --slurpfile paired "$d/paired" --slurpfile fold "$d/fold" \
     --slurpfile cycle "$d/cycle" --slurpfile verify "$d/31.json" --slurpfile answer "$d/replayed" --slurpfile score "$d/12.json" --slurpfile disk "$d/8.json" \
-    --arg guards "$(sha "$d/7.json")" --arg raw "$(sha "$d/8.json")" --slurpfile peers ci/peers.json '
+    --arg guards "$(sha "$d/7.json")" --arg raw "$(sha "$d/8.json")" --slurpfile peers ci/peers.json --slurpfile bundle "$d/bundle" '
     ($answer[0][1]) as $v | $answer[1][1] as $peaks | $answer[2][1] as $prior | $answer[3][1] as $bin |
     $answer[4][1] as $series | $answer[5][1] as $program | $score[0] as $s |
     select(([$run,$art,$cpu,$verify,$score]|all(length==1)) and ($answer|length)==(2+$extra) and
@@ -107,5 +116,6 @@ jq -nce --argjson extra "$extra" --argjson kind "$kind" --slurpfile checked "$d/
         (if $paired==[null] then {} else {paired:$paired[0]} end) +
         (if $fold==[null] then {} else {fold:$fold[0]} end) +
         (if $cycle==[null] then {} else {cycle:$cycle[0]} end) +
+        (if $bundle==[null] then {} else {bundle:$bundle[0]} end) +
         (if $extra==4 then {program:$program} else {} end) +
         (if $kind==6 then {program_prior:$disk[0].program_prior,program_scope:$checked[0].scope} else {} end)'

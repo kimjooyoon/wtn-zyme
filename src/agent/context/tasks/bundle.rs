@@ -65,10 +65,9 @@ pub(crate) fn bundle(rows: &Value) -> R<Value> {
     let mut left = BYTES - encode(&reply, &mut scratch)? - (rows.len() - 1);
     let mut output = vec![Value::Null; rows.len()];
     for (i, count) in copies.into_iter().enumerate() {
-        if count != 0 {
+        if let Some(maximum) = left.checked_div(count) {
             let data = run(&rows[i]).map_err(|(code, _)| (code, i))?;
-            let bytes =
-                encode(&data, &mut scratch[..left / count]).map_err(|(code, _)| (code, i))?;
+            let bytes = encode(&data, &mut scratch[..maximum]).map_err(|(code, _)| (code, i))?;
             left -= count * bytes;
             output[i] = data;
         }

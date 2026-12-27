@@ -12,8 +12,17 @@ for name in resume octets recheck usage crash spans race; do
     git --no-replace-objects show "$rev:proof/ledger/$name.smt2" >"$d/$name-model" 2>/dev/null || continue
     jq -cn --arg p "proof/ledger/$name.smt2" --arg sha "$(shasum -a 256 <"$d/$name-model"|cut -d' ' -f1)" '[$p,$sha]'
 done >"$d/model-keys"
+printf 'null\n' >"$d/bundle-controls"
+if git --no-replace-objects cat-file -e "$rev:ci/bundle.json" 2>/dev/null; then
+    git --no-replace-objects show "$rev:ci/bundle.json" >"$d/bundle-spec"
+    git --no-replace-objects show "$rev:proof/ledger/bundle.smt2" >"$d/bundle-model"
+    (ulimit -f 256; unzip -p "$d/a.zip" bundle-gate.json >"$d/bundle-gate")
+    jq -cse --slurpfile s "$d/bundle-spec" --arg h "$(shasum -a 256 <"$d/bundle-model"|cut -d' ' -f1)" --arg v "$vectors" '
+        select(.==[$s[0].gate] and .[0].proof.model==$h and .[0].proof.safety=="unsat" and
+            .[0].matrix.vectors==$v and .[0].matrix.dispatch==false and .[0].matrix.retry==false) | .[0]' "$d/bundle-gate" >"$d/bundle-controls"
+fi
 jq -L ci -cse --slurpfile run "$d/run" --slurpfile art "$d/art" --slurpfile gate "$d/gate.json" --slurpfile plan "$d/plan.json" --slurpfile gph "$d/62.json" --slurpfile models "$d/model-keys" \
-    --slurpfile expected "$d/expected" --arg vectors "$vectors" '
+    --slurpfile expected "$d/expected" --slurpfile controls "$d/bundle-controls" --arg vectors "$vectors" '
     include "batch";
     $gate[0] as $g | checkpoint_ids($plan[0];$g) as $ids | ($ids|length) as $n |
     ($gph[0].edges|map(select(.[1]=="task_name" or .[1]=="checked_by"))|group_by(.[0])|map({key:.[0][0],value:.})|from_entries) as $links |
@@ -49,4 +58,5 @@ jq -L ci -cse --slurpfile run "$d/run" --slurpfile art "$d/art" --slurpfile gate
         (.tasks|map(.[0]))==$ids and (.tasks|map(.[1])|unique|length)==$n and
         .restart.dispatch==false and .restart.promote==false and .restart.scopes==32 and
         .restart.retained==1 and .restart.cuts==[0,1,1,2,0,0,3]) |
-    {source:$run[0][:3],artifact:$art[0],checkpoint:.,progress:$g.progress,verified:$g.verified}' "$d/checkpoint.json"
+    {source:$run[0][:3],artifact:$art[0],checkpoint:.,progress:$g.progress,verified:$g.verified} |
+    if $controls==[null] then . else .+{bundle_gate:$controls[0]} end' "$d/checkpoint.json"

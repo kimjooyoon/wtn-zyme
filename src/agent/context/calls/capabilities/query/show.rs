@@ -17,6 +17,18 @@ impl Graph {
             return result;
         }
         result.push(match n.kind {
+            Wire(71) => json!({
+                "wire":[71,"rows"],"rows":[1,512,"[task_name,raw_args]"],"bytes":[262144,262144],
+                "call":"task","args":["batch","rows"],"page":["[71,count,unique]","data*"],
+                "out":[71,"unique","ordered_data[]"],"memo":"exact_row_this_batch_only",
+                "inputs":"pure_task_name_edges","refs":false,"atomic":true,"dispatch":false,"retry":false}),
+            Wire(62) if n.key=="bundle_costs"=>json!({"wire":[62,13,"samples"],"scope":"ordered_preview_data",
+                "lookup":["batch","bundle",2048],"arms":[52,71],"pairs":31,"limit_bp":300,"dispatch":false}),
+            Wire(62) if n.key=="cargo_cache"=>json!({
+                "wire":[62,14,"inspect_result"],"decision":"host_only_recheck_locked",
+                "host_argv":[21,"mode"],"mode":["inspect","expire_idle","enroll","disable"],
+                "ttl_s":3600,"touch":"queue.native.cargo","scope":"cwd/target","retain":"executables_and_evidence",
+                "dispatch":false}),
             Check if n.key=="src/agent/context/page.rs"=>json!({"probe":["target/release/examples/evidence",52,"base","new"],
                 "scope":"trusted_equal_graph","clock":"warm_stdio_ns","proof":562,"evidence":"59.json","dispatch":false}),
             Rule if n.key == "rss_floor" => {
@@ -373,6 +385,11 @@ impl Graph {
             }
             _ => json!({"call":"find","args":[3,id]}),
         });
+        if n.key == "cargo_cache" {
+            result.push(json!({"out":[[21,3600,"enrolled"],"debug","release"],
+                "row":["state","files","unshared_allocated_B"],
+                "state":["missing","recent","busy","eligible","expired","unsafe"]}));
+        }
         result
     }
 }

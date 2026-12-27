@@ -1,5 +1,7 @@
 set -eu
 src=$1
+sh ci/bundle.sh bench >"$src/bundle.json"
+jq -ce '.score|[.choice,.rows[]|if type=="object" then [.before,.after,.met_1000x] else . end]' "$src/bundle.json" >&2
 sh ci/fold.sh "$src" test cycle >"$src/cycle.json"
 jq -ce '[.choice,.matrix.comparisons,.matrix.rejected,.profiles[]|if type=="object" then [.subject[:3],(.subject[3]|map(.[0])),.rows[0].before,.rows[1].before,.rows[0].after] else . end]' "$src/cycle.json" >&2
 sh ci/fold.sh "$src" test >"$src/fold.json"

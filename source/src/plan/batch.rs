@@ -73,6 +73,7 @@ impl Graph {
             "" => out.push(batch.summary),
             "evidence" => return Some(crate::report::rows(self, false)),
             "costs" => return Some(crate::report::rows(self, true)),
+            "bundle" => return Some(crate::report::bundle::rows(self)),
             key @ ("fold" | "cycle") => return Some(crate::report::fold::rows(self, key)),
             "schedule" => {
                 let mut accepted = self.inventory.verified.clone();
