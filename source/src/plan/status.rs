@@ -9,11 +9,16 @@ pub fn contract() -> Value {
         "done":"implementation+test+dependencies+bound_comparison+benefit",
         "basis":"distinct_target_ids",
         "trigger":"ceil(targets*k/10)",
+        "domains":"source_always_and_each_fully_covered_domain",
+        "sequence":"advisory_order_never_count_an_id_twice",
         "receipt":["id","test","subject","measurement","pairs","error_bp","before","after"],
         "subject":"sha256_same_task_oracle_host_scope",
         "measurement":["key","observed","unit"],
-        "before_after":["calls","input_bytes","elapsed_ns","peak_bytes","decision_errors"],
-        "benefit":"strict_gain_in_at_least_one_component_without_other_loss",
+        "before_after":super::benefit::FIELDS,
+        "strict_drop_bp_exclusive":super::benefit::FLOOR,
+        "discrete":["fewer_calls","eliminate_errors","fewer_pages"],
+        "page_bytes":super::benefit::PAGE,
+        "benefit":"strict_gain_in_declared_outcome_axis_without_other_loss",
         "bounds":{"pairs_min":31,"error_bp_max":300,"decision_errors_after":0},
         "authority":"verified_ci_artifact_only",
         "examples":"never_progress"
@@ -29,7 +34,7 @@ pub fn frontier(total: usize, done: usize) -> Value {
         "run_stages":(1..=pass).map(|i|10*i).collect::<Vec<_>>()})
 }
 
-fn cost(v: &Value) -> Result<[u64; 5]> {
+pub(super) fn cost(v: &Value) -> Result<[u64; 5]> {
     let c: [u64; 5] = serde_json::from_value(v.clone())?;
     if c[2] == 0 || c[3] == 0 {
         return Err("zero_cost".into());
@@ -63,12 +68,8 @@ fn comparison(row: &Value, check: super::Check) -> Result<Option<&'static str>> 
             _ => false,
         }) {
             Some("threshold")
-        } else if b[4] != 0 || a.iter().zip(b).any(|(x, y)| *x < y) {
-            Some("regression")
-        } else if a == b {
-            Some("no_benefit")
         } else {
-            None
+            super::benefit::reject(row[0].as_str().ok_or("target")?, &a, &b)
         },
     )
 }
@@ -153,6 +154,31 @@ pub fn assess(p: &Value, graph: &Value, rows: Option<&Value>) -> Result<Value> {
     let mut result = frontier(total, done.len());
     result["states"] =
         json!({"planned":total-active,"in_progress":active-done.len(),"done":done.len()});
+    let mut changes = BTreeMap::new();
+    for &id in &done {
+        let row = candidates[id];
+        let a = cost(&row[6])?;
+        let b = cost(&row[7])?;
+        let gain = super::benefit::expected(id).gained(&a, &b);
+        changes.insert(
+            id,
+            json!({"subject":row[2],"test":row[1],"check":row[3],"pairs":row[4],
+            "error_bp":row[5],"before":a,"after":b,"lower":gain}),
+        );
+    }
+    let mut domains = Vec::new();
+    for stage in &super::STAGES {
+        if stage.id == 10
+            || c.items
+                .iter()
+                .filter(|(_, leaf)| leaf.stage == stage.id)
+                .all(|(id, _)| done.contains(id.as_str()))
+        {
+            domains.push(stage.id);
+        }
+    }
+    result["domains_due"] = json!(domains);
+    result["effects"] = json!(changes);
     result["verified"] = json!(done);
     result["rejected"] = json!(rejected);
     Ok(result)

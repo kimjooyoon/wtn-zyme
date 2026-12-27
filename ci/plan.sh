@@ -22,11 +22,14 @@ fi
 "$src" 8 "$@" >"$gate"
 jq -ce --slurpfile p "$plan" '[$p[0].counts,$p[0].observed,.states,.progress,.next,.needed,.stages[0].failed]' "$gate"
 test "$status" = 0
+sh ci/deciles.sh "$gate"
 jq -e --arg pin "$pin" --slurpfile p "$plan" '
   $p[0] as $p | .targets as $n |
-  (.graph==$pin and .ready and .readiness>=10 and .progress%10==0 and
-  .targets==($p.backlog|length) and .targets==(.states|add) and
+  (.graph==$pin and .ready and .qualified and .readiness>=10 and .progress%10==0 and
+  .targets==($p.backlog|length) and .targets==(.states|add) and .targets>0 and
+  $p.completion.strict_drop_bp_exclusive==300 and
   .thresholds==[range(1;11)|(. * $n / 10 | ceil)] and
+  ([.effects|keys[]]|sort)==(.verified|sort) and
   .run_stages==[range(10;.progress+1;10)] and .stages[0].ok and (.stages|length)==10 and
   (.rejected|length)==0 and (.verified|unique|length)==.states.done and
   (.verified-$p.current)==[] and (.verified-$p.targets)==[] and
@@ -46,7 +49,14 @@ if [ "$run" -gt 0 ]; then
         .[3][0] as $n | $g[0].states | .planned==$n.planned and .in_progress==$n.in_progress and .done==$n.done' >/dev/null
 fi
 jq -r '.run_stages[]' "$gate" | while read -r step; do
-    jq -e --argjson step "$step" '(.readiness >= $step and .done >= .thresholds[$step/10-1])' "$gate" >/dev/null
+    jq -ce --argjson step "$step" --slurpfile p "$plan" '
+        . as $g | .thresholds[$step/10-1] as $cut |
+        select(.done>=$cut and (.verified|length)==.done and
+          all(.verified[];($g.effects[.].lower|length)>0) and
+          ($g.verified-$p[0].sequence)==[]) | ["checkpoint",$step,$cut,.done,.domains_due]' "$gate"
+done
+jq -r '.domains_due[]' "$gate" | while read -r step; do
+    jq -e --argjson step "$step" '.stages[$step/10-1].ok' "$gate" >/dev/null
     jq -cn --argjson id "$step" '["stage",$id,4096]' |
         "$src" 5 "$@" |
         jq -ce --slurpfile p "$plan" --argjson id "$step" '

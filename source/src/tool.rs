@@ -16,6 +16,9 @@ const OPS: &[&str] = &[
     "roadmap",
     "feature",
     "why",
+    "worth",
+    "lookup",
+    "forecast",
     "spec",
     "example",
     "probe",
@@ -39,7 +42,7 @@ const OPS: &[&str] = &[
 ];
 
 fn definition() -> Value {
-    json!({"name":"zyme_graph","description":"Read-only plans. next -> feature|why by id. terms(prefix) -> find(word or fields) -> feature. outcomes -> outcome by key. Synthetic probe. Page [stamp,n,next,rows]. Bytes include LF.",
+    json!({"name":"zyme_graph","description":"Read-only. lookup(key) for current vs planned. next -> feature|why|worth by id. terms(prefix) -> find(word or fields) -> feature. outcomes -> outcome by key. Synthetic probe. Page [stamp,n,next,rows]. Bytes include LF.",
         "annotations":{"readOnlyHint":true,"destructiveHint":false,"openWorldHint":false,"idempotentHint":true},
         "inputSchema":{"type":"object","additionalProperties":false,"required":["op"],
         "default":{"op":"next"},"properties":{

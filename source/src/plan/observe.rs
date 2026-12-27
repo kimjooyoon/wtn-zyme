@@ -133,6 +133,15 @@ fn routes(g: &Graph) -> (usize, usize) {
         }
     }
     for (id, leaf) in &super::catalog().items {
+        if !g.data.defs.get(id).is_some_and(|d| {
+            d.iter().any(|(file, first, last)| {
+                g.files
+                    .get(file)
+                    .is_some_and(|f| *first > 0 && first <= last && *last <= f.lines)
+            })
+        }) {
+            failed += 1;
+        }
         if !g.data.edges.contains(&(
             id.clone(),
             "judged_by".into(),

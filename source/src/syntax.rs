@@ -58,6 +58,10 @@ impl Scan<'_> {
 }
 
 impl<'ast> Visit<'ast> for Scan<'_> {
+    fn visit_item_static(&mut self, item: &'ast syn::ItemStatic) {
+        crate::plan::origin(self.data, self.file, item);
+        visit::visit_item_static(self, item);
+    }
     fn visit_item_const(&mut self, item: &'ast syn::ItemConst) {
         self.data.registry.read(self.file, item);
         visit::visit_item_const(self, item);

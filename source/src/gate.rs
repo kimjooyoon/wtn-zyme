@@ -212,6 +212,15 @@ fn evaluate(
     out["passed"] = passed.into();
     out["readiness"] = progress.into();
     out["ready"] = (progress >= 10).into();
+    let required = array(&result["domains_due"])?;
+    out["qualified"] = json!(
+        progress >= 10
+            && result["rejected"] == json!({})
+            && array(&out["stages"])?
+                .iter()
+                .all(|s| s["failed"] == json!([])
+                    && (!required.contains(&s["id"]) || s["ok"] == true))
+    );
     out["ready_stages"] = scheduled.into();
     out["next_check"] = (progress < 100).then_some(progress + 10).into();
     out.as_object_mut()
@@ -273,7 +282,7 @@ pub fn attach(g: &mut crate::Graph, source_path: &str, dir: &str, digest: &str) 
             && run > 0
             && replay == gate
             && gate["ready"] == true
-            && gate["progress"].as_u64() <= gate["readiness"].as_u64()
+            && gate["qualified"] == true
             && gate["rejected"] == json!({}),
     )?;
     let node = format!("evidence/{digest}");
@@ -287,6 +296,9 @@ pub fn attach(g: &mut crate::Graph, source_path: &str, dir: &str, digest: &str) 
                     .remove(&(id.into(), "state".into(), "state/in_progress".into())),
         )?;
         g.inventory.verified.insert(id.to_owned());
+        g.inventory
+            .observed
+            .insert(id.to_owned(), gate["effects"][id].clone());
         g.data.nodes.insert("state/done".into());
         g.data.link(id, "state", "state/done");
         g.data.link(id, "verified_by", &node);

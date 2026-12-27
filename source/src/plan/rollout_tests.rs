@@ -89,3 +89,28 @@ fn every_planned_action_has_a_bounded_exact_query_and_no_synthetic_promotion() {
     assert_eq!(g.inventory.counts()["in_progress"], 1);
     assert_eq!(g.inventory.counts()["done"], 0);
 }
+
+#[test]
+fn incomplete_unrelated_domains_do_not_schedule_future_checks() {
+    let (p, g, rows) = fixtures();
+    let c = catalog();
+    for n in [0, 1, 54, 55, 108, 109, 150, 274, rows.len()] {
+        let out = assess(&p, &g, Some(&json!(&rows[..n]))).unwrap();
+        let expected: Vec<_> = super::STAGES
+            .iter()
+            .filter(|stage| {
+                stage.id == 10 || c.order[n..].iter().all(|id| c.items[id].stage != stage.id)
+            })
+            .map(|s| s.id)
+            .collect();
+        assert_eq!(out["domains_due"], json!(expected));
+        assert_eq!(out["effects"].as_object().unwrap().len(), n);
+    }
+    let n = c.items.len().div_ceil(10);
+    let mut bad = rows[..n].to_vec();
+    bad[0][6] = json!([3, 512, 100, 4096, 0]);
+    bad[0][7] = json!([3, 512, 50, 4096, 0]);
+    let verdict = assess(&p, &g, Some(&json!(bad))).unwrap();
+    assert_eq!(verdict["rejected"][&c.order[0]], "no_benefit");
+    assert_eq!(verdict["progress"], 0);
+}

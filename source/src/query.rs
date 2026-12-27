@@ -77,7 +77,9 @@ impl Graph {
                 json!(["goals",["planned","in_progress","done"]]),
                 json!(["choose",["goal|family",{"goal":"resume","known":["wtn#reconcile"]}],"development_only"]),
                 json!(["roadmap","goal|stage|id_prefix|io|state",["id","state","stage","goal"]]),
-                json!(["feature|why","target_id"]),
+                json!(["feature|why|worth","target_id"]),
+                json!(["lookup","id|token|field","current+target+historical"]),
+                json!(["forecast",["target_id","before","after"],["calls","input_bytes","elapsed_ns","peak_bytes","decision_errors"],"no_promotion"]),
                 json!(["spec|example","family_id"]),
                 json!(["probe","family_id|[family_id,sample]","synthetic_only"]),
                 json!(["metric","key"]),
@@ -86,7 +88,7 @@ impl Graph {
                 json!(["outcome","id"]),
                 json!(["terms","prefix|[field,prefix]"]),
                 json!(["find",{"term":["receipt","scope"],"reference":"wtn#reconcile"},"exact_intersection",
-                    ["term","goal","family","outcome","input","output","metric","reference","needs","decision","gain","state?","ready?"]]),
+                    ["term","goal","family","outcome","input","output","metric","reference","needs","decision","gain","lower","state?","ready?"]]),
                 json!(["next","outcome|goal|family|target?","design_only"]),
                 json!(["checkpoint","10..100",["id","state","outcome"]]),
                 json!(["mcp",[17,"62.json","sha256"],"zyme_graph"]),
@@ -288,7 +290,8 @@ impl Graph {
         let rows = match op {
             "features" | "counts" | "plan" | "stage" => self.inventory.query(op, key)?,
             "roadmap" | "goals" | "choose" | "why" | "metric" | "spec" | "feature" | "probe"
-            | "example" | "milestones" | "criteria" | "samples" => self.roadmap(op, key)?,
+            | "example" | "milestones" | "criteria" | "samples" | "worth" | "lookup"
+            | "forecast" => self.roadmap(op, key)?,
             "outcomes" | "outcome" | "next" | "checkpoint" => self.outcomes(op, key)?,
             "find" | "terms" => self.find_plan(op, key)?,
             "cases" => self.cases(key)?,

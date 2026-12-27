@@ -212,6 +212,9 @@ impl Graph {
             "milestones" if key == "" => {
                 out.push(super::frontier(c.items.len(), inv.verified.len()))
             }
+            "worth" => return self.worth(key),
+            "forecast" => return super::benefit::forecast(key),
+            "lookup" => return self.lookup(key),
             "samples" if key == "" => {
                 for (field, value) in super::pairs::schema().as_object()? {
                     out.push(json!([field, value]))

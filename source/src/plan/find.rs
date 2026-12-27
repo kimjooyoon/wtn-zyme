@@ -15,6 +15,7 @@ const TERMS: &[&str] = &[
     "needs",
     "decision",
     "gain",
+    "lower",
 ];
 
 fn index() -> &'static Index {
@@ -43,6 +44,9 @@ fn index() -> &'static Index {
                 ("gain", rule.gain),
             ] {
                 add(field, value)
+            }
+            for m in flow.gains() {
+                add("lower", m)
             }
             for r in rule.reference {
                 add("reference", r)
@@ -199,4 +203,108 @@ fn exact_compound_filters_and_reverse_dependencies() {
     ] {
         assert!(g.find_plan("find", &bad).is_none());
     }
+}
+
+impl Graph {
+    pub fn lookup(&self, key: &Value) -> Option<Vec<Value>> {
+        let word = key.as_str()?;
+        if word.is_empty()
+            || word.len() > 160
+            || !word
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b".#_-".contains(&b))
+        {
+            return None;
+        }
+        let c = catalog();
+        let inv = &self.inventory;
+        let matched = |id: &str| {
+            id == word
+                || id.split_once('#').is_some_and(|(_, key)| {
+                    key == word || key.split(['_', '-', '.']).any(|k| k == word)
+                })
+        };
+        let mut current = Vec::new();
+        let mut historical = Vec::new();
+        for (id, kind) in &inv.live {
+            if matched(id) {
+                current.push(json!(["current", id, kind]));
+            }
+        }
+        for (id, owner) in &inv.historical {
+            if matched(id) {
+                historical.push(json!(["historical", id, owner]));
+            }
+        }
+        let idx = index();
+        let positions: BTreeSet<_> = [
+            "term",
+            "input",
+            "output",
+            "outcome",
+            "goal",
+            "family",
+            "decision",
+            "needs",
+            "reference",
+            "metric",
+        ]
+        .iter()
+        .filter_map(|f| idx[*f].get(word))
+        .flatten()
+        .copied()
+        .collect();
+        let mut planned = vec![];
+        for (pos, id) in c.order.iter().enumerate() {
+            if !positions.contains(&pos) && !matched(id) {
+                continue;
+            }
+            let family = c.items[id].family;
+            let how = if matched(id) {
+                "key"
+            } else if intents()[family].reference.contains(&word) {
+                "reference"
+            } else if idx["needs"]
+                .get(word)
+                .is_some_and(|p| p.binary_search(&pos).is_ok())
+            {
+                "needs"
+            } else {
+                "field"
+            };
+            planned.push(json!([inv.state(id), id, how]));
+        }
+        let mut rows = vec![
+            json!({"current":current.len(),"historical":historical.len(),"targets":planned.len(),
+            "match":"exact_id_field_or_token","inferred":false}),
+        ];
+        if current.is_empty() && planned.is_empty() && historical.is_empty() {
+            rows.push(json!(["unknown", "no_registered_reason", ["terms", word]]));
+        }
+        rows.extend(current);
+        rows.extend(planned);
+        rows.extend(historical);
+        Some(rows)
+    }
+}
+
+#[test]
+fn lookup_separates_reference_from_new_functionality() {
+    let mut g = Graph::default();
+    g.inventory
+        .live
+        .insert("wtn#reconcile".into(), "mcp".into());
+    let rows = g.lookup(&json!("wtn#reconcile")).unwrap();
+    assert_eq!(rows[0]["current"], 1);
+    assert_eq!(rows[1], json!(["current", "wtn#reconcile", "mcp"]));
+    assert!(rows.iter().any(|r| r[2] == "reference"));
+    let rows = g
+        .lookup(&json!("wtn-zyme#recovery_step.receipt_scope_match"))
+        .unwrap();
+    assert_eq!(rows[0]["current"], 0);
+    assert_eq!(rows[1][0], "planned");
+    assert_eq!(
+        g.lookup(&json!("unregistered_capability_x")).unwrap()[1][0],
+        "unknown"
+    );
 }

@@ -5,6 +5,7 @@ pub struct Inventory {
     pub live: BTreeMap<String, String>,
     pub historical: BTreeMap<String, String>,
     pub verified: BTreeSet<String>,
+    pub observed: BTreeMap<String, Value>,
 }
 
 impl Graph {
