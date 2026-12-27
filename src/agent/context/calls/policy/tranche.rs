@@ -219,5 +219,36 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         g.add(id, file, Check, "bounded execution evidence")?;
         g.link(owner, CheckedBy, file)?;
     }
+    let external = "external_listed";
+    g.add(
+        1333,
+        external,
+        Wire(65),
+        "needs diff paid external principal listed cost owner requote",
+    )?;
+    for (a, rel, b) in [
+        ("task_graph", Offers, external),
+        ("quote_slots", Offers, external),
+        (external, Uses, "quote_slots"),
+        (external, Requires, "exact_ledger"),
+        (external, Requires, "host_authority"),
+        (external, Requires, "pure_runtime"),
+        (external, Excludes, "implicit_write"),
+        (external, Excludes, "retry_uncertain_write"),
+    ] {
+        g.link(a, rel, b)?;
+    }
+    for (id, file) in [
+        (1334, "src/checks/supply/external.rs"),
+        (1335, "tests/checks/external.rs"),
+        (1336, "proof/ledger/External.smt2"),
+        (1337, "ci/external-proof.sh"),
+        (1338, "ci/external-check.sh"),
+        (1339, "ci/external.sh"),
+        (1340, "ci/external.json"),
+    ] {
+        g.add(id, file, Check, "external listed refinement")?;
+        g.link(external, CheckedBy, file)?;
+    }
     Ok(())
 }

@@ -1,7 +1,24 @@
 use super::*;
 
+pub(super) fn external() -> [Value; 2] {
+    [
+        json!({"first":["need","listed0","listed1","external0","external1"],
+            "out":[65,6,"digest","summary|null","flags","same_cap","plan|null",false,false],
+            "summary":[["up","down","equal"],"net_saved","unknown","omitted"],
+            "flags":[[1,"absent"],[2,"unknown"],[4,"omitted"],[8,"increased"]]}),
+        json!({"plan":[65,3,"needs64hex","names"],"hold_mask":7,"next":"quotes",
+            "requires":["fresh_guard","fresh_quote_id","unchanged_scope"],
+            "evidence":["sh","ci/record.sh","run","external"]}),
+    ]
+}
+
 pub(super) fn details(n: &Node) -> Option<Value> {
     Some(match n.kind {
+        Wire(65) if n.key == "external_listed" => json!({
+            "wire":[65,6,["needs64hex","deals64hex"],"cap","diff.external_listed|null"],
+            "source":["needs","diff","external_listed"],"scope":"listed_less_owned",
+            "max":[50,1000000000],
+            "authority":[],"dispatch":false,"retry":false}),
         Wire(71) if n.key == "stream_bundle" => json!({
             "wire":[71,"rows"],"scope":"pure_ordered_preview","argv":[0],
             "prefix":"[71,[","fallback":"typed","rows":[1,512],"bytes":[262144,262144],

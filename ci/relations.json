@@ -59,5 +59,8 @@
   ["claim_prefer","compares","wtn#balance"],
   ["claim_profile","compares","wtn#claim"],
   ["claim_profile","compares","wtn#balance"],
-  ["claim_cause","compares","wtn#claim"]
+  ["claim_cause","compares","wtn#claim"],
+  ["external_listed","reads","needs#diff"],
+  ["external_listed","models","needs#plan"],
+  ["external_listed","reads","wtn#quotes"]
 ]

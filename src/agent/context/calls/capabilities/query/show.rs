@@ -15,6 +15,9 @@ impl Graph {
         }
         if let Some(value) = claims::details(n).or_else(|| streaming::details(n)) {
             result.push(value);
+            if n.key == "external_listed" {
+                result.extend(streaming::external());
+            }
             return result;
         }
         result.push(match n.kind {

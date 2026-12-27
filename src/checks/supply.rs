@@ -4,6 +4,7 @@ use std::collections::BTreeSet;
 use std::sync::OnceLock;
 
 pub(crate) mod claims;
+mod external;
 pub(crate) mod quotes;
 mod selected;
 mod slots;
@@ -80,6 +81,11 @@ fn numbers<const N: usize>(v: &Value) -> R<[u64; N]> {
 }
 
 pub(crate) fn review(request: &[Value]) -> R<Value> {
+    if let [mode, revisions, cap, signal] = request
+        && *mode == 6
+    {
+        return external::review(revisions, cap, signal);
+    }
     if let [mode, request, receipt, packet] = request
         && *mode == 5
     {

@@ -12,7 +12,7 @@ if [ "$mode" = report ]; then
     exit 0
 fi
 if [ "$mode" = claim-profile ] || [ "$mode" = reconnect ]; then test "$#" = 2; set -- "$1" supply; fi
-case "$mode" in plan|checkpoint) test "$#" = 2; set -- "$1" sources ;; esac
+case "$mode" in plan|checkpoint|external) test "$#" = 2; set -- "$1" sources ;; esac
 case "${2-}" in ''|author|approved|builds|view|reuse|supply|delivery|trial|sources|references) ;; *) exit 2 ;; esac
 test "$#" -le 2
 api=repos/kimjooyoon/wtn-zyme/actions
@@ -193,6 +193,7 @@ if [ "${2-}" = sources ]; then
         length==1 and (.[0] | .repo as $r | .ok==true and .v==1 and .limit==400 and .hold==[] and
           ($r|length)==(1+($pins[0]|length)) and $r["wtn-zyme"][0]==$head and
           all($pins[0][]; $r[.[0]][0]==.[2]))' "$d/62.json" >/dev/null
+    if [ "$mode" = external ]; then sh ci/external.sh replay "$d" "$rev"; exit; fi
     if [ "$mode" = plan ] || [ "$mode" = checkpoint ]; then
         src=${ZYME_SOURCE:-target/debug/wtn-zyme-source}
         set -- "$d/62.json" "$d/plan.json" "$1" "$(jq -er '.[2]' "$d/run")"
