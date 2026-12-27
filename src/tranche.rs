@@ -42,6 +42,7 @@ pub(crate) const FAMILIES: &[Family] = &[
     family!(920, fdelta, None),
     family!(940, dindex, None),
     family!(960, isolate, None),
+    family!(1180, spans, Some("proof/ledger/spans.smt2")),
 ];
 
 fn steps() -> impl Iterator<Item = &'static Step> {

@@ -331,6 +331,7 @@ mod octets;
 mod recheck;
 pub mod recovery;
 mod resume;
+mod spans;
 mod tranche;
 mod usage;
 

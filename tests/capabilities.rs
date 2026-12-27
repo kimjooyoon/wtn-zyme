@@ -366,3 +366,4 @@ include!("capabilities/findex.rs");
 include!("capabilities/fdelta.rs");
 include!("capabilities/dindex.rs");
 include!("capabilities/isolate.rs");
+include!("capabilities/spans.rs");
