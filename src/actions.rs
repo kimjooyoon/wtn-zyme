@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 use std::sync::OnceLock;
 
 pub(crate) mod cost;
+pub(crate) mod index;
 pub(crate) mod phases;
 pub(crate) mod place;
 pub(crate) mod references;
@@ -115,6 +116,9 @@ pub(super) fn emit(src: &Value, params: &Value, checks: bool) -> R<Value> {
                         step["if"] =
                             json!("github.event_name == 'workflow_dispatch' && inputs.extended");
                     }
+                    if checks && id == 5 && tag == "test" {
+                        steps.extend(index::steps());
+                    }
                     steps.push(step);
                 }
             } else {
@@ -219,11 +223,13 @@ pub(super) fn main_flow(src: &Value, params: &Value) -> R<Value> {
             .ok_or((35, 0))?;
         let source = array(&check[3]["jobs"][job]["steps"], 0)?;
         let phases = source
-            .windows(3)
+            .windows(5)
             .find(|chunk| {
-                chunk[0]["name"] == "test"
-                    && chunk[1]["name"] == "relations"
-                    && chunk[2]["name"] == "replay"
+                chunk[0]["name"] == "index.slot"
+                    && chunk[1]["name"] == "index.restore"
+                    && chunk[2]["name"] == "test"
+                    && chunk[3]["name"] == "relations"
+                    && chunk[4]["name"] == "replay"
             })
             .ok_or((35, 0))?;
         steps.splice(at..=at, phases.iter().cloned());

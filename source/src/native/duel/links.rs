@@ -14,6 +14,7 @@ pub(crate) fn link_ledger(g: &mut crate::Graph, node: &str) {
         ("wtn-zyme#commit_scatter_costs", fused::FILE),
         ("wtn-zyme#epoch_batch", EPOCH_FILE),
         ("wtn-zyme#epoch_costs", EPOCH_FILE),
+        ("wtn-zyme#ci_reference", columns::lookup::cache::FILE),
         ("wtn-zyme#column_plan", columns::FILE),
         ("wtn-zyme#column_batch", columns::FILE),
         ("wtn-zyme#column_costs", columns::FILE),
@@ -49,6 +50,13 @@ pub(crate) fn link_ledger(g: &mut crate::Graph, node: &str) {
                     } else {
                         "delta"
                     };
+                    if g.data.files.contains(columns::lookup::cache::FILE) {
+                        g.data
+                            .link(subject, "measured_by", columns::lookup::cache::FILE);
+                        g.data.link(subject, "uses", "wtn-zyme#ci_reference");
+                        g.data
+                            .link(subject, "checked_by", "wtn-zyme/proof/ledger/scip.smt2");
+                    }
                     for source in ["host", layer, "proof", "view"] {
                         g.data.link(
                             subject,
@@ -123,6 +131,9 @@ pub(crate) fn link_ledger(g: &mut crate::Graph, node: &str) {
     for path in [
         "ci/ledger-pairs.sh",
         "ci/lookup.sh",
+        "src/actions/index.rs",
+        "proof/ledger/scip.smt2",
+        "source/src/native/duel/columns/lookup/cache/proof.rs",
         "ci/lookup.json",
         "proof/ledger/lookup.smt2",
         "source/src/native/duel/columns/lookup.rs",

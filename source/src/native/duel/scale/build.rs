@@ -1,7 +1,15 @@
+use super::super::columns::lookup;
 use super::{Path, Result, Value, check, json};
 use crate::{gate::read, record::record};
 
-const LABELS: [&str; 3] = ["bridge.test", "bridge.meter", "wtn.reference"];
+const LABELS: [&str; 6] = [
+    "bridge.test",
+    "bridge.meter",
+    "wtn.reference",
+    "formal.build",
+    "formal.index",
+    "formal.reuse",
+];
 const TARGETS: [(&str, &str); 4] = [
     ("wtn_zyme", "lib"),
     ("wtn-zyme-bridge", "bin"),
@@ -62,17 +70,39 @@ pub(in super::super) fn collect(base: Option<&str>, binaries: [&Path; 3]) -> Res
         .split_inclusive(|b| *b == b'\n')
         .map(record)
         .collect::<Result<Vec<_>>>()?;
-    Ok(json!([costs, cache]))
+    let capture = record(&read(&format!("{dir}/lookup.json"), 8192)?)?;
+    let [expected, index] = capture.as_array().ok_or("index_capture")?.as_slice() else {
+        return Err("index_capture".into());
+    };
+    if costs.len() == 6 {
+        let probe = record(&read(&format!("{dir}/reuse"), 8192)?)?;
+        let [reply, repeat] = probe.as_array().ok_or("index_repeat")?.as_slice() else {
+            return Err("index_repeat".into());
+        };
+        check(reply == expected, "index_equality")?;
+        return Ok(json!([costs, cache, index, repeat]));
+    }
+    check(
+        !Path::new(dir).join("reuse").try_exists()?,
+        "index_trailing",
+    )?;
+    Ok(json!([costs, cache, index]))
 }
 
 pub(in super::super) fn verify(data: &Value, run: u64) -> Result<Vec<Value>> {
     if data.is_null() && run == 0 {
         return Ok(vec![json!(["scale", "build", "unobserved"])]);
     }
-    let [costs, cache]: [Value; 2] = serde_json::from_value(data.clone())?;
+    let [costs, cache, extra @ ..] = data.as_array().ok_or("build_rows")?.as_slice() else {
+        return Err("build_rows".into());
+    };
     let flags: Vec<bool> = serde_json::from_value(cache.clone())?;
     check(matches!(flags.len(), 3 | 4), "build_count")?;
-    let rows: [[Value; 5]; 3] = serde_json::from_value(costs)?;
+    let rows: Vec<[Value; 5]> = serde_json::from_value(costs.clone())?;
+    check(
+        matches!((extra.len(), rows.len()), (0, 3) | (1, 5) | (2, 6)),
+        "build_scope",
+    )?;
     let mut out = vec![json!([
         "scale",
         "fresh",
@@ -91,6 +121,22 @@ pub(in super::super) fn verify(data: &Value, run: u64) -> Result<Vec<Value>> {
             "build_observation",
         )?;
         out.push(json!(["scale", "build", label, "ms", ms, "peak_B", rss]));
+    }
+    if let [entry, more @ ..] = extra {
+        let mut row = lookup::cache::verify(entry)?;
+        let cold = row[2]["reused"] == false;
+        check(cold != more.is_empty(), "index_required")?;
+        if let [second] = more {
+            check(
+                lookup::cache::verify(second)?[2]["reused"] == true
+                    && second[0] == entry[0]
+                    && second[4] == entry[4]
+                    && second[3]["bytes"] == entry[3]["bytes"],
+                "index_reuse",
+            )?;
+            row[2]["repeat"] = json!({"source":"/ledger/raw/scale/0/3","queries":second[3]["answers"],"index_us":second[3]["index"],"reused":true});
+        }
+        out.push(row);
     }
     Ok(out)
 }

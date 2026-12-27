@@ -1,5 +1,6 @@
 use super::restart::{digest, push, reject};
 use super::{Result, Value, check, hash, json};
+pub(in crate::native::duel) mod cache;
 mod delta;
 pub(in crate::native) mod host;
 mod index;
@@ -114,6 +115,11 @@ fn checked_source(raw: &[u8]) -> Result<Value> {
 fn source() -> Result<Value> {
     if let Some(path) = std::env::var_os("ZYME_LOOKUP") {
         let raw = crate::gate::read(path.to_str().ok_or("lookup_path")?, 8192)?;
+        let value = crate::record::record(&raw)?;
+        if let Some([reference, receipt]) = value.as_array().map(Vec::as_slice) {
+            cache::verify(receipt)?;
+            return checked_source(&serde_json::to_vec(reference)?);
+        }
         return checked_source(&raw);
     }
     crate::record::record(ORIGINAL)

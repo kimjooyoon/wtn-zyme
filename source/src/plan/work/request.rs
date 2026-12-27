@@ -36,6 +36,16 @@ fn columns(g: &Graph, op: &str, id: Option<&str>) -> Option<Vec<Value>> {
             }
         }
     }
+    if op == "lookup"
+        && id.is_none()
+        && !out.is_empty()
+        && g.ledger
+            .as_ref()
+            .and_then(Value::as_array)
+            .is_some_and(|rows| rows.iter().any(|r| r[0] == "scale" && r[1] == "index"))
+    {
+        out[0][2]["index"] = json!(["work", ["lookup", "index"]]);
+    }
     if out.is_empty() {
         if let Some(id) = id
             && !super::catalog().items.contains_key(id)
@@ -76,7 +86,9 @@ pub(super) fn costs(g: &Graph) -> Option<Vec<Value>> {
 
 pub(super) fn query(g: &Graph, op: &str, args: &[Value]) -> Option<Vec<Value>> {
     match op {
-        "lookup" if args.len() == 2 => crate::native::duel::columns::lookup::view::query(g, args),
+        "lookup" if args.len() == 2 || args == [json!("index")] => {
+            crate::native::duel::columns::lookup::view::query(g, args)
+        }
         "columns" | "resident" | "heap" | "restart" | "lookup" => {
             let [id] = args else { return None };
             let id = id.as_str()?;

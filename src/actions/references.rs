@@ -4,7 +4,7 @@ use super::{
 };
 use std::{collections::BTreeSet, sync::OnceLock};
 
-const LIFE: u64 = 3600;
+pub(super) const LIFE: u64 = 3600;
 
 fn last_use(key: &Value, raw: &Value, receipt: &Value) -> Option<Value> {
     let [created, now, files] = raw.as_array()?.as_slice() else {

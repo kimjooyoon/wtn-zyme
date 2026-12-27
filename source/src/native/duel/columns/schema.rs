@@ -31,6 +31,19 @@ pub(in crate::native::duel) fn version(g: &Value, v: &Value) -> Result<()> {
             "lookup_revision",
         )?;
     }
+    let record = raw["scale"][0].get(2);
+    check(
+        g["files"].get(lookup::cache::FILE).is_some() == record.is_some(),
+        "index_version",
+    )?;
+    if let Some(entry) = record {
+        check(
+            entry[0][0] == g["repo"]["formal"][0]
+                && entry[0][1] == g["repo"]["wtn"][0]
+                && entry[0][4] == v["platform"],
+            "index_binding",
+        )?;
+    }
     if !raw["scale"][0].is_null() {
         check(
             raw["scale"][0][1].get(3).is_some() == raw["columns"].get(5).is_some(),

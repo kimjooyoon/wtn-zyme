@@ -91,6 +91,22 @@
           "run":"cargo clippy --all-targets --locked -- -D warnings"
         },
         {
+          "id":"index_slot",
+          "if":"github.event_name == 'push' && github.repository == 'kimjooyoon/wtn-zyme' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/native/check')",
+          "name":"index.slot",
+          "run":"echo slot=$(( $(date +%s) / 1800 )) >> \"$GITHUB_OUTPUT\""
+        },
+        {
+          "if":"steps.index_slot.outputs.slot != ''",
+          "name":"index.restore",
+          "uses":"actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+          "with":{
+            "key":"zyme-scip-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('ci/source.json','ci/lookup.json','ci/lookup.sh','source/src/native/duel/columns/lookup/*.rs','src/actions/index.rs') }}-${{ steps.index_slot.outputs.slot }}",
+            "path":"target/zyme-scip",
+            "restore-keys":"zyme-scip-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('ci/source.json','ci/lookup.json','ci/lookup.sh','source/src/native/duel/columns/lookup/*.rs','src/actions/index.rs') }}-"
+          }
+        },
+        {
           "name":"test",
           "run":"sh ci/queue.sh"
         },
@@ -161,6 +177,22 @@
         {
           "name":"clippy",
           "run":"cargo clippy --all-targets --locked -- -D warnings"
+        },
+        {
+          "id":"index_slot",
+          "if":"github.event_name == 'push' && github.repository == 'kimjooyoon/wtn-zyme' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/native/check')",
+          "name":"index.slot",
+          "run":"echo slot=$(( $(date +%s) / 1800 )) >> \"$GITHUB_OUTPUT\""
+        },
+        {
+          "if":"steps.index_slot.outputs.slot != ''",
+          "name":"index.restore",
+          "uses":"actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+          "with":{
+            "key":"zyme-scip-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('ci/source.json','ci/lookup.json','ci/lookup.sh','source/src/native/duel/columns/lookup/*.rs','src/actions/index.rs') }}-${{ steps.index_slot.outputs.slot }}",
+            "path":"target/zyme-scip",
+            "restore-keys":"zyme-scip-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('ci/source.json','ci/lookup.json','ci/lookup.sh','source/src/native/duel/columns/lookup/*.rs','src/actions/index.rs') }}-"
+          }
         },
         {
           "name":"test",

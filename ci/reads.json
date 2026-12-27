@@ -39,6 +39,7 @@
   "protocol.json",
   "src/actions.rs",
   "src/actions/cost.rs",
+  "src/actions/index.rs",
   "src/actions/phases.rs",
   "src/actions/place.rs",
   "src/actions/references.rs",

@@ -181,7 +181,11 @@ fn impact(
     Ok(masks)
 }
 
-fn run(root: &Path, pins: &Value, ask: &mut impl FnMut(&str) -> Result<Value>) -> Result<Value> {
+fn run(
+    root: &Path,
+    pins: &Value,
+    ask: &mut impl FnMut(&str) -> Result<Value>,
+) -> Result<(Value, Value)> {
     let source = fs::read(root.join("spec/graph.json"))?;
     let rows = anchors(&serde_json::from_slice(&source)?)?;
     let names = symbols(root, ask)?;
@@ -191,13 +195,14 @@ fn run(root: &Path, pins: &Value, ask: &mut impl FnMut(&str) -> Result<Value>) -
         phases["answer"]["answers"] == SYMBOLS.len() + sets.len() + 2,
         "lookup_count",
     )?;
-    Ok(
+    Ok((
         json!({"pins":pins,"paths":PATHS,"nodes":rows,"symbols":names,"graph":hash(&source),"affected":sets,
         "miss":"zymegaxqjv","scope":"find_exact_and_checks_staged_path_candidates","queries":phases["answer"]["answers"]}),
-    )
+        phases["answer"].clone(),
+    ))
 }
 
-pub(in crate::native) fn collect() -> Result<Value> {
+pub(in crate::native) fn collect(cached: bool) -> Result<Value> {
     let pins = crate::record::record(include_bytes!("../../../../../../ci/source.json"))?;
     let pin = |name: &str| {
         pins.as_array()
@@ -232,6 +237,10 @@ pub(in crate::native) fn collect() -> Result<Value> {
         git(&root, &["rev-parse", "HEAD"], b"")? == wt,
         "lookup_revision",
     )?;
+    let pins = json!([pin("formal")?, wt]);
+    let store = cached
+        .then(|| super::cache::Cache::start(&root, &pins))
+        .transpose()?;
     let bin = super::super::super::path("ZYME_FORMAL")?;
     let mut cmd = Command::new(bin);
     cmd.current_dir(&root).env_clear();
@@ -262,7 +271,7 @@ pub(in crate::native) fn collect() -> Result<Value> {
         .spawn()?;
     let mut input = child.stdin.take().ok_or("lookup_input")?;
     let mut reply = BufReader::new(child.stdout.take().ok_or("lookup_output")?);
-    let result = run(&root, &json!([pin("formal")?, wt]), &mut |request| {
+    let result = run(&root, &pins, &mut |request| {
         writeln!(&mut input, "{request}")?;
         let mut line = vec![];
         (&mut reply).take(256 << 10).read_until(b'\n', &mut line)?;
@@ -280,12 +289,25 @@ pub(in crate::native) fn collect() -> Result<Value> {
         let _ = child.kill();
     }
     let status = child.wait()?;
-    let answer = result?;
+    let (answer, phases) = result?;
     check(
         status.success() && reply.fill_buf()?.is_empty(),
         "lookup_exit",
     )?;
-    Ok(answer)
+    match store {
+        Some(c) => c.finish(&root, &answer, &phases),
+        None => Ok(answer),
+    }
+}
+
+pub(in crate::native) fn probe(path: &str) -> Result<Value> {
+    let data = crate::record::record(&crate::gate::read(path, 8192)?)?;
+    let [reply, record] = data.as_array().ok_or("index_probe")?.as_slice() else {
+        return Err("index_probe".into());
+    };
+    super::checked_source(&serde_json::to_vec(reply)?)?;
+    let result = super::cache::verify(record)?;
+    Ok(json!(result[2]["reused"] == false))
 }
 
 #[test]

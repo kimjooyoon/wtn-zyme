@@ -57,7 +57,7 @@ impl Graph {
             Wire(55) if n.key=="ci_reference"=>json!({
                 "task":"ci_reference","wire":[55,4],"in":[["cpu7",691],"[issued_s,now_s,sha256x4]|null"],
                 "out":[55,4,"key","0=reuse|1=scope|2=probe|3=clock|4=ttl|5=hash","mask","runs",false],
-                "ttl_s":3600,"retest":true,"dispatch":false}),
+                "index":[55,6],"ttl_s":3600,"retest":true,"dispatch":false}),
             Wire(55) if n.key=="ci_delta"=>json!({
                 "wire":[55,3],"task":"ci_delta","in":["windows","policy|null"],
                 "capture":["sh","ci/phase.sh","request","base_id","next_id"],

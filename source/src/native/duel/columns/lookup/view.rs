@@ -150,6 +150,45 @@ fn affected(data: &Data, changes: &[Value]) -> Option<Vec<Value>> {
 }
 
 pub(crate) fn query(g: &Graph, args: &[Value]) -> Option<Vec<Value>> {
+    if args == [json!("index")] {
+        let select = |r: &&Value| {
+            r[0] == "scale"
+                && (r[1] == "index"
+                    || (r[1] == "build"
+                        && (r[2] == "formal.index"
+                            || r[2] == "formal.build"
+                            || r[2] == "formal.reuse")))
+        };
+        let rows: Vec<_> = g
+            .ledger
+            .as_ref()
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter(select)
+            .cloned()
+            .collect();
+        return Some(if matches!(rows.len(), 3 | 4) {
+            let mut info = vec![json!([
+                "wire",
+                55,
+                6,
+                [
+                    "formal_sha",
+                    "wtn_sha",
+                    "lookup_digest",
+                    "tool_digest",
+                    "platform"
+                ],
+                ["key", "used_s", "now_s", "expected", "actual"],
+                ["accept", "scope", "absent", "clock", "expired", "digest"]
+            ])];
+            info.extend(rows);
+            info
+        } else {
+            vec![json!(["hold", "unmeasured", "formal.index"])]
+        });
+    }
     let [op, arg] = args else { return None };
     let op = op.as_str()?;
     if !matches!(op, "find" | "affected") {
