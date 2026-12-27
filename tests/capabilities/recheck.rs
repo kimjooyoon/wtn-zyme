@@ -235,37 +235,34 @@ mod recheck {
         assert_eq!(prefix[2], 2);
         assert_eq!(prefix[3], 4);
         a[6][1] = prefix[3].clone();
-        assert_eq!(
-            invoke(825, &a),
-            json!([[[11, [0, 2]], [12, [1]]], [], 4, null])
-        );
+        let full = json!([[[11, [0, 2]], [12, [1]]], [], 4, null]);
+        assert_eq!(invoke(825, &a), full);
+        a[9] = prefix[1].clone();
+        a[8] = json!([0, 2]);
+        let sparse = invoke(829, &a);
+        assert_eq!(sparse[0][0][2], "pending");
+        assert_eq!(sparse[0][1], json!([12, 2, "matched", 2]));
+        assert_eq!(sparse[0][2][2], "pending");
+        assert_eq!(sparse[3], json!([]));
+        a[9][0][0] = json!(11);
+        assert_eq!(invoke(829, &a)[1], 0);
+        a[9] = json!([]);
+        assert_eq!(invoke(829, &a)["fault"], "shape");
         a[8] = json!([2, 3]);
         let stopped = invoke(828, &a);
         assert_eq!(stopped[1], 2);
         assert_eq!(stopped[2], 3);
-        assert!(
-            stopped[0]
-                .as_array()
-                .unwrap()
-                .iter()
-                .all(|r| r[2] == "pending")
-        );
+        let rows = stopped[0].as_array().unwrap();
+        assert!(rows.iter().all(|r| r[2] == "pending"));
         a[9] = stopped[3].clone();
         a[8] = json!([2, 6]);
         let ok = invoke(829, &a);
-        assert_eq!(
-            ok,
-            json!([
-                [
-                    [11, 2, "matched", 2],
-                    [12, 2, "matched", 2],
-                    [13, 2, "matched", 0]
-                ],
-                6,
-                0,
-                []
-            ])
-        );
+        let matched = json!([
+            [11, 2, "matched", 2],
+            [12, 2, "matched", 2],
+            [13, 2, "matched", 0]
+        ]);
+        assert_eq!(ok, json!([matched, 6, 0, []]));
         a[4][3][1][2] = json!(0);
         a[3][2][4] = json!([1, 2]);
         assert_eq!(
