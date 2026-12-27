@@ -190,6 +190,11 @@ pub(super) fn run(frame: &[&Value]) -> R<Value> {
         }
         [bound, saved, observed] if op == "transfer" => recover_reward(bound, saved, observed),
         [bound, files, reply] if op == "custody" => recover_intake(bound, files, reply),
+        rest if let Some(name) = op.as_str()
+            && crate::recovery::STEPS.iter().any(|s| s.name == name) =>
+        {
+            crate::recovery::run(name, rest)
+        }
         rest if op == "checkpoint" => recovery(None, &owned(rest)),
         [ticket, approval, opening] if op == "resume" && ticket[0] == "read" && ticket[1] == 1 => {
             recovery(

@@ -116,6 +116,13 @@ for mutate in '.rows[0].holdout.input=.rows[0].input' '.rows[1].run.checked=1' '
     if ZYME="$z" sh ci/delivery.sh "$d" >"$d/reject"; then exit 1; fi
 done
 ZYME="$z" sh ci/selected.sh run "$d" >"$d/selected"
+WTN_NEW="$d/wtn-3" ZYME="$z" "${ZYME_EVIDENCE:-target/release/examples/evidence}" 750 >"$out/reconnect.json"
+binary=$(jq -er '.binary[1]' "$d/selected")
+sh ci/reconnect.sh "$out/reconnect.json" "$binary" >"$d/decision"
+for mutate in '.decisions.trace="2"+.decisions.trace[1:]' '.retry=true' '.cases[0][3][1][0]="paid"'; do
+    jq -ce "$mutate" "$out/reconnect.json" >"$d/invalid"
+    if sh ci/reconnect.sh "$d/invalid" "$binary" >"$d/reject"; then exit 1; fi
+done
 ZYME="$z" sh ci/selected.sh replay "$d" >"$d/projection"
 sh ci/inputs.sh "$d" "$z" >"$d/checked-inputs"
 sh ci/quotes.sh "$d" "$z" >"$d/checked-quotes"

@@ -11,7 +11,14 @@ pub(super) use ops::reuse::{Probe, Snapshot};
 
 fn catalog() -> &'static Value {
     static TABLE: OnceLock<Value> = OnceLock::new();
-    TABLE.get_or_init(|| serde_json::from_str(include_str!("tasks/catalog.json")).unwrap())
+    TABLE.get_or_init(|| {
+        let mut value: Value = serde_json::from_str(include_str!("tasks/catalog.json")).unwrap();
+        value["catalog"]
+            .as_array_mut()
+            .unwrap()
+            .extend(crate::recovery::templates());
+        value
+    })
 }
 
 fn checked_install(entry: &Value, proof: &Value) -> R<()> {

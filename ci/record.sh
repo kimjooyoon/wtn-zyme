@@ -2,7 +2,7 @@ set -eu
 umask 077
 case "$1" in ''|*[!0-9]*) exit 2 ;; esac
 mode=${2-}
-if [ "$mode" = claim-profile ]; then test "$#" = 2; set -- "$1" supply; fi
+if [ "$mode" = claim-profile ] || [ "$mode" = reconnect ]; then test "$#" = 2; set -- "$1" supply; fi
 if [ "$mode" = plan ]; then test "$#" = 2; set -- "$1" sources; fi
 case "${2-}" in ''|author|approved|builds|view|reuse|supply|delivery|trial|sources|references) ;; *) exit 2 ;; esac
 test "$#" -le 2
@@ -66,6 +66,7 @@ id=$(jq -er '.[0]|numbers' "$d/art")
     fi
     if [ "${2-}" = supply ]; then
         for name in 55.json 21.json 22.jsonl; do unzip -p "$d/a.zip" "$name" >"$d/$name"; done
+        if [ "$mode" = reconnect ]; then unzip -p "$d/a.zip" reconnect.json >"$d/reconnect.json"; fi
         if jq -e 'has("references")' "$d/55.json" >/dev/null; then unzip -p "$d/a.zip" 56.json >"$d/56.json"; fi
         exit 0
     fi
@@ -243,7 +244,14 @@ if [ "${2-}" = supply ]; then
     rev=$(jq -er '.[0]' "$d/run")
     git --no-replace-objects show "$rev:ci/supply.json" >"$d/binding"
     jq -se 'map(select(.[:3]==[1095,"recovery.pair",0]))|length==1' "$d/22.jsonl" >/dev/null
-    if [ "$mode" = claim-profile ]; then
+    if [ "$mode" = reconnect ]; then
+        git --no-replace-objects show "$rev:proof/ledger/Recovery.smt2" >"$d/model"
+        cmp "$d/model" proof/ledger/Recovery.smt2
+        binary=$(jq -er --slurpfile b "$d/binding" 'select(.peer==$b[0] and .selected.binary[1]==.inputs.binary)|.selected.binary[1]' "$d/55.json")
+        sh ci/reconnect.sh "$d/reconnect.json" "$binary" >"$d/checked"
+        jq -ce --slurpfile r "$d/run" --slurpfile a "$d/art" --slurpfile b "$d/binding" --slurpfile cpu "$d/21.json" '
+            .+{source:$r[0][:3],artifact:$a[0],reference:$b[0].selected.source[1],host:$cpu[0]}' "$d/checked"
+    elif [ "$mode" = claim-profile ]; then
         sh ci/supply.sh replay "$d" >"$d/receipt"
         sh ci/claim-profile.sh emit "$d"
     else

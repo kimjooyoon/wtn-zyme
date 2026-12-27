@@ -3,6 +3,7 @@ use crate::R;
 
 mod claims;
 mod quotes;
+mod recovery;
 mod relations;
 
 #[rustfmt::skip]
@@ -392,5 +393,6 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         ("offer","contract"),
         ("cancel","revoke"),
     ] { g.tags(key,tags)?; }
+    recovery::attach(g)?;
     relations::attach(g)
 }

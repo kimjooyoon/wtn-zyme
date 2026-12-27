@@ -321,6 +321,7 @@ mod actions;
 pub mod author;
 pub mod checks;
 mod equivalence;
+pub mod recovery;
 
 pub mod book;
 mod extension;
