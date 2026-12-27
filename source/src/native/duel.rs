@@ -35,6 +35,7 @@ pub(crate) use review::close::{FILE as CLOSE_FILE, IDS as CLOSE_IDS, PROOF as CL
 pub(crate) use review::flights::{FILE as FLIGHT_FILE, IDS as FLIGHT_IDS, PROOF as FLIGHT_PROOF};
 pub(crate) use scale::FILE as SCALE_FILE;
 pub(crate) use scatter::FILE as SCATTER_FILE;
+pub(crate) use scatter::short::FILE as SHORT_FILE;
 pub(crate) const OPTIONAL_PROOFS: [(&str, (&str, &[u8])); 6] = [
     (REVIEW_FILE, REVIEW_PROOF),
     (GATHER_FILE, GATHER_PROOF),
@@ -197,15 +198,9 @@ fn tools(binding: &Value, platform: &str, base: Option<&str>) -> Result<Value> {
     let rejected = refusals(&wt, &zy)?;
     let winners = [race::race(&zy, 70)?, race::race(&zy, 72)?];
     let control_ns = elapsed();
-    let mut rows = Vec::new();
-    for subject in SUBJECTS {
-        let task = Task::new(subject)?;
-        for mode in VARIANTS {
-            rows.push(task.pair(&wt, &zy, mode)?);
-        }
-    }
+    let (rows, short) = scatter::short::collect(&wt, &zy)?;
     let small_ns = elapsed();
-    let (scaled, scatter) = scale::collect(&wt, &zy, &rows)?;
+    let (scaled, scatter) = scale::collect(&wt, &zy, &rows, short)?;
     let scale_ns = elapsed();
     let recovery = review::collect(Some(&wt))?;
     let paired = review::paired::collect(&meter, &wt)?;
@@ -321,6 +316,10 @@ pub(crate) fn replay(
     check(
         g["files"].get(SCATTER_FILE).is_some() == v["raw"].get("scatter").is_some(),
         "scatter_version",
+    )?;
+    check(
+        g["files"].get(SHORT_FILE).is_some() == v["raw"]["scatter"].get(2).is_some(),
+        "scatter_short_version",
     )?;
     receipt::verify(&b, v)?;
     for row in receipt::samples(&b)[1].as_array().ok_or("pair_rows")? {

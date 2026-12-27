@@ -1,4 +1,4 @@
-use crate::{Result, hash};
+use crate::{Result, hash, native::duel};
 use serde_json::{Value as V, json};
 use std::{collections::BTreeSet, fs, io::Read};
 
@@ -315,12 +315,12 @@ pub(crate) fn bind_review(g: &mut crate::Graph, gate: &V, digest: &str) -> Resul
         crate::plan::bind_trials(g, gate, &node)?;
         g.ledger = Some(series.clone());
         g.data.link("plan/50", "observed_on", &node);
-        use crate::native::duel;
         for (id, file) in [
             (duel::REVIEW_ID, duel::REVIEW_FILE),
             (duel::GATHER_ID, duel::GATHER_FILE),
             ("wtn-zyme#scatter_reads", duel::SCATTER_FILE),
             ("wtn-zyme#wtn_snapshot_scatter", duel::SCATTER_FILE),
+            ("wtn-zyme#scatter_costs", duel::SHORT_FILE),
         ] {
             if g.data.files.contains(file) {
                 g.data.link(id, "observed_on", &node);

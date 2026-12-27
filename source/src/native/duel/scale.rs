@@ -55,7 +55,12 @@ fn screen(measures: &[Value], kind: usize) -> Result<Screen> {
     Ok(Screen { candidate, spend })
 }
 
-pub(super) fn collect(wt: &Path, zy: &Path, input: &[Vec<Row>]) -> Result<(Value, Value)> {
+pub(super) fn collect(
+    wt: &Path,
+    zy: &Path,
+    input: &[Vec<Row>],
+    short: Value,
+) -> Result<(Value, Value)> {
     let measures = input
         .iter()
         .map(|v| choice::assess(v).ok_or("scale_pairs"))
@@ -82,7 +87,7 @@ pub(super) fn collect(wt: &Path, zy: &Path, input: &[Vec<Row>]) -> Result<(Value
             *slot = json!(series);
         }
     }
-    Ok((json!(output), json!([controls, extras])))
+    Ok((json!(output), json!([controls, extras, short])))
 }
 
 fn list(v: &Value, n: usize) -> Result<&[Value]> {

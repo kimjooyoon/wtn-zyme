@@ -5,6 +5,8 @@ use super::{
 use std::{fmt::Write, process::Command, time::Instant};
 use wtn_zyme::book::scatter::{Map, seal};
 
+pub(crate) mod short;
+
 #[cfg(test)]
 mod tests;
 
@@ -153,7 +155,7 @@ pub(super) fn triad(t: &Task, wt: &Path, zy: &Path, mode: u8) -> Result<(Vec<Row
 }
 
 fn measure(shared: &Value, aux: &Value) -> Result<(Value, Value)> {
-    let base: Vec<Row> = serde_json::from_value(shared[1].clone())?;
+    let base: Vec<Row> = serde_json::from_value(shared.clone())?;
     let extra: Vec<[u64; 4]> = serde_json::from_value(aux[2].clone())?;
     check(base.len() == PAIRS && extra.len() == PAIRS, "scatter_count")?;
     let mut rows = Vec::new();
@@ -187,7 +189,7 @@ fn beats(prior: &Value, current: &Value) -> Result<bool> {
 pub(super) fn replay(raw: &Value, parent: &Value) -> Result<Vec<Value>> {
     let data = &raw["scatter"];
     check(
-        data.as_array().is_some_and(|v| v.len() == 2) && data[0] == controls(None)?,
+        data.as_array().is_some_and(|v| matches!(v.len(), 2 | 3)) && data[0] == controls(None)?,
         "scatter_control",
     )?;
     let shared = &raw["scale"][2][1];
@@ -249,8 +251,30 @@ pub(super) fn replay(raw: &Value, parent: &Value) -> Result<Vec<Value>> {
     ];
     let mut stable = count == 2;
     let mut ahead = count == 2;
-    for (j, v) in series.iter().enumerate() {
-        let task = Task::new(scale::SUBJECTS[j])?;
+    let probes = short::probes(raw)?;
+    let large = series.iter().enumerate().map(|(j, extra)| short::Probe {
+        subject: scale::SUBJECTS[j],
+        mode: shared[j][0][0].clone(),
+        sample: &shared[j][1],
+        extra,
+        base_path: format!("/ledger/raw/scale/2/1/{j}/1"),
+        path: format!("/ledger/raw/scatter/1/{j}/2"),
+    });
+    if !probes.is_empty() {
+        pages.push(json!([
+            "scatter",
+            "bounds",
+            "rows",
+            "eligible_wtn",
+            "eligible_text",
+            "beats_text",
+            "text_min_ns_B",
+            "prepared_max_ns_B"
+        ]));
+    }
+    for probe in probes.into_iter().chain(large) {
+        let v = probe.extra;
+        let task = Task::new(probe.subject)?;
         let prepared = Prepared::new(&task)?;
         check(
             v.as_array().is_some_and(|v| v.len() == 3)
@@ -258,13 +282,14 @@ pub(super) fn replay(raw: &Value, parent: &Value) -> Result<Vec<Value>> {
                 && v[1].as_u64().is_some_and(|ns| ns > 0),
             "scatter_identity",
         )?;
-        let (prior, m) = measure(&shared[j], v)?;
+        let (prior, m) = measure(probe.sample, v)?;
         let profile = |summary: &Value, arm: &str| {
             json!([summary[arm][0][1], summary[arm][0][2], summary[arm][1][4]])
         };
         let bp = ["baseline", "candidate"].map(|a| [&m[a][0][5], &m[a][1][5]]);
         stable &= m["eligible"] == true;
-        ahead &= prior["eligible"] == true && beats(&prior, &m)?;
+        let wins = beats(&prior, &m)?;
+        ahead &= prior["eligible"] == true && wins;
         pages.push(json!([
             "scatter",
             "pair",
@@ -274,7 +299,7 @@ pub(super) fn replay(raw: &Value, parent: &Value) -> Result<Vec<Value>> {
             v[0][2],
             task.answers.len(),
             v[1],
-            shared[j][0][0],
+            probe.mode,
             [
                 profile(&m, "baseline"),
                 profile(&prior, "candidate"),
@@ -288,11 +313,23 @@ pub(super) fn replay(raw: &Value, parent: &Value) -> Result<Vec<Value>> {
         pages.push(json!([
             "scatter",
             "raw",
-            format!("/ledger/raw/scale/2/1/{j}/1"),
-            format!("/ledger/raw/scatter/1/{j}/2"),
+            probe.base_path,
+            probe.path,
             v[0][3],
             v[0][4]
         ]));
+        if data.get(2).is_some() {
+            pages.push(json!([
+                "scatter",
+                "bounds",
+                v[0][0],
+                m["eligible"],
+                prior["eligible"],
+                wins,
+                [prior["candidate"][0][0], prior["candidate"][1][0]],
+                [m["candidate"][0][4], m["candidate"][1][4]]
+            ]));
+        }
     }
     let hold = if count == 0 {
         "screen"
