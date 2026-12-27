@@ -1,0 +1,73 @@
+use crate::{R, Value, json};
+
+pub(crate) struct Step {
+    pub id: u16,
+    pub key: &'static str,
+    pub name: &'static str,
+    pub fields: &'static [&'static str],
+    pub tags: &'static str,
+    pub out: &'static str,
+    pub after: Option<u16>,
+}
+
+pub(crate) struct Family {
+    pub base: u16,
+    pub steps: &'static [Step],
+    pub src: &'static str,
+    pub test: &'static str,
+    pub model: Option<&'static str>,
+    run: fn(&str, &[&Value]) -> R<Value>,
+}
+
+macro_rules! family {
+    ($base:literal,$name:ident,$proof:expr) => {
+        Family {
+            base: $base,
+            steps: crate::$name::STEPS,
+            src: concat!("src/", stringify!($name), ".rs"),
+            test: concat!("tests/capabilities/", stringify!($name), ".rs"),
+            model: $proof,
+            run: crate::$name::run,
+        }
+    };
+}
+
+pub(crate) const FAMILIES: &[Family] = &[family!(860, resume, Some("proof/ledger/resume.smt2"))];
+
+fn steps() -> impl Iterator<Item = &'static Step> {
+    FAMILIES.iter().flat_map(|f| f.steps)
+}
+
+pub(crate) fn templates() -> impl Iterator<Item = Value> {
+    steps().map(|s| {
+        let n = s.fields.len();
+        let mut expr = vec![json!(s.name)];
+        expr.extend((0..n).map(|k| json!({"1":[k]})));
+        json!([s.name,s.fields,[1,n,[expr],[{"0":[0]}]]])
+    })
+}
+
+pub(crate) fn describe(key: &str) -> Option<[Value; 2]> {
+    let s = steps().find(|s| s.key == key)?;
+    Some([
+        json!({"call":"task","args":["run",s.name,s.fields],"out":s.out,"authority":"none","dispatch":false,"retry":false}),
+        json!({"scope":"preview","issuer":"host","effects":[]}),
+    ])
+}
+
+pub(crate) fn envelope(preview: &Value) -> Value {
+    json!({"preview":preview,"authority":"none","dispatch":false})
+}
+
+pub(crate) fn execute(op: &Value, params: &[&Value]) -> Option<R<Value>> {
+    let name = op.as_str()?;
+    for f in FAMILIES {
+        if let Some(step) = f.steps.iter().find(|s| s.name == name) {
+            if params.len() != step.fields.len() {
+                return Some(Err((27, 0)));
+            }
+            return Some((f.run)(name, params).map(|data| envelope(&data)));
+        }
+    }
+    None
+}

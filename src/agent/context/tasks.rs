@@ -13,10 +13,11 @@ fn catalog() -> &'static Value {
     static TABLE: OnceLock<Value> = OnceLock::new();
     TABLE.get_or_init(|| {
         let mut value: Value = serde_json::from_str(include_str!("tasks/catalog.json")).unwrap();
-        value["catalog"]
-            .as_array_mut()
-            .unwrap()
-            .extend(crate::recovery::templates().chain(crate::grants::templates()));
+        value["catalog"].as_array_mut().unwrap().extend(
+            crate::recovery::templates()
+                .chain(crate::grants::templates())
+                .chain(crate::tranche::templates()),
+        );
         value
     })
 }

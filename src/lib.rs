@@ -323,6 +323,8 @@ pub mod checks;
 mod equivalence;
 pub mod grants;
 pub mod recovery;
+mod resume;
+mod tranche;
 
 pub mod book;
 mod extension;

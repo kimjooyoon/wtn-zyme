@@ -1,0 +1,30 @@
+(set-logic QF_LIA)
+(define-fun action ((effect Bool) (s Int) (parents Bool)) Int
+ (ite (= s 3) 3
+   (ite (= s 2) 2 (ite (or (= s 1) effect (not parents)) 1 0))))
+(define-fun restore ((matched Bool) (prior Bool) (live Bool) (read Bool) (until Int) (now Int)) Bool
+ (and matched (< now until) prior live read))
+(define-fun progress ((effect Bool) (a Int) (b Int)) Bool
+ (ite effect (and (>= a 0) (<= a 2) (= b (+ a 1))) (and (= a 0) (= b 3))))
+(declare-const effect Bool)
+(declare-const s Int)
+(declare-const next Int)
+(declare-const ok Bool)
+(declare-const same Bool)
+(declare-const past Bool)
+(declare-const present Bool)
+(declare-const read Bool)
+(declare-const expiry Int)
+(declare-const time Int)
+(define-fun state () Int (action effect s ok))
+(define-fun kept () Bool (restore same past present read expiry time))
+(assert (and (>= s 0) (<= s 3)))
+(push)
+(assert (or
+ (and (= state 0) (or (not ok) (distinct s 0) effect))
+ (and (progress effect s next) (or (<= next s) (= 0 (action effect next ok))))
+ (and effect (= s 1) (distinct state 1))
+ (and (= state 3) (not (= s 3)))
+ (and kept (or (not same) (not present) (not past) (not read) (>= time expiry)))))
+(check-sat)
+(pop)

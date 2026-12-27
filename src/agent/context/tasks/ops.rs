@@ -198,6 +198,7 @@ pub(super) fn run(frame: &[&Value]) -> R<Value> {
         rest if let Some(step) = crate::grants::STEPS.iter().find(|s| op == s.name) => {
             crate::grants::run(step, rest)
         }
+        rest if let Some(answer) = crate::tranche::execute(op, rest) => answer,
         rest if op == "checkpoint" => recovery(None, &owned(rest)),
         [ticket, approval, opening] if op == "resume" && ticket[0] == "read" && ticket[1] == 1 => {
             recovery(

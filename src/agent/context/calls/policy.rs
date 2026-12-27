@@ -1,12 +1,11 @@
 use super::capabilities::{Graph, Kind::*, Relation, Relation::*};
 use crate::R;
-
 mod claims;
 mod grants;
 mod quotes;
 mod recovery;
 mod relations;
-
+mod tranche;
 #[rustfmt::skip]
 pub(super) fn attach(g: &mut Graph) -> R<()> {
     for (id,key,kind,tags) in [
@@ -396,5 +395,6 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
     ] { g.tags(key,tags)?; }
     recovery::attach(g)?;
     grants::attach(g)?;
+    tranche::attach(g)?;
     relations::attach(g)
 }
