@@ -4,6 +4,7 @@ pub mod held;
 mod index;
 pub mod post;
 pub mod program;
+pub mod selection;
 pub(crate) mod series;
 pub mod tape;
 use crate::R;

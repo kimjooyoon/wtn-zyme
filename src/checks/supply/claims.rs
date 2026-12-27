@@ -1,22 +1,30 @@
 use super::{
-    R, Value, list,
+    R, Value, hash, json, list, n,
     quotes::{artifact, paired},
 };
 use crate::book::post;
 
 pub(crate) fn route(scope: &Value, rows: &Value) -> R<Value> {
-    let [request, grant, tag, exe, initial, results] = list(scope)? else {
+    let [request, grant, tag, exe, initial, results, extra @ ..] = list(scope)? else {
         return Err((27, 0));
     };
-    let [op, mode, rev, writes, reads] = list(request)? else {
-        return Err((27, 1));
-    };
-    if *op != 64 || *mode != 80 || &initial[1] != rev {
-        return Err((31, 1));
-    }
     let size = artifact(initial)?;
-    let compiled = post::preview(&Value::from(81), rev, writes, reads, grant)?;
-    if compiled[4] != 0 || &compiled[1][3] != tag {
+    let compiled = match list(request)? {
+        [op, mode, rev, writes, reads] if *op == 64 && *mode == 80 => {
+            let review = post::preview(&Value::from(81), rev, writes, reads, grant)?;
+            if review[4] != 0 {
+                return Err((31, 2));
+            }
+            review
+        }
+        [op, mode, draft, approved, auth]
+            if *op == 64 && *mode == 85 && approved == tag && auth == grant =>
+        {
+            crate::book::selection::prepare(draft, approved, auth)?
+        }
+        _ => return Err((31, 1)),
+    };
+    if compiled[1][2] != initial[1] || &compiled[1][3] != tag {
         return Err((31, 2));
     }
     let [left, right] = list(results)? else {
@@ -26,11 +34,62 @@ pub(crate) fn route(scope: &Value, rows: &Value) -> R<Value> {
         return Err((27, 3));
     };
     if left != right
-        || &ledger[1] == rev
+        || ledger[1] == initial[1]
         || size.checked_add(super::n(&compiled[2][3])?) != Some(artifact(ledger)?)
         || artifact(output)? <= super::n(&compiled[2][2])?
     {
         return Err((31, 3));
     }
-    paired(4, scope, rows, exe)
+    match extra {
+        [] => paired(4, scope, rows, exe),
+        [stages] if request[1] == 85 => paired(4, scope, rows, &pipeline(exe, stages, rows)?),
+        _ => Err((27, 6)),
+    }
+}
+
+fn pipeline(exe: &Value, stages: &Value, rows: &Value) -> R<Value> {
+    let [wtn, adapter] = list(exe)? else {
+        return Err((27, 3));
+    };
+    let [mode, compiler, parts] = list(stages)? else {
+        return Err((27, 6));
+    };
+    let bytes = artifact(adapter)?
+        .checked_add(artifact(compiler)?)
+        .ok_or((4, 6))?;
+    if *mode != 84
+        || wtn[1] == adapter[1]
+        || compiler[1] == adapter[1]
+        || compiler[1] == wtn[1]
+        || list(parts)?.len() != 2
+    {
+        return Err((31, 6));
+    }
+    for (i, window) in list(parts)?.iter().enumerate() {
+        if list(window)?.len() != 25 {
+            return Err((27, 6));
+        }
+        for (j, record) in list(window)?.iter().enumerate() {
+            let sample = super::numbers::<3>(record)?;
+            if sample.contains(&0) {
+                return Err((27, 6));
+            }
+            let (key, k, v) = if j < 20 {
+                (
+                    0,
+                    j,
+                    sample
+                        .into_iter()
+                        .try_fold(0u64, u64::checked_add)
+                        .ok_or((4, 6))?,
+                )
+            } else {
+                (1, j - 20, *sample.iter().max().unwrap())
+            };
+            if n(&rows[i][1][key][k])? != v {
+                return Err((31, 6));
+            }
+        }
+    }
+    Ok(json!([wtn, [bytes, hash(&json!([84, adapter, compiler]))]]))
 }

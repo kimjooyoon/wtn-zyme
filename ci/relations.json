@@ -37,5 +37,10 @@
   ["claim_probe","reads","deals#offer"],
   ["claim_probe","reads","wtn#balance"],
   ["claim_probe","reads","lines#document"],
-  ["claim_prepare","models","deals#claim"]
+  ["claim_prepare","models","deals#claim"],
+  ["claim_scan","reads","deals#offer"],
+  ["claim_scan","reads","wtn#balance"],
+  ["claim_scan","reads","lines#document"],
+  ["claim_apply","models","deals#claim"],
+  ["claim_apply","models","lines#append"]
 ]

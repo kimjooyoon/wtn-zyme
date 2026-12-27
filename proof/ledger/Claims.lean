@@ -6,6 +6,7 @@ structure Row where
   actor : Nat
   id : Nat
   bond : Nat
+  deriving DecidableEq
 
 structure State where
   available : Nat → Nat
@@ -212,5 +213,52 @@ theorem prepared (actor : Nat) (draft : planned p before.ledger actor xs)
 theorem no_grant (hx : x ∈ xs) (blocked : p.permit x = false) :
     commit p before expected next xs = (before,false) :=
   denied hx (Or.inl blocked)
+
+def expand (p : Policy) (actor : Nat) (ids : List Nat) : List Row :=
+  ids.map fun id => ⟨actor, id, 4 * p.reward id⟩
+
+def selected (p : Policy) (before : Store) (expected next actor : Nat)
+    (ids : List Nat) (approved : List Row) : Store × Bool :=
+  if expand p actor ids = approved then commit p before expected next approved else (before,false)
+
+variable {actor : Nat} {ids : List Nat}
+
+theorem expanded (draft : planned p s actor xs) :
+    expand p actor (xs.map Row.id) = xs := by
+  unfold expand
+  rw [List.map_map]
+  conv => rhs; rw [← List.map_id xs]
+  apply List.map_congr_left
+  intro x h
+  obtain ⟨eq,_,_,cost,_⟩ := draft.2.2 x h
+  simp [← eq, ← cost]
+
+theorem same_program (draft : planned p before.ledger actor xs) (order : ids = xs.map Row.id) :
+    selected p before expected next actor ids xs = commit p before expected next xs := by
+  simp [selected,order,expanded draft]
+
+theorem same_order (h : selected p before expected next actor ids xs = (after,true)) :
+    ids = xs.map Row.id ∧ commit p before expected next xs = (after,true) := by
+  unfold selected at h
+  split at h
+  · rename_i eq
+    exact ⟨by simp [← eq,expand,Function.comp_def],h⟩
+  · simp at h
+
+theorem changed {other : Policy} {id : Nat} (mem : id ∈ ids)
+    (diff : p.reward id ≠ other.reward id) :
+    selected p before expected next actor ids (expand other actor ids) = (before,false) := by
+  have h : expand p actor ids ≠ expand other actor ids := by
+    intro eq
+    have point := List.map_inj_left.mp eq id mem
+    have cost := congrArg Row.bond point
+    change 4 * p.reward id = 4 * other.reward id at cost
+    omega
+  simp [selected,h]
+
+theorem selected_balance (h : selected p before expected next actor ids xs = (after,true))
+    (read : State → Nat → Quotes.Answer) (save : Nat → Bool) :
+    observe p before expected next xs read save [actor] = some [read after.ledger actor] :=
+  ordered (same_order h).2 read save [actor]
 
 end Claims

@@ -23,17 +23,22 @@ pub(super) fn review(draft: &Value, tag: &Value, grant: &Value) -> R<Value> {
 }
 
 pub(super) fn plan(rev: &Value, actor: &Value, pairs: &Value) -> R<Value> {
-    let who = u16::deserialize(actor).map_err(|_| (27, 3))?;
+    synthesize(
+        rev,
+        u16::deserialize(actor).map_err(|_| (27, 3))?,
+        &terms(pairs)?,
+    )
+}
+
+pub(super) fn terms(pairs: &Value) -> R<Vec<(u16, u32)>> {
     let rows = pairs.as_array().ok_or((27, 4))?;
     if !(1..=MAX_EVENTS).contains(&rows.len()) {
         return Err((4, 4));
     }
-    let terms = rows
-        .iter()
+    rows.iter()
         .enumerate()
         .map(|(i, v)| <(u16, u32)>::deserialize(v).map_err(|_| (27, i)))
-        .collect::<R<Vec<_>>>()?;
-    synthesize(rev, who, &terms)
+        .collect()
 }
 
 pub fn synthesize(rev: &Value, actor: u16, terms: &[(u16, u32)]) -> R<Value> {

@@ -88,7 +88,7 @@
       ]
     },
     "claims":{
-      "actions":[676,677,678,679,693,694,695],
+      "actions":[676,677,678,679,693,694,695,704,705,706,707],
       "assumes":[
         "unsigned_existing_ledger",
         "authorized_exact_actor_and_id",
@@ -97,7 +97,9 @@
         "trusted_revision_CAS",
         "atomic_native_commit",
         "pure_retained_queries",
-        "distinct_success_revision"
+        "distinct_success_revision",
+        "approval_binds_ordered_rows",
+        "decoded_selector_order"
       ],
       "check":"proof/ledger/Check.lean",
       "excludes":[
@@ -107,7 +109,9 @@
         "proof_offer",
         "response_recovery",
         "signed_ledger",
-        "authorization_inference"
+        "authorization_inference",
+        "selector_parser_refinement",
+        "digest_collision_analysis"
       ],
       "file":"Claims.lean",
       "proofs":[
@@ -126,7 +130,12 @@
         "Claims.withheld",
         "Claims.executable",
         "Claims.prepared",
-        "Claims.no_grant"
+        "Claims.no_grant",
+        "Claims.expanded",
+        "Claims.same_program",
+        "Claims.same_order",
+        "Claims.changed",
+        "Claims.selected_balance"
       ]
     },
     "commit":{

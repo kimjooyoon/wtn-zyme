@@ -199,7 +199,7 @@ pub(super) fn question(text: &mut String, (id, from): (u16, Option<u16>)) -> std
     }
 }
 
-fn revision(rev: &Value) -> R<[u8; 32]> {
+pub(super) fn revision(rev: &Value) -> R<[u8; 32]> {
     let mut pin = [0; 32];
     let hex = rev
         .as_str()
@@ -219,6 +219,8 @@ pub(crate) fn dispatch(args: &[Value], bank: &crate::library::Bank) -> R<Value> 
         [kind, queries] => plan_reads(kind, queries),
         [mode, rev, who, pairs] if mode == 82 => super::draft::plan(rev, who, pairs),
         [mode, draft, tag, grant] if mode == 83 => super::draft::review(draft, tag, grant),
+        [mode, rev, who, pairs] if mode == 84 => super::selection::plan(rev, who, pairs),
+        [mode, draft, tag, grant] if mode == 85 => super::selection::prepare(draft, tag, grant),
         [mode, rev, writes, reads, rest @ ..] if (mode == 79 || mode == 81) && rest.len() <= 1 => {
             preview(
                 mode,

@@ -110,7 +110,7 @@ fn run() -> R<()> {
     };
     let program = env!("CARGO_BIN_NAME") == "wtn-zyme-program";
     let claims = env!("CARGO_BIN_NAME") == "wtn-zyme-claim";
-    if claims && mode == "82" {
+    if claims && matches!(mode.as_str(), "82" | "84") {
         let [digest, words @ ..] = rest else {
             return Err((27, 2));
         };
@@ -120,6 +120,7 @@ fn run() -> R<()> {
             Path::new(dir),
             Scope::parse("3", words)?,
             expected,
+            mode == "84",
             io::stdin().lock(),
         )?;
         let mut out = io::BufWriter::new(io::stdout().lock());
@@ -127,7 +128,7 @@ fn run() -> R<()> {
         return out.flush().map_err(|_| (11, 0));
     }
     if program != (mode == "78")
-        || claims != (mode == "80")
+        || claims != matches!(mode.as_str(), "80" | "86")
         || (!program && !claims && env!("CARGO_BIN_NAME") != "wtn-zyme-bridge" && mode != "76")
     {
         return Err((27, 0));
@@ -145,7 +146,9 @@ fn run() -> R<()> {
             return Err((18, 0));
         }
         if program || claims {
-            let submit = if claims {
+            let submit = if mode == "86" {
+                Host::commit_selection
+            } else if claims {
                 Host::commit_claims
             } else {
                 Host::commit_program

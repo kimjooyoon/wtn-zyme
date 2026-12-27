@@ -6,6 +6,11 @@ pub type Grant = [u64; 10];
 
 struct Need(Grant);
 
+pub(super) fn covers_claims(mut words: Grant, grant: &Grant) -> bool {
+    words[5] = 65536;
+    Need(words).missing(grant) == Ok(0)
+}
+
 impl Need {
     fn new() -> Self {
         Self([1, 65536, 0, 65536, 0, 65536, 0, 0, 0, 0])

@@ -239,6 +239,27 @@ impl Delta {
     }
 }
 
+pub(super) fn stride(ids: &[u16]) -> Option<(u16, u16, u32)> {
+    let (&id, rest) = ids.split_first()?;
+    let first = u64::from(id);
+    let mut d = Delta {
+        first,
+        last: first,
+        high: first,
+        ..Default::default()
+    };
+    if !rest.iter().all(|&v| d.feed(v.into())) {
+        return None;
+    }
+    let (step, modulus) = match (d.rise, d.fall) {
+        (Some(s), None) => (s, 0),
+        (Some(s), Some(f)) if s + f <= 65536 && d.high < s + f => (s, s + f),
+        (None, Some(f)) => (65536 - f, 65536),
+        _ => return None,
+    };
+    Some((id, step as u16, modulus as u32))
+}
+
 fn infer<T>(
     rows: &[T],
     width: usize,

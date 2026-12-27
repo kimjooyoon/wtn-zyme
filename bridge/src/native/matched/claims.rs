@@ -1,14 +1,10 @@
 use super::*;
-use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use wtn_zyme::book::program::{MAX_FRAME, Program};
-
-#[derive(Deserialize, Serialize)]
-#[serde(untagged)]
-enum Select {
-    Run(u16, u16, u16, u32),
-    List(u16, Vec<u16>),
-}
+use wtn_zyme::book::{
+    post,
+    program::{Grant, MAX_FRAME, Program},
+    selection,
+};
 
 fn packet(input: impl Read) -> R<Vec<u8>> {
     let mut frame = Vec::with_capacity(1024);
@@ -22,27 +18,15 @@ fn packet(input: impl Read) -> R<Vec<u8>> {
     Ok(frame)
 }
 
-fn select(scope: &Scope, frame: &[u8]) -> R<(u16, Vec<u16>)> {
-    let request: Select = serde_json::from_slice(frame).map_err(|_| (13, 0))?;
-    if serde_json::to_vec(&request).map_err(|_| (13, 0))? != frame {
-        return Err((27, 0));
-    }
-    let (actor, ids) = match request {
-        Select::Run(actor, start, step, n) => {
-            if step == 0
-                || !(1..=MAX_EVENTS as u32).contains(&n)
-                || u64::from(start) + u64::from(n - 1) * u64::from(step) > 65535
-            {
-                return Err((4, 0));
-            }
-            (actor, (0..n).map(|i| start + step * i as u16).collect())
-        }
-        Select::List(actor, ids) => (actor, ids),
+fn select(scope: &Scope, frame: &[u8], modular: bool, writing: bool) -> R<(u16, Vec<u16>)> {
+    let (actor, ids) = selection::decode(frame, modular)?;
+    let mask = scope.words()[0];
+    let allowed = if writing {
+        mask & 259 == 259
+    } else {
+        mask == 3
     };
-    if !(1..=MAX_EVENTS).contains(&ids.len()) {
-        return Err((4, 0));
-    }
-    if scope.words()[0] != 3 || ids.len() as u64 > scope.writes {
+    if !allowed || ids.len() as u64 > scope.writes {
         return Err((18, 0));
     }
     let who = u64::from(actor);
@@ -53,34 +37,49 @@ fn select(scope: &Scope, frame: &[u8]) -> R<(u16, Vec<u16>)> {
     Ok((actor, ids))
 }
 
+fn terms(doc: &Ledger, actor: u16, ids: Vec<u16>, limits: Grant) -> R<Vec<(u16, u32)>> {
+    let [.., limit, step, _] = limits;
+    let who = u64::from(actor);
+    let p = purse(doc, who);
+    let mut available = p.free.checked_add(p.earned).ok_or((7, 0))?;
+    let mut budget = limit;
+    let mut terms = Vec::with_capacity(ids.len());
+    for (i, id) in ids.into_iter().enumerate() {
+        let Some((false, bond)) = standing(doc, who, id.into()) else {
+            return Err((7, i));
+        };
+        if bond > step {
+            return Err((18, i));
+        }
+        budget = budget.checked_sub(bond).ok_or((18, i))?;
+        available = available.checked_sub(bond).ok_or((7, i))?;
+        terms.push((id, u32::try_from(bond).map_err(|_| (7, i))?));
+    }
+    Ok(terms)
+}
+
 impl Host {
-    pub fn plan_claims(dir: &Path, scope: Scope, expected: Revision, input: impl Read) -> R<Value> {
-        let (actor, ids) = select(&scope, &packet(input)?)?;
-        let [.., limit, step, _] = scope.words();
+    pub fn plan_claims(
+        dir: &Path,
+        scope: Scope,
+        expected: Revision,
+        modular: bool,
+        input: impl Read,
+    ) -> R<Value> {
+        let (actor, ids) = select(&scope, &packet(input)?, modular, false)?;
+        let limits = scope.words();
         let mut host = Self::access(dir, scope, false)?;
         let (guard, _) = host.lock(true)?;
         let (doc, current) = host.store.read_versioned().map_err(|_| (10, 0))?;
         if revision(&current)? != expected {
             return Err((19, 0));
         }
-        let who = u64::from(actor);
-        let p = purse(doc, who);
-        let mut available = p.free.checked_add(p.earned).ok_or((7, 0))?;
-        let mut budget = limit;
-        let mut terms = Vec::with_capacity(ids.len());
-        for (i, id) in ids.into_iter().enumerate() {
-            let Some((false, bond)) = standing(doc, who, id.into()) else {
-                return Err((7, i));
-            };
-            if bond > step {
-                return Err((18, i));
-            }
-            budget = budget.checked_sub(bond).ok_or((18, i))?;
-            available = available.checked_sub(bond).ok_or((7, i))?;
-            terms.push((id, u32::try_from(bond).map_err(|_| (7, i))?));
-        }
+        let terms = terms(doc, actor, ids, limits)?;
         drop(guard);
         drop(host);
+        if modular {
+            return selection::compile(expected, actor, &terms)?.draft();
+        }
         wtn_zyme::book::draft::synthesize(&Value::String(current), actor, &terms)
     }
 
@@ -90,7 +89,7 @@ impl Host {
         expected: Revision,
         tag: Revision,
         input: impl Read,
-        mut out: impl Write,
+        out: impl Write,
     ) -> R<()> {
         let frame = packet(input)?;
         let program = Program::open_claims(&expected, &tag, &frame)?;
@@ -109,8 +108,49 @@ impl Host {
         }
         drop(guard);
         let (rows, n, _, ids) = program.into_batch();
-        let next = host.commit_at(&rows, &current, None)?;
-        let doc = host
+        host.finish_claims(&rows, &current, n, ids, out)
+    }
+
+    pub fn commit_selection(
+        dir: &Path,
+        scope: Scope,
+        expected: Revision,
+        tag: Revision,
+        input: impl Read,
+        out: impl Write,
+    ) -> R<()> {
+        let frame = packet(input)?;
+        let (actor, ids) = select(&scope, &frame, true, true)?;
+        let limits = scope.words();
+        let mut host = Self::access(dir, scope, false)?;
+        let (guard, _) = host.lock(true)?;
+        let (doc, current) = host.store.read_versioned().map_err(|_| (10, 0))?;
+        if revision(&current)? != expected {
+            return Err((19, 0));
+        }
+        let terms = terms(doc, actor, ids, limits)?;
+        drop(guard);
+        selection::compile(expected, actor, &terms)?.authorize(&frame, &tag, &limits)?;
+        let n = terms.len();
+        let mut rows = String::with_capacity((16 + actor.max(1).ilog10() as usize) * n);
+        for (i, (id, bond)) in terms.into_iter().enumerate() {
+            post::claim_statement(&mut rows, [8, actor.into(), id.into(), bond.into()])
+                .ok_or((27, i))?;
+            rows.push('\n');
+        }
+        host.finish_claims(&rows, &current, n, std::iter::once((actor, None)), out)
+    }
+
+    fn finish_claims(
+        &mut self,
+        rows: &str,
+        current: &str,
+        n: usize,
+        ids: impl ExactSizeIterator<Item = Query>,
+        mut out: impl Write,
+    ) -> R<()> {
+        let next = self.commit_at(rows, current, None)?;
+        let doc = self
             .store
             .retained(&hex::encode(next))
             .map_err(|_| (21, 0))?

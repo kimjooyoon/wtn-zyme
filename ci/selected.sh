@@ -37,6 +37,7 @@ if [ "$1" = run ]; then
     sh ci/arm.sh bin "$d/build/release/wtn-zyme-claim"
     WTN="$d/wtn-3" ZYME_ADAPTERS="$d/build/release" \
         "${ZYME_EVIDENCE:-target/release/examples/evidence}" 676 >"$d/claims"
+    test "$(shasum -a 256 <"${ZYME:-target/release/wtn-zyme}"|cut -d' ' -f1)" = "$(jq -er '.rows[3].decision[0][2][6][1][1]' "$d/claims")"
     exit
 fi
 test "$1" = replay

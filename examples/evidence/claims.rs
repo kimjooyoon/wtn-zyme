@@ -1,4 +1,5 @@
 mod draft;
+mod selection;
 use super::{Channel, host::*, joined::bind, judge::sha};
 use serde_json::{Value, json};
 use std::{
@@ -14,6 +15,8 @@ const QUESTIONS: &[u8] = b"balance a2\nbalance a1\nbalance a2 c9\n";
 type Grant = [u64; 10];
 
 struct Plan {
+    mode: u64,
+    questions: &'static [u8],
     request: Value,
     frame: Vec<u8>,
     grant: Grant,
@@ -67,6 +70,8 @@ impl Plan {
         let preview = c.call(&json!([64, 81, rev, events, reads, grant]));
         assert_eq!(preview, json!([64, header, sizes, grant, 0]));
         Self {
+            mode: 80,
+            questions: QUESTIONS,
             request,
             frame,
             grant,
@@ -85,7 +90,7 @@ impl Plan {
         cmd
     }
     fn submit(&self, root: &Path) -> Command {
-        self.command(root, 80, self.grant, &self.tag)
+        self.command(root, self.mode, self.grant, &self.tag)
     }
 }
 
@@ -214,64 +219,94 @@ fn controls(c: &mut Channel) -> Value {
 fn compare(c: &mut Channel, n: usize, binary: &Value) -> Value {
     let initial = seed(n);
     let p = Plan::new(c, &initial, n, 40);
+    measure(c, &initial, &p, binary, None)
+}
+
+fn measure(
+    c: &mut Channel,
+    initial: &[u8],
+    p: &Plan,
+    binary: &Value,
+    verifier: Option<Value>,
+) -> Value {
+    let n = p.grant[9] as usize;
+    let questions = p.questions;
     let stage = Stage::new();
     let reference = stage.dir("oracle");
-    install(&reference, &initial);
-    let expected = [add(&reference, &p.writes), snapshot(&reference, QUESTIONS)].concat();
+    install(&reference, initial);
+    let expected = [add(&reference, &p.writes), snapshot(&reference, questions)].concat();
     let after = history(&reference);
-    check_bytes(&after, &[initial.as_slice(), &p.writes].concat());
+    check_bytes(&after, &[initial, &p.writes].concat());
     let values = lines(&expected);
-    assert_eq!(values.len(), 4);
-    assert_eq!(values[1]["has"], 5);
-    assert_eq!(values[1]["held"][0]["bond"], 40);
-    assert_eq!(values[2]["has"], 0);
+    if p.mode == 80 {
+        assert_eq!(values.len(), 4);
+        assert_eq!(values[1]["has"], 5);
+        assert_eq!(values[1]["held"][0]["bond"], 40);
+        assert_eq!(values[2]["has"], 0);
+    } else {
+        assert_eq!(values.len(), 2);
+        assert_eq!(values[1]["has"], 0);
+    }
     let trial = |side: usize, rss: bool| {
         let scratch = Stage::new();
         let root = scratch.dir("trial");
-        install(&root, &initial);
-        let (out, t) = if side == 0 {
+        install(&root, initial);
+        let (out, t, stages) = if side == 0 {
             let (a, x) = observe(&mut wtn(&root, "add"), &p.writes, rss);
-            let (b, y) = observe(&mut wtn(&root, "snapshot"), QUESTIONS, rss);
-            ([a, b].concat(), if rss { x.max(y) } else { x + y })
+            let (b, y) = observe(&mut wtn(&root, "snapshot"), questions, rss);
+            ([a, b].concat(), if rss { x.max(y) } else { x + y }, None)
+        } else if verifier.is_some() {
+            selection::pipeline(&root, p, rss)
         } else {
-            observe(&mut p.submit(&root), &p.frame, rss)
+            let (data, t) = observe(&mut p.submit(&root), &p.frame, rss);
+            (data, t, None)
         };
         let bytes = history(&root);
         check_bytes(&after, &bytes);
         check_bytes(&expected, &out);
-        (bytes, out, t)
+        (bytes, out, t, stages)
     };
     let results = [0, 1].map(|i| {
-        let (ledger, reply, _) = trial(i, false);
+        let (ledger, reply, ..) = trial(i, false);
         digest(&[&ledger, &reply])
     });
     let mut windows = Vec::new();
-    for pass in 0..2 {
+    let mut phases = [Vec::new(), Vec::new()];
+    for (pass, parts) in phases.iter_mut().enumerate() {
         let mut samples = [[vec![], vec![]], [vec![], vec![]]];
         for k in 0..25 {
             let rss = k >= 20;
             let first = (pass + k) % 2;
             for side in [first, 1 - first] {
-                let (_, _, t) = trial(side, rss);
+                let (_, _, t, stages) = trial(side, rss);
+                parts.extend(stages);
                 samples[side][usize::from(rss)].push(t);
             }
         }
         windows.push(samples);
     }
-    let scope = json!([
+    let mut scope = json!([
         p.request,
         p.grant,
         p.tag,
         binary,
-        digest(&[&initial])[0],
+        digest(&[initial])[0],
         results
     ]);
+    let mut stdin = p.frame.len();
+    if let Some(compiler) = &verifier {
+        stdin += p.frame.len() + line(&p.request).len();
+        scope
+            .as_array_mut()
+            .unwrap()
+            .push(json!([84, compiler, phases]));
+    }
     let decision = json!([67, 4, scope, windows]);
     let result = c.call(&decision);
     assert_eq!(result[0], 67);
     let pick = result[2].as_u64().unwrap() as usize;
-    let (ledger, out, _) = trial(pick, false);
-    json!({"writes":n,"wire":[p.writes.len()+QUESTIONS.len(),p.frame.len()],"decision":[decision,result],
+    let (ledger, out, ..) = trial(pick, false);
+    json!({"writes":n,"wire":[p.writes.len()+questions.len(),stdin],"decision":[decision,result],
         "applied":[pick,digest(&[&ledger,&out])]})
 }
 
@@ -284,7 +319,18 @@ pub(super) fn run(c: &mut Channel) -> Value {
     });
     let mut tests = controls(c);
     tests["draft"] = draft::check(c);
-    let rows = [1, 4096].map(|n| compare(c, n, &json!(binary)));
+    let mut rows = [1, 4096].map(|n| compare(c, n, &json!(binary))).to_vec();
+    let (initial, p, proof) = selection::check(c);
+    tests["selection"] = proof;
+    let verifier = fs::read(zyme().get_program()).unwrap();
+    rows.push(measure(c, &initial, &p, &json!(binary), None));
+    rows.push(measure(
+        c,
+        &initial,
+        &p,
+        &json!(binary),
+        Some(json!([verifier.len(), sha(&verifier)])),
+    ));
     json!({"v":1,"graph":[676,677,678,679],"binary":binary,"tests":tests,"rows":rows,
         "scope":"WTN_add_snapshot_fresh_ledger_warm_fs","samples":[2,20,5],"processes":[2,1],
         "fields":["p50_ns","p95_ns","peak_rss_B","exe_B"],"dispatch":false,"retry":false})

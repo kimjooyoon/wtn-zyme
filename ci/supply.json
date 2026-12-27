@@ -14,7 +14,8 @@
     "claims":{
       "draft":1,
       "lock":"0cefc9b859b603fe88223b9db8271736c0fd17b60a6080e8a078d4222f2e0f39",
-      "oracle":"65732b396672620bc351927f15465702ad2c84971bad9f8c66306a9b54a4a616",
+      "oracle":"ee098bcea6502794fe30878a822b567b5e425511f1dc12dd280382d9517d137f",
+      "selection":1,
       "v":1
     },
     "inputs":{

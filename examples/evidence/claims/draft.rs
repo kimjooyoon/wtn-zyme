@@ -1,21 +1,21 @@
 use super::*;
 
-fn probe(root: &Path, rev: &str, limits: Grant) -> Command {
+pub(super) fn probe(mode: u8, root: &Path, rev: &str, limits: Grant) -> Command {
     let mut cmd = local(root, BIN);
-    cmd.arg("82")
+    cmd.arg(mode.to_string())
         .arg(root)
         .arg(rev)
         .args(limits.map(|x| x.to_string()));
     cmd
 }
 
-fn bytes(value: &Value) -> Vec<u8> {
+pub(super) fn bytes(value: &Value) -> Vec<u8> {
     serde_json::to_vec(value).unwrap()
 }
 
-fn checked(root: &Path, rev: &str, limits: Grant, request: &[u8]) -> Value {
+pub(super) fn checked(mode: u8, root: &Path, rev: &str, limits: Grant, request: &[u8]) -> Value {
     let before = history(root);
-    let out = pipe(&mut probe(root, rev, limits), request);
+    let out = pipe(&mut probe(mode, root, rev, limits), request);
     assert!(out.status.success(), "{:?}", out.stderr);
     check_bytes(&history(root), &before);
     let draft = decode(&out.stdout);
@@ -31,10 +31,10 @@ fn reject_cases() -> Value {
     let data = seed(2);
     let rev = sha(&data);
     let limits = [3, 2, 2, 0, 1, 0, 0, 80, 40, 2];
-    let cmd = || probe(root, &rev, limits);
+    let cmd = || probe(82, root, &rev, limits);
     reject(root, cmd(), input, 11);
     install(root, &data);
-    reject(root, probe(root, &sha(&[]), limits), input, 19);
+    reject(root, probe(82, root, &sha(&[]), limits), input, 19);
     let fields = [
         (0, 1),
         (0, 2),
@@ -51,7 +51,7 @@ fn reject_cases() -> Value {
     for (i, v) in fields {
         let mut narrow = limits;
         narrow[i] = v;
-        reject(root, probe(root, &rev, narrow), input, 18);
+        reject(root, probe(82, root, &rev, narrow), input, 18);
     }
     for (v, fault) in [
         ("[2,0,0,2]", 4),
@@ -86,8 +86,8 @@ fn reject_cases() -> Value {
         let dir = stage.dir(&i.to_string());
         add(&dir, source.as_bytes());
         let rev = sha(&history(&dir));
-        reject(&dir, probe(&dir, &rev, limits), input, 7);
-        let out = pipe(&mut probe(&dir, &rev, limits), b"[2,[1,2]]");
+        reject(&dir, probe(82, &dir, &rev, limits), input, 7);
+        let out = pipe(&mut probe(82, &dir, &rev, limits), b"[2,[1,2]]");
         assert!(!out.status.success() && out.stdout.is_empty());
         assert_eq!(decode(&out.stderr), json!([-1, 18, 1]));
         check_bytes(&history(&dir), source.as_bytes());
@@ -134,7 +134,7 @@ fn run(c: &mut Channel, n: usize, irregular: bool) -> Value {
     let mut grant = limits;
     grant[0] = 257;
     let input = bytes(&input);
-    let draft = checked(&root, &rev, limits, &input);
+    let draft = checked(82, &root, &rev, limits, &input);
     let terms = ids.iter().zip(amounts).collect::<Vec<_>>();
     assert_eq!(draft, c.call(&json!([64, 82, rev, 2, terms])));
     assert_eq!(draft[5], json!(grant));
@@ -175,7 +175,7 @@ fn run(c: &mut Channel, n: usize, irregular: bool) -> Value {
     check_bytes(&expected, &out.stdout);
     let after = history(&reference);
     check_bytes(&after, &history(&root));
-    reject(&root, probe(&root, &rev, limits), &input, 19);
+    reject(&root, probe(82, &root, &rev, limits), &input, 19);
     reject(&root, submit(), &frame, 19);
     json!([
         n,
