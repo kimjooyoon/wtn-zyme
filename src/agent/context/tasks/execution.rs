@@ -206,7 +206,7 @@ impl Context {
                     } else if let Some(report) = &call.feedback {
                         vec![json!({"call":"find","args":["show",report[3]]})]
                     } else if let Some(from) = missing {
-                        vec![json!({"get":rec.id,"from":from})]
+                        vec![rec.resume(from)]
                     } else {
                         vec![json!([
                             "feedback",

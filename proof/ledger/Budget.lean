@@ -68,4 +68,34 @@ theorem maximal (p : Costs) (start take : Nat) (valid : start ≤ p.total) :
   rw [show min (start+take) p.total = start + min take (p.total-start) by omega]
   exact invariant p start _ start start ⟨Nat.le_refl _, Nat.le_refl _, Or.inl rfl, by intros; omega⟩
 
+inductive Fragments (source : List UInt8) : Nat → List UInt8 → Prop
+  | start : Fragments source 0 []
+  | step {pos offset n chunk} (prior : Fragments source pos chunk)
+      (same : offset = pos) (progress : 0 < n) (fits : offset + n ≤ source.length) :
+      Fragments source (offset + n) (chunk ++ (source.drop offset).take n)
+
+theorem fragment_prefix {source body : List UInt8} {pos : Nat}
+    (h : Fragments source pos body) :
+    body = source.take pos ∧ pos ≤ source.length ∧ body.length = pos := by
+  induction h with
+  | start => simp
+  | step _ same _ fits ih =>
+    rw [← same] at ih
+    rw [ih.1, ← List.take_add]
+    exact ⟨rfl, fits, List.length_take_of_le fits⟩
+
+theorem delivery_iff {source body : List UInt8} {pos : Nat}
+    (h : Fragments source pos body) : pos = source.length ↔ body = source := by
+  obtain ⟨copy,_,size⟩ := fragment_prefix h
+  constructor
+  · intro done
+    simpa [done] using copy
+  · intro same
+    rw [← size,same]
+
+theorem fragment_charge {header raw escaped cap : Nat}
+    (fits : header + raw + 3 * escaped ≤ cap)
+    {actual : Nat} (last : actual ≤ header) :
+    actual + (raw + 3 * escaped) ≤ cap := by omega
+
 end Budget

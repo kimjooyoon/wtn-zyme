@@ -16,6 +16,10 @@ impl Graph {
                     "out":["budget_B","upper_x","page_fits"]})
             }
             Managed if !agent.managed => json!({"argv":[17],"q":n.key}),
+            Rule if n.key=="row_parts"=>json!({
+                "next":{"get":"ref","from":"row","at":"utf8_B"},"tokens":[112,4096],
+                "part":"concat then JSON decode","end":"next.at absent","restart":0,
+                "resume":["task","next","ref"],"live":"one row per ref","dispatch":false}),
             Call | Managed => json!({"q":n.key}),
             Op => {
                 let op = (id - 200) as u8;

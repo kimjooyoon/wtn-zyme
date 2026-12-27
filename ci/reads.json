@@ -56,6 +56,7 @@
   "src/agent/context/calls/policy/quotes.rs",
   "src/agent/context/calls/policy/relations.rs",
   "src/agent/context/calls/program.rs",
+  "src/agent/context/fragment.rs",
   "src/agent/context/image.rs",
   "src/agent/context/page.rs",
   "src/agent/context/tasks.rs",

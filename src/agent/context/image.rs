@@ -151,7 +151,7 @@ impl Agent {
         let ctx = self.context.get_or_insert_with(Default::default);
         let id = ctx.serial.checked_add(1).ok_or((4, 0))?;
         let (rows, retained) = calls::built(program, id)?;
-        ctx.remember(Record { id, rows, retained });
+        ctx.remember(Record::new(id, rows, retained));
         Ok(id)
     }
 

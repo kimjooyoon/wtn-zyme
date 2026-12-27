@@ -5,6 +5,9 @@ use std::{
 };
 use wtn_zyme::Agent;
 
+#[path = "context/fragment.rs"]
+mod fragment;
+
 fn agent() -> Agent {
     Agent::open(None).unwrap()
 }

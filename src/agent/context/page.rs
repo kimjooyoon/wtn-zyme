@@ -99,6 +99,11 @@ impl Context {
             }
         }
         if stop == start {
+            if need > super::MAX {
+                return Ok(Reply::measure(
+                    json!({"next":{"get":r.id,"from":start,"at":0},"left":self.left}),
+                ));
+            }
             return Ok(Reply::measure(
                 json!({"next":{"get":r.id,"from":start,"tokens":need},"left":self.left}),
             ));
@@ -141,11 +146,7 @@ mod tests {
                         _ => json!("1234567890"),
                     })
                     .collect();
-                let r = Record {
-                    id,
-                    rows,
-                    retained: Retained::Data,
-                };
+                let r = Record::new(id, rows, Retained::Data);
                 assert_eq!(ctx.page(&r, n + 1, 64, 4096).err(), Some((25, n + 1)));
                 for start in [0, n.saturating_sub(5), n] {
                     let header = json!({"ref":id,"n":n,"left":left});

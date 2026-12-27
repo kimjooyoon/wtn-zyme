@@ -158,13 +158,16 @@ pub(super) struct Pending {
 
 impl History {
     pub(super) fn delivered(&mut self, id: u32, from: usize, page: &Value) {
-        if let Some(data) = page["data"].as_array()
-            && let Some(call) = self.calls.iter_mut().rev().find(|c| c.id == id)
+        if let Some(data) = page["data"].as_array() {
+            self.complete(id, from, data.len().max(1));
+        }
+    }
+
+    pub(super) fn complete(&mut self, id: u32, from: usize, n: usize) {
+        if let Some(call) = self.calls.iter_mut().rev().find(|c| c.id == id)
+            && let Some(span) = call.delivered.get_mut(from..from + n)
         {
-            let end = from + data.len().max(1);
-            if let Some(span) = call.delivered.get_mut(from..end) {
-                span.fill(true)
-            }
+            span.fill(true)
         }
     }
 

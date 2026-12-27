@@ -9,12 +9,13 @@ fn definition() -> Value {
     let number = json!({"type":"integer","minimum":0});
     json!({
         "name":"zyme",
-        "description":"WTN | English ASCII | {} calls | q examples | ?term status | ??term why | q=? find grammar | ref program | args={get,col?} reuse | next page | take=0 handle | ledger simulation | quote math only | buy via WTN quote.buy | tokens=min(UTF8 byte cap,remaining-reserve,4096) | remaining resets left | 8+2 handles | task trial -> run -> next -> feedback | issues -> claim_issue -> release_issue | daemon",
+        "description":"WTN|English ASCII|{} calls|q examples|?term status|??term why|q=? find grammar|ref program|args={get,col?} reuse|follow next|next.at UTF8 offset, concat part then JSON|take=0 handle|ledger sim|quote math only|buy via WTN quote.buy|tokens=min(UTF8 bytes,remaining-reserve,4096)|remaining resets left|8+2 handles|task trial>run>next>feedback|issues>claim_issue>release_issue|daemon",
         "inputSchema":{"type":"object","additionalProperties":false,"properties":{
             "q":{"type":"string","maxLength":64},
             "call":{"type":"string","maxLength":64},
             "args":{"type":["array","object"]},
             "ref":number,"get":number,"from":number,
+            "at":{"type":"integer","minimum":0,"maximum":262144},
             "take":{"type":"integer","minimum":0,"maximum":64},
             "tokens":number,"remaining":number,"reserve":number
         }}

@@ -4,6 +4,7 @@ use serde_json::{Value, json};
 use std::collections::VecDeque;
 
 mod calls;
+mod fragment;
 mod image;
 mod page;
 use page::Reply;
@@ -53,6 +54,18 @@ struct Record {
     id: u32,
     rows: Vec<Value>,
     retained: Retained,
+    fragment: Option<Box<fragment::Cursor>>,
+}
+
+impl Record {
+    fn new(id: u32, rows: Vec<Value>, retained: Retained) -> Self {
+        Self {
+            id,
+            rows,
+            retained,
+            fragment: None,
+        }
+    }
 }
 
 pub(super) struct Context {
@@ -138,6 +151,7 @@ impl Context {
                     | "args"
                     | "get"
                     | "from"
+                    | "at"
                     | "take"
                     | "tokens"
                     | "remaining"
@@ -150,12 +164,17 @@ impl Context {
             > 1
             || (!map.contains_key("call") && (map.contains_key("args") || map.contains_key("ref")))
             || (map.contains_key("from") && !map.contains_key("get"))
+            || (map.contains_key("at") && (!map.contains_key("from") || map.contains_key("take")))
         {
             return Err((27, 0));
         }
         let take = count(q, "take", 12, 64)? as usize;
         if let Some(id) = q.get("get") {
             let start = count(q, "from", 0, 4096)? as usize;
+            if q.get("at").is_some() {
+                let at = count(q, "at", 0, 1 << 18)? as usize;
+                return self.fragment(id, start, at, cap);
+            }
             let rec = self.record(id)?;
             let page = self.page(rec, start, take, cap)?;
             if page.charge <= cap {
@@ -174,7 +193,7 @@ impl Context {
         if rows.len() > 4096 || encoded.len() > 1 << 18 {
             return Err((4, rows.len()));
         }
-        let rec = Record { id, rows, retained };
+        let rec = Record::new(id, rows, retained);
         let result = self.page(&rec, 0, take, cap)?;
         if result.charge > cap {
             return Err((4, 0));

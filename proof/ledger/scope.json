@@ -61,11 +61,31 @@
     },
     "bounds":["fits_trace","claim_width","account_safe","reserve_safe","frame_safe"],
     "budget":{
-      "assumes":["nondecreasing_body_cost","nondecreasing_nonterminal_cursor_cost","start_in_range"],
-      "checked_by":["src/agent/context/page.rs","tests/context.rs"],
+      "assumes":[
+        "nondecreasing_body_cost",
+        "nondecreasing_nonterminal_cursor_cost",
+        "start_in_range",
+        "one_retained_utf8_row",
+        "exact_byte_offsets",
+        "serialized_row_no_raw_controls",
+        "cursor_header_upper_bound"
+      ],
+      "checked_by":[
+        "src/agent/context/page.rs",
+        "tests/context.rs",
+        "src/agent/context/fragment.rs",
+        "tests/context/fragment.rs"
+      ],
       "excludes":["rust_refinement","serializer","machine_overflow"],
       "file":"Budget.lean",
-      "proofs":["Budget.stop_safe","Budget.invariant","Budget.maximal"]
+      "proofs":[
+        "Budget.stop_safe",
+        "Budget.invariant",
+        "Budget.maximal",
+        "Budget.fragment_prefix",
+        "Budget.delivery_iff",
+        "Budget.fragment_charge"
+      ]
     },
     "claims":{
       "actions":[676,677,678,679,693,694,695],

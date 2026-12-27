@@ -94,6 +94,7 @@ run_cmd do
       ``Reuse.Read.missing, ``Reuse.Read.filtered, ``Reuse.Read.found,
       ``Reuse.Read.projected, ``Reuse.Read.selection,
       ``Budget.stop_safe, ``Budget.invariant, ``Budget.maximal,
+      ``Budget.fragment_prefix, ``Budget.delivery_iff, ``Budget.fragment_charge,
       ``total_increment, ``held_increment, ``cached_audit, ``incremental_sound, ``incremental_empty,
       ``Book.Storage.required_fit, ``Book.Storage.minimal, ``Book.Storage.unchanged,
       ``Book.Storage.roundtrip, ``Book.Storage.read_promote, ``Book.Storage.from_empty] do
