@@ -229,6 +229,8 @@ pub(super) fn revision(rev: &Value) -> R<[u8; 32]> {
 pub(crate) fn dispatch(args: &[Value], bank: &crate::library::Bank) -> R<Value> {
     match args {
         [kind, rows] if kind == 3 => super::series::plan(rows),
+        [kind, queries] if kind == 77 => super::cycle::infer(queries),
+        [kind, count, pattern] if kind == 77 => super::cycle::compile(count, pattern),
         [kind, queries] => plan_reads(kind, queries),
         [mode, rev, who, pairs] if mode == 82 => super::draft::plan(rev, who, pairs),
         [mode, draft, tag, grant] if mode == 83 => super::draft::review(draft, tag, grant),
