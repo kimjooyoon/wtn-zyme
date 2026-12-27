@@ -72,6 +72,16 @@ pub(super) fn scope(g: &Graph, args: &[Value]) -> Option<Vec<Value>> {
         return Some(vec![json!(["hold", "stale_or_pins", ["work", n]])]);
     }
     let ranks = slots.get(index)?;
+    paths(g, ranks, lane, index, changes)
+}
+
+pub(super) fn paths(
+    g: &Graph,
+    ranks: &[usize],
+    lane: &Value,
+    index: usize,
+    changes: Option<&[Value]>,
+) -> Option<Vec<Value>> {
     if ranks.is_empty() {
         return Some(vec![json!(["hold", "no_unowned_family"])]);
     }

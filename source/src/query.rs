@@ -70,6 +70,10 @@ impl Graph {
                 json!(["work",["speed",["epoch","before","after"],"..."],["work_sha256","out_sha256","ns","checks"],"parallel paired wall including queue","unverified"]),
                 json!(["work",["frontier","workers=1..32"],"parallel concurrency bound","unit_cost_only"]),
                 json!(["work",["scope","[workers,lane,ticket]","optional_changed_paths[]"],"parallel fixture and test ownership","outside_hold","advisory"]),
+                json!(["work",["handoff","state",["worker","group"],"optional_changed_paths[]"],
+                    "state=refill|resume receipt","parallel active scope","relative_paths",
+                    [{"lane":"worker","group":"group","paths":"count","advisory":true,"dispatch":false,"exclusive":false},["path","id","lines"]],
+                    ["within",["worker","group"],"count","advisory","no_skip"],["hold","outside_scope","bad"]]),
                 json!(["native",[13,60,"graph","plan","run","attempt","graph_sha256","observations?"],"verify gated graph stages","host_only"]),
                 json!(["native",[13,61,"directory"],"checkpoint model proof and task map","host_only"]),
                 json!(["native",[13,62,"[graph,head]?"],"pinned source refs","host_only"]),
@@ -331,7 +335,7 @@ impl Graph {
         if !(128..=4096).contains(&cap) {
             return None;
         }
-        let domain = if op == "api" { "api/3" } else { op };
+        let domain = if op == "api" { "api/4" } else { op };
         let mut stamp = hash(format!("{}\0{domain}\0{key}", self.epoch).as_bytes());
         stamp.truncate(32);
         let start = if let Some(cursor) = fields.get(3) {

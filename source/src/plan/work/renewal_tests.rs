@@ -4,18 +4,7 @@ use crate::{BTreeMap, BTreeSet, Graph, Value, json};
 const DIR: &str = "wtn-zyme/source/src/plan/fixtures/renewal";
 
 fn siblings() -> Graph {
-    let mut g = Graph {
-        epoch: "b".repeat(64),
-        ..Graph::default()
-    };
-    let pins: Value = serde_json::from_str(include_str!("../../../../ci/source.json")).unwrap();
-    g.repos.insert("wtn-zyme".into(), "a".repeat(40));
-    for pin in pins.as_array().unwrap() {
-        g.repos.insert(
-            pin[0].as_str().unwrap().into(),
-            pin[2].as_str().unwrap().into(),
-        );
-    }
+    let mut g = super::pinned_graph();
     let c = catalog();
     let pending = g.pending_batch().ranks;
     assert_eq!(pending, (0_usize..110).collect::<Vec<_>>());

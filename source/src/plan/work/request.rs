@@ -38,6 +38,7 @@ pub(super) fn query(g: &Graph, op: &str, args: &[Value]) -> Option<Vec<Value>> {
         }
         "refill" => refill::refill(g, args),
         "resume" => refill::resume(g, args),
+        "handoff" => refill::handoff(g, args),
         "mask" => checks::compact(g, args),
         "scope" => super::claims::scope(g, args),
         "affected" => checks::affected(g, args),

@@ -3,6 +3,8 @@ use crate::{BTreeMap, BTreeSet, Graph, Value, hash, json};
 mod checks;
 mod claims;
 #[cfg(test)]
+mod handoff_tests;
+#[cfg(test)]
 mod isolation;
 #[cfg(test)]
 mod renewal_tests;
@@ -11,6 +13,23 @@ mod pack;
 mod refill;
 mod request;
 mod speed;
+
+#[cfg(test)]
+fn pinned_graph() -> Graph {
+    let mut g = Graph {
+        epoch: "b".repeat(64),
+        ..Graph::default()
+    };
+    let pins: Value = serde_json::from_str(include_str!("../../../ci/source.json")).unwrap();
+    g.repos.insert("wtn-zyme".into(), "a".repeat(40));
+    for pin in pins.as_array().unwrap() {
+        g.repos.insert(
+            pin[0].as_str().unwrap().into(),
+            pin[2].as_str().unwrap().into(),
+        );
+    }
+    g
+}
 
 fn split(g: &Graph, ranks: &[usize], workers: usize) -> Option<Vec<Vec<usize>>> {
     if !(1..=32).contains(&workers) {

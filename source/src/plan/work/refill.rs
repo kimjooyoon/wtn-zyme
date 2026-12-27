@@ -1,3 +1,11 @@
+mod binding;
+pub(super) use binding::handoff;
+
+struct Batch {
+    rows: Vec<Value>,
+    groups: Vec<Vec<usize>>,
+}
+
 use crate::{BTreeSet, Graph, Value, hash, json};
 
 fn index(v: &Value) -> Option<usize> {
@@ -29,7 +37,7 @@ fn attach(rows: &mut Vec<Value>, state: Value) -> Option<()> {
 }
 
 pub(super) fn refill(g: &Graph, args: &[Value]) -> Option<Vec<Value>> {
-    refill_rows(g, args, None)
+    Some(refill_rows(g, args, None)?.rows)
 }
 
 pub(super) fn resume(g: &Graph, args: &[Value]) -> Option<Vec<Value>> {
@@ -41,10 +49,10 @@ pub(super) fn resume(g: &Graph, args: &[Value]) -> Option<Vec<Value>> {
     if finished.is_empty() || fields.first()?.as_str()? != g.epoch {
         return None;
     }
-    refill_rows(g, fields, Some((seal.as_str()?, finished)))
+    Some(refill_rows(g, fields, Some((seal.as_str()?, finished)))?.rows)
 }
 
-fn refill_rows(g: &Graph, args: &[Value], receipt: Option<(&str, &[Value])>) -> Option<Vec<Value>> {
+fn refill_rows(g: &Graph, args: &[Value], receipt: Option<(&str, &[Value])>) -> Option<Batch> {
     let [epoch, workers, completed, active] = args else {
         return None;
     };
@@ -56,7 +64,10 @@ fn refill_rows(g: &Graph, args: &[Value], receipt: Option<(&str, &[Value])>) -> 
     let pinned = matches!(super::observe::pins(g), Ok(0));
     if !pinned || epoch != g.epoch {
         summary["hold"] = json!(if pinned { "stale" } else { "pins" });
-        return Some(vec![summary]);
+        return Some(Batch {
+            rows: vec![summary],
+            groups: Vec::new(),
+        });
     }
 
     let groups = super::groups(g, &g.pending_batch().ranks);
@@ -126,28 +137,14 @@ fn refill_rows(g: &Graph, args: &[Value], receipt: Option<(&str, &[Value])>) -> 
     ];
     fields.push(json!(stamp(&groups, &fields)?));
     attach(&mut rows, Value::Array(fields))?;
-    Some(rows)
+    Some(Batch { rows, groups })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn pinned() -> Graph {
-        let mut g = Graph {
-            epoch: "b".repeat(64),
-            ..Graph::default()
-        };
-        let pins: Value = serde_json::from_str(include_str!("../../../../ci/source.json")).unwrap();
-        g.repos.insert("wtn-zyme".into(), "a".repeat(40));
-        for pin in pins.as_array().unwrap() {
-            g.repos.insert(
-                pin[0].as_str().unwrap().into(),
-                pin[2].as_str().unwrap().into(),
-            );
-        }
-        g
-    }
+    use super::super::pinned_graph as pinned;
 
     fn ids(g: &Graph) -> Vec<usize> {
         let mut ids: Vec<_> = super::super::groups(g, &g.pending_batch().ranks)
