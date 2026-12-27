@@ -11,7 +11,8 @@ pub fn contract() -> Value {
         "trigger":"ceil(targets*k/10)",
         "domains":"source_always_and_each_fully_covered_domain",
         "sequence":"verified_prefix_by_checkpoint_no_substitution",
-        "window":"[first_rank,last_rank] inclusive; only active checkpoint may supply next work",
+        "window":"verified_prefix_only",
+        "batch":{"remaining_percent_ge":30,"minimum_remaining_percent":20,"round":"ceil","extend":"family","tail":"active_checkpoint","exclude":"verified"},
         "receipt":["id","test","subject","measurement","pairs","error_bp","before","after"],
         "subject":"sha256_same_task_oracle_host_scope",
         "measurement":["key","observed","unit"],
@@ -197,6 +198,13 @@ pub fn assess(p: &Value, graph: &Value, rows: Option<&Value>) -> Result<Value> {
         .filter(|id| live.contains(id.as_str()))
         .count();
     let mut result = progress(|id| done.contains(id), |id| live.contains(id));
+    if p["completion"].get("batch").is_some() {
+        if p["completion"]["batch"] != contract()["batch"] || p["sequence"] != json!(c.order) {
+            return Err("batch_contract".into());
+        }
+        result["batch"] =
+            super::batch::select(|id| done.contains(id), |id| live.contains(id)).summary;
+    }
     result["states"] =
         json!({"planned":total-active,"in_progress":active-done.len(),"done":done.len()});
     let mut changes = BTreeMap::new();

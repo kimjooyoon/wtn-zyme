@@ -10,13 +10,14 @@ for name in octets recheck usage; do
     test "$(z3 -T:8 -smt2 "$model")" = unsat
     shasum -a 256 "$model" | awk '{ print $1, $2 }'
 done >"$tmp/models"
-jq -ce --slurpfile graph "$d/62.json" --slurpfile gate "$d/gate.json" '
-  . as $plan | $graph[0] as $g | $gate[0].thresholds[0] as $n |
-  select(.graph==$gate[0].graph and ($n|type=="number" and .>0)) |
+jq -L ci -ce --slurpfile graph "$d/62.json" --slurpfile gate "$d/gate.json" '
+  include "batch";
+  . as $plan | $graph[0] as $g | checkpoint_ids($plan;$gate[0]) as $ids | ($ids|length) as $n |
+  select(.graph==$gate[0].graph and $gate[0].qualified and $gate[0].batch!=null) |
   ([$g.edges[]|select(.[1]=="task_name" or .[1]=="requires" or .[1]=="checked_by" or .[1]=="excludes")]
     |group_by(.[0])|map({key:.[0][0],value:.})|from_entries) as $links |
   (.backlog|map({key:.id,value:.after})|from_entries) as $prev |
-  [.sequence[:$n][] as $id | $links[$id] as $links |
+  [$ids[] as $id | $links[$id] as $links |
     [$links[] | select(.[1]=="task_name") | .[2][5:]] as $names |
     [$links[] | select(.[1]=="checked_by") | .[2] as $path | select(($path|startswith("wtn-zyme/tests/")) and $g.files[$path]!=null) | $path] as $tests |
     select(($names|length)==1 and ($tests|length)>0 and
@@ -39,6 +40,7 @@ jq -c '
        $needs[0][3]=="pure" and ($needs[1:]|map(.[2]))==$spec.args[2]) |
      [$id,$name,$needs[0][1],$tests]] |
   select(length==($tasks|length)) |
-  {v:2,source:($g[0]|{graph,plan,run,attempt}),step:10,linked:length,
+  {v:3,source:($g[0]|{graph,plan,run,attempt}),step:$g[0].next,linked:length,
+   batch:$g[0].batch,checks:([.[][3][]]|unique),
    tasks:.,restart:$resume[0],models:($models|split("\n")|map(select(length>0)|split(" ")|reverse)),
    promote:false,authority:[]}'

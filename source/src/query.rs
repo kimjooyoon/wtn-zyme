@@ -53,6 +53,8 @@ impl Graph {
                 json!(["next","outcome|goal|family|target?","design_only"]),
                 json!(["forecast",["target_id","before","after"],["calls","input_bytes","elapsed_ns","peak_bytes","decision_errors"],"no_promotion"]),
                 json!(["checkpoint","null=active|10..100",["id","state","outcome"]]),
+                json!(["batch","null=summary|groups|items|missing|checks|schedule","unique_unverified","10%=report"]),
+                json!(["schedule",["if_accepted","remaining","minimum","size","through","mode"]]),
                 json!(["terms","prefix|[field,prefix]"]),
                 json!(["milestones|criteria|samples"]),
                 json!([
@@ -292,6 +294,7 @@ impl Graph {
             "roadmap" | "goals" | "choose" | "why" | "metric" | "spec" | "feature" | "probe"
             | "example" | "milestones" | "criteria" | "samples" | "worth" | "lookup"
             | "forecast" => self.roadmap(op, key)?,
+            "batch" => self.batch_rows(key)?,
             "outcomes" | "outcome" | "next" | "checkpoint" => self.outcomes(op, key)?,
             "find" | "terms" => self.find_plan(op, key)?,
             "cases" => self.cases(key)?,

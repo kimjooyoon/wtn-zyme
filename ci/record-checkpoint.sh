@@ -1,0 +1,26 @@
+set -eu
+d=$1
+rev=$2
+for name in resume octets recheck usage; do
+    git --no-replace-objects show "$rev:proof/ledger/$name.smt2" >"$d/$name-model" 2>/dev/null || continue
+    jq -cn --arg p "proof/ledger/$name.smt2" --arg sha "$(shasum -a 256 <"$d/$name-model"|cut -d' ' -f1)" '[$p,$sha]'
+done >"$d/model-keys"
+jq -L ci -cse --slurpfile run "$d/run" --slurpfile art "$d/art" --slurpfile gate "$d/gate.json" --slurpfile plan "$d/plan.json" --slurpfile gph "$d/62.json" --slurpfile models "$d/model-keys" '
+    include "batch";
+    $gate[0] as $g | checkpoint_ids($plan[0];$g) as $ids | ($ids|length) as $n |
+    ($gph[0].edges|map(select(.[1]=="task_name" or .[1]=="checked_by"))|group_by(.[0])|map({key:.[0][0],value:.})|from_entries) as $links |
+    select(length==1) | .[0] |
+    select($g.qualified and .source==($g|{graph,plan,run,attempt}) and
+        .linked==$n and .authority==[] and .promote==false and
+        (if $g.batch!=null then .v==3 and .batch==$g.batch and .step==$g.next and
+          .checks==([.tasks[][3][]]|unique) else .v<=2 and .step==10 and (has("batch")|not) end) and
+        $models[0]==["proof/ledger/resume.smt2",.restart.model] and
+        (if .v==1 then ($models|map(.[0]))==["proof/ledger/resume.smt2","proof/ledger/usage.smt2"] and (has("models")|not)
+         else (.v==2 or .v==3) and ($models|length)==4 and .models==$models[1:] end) and
+        all(.tasks[]; . as [$id,$name,$key,$files] | length==4 and ($key|test("^[a-f0-9]{64}$")) and
+            any($links[$id][]; .[1:]==["task_name","task/"+$name]) and ($files|length)>0 and
+            all($files[]; . as $path | ($path|startswith("wtn-zyme/tests/")) and any($links[$id][]; .[1:]==["checked_by",$path]))) and
+        (.tasks|map(.[0]))==$ids and (.tasks|map(.[1])|unique|length)==$n and
+        .restart.dispatch==false and .restart.promote==false and .restart.scopes==32 and
+        .restart.retained==1 and .restart.cuts==[0,1,1,2,0,0,3]) |
+    {source:$run[0][:3],artifact:$art[0],checkpoint:.,progress:$g.progress,verified:$g.verified}' "$d/checkpoint.json"

@@ -2,6 +2,7 @@ use crate::{BTreeSet, Graph, Result, Value, hash, json, replay};
 use std::path::Path;
 
 mod backlog;
+mod batch;
 mod benefit;
 mod find;
 mod intent;

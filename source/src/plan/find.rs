@@ -109,6 +109,7 @@ impl Graph {
         let mut state = None;
         let mut ready = None;
         let mut checkpoint = None;
+        let mut bulk = None;
         let mut lists: Vec<&[usize]> = vec![];
         let c = catalog();
         for (field, value) in query {
@@ -121,6 +122,7 @@ impl Graph {
                     state = Some(s)
                 }
                 "ready" => ready = Some(value.as_bool()?),
+                "batch" if value == "active" => bulk = Some(self.pending_batch().ranks),
                 "checkpoint" => {
                     checkpoint = Some(if value == "active" {
                         self.active().map_or(0..0, |(_, range)| range)
@@ -157,6 +159,9 @@ impl Graph {
             }
         }
         let positions;
+        if let Some(ranks) = &bulk {
+            lists.push(ranks);
+        }
         if checkpoint.is_some() || lists.is_empty() || ready == Some(true) {
             let range = checkpoint.unwrap_or_else(|| {
                 if ready == Some(true) {

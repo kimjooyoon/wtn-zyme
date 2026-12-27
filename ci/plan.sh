@@ -23,6 +23,8 @@ fi
 jq -ce --slurpfile p "$plan" '[$p[0].counts,$p[0].observed,.states,.progress,.next,.needed,.stages[0].failed]' "$gate"
 test "$status" = 0
 sh ci/deciles.sh "$gate"
+jq -L ci -ce --slurpfile p "$plan" 'include "batch"; . as $g |
+  checkpoint_ids($p[0];$g) as $ids | select(.batch!=null) | [.batch,($ids|length)]' "$gate"
 jq -e --arg pin "$pin" --slurpfile p "$plan" '
   $p[0] as $p | .targets as $n | . as $g | ($g.progress / 10) as $k |
   (if $k==0 then 0 else $g.thresholds[$k-1] end) as $base |
@@ -55,10 +57,11 @@ gate_pin=$(shasum -a 256 "$gate"|cut -d' ' -f1)
 set -- "$graph" "$pin"
 if [ "$run" -gt 0 ]; then
     set -- "$@" "$dir" "$gate_pin"
-    printf '%s\n' '["counts"]' '["milestones"]' '["checkpoint"]' '["next"]' |
+    printf '%s\n' '["counts"]' '["milestones"]' '["checkpoint"]' '["next"]' '["batch"]' '["batch","items"]' '["batch","missing"]' |
         "$src" 5 "$@" | jq -se --slurpfile g "$gate" --slurpfile p "$plan" '
         $g[0] as $gate | .[0][3][0] as $n | .[1][3][0] as $m |
-        length==4 and $gate.states==($n|{planned,in_progress,done}) and
+        length==7 and .[4][3][0]==$gate.batch and .[5][1]==$gate.batch.size and .[6][1]==$gate.batch.missing and
+        $gate.states==($n|{planned,in_progress,done}) and
         ($m|to_entries|all(.[]; $gate[.key]==.value)) and
         (if $gate.next==null then .[2][1]==0 and .[3][1]==0
          else $gate.window.ranks as [$a,$b] |

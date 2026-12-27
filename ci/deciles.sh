@@ -21,3 +21,4 @@ result=$(
     } | z3 -T:5 -in
 )
 test "$result" = "$(printf '%s\n' unsat sat unsat sat unsat sat unsat unsat)"
+test "$(z3 -T:5 -smt2 source/src/plan/batch.smt2)" = "$(printf '%s\n' unsat unsat sat sat sat)"
