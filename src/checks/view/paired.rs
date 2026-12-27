@@ -82,9 +82,94 @@ pub(in crate::checks) fn decide(guards: &Value, raw: &Value) -> R<Value> {
     }))
 }
 
+pub(in crate::checks) fn fold(v: &Value) -> R<Value> {
+    let spec = &crate::checks::schema()["fold"];
+    let profiles = list(v)?;
+    if profiles.len() != 2 {
+        return Err((31, 8));
+    }
+    let mut trials = Vec::new();
+    let mut winner = 75;
+    for (case, profile) in profiles.iter().enumerate() {
+        if list(profile)?.len() != 2
+            || profile[0] != spec["profiles"][case]
+            || list(&profile[1])?.len() != N
+        {
+            return Err((31, 8));
+        }
+        let mut samples = [[[0; N]; 2]; 3];
+        for (i, row) in list(&profile[1])?.iter().enumerate() {
+            if list(row)?.len() != 3 || row[0] != i || row[1] != i % 3 || list(&row[2])?.len() != 3
+            {
+                return Err((31, 8));
+            }
+            for (arm, pair) in samples.iter_mut().zip(list(&row[2])?) {
+                if list(pair)?.len() != 2 {
+                    return Err((31, 8));
+                }
+                for (col, x) in arm.iter_mut().zip(list(pair)?) {
+                    let cost = n(x)?;
+                    if !(1..1 << 39).contains(&cost) {
+                        return Err((31, 8));
+                    }
+                    col[i] = cost;
+                }
+            }
+        }
+        let [wtn, prior, folded] = samples;
+        let rows = [
+            grade("wtn.snapshot", 75, [wtn, folded]),
+            grade("bridge.73", 75, [prior, folded]),
+        ];
+        if rows.iter().any(|r| {
+            r["stable"] != json!([true, true])
+                || r["no_loss"] != json!([true, true])
+                || (case == 0 && r["choice"] != 75)
+        }) {
+            winner = 0;
+        }
+        trials.push(json!({"subject":profile[0],"rows":rows}));
+    }
+    Ok(
+        json!({"v":1,"choice":winner,"dispatch":false,"retry":false,"pairs":N,"limit_bp":MAX_SPREAD,
+        "arms":spec["arms"],"order":"rotate3","profiles":trials}),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fold_requires_both_references_and_keeps_the_tail_neutral() {
+        let spec = &crate::checks::schema()["fold"]["profiles"];
+        let mut raw = json!([0, 1].map(|k| {
+            json!([
+                spec[k],
+                (0..N)
+                    .map(|i| json!([
+                        i,
+                        i % 3,
+                        [
+                            [200, 100],
+                            [120, 100],
+                            [if k == 0 { 100 } else { 120 }, 100]
+                        ]
+                    ]))
+                    .collect::<Vec<_>>()
+            ])
+        }));
+        assert_eq!(fold(&raw).unwrap()["choice"], 75);
+        raw[1][1][30][2][2][0] = json!(121);
+        assert_eq!(fold(&raw).unwrap()["choice"], 0);
+        raw[1][1][30][2][2][0] = json!(120);
+        for row in raw[0][1].as_array_mut().unwrap() {
+            row[2][1][0] = json!(100);
+        }
+        assert_eq!(fold(&raw).unwrap()["choice"], 0);
+        raw[0][1][1][1] = json!(0);
+        assert!(fold(&raw).is_err());
+    }
 
     #[test]
     fn spread_and_regression_hold_even_on_a_large_median_gain() {

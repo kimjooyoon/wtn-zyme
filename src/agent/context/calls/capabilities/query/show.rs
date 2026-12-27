@@ -351,6 +351,10 @@ impl Graph {
                 "schema":"bridge/protocol.json#/matched/program","preview":600,"retry":false,"dispatch":false}),
             Bridge(host @ (74|76),mode)=>json!({"bridge":host,"mode":mode,"op":64,"schema":"bridge/protocol.json#/matched",
                 "argv":[host,"dir","rev_hex","seal","scope3..."],"fault21":"reconcile","retry":false}),
+            Bridge(75,0) => json!({"bridge":75,"mode":0,"argv":[75,"dir"],
+                "schema":"bridge/protocol.json#/matched/fold","fallback":73,
+                "scope":"one_snapshot","compare":[62,10,"7.json","8.json",8],
+                "dispatch":false,"retry":false}),
             Bridge(host @ 70..=73, mode) => {
                 json!({"bridge":host,"mode":mode,"schema":"bridge/protocol.json#/matched",
                     "argv":if mode == 3 {json!([host,"dir","rev_hex","scope3..."])} else {json!([host,"dir"])}})

@@ -88,6 +88,9 @@ id=$(jq -er '.[0]|numbers' "$d/art")
         for name in 7.json 8.json 12.json 21.json 31.json; do unzip -p "$d/a.zip" "$name" >"$d/$name"; done
         if git --no-replace-objects cat-file -e "$(jq -er '.[0]' "$d/run"):ci/pairs.sh" 2>/dev/null; then
             unzip -p "$d/a.zip" paired.json >"$d/paired.json"
+            if git --no-replace-objects cat-file -e "$(jq -er '.[0]' "$d/run"):ci/fold.sh" 2>/dev/null; then
+                unzip -p "$d/a.zip" fold.json >"$d/fold.json"
+            fi
         fi
         exit 0
     fi

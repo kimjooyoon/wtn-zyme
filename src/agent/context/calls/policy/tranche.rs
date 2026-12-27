@@ -38,5 +38,28 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
             }
         }
     }
-    Ok(())
+    let read = "wtn_snapshot_fold";
+    g.add(
+        796,
+        read,
+        Bridge(75, 0),
+        "wtn snapshot balance ordered cursor exact verified page period 75",
+    )?;
+    for (id, file) in [
+        (797, "proof/ledger/fold.smt2"),
+        (798, "bridge/src/native/matched/fold.rs"),
+        (799, "ci/read-matrix.sh"),
+        (1193, "ci/fold.sh"),
+        (1194, "examples/evidence/disk/fold.rs"),
+    ] {
+        g.add(id, file, Check, "WTN snapshot page period evidence")?;
+        g.link(read, CheckedBy, file)?;
+    }
+    g.link("wtn", Offers, read)?;
+    g.link("wtn_snapshot", Alternative, read)?;
+    g.link("matched_output", Uses, read)?;
+    g.link(read, Uses, "balance_page")?;
+    g.link(read, Requires, "host_authority")?;
+    g.link(read, MeasuredBy, "view_costs")?;
+    g.link(read, Excludes, "implicit_write")
 }

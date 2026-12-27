@@ -339,3 +339,35 @@ fn delivery_stream_links_a_host_pin_to_a_checked_prefix() {
         );
     }
 }
+
+#[test]
+fn page_folding_links_to_an_explicit_read_only_contract() {
+    let mut a = fresh();
+    let v = all(&mut a, json!(["show", "wtn_snapshot_fold"]));
+    let f = &v[1];
+    assert_eq!(v[0][2], "needs_bridge");
+    assert_eq!(f["argv"], json!([75, "dir"]));
+    assert_eq!(f["mode"], 0);
+    assert_eq!(f["dispatch"], false);
+    assert_eq!(f["retry"], false);
+    let checks: Value = serde_json::from_str(include_str!("../../src/checks/graph.json")).unwrap();
+    assert_eq!(f["compare"], checks["fold"]["wire"]);
+    assert_eq!(
+        all(
+            &mut a,
+            json!([
+                "guard",
+                "wtn_snapshot_fold",
+                "requires",
+                "host_authority",
+                "wtn_snapshot_fold",
+                "checked_by",
+                "proof/ledger/fold.smt2",
+                "wtn_snapshot_fold",
+                "measured_by",
+                "view_costs"
+            ])
+        ),
+        vec![json!([1, 3])]
+    );
+}

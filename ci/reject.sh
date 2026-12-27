@@ -1,5 +1,7 @@
 set -eu
 src=$1
+sh ci/fold.sh "$src" test >"$src/fold.json"
+jq -ce '[.choice,.matrix.comparisons,.profiles[]|if type=="object" then [.subject[:3],.rows[0].before,.rows[1].before,.rows[0].after] else . end]' "$src/fold.json" >&2
 sh ci/pairs.sh "$src" test >"$src/paired.json"
 jq -ce '[.pairs,.rejected,.rows[]|if type=="object" then [.op,.mode,.choice,.stable,.no_loss,.met_1000x] else . end]' "$src/paired.json" >&2
 temp=$(mktemp -d "${TMPDIR:-/tmp}/zyme-evidence.XXXXXXXX")
