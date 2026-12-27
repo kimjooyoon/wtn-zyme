@@ -3,6 +3,8 @@ use crate::library::Bank;
 use std::collections::BTreeSet;
 use std::sync::OnceLock;
 
+mod selected;
+
 pub(crate) fn job() -> Value {
     let mut ops = (0..8).map(|i| json!([10, i])).collect::<Vec<_>>();
     let mut node = |op, x, y| {
@@ -75,9 +77,26 @@ fn numbers<const N: usize>(v: &Value) -> R<[u64; N]> {
 }
 
 pub(crate) fn review(request: &[Value]) -> R<Value> {
+    if let [mode, args @ ..] = request
+        && *mode == 2
+    {
+        return selected::project(args);
+    }
     let [revision, terms, existing, options] = request else {
         return Err((27, 0));
     };
+    let mut report = evaluate(revision, terms, existing, list(options)?, false)?;
+    report[4] = json!([revision, hash(&json!([65, 1, request]))]);
+    Ok(report)
+}
+
+fn evaluate(
+    revision: &Value,
+    terms: &Value,
+    existing: &Value,
+    choices: &[Value],
+    draft: bool,
+) -> R<Value> {
     let [
         have,
         want,
@@ -89,7 +108,6 @@ pub(crate) fn review(request: &[Value]) -> R<Value> {
         sellers,
     ] = numbers(terms)?;
     let orders = list(existing)?;
-    let choices = list(options)?;
     if !pin(revision, 64) || want == 0 || orders.len() > 64 || choices.len() > 16 {
         return Err((27, 1));
     }
@@ -124,8 +142,8 @@ pub(crate) fn review(request: &[Value]) -> R<Value> {
         };
         let lines = list(lines)?;
         if !pin(rev, 64)
-            || !pin(quote, 64)
-            || !seen.insert(quote.as_str().unwrap())
+            || !(pin(quote, 64) || draft && quote.is_null() && choices.len() == 1)
+            || !seen.insert(quote.as_str())
             || lines.is_empty()
             || lines.len() + orders.len() > 64
         {
@@ -180,12 +198,11 @@ pub(crate) fn review(request: &[Value]) -> R<Value> {
     } else {
         2
     };
-    let key = hash(&json!([65, 1, request]));
     Ok(json!([
         65,
         [action, index, false],
         [held, supply, blocked, missing],
         rows,
-        [revision, key]
+        null
     ]))
 }

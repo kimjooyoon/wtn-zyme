@@ -16,6 +16,7 @@ mod pattern;
 mod reuse;
 mod scans;
 mod score;
+mod selected;
 mod supply;
 
 use serde_json::{Value, json};
@@ -103,6 +104,7 @@ fn main() {
         "34" => pattern::run(&mut c),
         "610" => reuse::run(&mut c),
         "627" => reuse::probe::run(&mut c),
+        "637" => selected::run(&mut c),
         "5" => {
             let mut request = vec![json!(37)];
             request.extend_from_slice(file("ci/3.json").as_array().unwrap());

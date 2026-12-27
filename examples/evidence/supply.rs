@@ -190,7 +190,7 @@ impl Case {
     }
 }
 
-fn stats(mut x: Vec<u64>) -> Value {
+pub(super) fn stats(mut x: Vec<u64>) -> Value {
     x.sort_unstable();
     let n = x.len();
     json!([x[n / 2], x[(95 * n).div_ceil(100) - 1], x[n - 1]])

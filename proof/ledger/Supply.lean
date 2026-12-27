@@ -84,4 +84,104 @@ theorem limits (cap committed balance reserve cost stake maxCost maxStake : Nat)
     (committed + cost ≤ cap ∧ reserve + cost + stake ≤ balance ∧
      cost ≤ maxCost ∧ stake ≤ maxStake) := by omega
 
+def ordered (a : Items) : List Rule → Prop
+  | [] => True
+  | r :: rs => (∀ t ∈ r.takes, a t) ∧ ordered (advance a r) rs
+
+theorem outputs {a : Items} {rs : List Rule} (ok : ordered a rs) :
+    ∀ r ∈ rs, ∀ t ∈ r.gives, scan rs a t := by
+  induction rs generalizing a with
+  | nil => simp
+  | cons r rs ih =>
+    intro s hs x hx
+    rcases List.mem_cons.mp hs with h | h
+    · subst s
+      exact retains rs (advance a r) x (.inr ⟨ok.1,hx⟩)
+    · exact ih ok.2 s h x hx
+
+theorem only_outputs {a b : Items} {rs : List Rule} (start : Sub a b)
+    (bound : ∀ r ∈ rs, ∀ x ∈ r.gives, b x) : Sub (scan rs a) b := by
+  induction rs generalizing a with
+  | nil => exact start
+  | cons r rs ih =>
+    refine ih (a := advance a r) ?_ (fun s hs => bound s (List.mem_cons_of_mem _ hs))
+    intro x hx
+    rcases hx with h | ⟨_,h⟩
+    · exact start x h
+    · exact bound r (by simp) x h
+
+theorem filter_ready {a b : Items} {rs : List Rule} (keep : Rule → Bool)
+    (ok : ordered a rs) (start : Sub a b)
+    (skip : ∀ r ∈ rs, keep r = false → ∀ t ∈ r.gives, b t) :
+    ordered b (rs.filter keep) ∧ Sub (scan rs a) (scan (rs.filter keep) b) := by
+  induction rs generalizing a b with
+  | nil => exact ⟨trivial, start⟩
+  | cons r rs ih =>
+    have tail := fun s hs => skip s (List.mem_cons_of_mem r hs)
+    cases h : keep r with
+    | false =>
+      rw [List.filter_cons_of_neg (by simp [h])]
+      apply ih ok.2 _ tail
+      intro x hx
+      rcases hx with old | ⟨_,out⟩
+      · exact start x old
+      · exact skip r (by simp) h x out
+    | true =>
+      rw [List.filter_cons_of_pos h]
+      have pre : ∀ y ∈ r.takes, b y := fun y hy => start y (ok.1 y hy)
+      have step : Sub (advance a r) (advance b r) := by
+        intro x hx
+        rcases hx with old | ⟨_,out⟩
+        · exact .inl (start x old)
+        · exact .inr ⟨pre,out⟩
+      have pass := ih ok.2 step (fun s hs e y hy => .inl (tail s hs e y hy))
+      exact ⟨⟨pre, pass.1⟩,pass.2⟩
+
+theorem selected {a : Items} {rs : List Rule} (source drop : Rule → Bool)
+    (ok : ordered a rs)
+    (initial : ∀ r ∈ rs, source r = true → ∀ t ∈ r.takes, a t)
+    (covered : ∀ r ∈ rs, drop r = true → ∀ t ∈ r.gives, ∃ s ∈ rs, source s = true ∧ t ∈ s.gives) :
+    let front := rs.filter source
+    let rest := rs.filter (fun r => !source r && !drop r)
+    ordered a front ∧ ordered (scan front a) rest ∧ scan rest (scan front a) = scan rs a := by
+  let front := rs.filter source
+  let rest := fun r => !source r && !drop r
+  have ready : ∀ (xs : List Rule) (b : Items), Sub a b →
+      (∀ r ∈ xs, ∀ t ∈ r.takes, a t) → ordered b xs := by
+    intro xs
+    induction xs with
+    | nil => exact fun _ _ _ => trivial
+    | cons r xs ih =>
+      intro b incl avail
+      exact ⟨fun t ht => incl t (avail r (by simp) t ht),
+        ih (advance b r) (fun t ht => .inl (incl t ht)) (fun s hs => avail s (List.mem_cons_of_mem _ hs))⟩
+  have frontOk : ordered a front := ready front a (fun _ h => h) (by
+    intro r hr
+    obtain ⟨mem,src⟩ := List.mem_filter.mp hr
+    exact initial r mem src)
+  have skipped : ∀ r ∈ rs, rest r = false → ∀ t ∈ r.gives, scan front a t := by
+    intro r hr e t ht
+    by_cases src : source r = true
+    · exact outputs frontOk r (List.mem_filter.mpr ⟨hr,src⟩) t ht
+    · have lost : drop r = true := by simpa [rest,src] using e
+      obtain ⟨s,hs,hsrc,hout⟩ := covered r hr lost t ht
+      exact outputs frontOk s (List.mem_filter.mpr ⟨hs,hsrc⟩) t hout
+  obtain ⟨valid,incl⟩ := filter_ready rest ok (retains front a) skipped
+  have back (f : Rule → Bool) (r : Rule) (hr : r ∈ rs.filter f) :=
+    outputs ok r (List.mem_filter.mp hr).1
+  have sub := only_outputs (only_outputs (retains rs a) (back source)) (back rest)
+  exact ⟨frontOk,valid,funext fun x => propext ⟨sub x,incl x⟩⟩
+
+def charge (price : Rule → Nat) (rs : List Rule) := (rs.map price).sum
+
+theorem savings (rs : List Rule) (source drop : Rule → Bool) (price : Rule → Nat) :
+    charge price rs = charge price (rs.filter source) +
+      charge price (rs.filter (fun r => !source r && !drop r)) +
+      charge price (rs.filter (fun r => !source r && drop r)) := by
+  induction rs with
+  | nil => rfl
+  | cons r rs ih =>
+    unfold charge at *
+    cases hs : source r <;> cases hd : drop r <;> simp [hs,hd] <;> omega
+
 end Supply

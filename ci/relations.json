@@ -13,5 +13,8 @@
   ["reuse_index","reads","wtn#match_paid"],
   ["reuse_index","compares","wtn#reuse_exact"],
   ["reuse_probe","reads","wtn#match_paid"],
-  ["reuse_probe","compares","wtn#reuse_exact"]
+  ["reuse_probe","compares","wtn#reuse_exact"],
+  ["selected_supply","models","needs#plan"],
+  ["selected_supply","compares","wtn#approved_route"],
+  ["selected_order","reads","wtn#quote"]
 ]

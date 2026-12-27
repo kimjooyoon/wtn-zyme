@@ -31,6 +31,10 @@ impl Graph {
             Contract if n.key=="delivery_cursor"=>json!({"out":[69,"token","verified_prefix","request|null"],"next":[69,"token","reply"],
                 "stop":"null|fault","error":"drop","trust":"pinned_host_ordered_reply","channel":"initialized_read_only",
                 "budget":"0|batch.items.B","dispatch":false,"retry":false,"consumed":false}),
+            Contract if n.key=="selected_order"=>json!({
+                "out":[65,2,["stop0|requote1|review2","flags",false,false],"old_indices","[cost,stake]x[old,new]","seal?"],
+                "flags":[545,[32,"pending"],[64,"bound"],[128,"no_gain"],[256,"echo"]],
+                "dispatch":false,"retry":false,"record":["sh","ci/record.sh","run_id","supply"]}),
             Contract if n.key=="supply_decision"=>json!({
                 "out":[65,["covered0|review1|stop2","index?",false],["committed","reachable","blocked","missing"],
                     ["i,faults,cost,stake,redundant[]"],["rev","seal"]],
@@ -195,6 +199,10 @@ impl Graph {
                 "route":551,"host":"trusted_ordered_reply","out":[66,["matched_all","next_index?",false],"states","seal"],
                 "states":["match","unchecked","mismatch","withheld","error","encoded"],
                 "consumed":false,"dispatch":false,"retry":false,"evidence":"56.json"}),
+            Wire(65) if n.key=="selected_supply"=>json!({
+                "wire":[65,2],"task":"selected_supply","schema":541,"host":"current_payer_need_plain_paid_only",
+                "in":["rev64","terms","active","[fungible_items,unbound_rows]","[rev,quote|null,lines]","null|[seal,[rev,fresh,lines]]"],
+                "out":638,"dispatch":false,"retry":false}),
             Wire(65) => json!({"op":65,"job":[65],"task":"supply_review","host":"verified_current_payer_need",
                 "in":["rev64","have,want,cap,balance,reserve,max_cost,max_stake,sellers","[id,paid01,cost,takes,gives][]","[rev64,quote64,[id,seller,cost,stake,takes,gives][]][]"],
                 "masks":"u64","rows":64,"quotes":16,"out":545,"dispatch":false,"retry":false}),

@@ -94,6 +94,7 @@
   "src/checks/reads.json",
   "src/checks/reference.json",
   "src/checks/supply.rs",
+  "src/checks/supply/selected.rs",
   "src/checks/view.rs",
   "src/checks/view/probe.rs",
   "src/checks/view/program.rs",

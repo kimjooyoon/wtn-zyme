@@ -1,3 +1,109 @@
+fn selected_frame() -> Value {
+    let rev = "aa".repeat(32);
+    json!([
+        65,
+        2,
+        rev,
+        [0, 6, 9, 12, 0, 9, 9, 7],
+        [],
+        [1, 7],
+        [
+            rev,
+            null,
+            [[1, 0, 3, 3, 0, 1], [2, 1, 2, 2, 1, 4], [3, 2, 4, 4, 0, 3]]
+        ],
+        null
+    ])
+}
+
+#[test]
+fn selected_supply_demands_the_exact_new_quote_and_never_dispatches() {
+    let mut a = Agent::open(None).unwrap();
+    let mut frame = selected_frame();
+    let result = drive(&mut a, frame.clone());
+    assert_eq!(result[2], json!([1, 0, false, false]));
+    assert_eq!(result[3], json!([2, 1]));
+    assert_eq!(result[4], json!([[9, 6], [9, 6]]));
+    assert_eq!(
+        task(
+            &mut a,
+            json!(["run", "selected_supply", &frame.as_array().unwrap()[2..]])
+        )["data"],
+        json!([result])
+    );
+    let mut old = json!([65, frame[2], frame[3], frame[4], [frame[6]]]);
+    assert!(a.request(&old).is_err());
+    let rows = &frame[6][2];
+    let q = json!([frame[2], "bb".repeat(32), [rows[2], rows[1]]]);
+    old[4] = json!([q]);
+    assert_eq!(drive(&mut a, old)[1], json!([1, 0, false]));
+    frame[7] = json!([result[5], q]);
+    let final_review = drive(&mut a, frame.clone());
+    assert_eq!(final_review[2], json!([2, 0, false, false]));
+    assert_ne!(final_review[5], result[5]);
+    for (path, val) in [
+        ("/3/2", json!(8)),
+        ("/3/3", json!(14)),
+        ("/7/0", json!("0".repeat(64))),
+        ("/7/1/0", json!("a0".repeat(32))),
+        ("/7/1/1", Value::Null),
+        ("/7/1/2/0/0", json!(4)),
+        ("/7/1/2/1/2", json!(1)),
+        ("/7/1/2/0/3", json!(2)),
+        ("/7/1/2/1/1", json!(0)),
+    ] {
+        let mut bad = frame.clone();
+        *bad.pointer_mut(path).unwrap() = val;
+        assert_eq!(
+            drive(&mut a, bad)[2],
+            json!([0, 256, false, false]),
+            "{path}"
+        );
+    }
+    frame[6][1] = q[1].clone();
+    let mut refresh = frame.clone();
+    refresh[7] = Value::Null;
+    frame[7][0] = drive(&mut a, refresh)[5].clone();
+    assert_eq!(drive(&mut a, frame)[2][1], 256);
+}
+
+#[test]
+fn selected_supply_replays_in_order_before_removing_any_lines() {
+    let mut a = Agent::open(None).unwrap();
+    for (path, val, flag) in [
+        ("/6/0", json!("ff".repeat(32)), 1),
+        ("/3/7", json!(6), 2),
+        ("/3/3", json!(11), 4),
+        ("/3/4", json!(1), 4),
+        ("/3/5", json!(5), 4),
+        ("/3/6", json!(5), 4),
+        ("/4", json!([[4, 1, 4, 0, 8]]), 4),
+        ("/4", json!([[4, 0, 1, 0, 8]]), 32),
+        ("/5/0", json!(0), 128),
+        ("/5/1", json!(5), 64),
+        ("/6/2/2/4", json!(4), 128),
+        ("/6/2/1/4", json!(2), 8),
+        ("/6/2/2/4", json!(1), 128),
+    ] {
+        let mut bad = selected_frame();
+        *bad.pointer_mut(path).unwrap() = val;
+        assert_eq!(
+            drive(&mut a, bad),
+            json!([65, 2, [0, flag, false, false], [], [], null]),
+            "{path}"
+        );
+    }
+    let mut overflow = selected_frame();
+    overflow[6][2][0][2] = json!(u64::MAX);
+    assert!(a.request(&overflow).is_err());
+    let mut high = selected_frame();
+    high[5][0] = json!(1u64 << 63);
+    high[6][2][0][5] = json!(1u64 << 63);
+    high[6][2][1][4] = json!(1u64 << 63);
+    high[6][2][2][5] = json!((1u64 << 63) | 2);
+    assert_eq!(drive(&mut a, high)[3], json!([2, 1]));
+}
+
 #[test]
 fn supply_ignores_stranded_outputs_but_keeps_spend_and_rejects_duplicate_lines() {
     let mut a = Agent::open(None).unwrap();

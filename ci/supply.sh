@@ -3,10 +3,17 @@ umask 077
 z=${ZYME:-target/release/wtn-zyme}
 if [ "${1-}" = replay ]; then
     d=$2
+    if jq -e 'has("selected")' "$d/binding" >/dev/null; then
+        jq -ce '.selected' "$d/55.json" >"$d/selected"
+        ZYME="$z" sh ci/selected.sh replay "$d" >"$d/projection"
+    else
+        jq -e 'has("selected")|not' "$d/55.json" >/dev/null
+        jq -n 'null' >"$d/projection"
+    fi
     jq -ce '.rows[]|.frame|select(length==5 and .[0]==65)' "$d/55.json" >"$d/review"
     "$z" 0 <"$d/review" >"$d/answers"
     jq -nce --slurpfile run "$d/run" --slurpfile art "$d/art" --slurpfile cpu "$d/21.json" \
-        --slurpfile expected "$d/binding" --slurpfile src "$d/55.json" --slurpfile reply "$d/answers" '
+        --slurpfile expected "$d/binding" --slurpfile src "$d/55.json" --slurpfile reply "$d/answers" --slurpfile selected "$d/projection" '
         $src[0] as $s | $s.rows as $r |
         select(([$run,$art,$cpu,$expected,$src]|all(length==1)) and
             ($cpu[0][1]=="aarch64-apple-darwin" or $cpu[0][1]=="aarch64-unknown-linux-gnu") and
@@ -21,7 +28,8 @@ if [ "${1-}" = replay ]; then
             $r[6].review[1]==[2,null,false] and all($r[7:][];.review[1]==[0,null,false])) |
         {v:1,source:$run[0][:3],artifact:$art[0],host:$cpu[0],peer:$s.peer,graph:$s.graph,
          delta:[$r[]|[.case,.extra,.cost,.review[1][:2]]],scope:$s.scope,samples:$s.samples,units:$s.units,
-         matched:[$r[]|select(.same and .pair!=null)|[.case,.extra,.pair]],dispatch:false,retry:false}'
+         matched:[$r[]|select(.same and .pair!=null)|[.case,.extra,.pair]],dispatch:false,retry:false}+
+         (if $selected==[null] then {} else {selected:$selected[0]} end)'
     exit
 fi
 test "$#" = 0
@@ -70,4 +78,8 @@ for mutate in '.rows[0].holdout.input=.rows[0].input' '.rows[1].run.checked=1' '
     jq -ce "$mutate" "$out/56.json" >"$d/56.json"
     if ZYME="$z" sh ci/delivery.sh "$d" >"$d/reject"; then exit 1; fi
 done
-jq -ce --slurpfile peer "$spec" 'select((.rows|length)==9)|.peer=$peer[0]' "$d/raw"
+ZYME="$z" sh ci/selected.sh run "$d" >"$d/selected"
+ZYME="$z" sh ci/selected.sh replay "$d" >"$d/projection"
+jq -ce --slurpfile peer "$spec" --slurpfile selected "$d/selected" --slurpfile latest "$d/reads" '
+    select((.rows|length)==9 and $selected[0].binary[0]==$latest[0].binary[1])|
+    .peer=$peer[0]|.selected=$selected[0]' "$d/raw"

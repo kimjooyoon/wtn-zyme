@@ -863,7 +863,15 @@
       "state":"Aligned"
     },
     "supply":{
-      "assumes":["verified_current_payer_need","exact_inputs","scan_to_stability","checked_u64"],
+      "assumes":[
+        "verified_current_payer_need",
+        "exact_inputs",
+        "scan_to_stability",
+        "checked_u64",
+        "initially_ready_sources",
+        "authorized_substitution",
+        "exact_ordered_replay"
+      ],
       "excludes":["host_projection","digest","settlement","consumption","implementation_refinement"],
       "file":"Supply.lean",
       "proofs":[
@@ -874,7 +882,12 @@
         "Supply.least",
         "Supply.unique",
         "Supply.redundant",
-        "Supply.limits"
+        "Supply.limits",
+        "Supply.outputs",
+        "Supply.only_outputs",
+        "Supply.filter_ready",
+        "Supply.selected",
+        "Supply.savings"
       ]
     },
     "transfer":{
