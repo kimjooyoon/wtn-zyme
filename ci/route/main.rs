@@ -39,18 +39,18 @@ fn choose(host: &str, reason: &str) -> Decision {
 fn decide(
     branch: &str,
     own: u64,
-    now: u64,
+    mut now: impl FnMut() -> u64,
     history: &Value,
     mut get: impl FnMut(u64) -> Option<Value>,
 ) -> Decision {
-    let Some((pin, ids)) = history::select(history, branch, own, now) else {
+    let Some((pin, ids)) = history::select(history, branch, own, now()) else {
         return choose(LINUX, "history_invalid");
     };
     for id in ids {
         let Some(payload) = get(id) else {
             return (pin, LINUX.into(), "jobs_unavailable".into());
         };
-        let Some((reason, observed)) = jobs::observe(&payload, now) else {
+        let Some((reason, observed)) = jobs::observe(&payload, now()) else {
             return (pin, LINUX.into(), "jobs_invalid".into());
         };
         if let Some((job, seconds)) = observed {
@@ -81,27 +81,65 @@ fn decide(
 }
 
 fn api(path: &str) -> Option<Value> {
-    let mut child = Command::new("gh")
-        .args(["api", path])
+    let mut cmd = Command::new("gh");
+    cmd.args(["api", path])
         .env("GH_PROMPT_DISABLED", "1")
-        .env("GH_NO_UPDATE_NOTIFIER", "1")
+        .env("GH_NO_UPDATE_NOTIFIER", "1");
+    response(&mut cmd, std::time::Duration::from_secs(8))
+}
+
+fn response(cmd: &mut Command, limit: std::time::Duration) -> Option<Value> {
+    use std::time::{Duration, Instant};
+    let start = Instant::now();
+    let mut child = cmd
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
         .ok()?;
-    let mut bytes = Vec::new();
-    let ok = child.stdout.take().is_some_and(|pipe| {
-        pipe.take(MAX + 1).read_to_end(&mut bytes).is_ok() && bytes.len() as u64 <= MAX
+    let pipe = child.stdout.take()?;
+    let (tx, rx) = std::sync::mpsc::sync_channel(1);
+    std::thread::spawn(move || {
+        let mut bytes = Vec::new();
+        if pipe.take(MAX + 1).read_to_end(&mut bytes).is_ok() && bytes.len() as u64 <= MAX {
+            let _ = tx.send(bytes);
+        }
     });
-    if !ok {
+    let result = (|| {
+        let bytes = rx
+            .recv_timeout(limit.saturating_sub(start.elapsed()))
+            .ok()?;
+        while start.elapsed() < limit {
+            if let Some(status) = child.try_wait().ok()? {
+                return Some((status, bytes));
+            }
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        None
+    })();
+    let Some((status, bytes)) = result else {
         let _ = child.kill();
-    }
-    let status = child.wait().ok()?;
-    if !ok || !status.success() {
+        let _ = child.wait();
+        return None;
+    };
+    if !status.success() {
         return None;
     }
     serde_json::from_slice(&bytes).ok()
+}
+
+#[test]
+fn slow_child_fails_closed_before_the_host_job_timeout() {
+    use std::time::{Duration, Instant};
+    let now = Instant::now();
+    assert!(
+        response(
+            Command::new("/bin/sleep").arg("5"),
+            Duration::from_millis(40)
+        )
+        .is_none()
+    );
+    assert!(now.elapsed() < Duration::from_secs(4));
 }
 
 fn segment(s: &str) -> bool {
@@ -134,7 +172,12 @@ fn auto() -> Option<Decision> {
         .filter(|x| *x > 0)?;
     let base = format!("repos/{repo}/actions");
     let history = api(&format!("{base}/{tail}"))?;
-    let now = SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_secs();
+    let now = || {
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs()
+    };
     Some(decide(branch, own, now, &history, |id| {
         api(&format!("{base}/runs/{id}/jobs?per_page=30"))
     }))

@@ -262,6 +262,10 @@ pub(crate) fn replay(
         g["files"].get(GATHER_FILE).is_some() == v["raw"].get("gather").is_some(),
         "gather_version",
     )?;
+    check(
+        g["files"].get(gather::trace::FILE).is_some() == v["raw"]["gather"].get("trace").is_some(),
+        "gather_trace_version",
+    )?;
     receipt::verify(&b, v)?;
     for row in receipt::samples(&b)[1].as_array().ok_or("pair_rows")? {
         check(

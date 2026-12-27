@@ -28,6 +28,24 @@ struct Proof {
     total: usize,
     graph: Graph,
     controls: Value,
+    submitted: BTreeSet<String>,
+    stage_rows: usize,
+}
+
+fn inputs(observations: Option<&[u8]>) -> Result<(BTreeSet<String>, usize)> {
+    let Some(raw) = observations else {
+        return Ok((BTreeSet::new(), 0));
+    };
+    let v: Value = serde_json::from_slice(raw)?;
+    let rows = v["rows"].as_array().ok_or("stage_rows")?.len();
+    let mut targets = BTreeSet::new();
+    if let Some(batches) = v.get("batches") {
+        for b in batches.as_array().ok_or("target_batches")? {
+            let id = b[0].as_str().ok_or("target_id")?;
+            require(targets.insert(id.to_owned()), "duplicate_target")?;
+        }
+    }
+    Ok((targets, rows))
 }
 
 pub(crate) fn pending(graph: &Graph, gate: &Value) -> Result<Vec<String>> {
@@ -104,6 +122,7 @@ fn replay_files(run: &Run, artifact: Value, files: &Bytes, repo: &Bytes) -> Resu
         Value::Null
     };
     let need = gate["batch"]["minimum"].as_u64().ok_or("minimum")? as usize;
+    let (submitted, stage_rows) = inputs(observations)?;
     Ok(Proof {
         source: run.source(),
         artifact,
@@ -112,6 +131,8 @@ fn replay_files(run: &Run, artifact: Value, files: &Bytes, repo: &Bytes) -> Resu
         total: plan::catalog().order.len(),
         graph,
         controls,
+        submitted,
+        stage_rows,
     })
 }
 
@@ -134,6 +155,22 @@ fn compare(a: &Proof, b: &Proof) -> Result<Value> {
     let lost: Vec<_> = left.difference(right).collect();
     let added = right.difference(left).count();
     let missing: Vec<_> = a.pending.iter().filter(|id| !right.contains(*id)).collect();
+    let coverage = a
+        .pending
+        .iter()
+        .filter(|id| b.submitted.contains(*id))
+        .count();
+    let tests: BTreeSet<_> = a
+        .pending
+        .iter()
+        .flat_map(|id| b.graph.tests_for(id))
+        .collect();
+    let connected = a
+        .pending
+        .iter()
+        .filter(|id| b.graph.tests_for(id).next().is_some())
+        .count();
+    let gap = a.pending.iter().find(|id| !b.submitted.contains(*id));
     let remaining = a.total.checked_sub(left.len()).ok_or("remaining")?;
     let need = remaining.div_ceil(5).max(a.need);
     let changed: BTreeSet<_> = a
@@ -165,6 +202,9 @@ fn compare(a: &Proof, b: &Proof) -> Result<Value> {
         json!({"v":1,"from":a.source,"to":b.source,"receipts":[a.artifact,b.artifact],"remaining":remaining,
       "minimum":need,"resolved":added,"selected":a.pending.len(),"lost":lost.len(),"missing":missing.len(),
       "changed":changed,"unresolved":drift,"next":lost.first().or(missing.first()),"hold":hold,
+      "evidence":{"test_files":tests.len(),"linked":connected,"stage_rows":b.stage_rows,
+        "submitted":b.submitted.len(),"selected_submitted":coverage,"selected_missing":a.pending.len()-coverage,
+        "first_missing":gap,"input":"plan-observations.json#/batches"},
       "eligible":hold.is_empty(),"dispatch":false,"authority":[],"controls":b.controls}),
     )
 }

@@ -7,6 +7,7 @@ mod live_pages;
 #[cfg(test)]
 mod route_tests;
 mod shuffled;
+pub(super) mod trace;
 
 const MODES: [u8; 2] = [73, 75];
 const ORDER: [[u8; 3]; 4] = [[1, 73, 75], [75, 73, 1], [1, 75, 73], [73, 75, 1]];
@@ -77,10 +78,10 @@ pub(super) fn collect(wt: &Path, zy: &Path) -> Result<Value> {
     let mut rows = Vec::new();
     for (group, name) in GROUPS.iter().enumerate() {
         for task in tasks(group)? {
-            rows.push(json!([name, subject(&task), measure(&task, wt, zy)?]));
+            rows.push(trace::seal(name, &task, measure(&task, wt, zy)?)?);
         }
     }
-    Ok(json!({"rows":rows,"rejection":[75,27,16,0],"order":ORDER}))
+    Ok(json!({"rows":rows,"rejection":[75,27,16,0],"order":ORDER,"trace":1}))
 }
 
 fn split(series: &Value) -> Result<[Vec<Row>; 2]> {
@@ -114,8 +115,12 @@ fn decide(samples: &[Vec<Row>]) -> Result<Value> {
 
 pub(super) fn replay(raw: &Value) -> Result<Value> {
     let rows = raw["rows"].as_array().ok_or("gather_input")?;
+    let bound = raw.get("trace").is_some();
     check(
-        raw.as_object().is_some_and(|s| s.len() == 3)
+        (!bound || raw["trace"] == 1)
+            && raw
+                .as_object()
+                .is_some_and(|s| s.len() == 3 + usize::from(bound))
             && rows.len() == GROUPS.len() * 2
             && raw["order"] == json!(ORDER)
             && raw["rejection"] == json!([75, 27, 16, 0]),
@@ -126,12 +131,7 @@ pub(super) fn replay(raw: &Value) -> Result<Value> {
         let mut samples = Vec::with_capacity(4);
         for (index, t) in tasks(group)?.iter().enumerate() {
             let row = &rows[group * 2 + index];
-            check(
-                row.as_array().is_some_and(|v| v.len() == 3)
-                    && row[0] == *name
-                    && row[1] == subject(t),
-                "gather_subject",
-            )?;
+            trace::verify(row, name, t, bound)?;
             samples.extend(split(&row[2])?);
         }
         let mut route = decide(&samples)?;

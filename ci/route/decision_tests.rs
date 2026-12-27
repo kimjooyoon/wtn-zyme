@@ -33,15 +33,21 @@ fn native_queue_stops_after_empty_and_only_check_uses_a_prior_sha() {
     ] {
         history["workflow_runs"][6]["head_sha"] = json!(sha);
         let mut calls = Vec::new();
-        let result = decide(branch, 12, NOW, &history, |id| {
-            calls.push(id);
-            Some(match id {
-                11 => json!({"jobs":[{"name":"z0","labels":[ARM]}]}),
-                9 => json!({"jobs":[{"name":"z0","labels":[MAC],"status":"queued",
+        let result = decide(
+            branch,
+            12,
+            || NOW,
+            &history,
+            |id| {
+                calls.push(id);
+                Some(match id {
+                    11 => json!({"jobs":[{"name":"z0","labels":[ARM]}]}),
+                    9 => json!({"jobs":[{"name":"z0","labels":[MAC],"status":"queued",
                     "runner_name":null,"steps":[],"created_at":"2024-01-01T00:02:40Z"}]}),
-                _ => panic!("unexpected lookup {id}"),
-            })
-        });
+                    _ => panic!("unexpected lookup {id}"),
+                })
+            },
+        );
         assert_eq!(calls, [11, 9]);
         assert_eq!(result, (prior, ARM.into(), "queue.9".into()));
     }
@@ -62,10 +68,16 @@ fn acquisition_capacity_and_unavailable_jobs_all_stop_at_seven() {
     ] {
         let history = json!({"workflow_runs":[run(7,"main",0,end),run(6,"main",0,"success")]});
         let mut calls = Vec::new();
-        let result = decide("main", 12, NOW, &history, |id| {
-            calls.push(id);
-            jobs.clone()
-        });
+        let result = decide(
+            "main",
+            12,
+            || NOW,
+            &history,
+            |id| {
+                calls.push(id);
+                jobs.clone()
+            },
+        );
         assert_eq!(calls, [7]);
         assert_eq!(result, (None, host.into(), reason.into()));
     }
@@ -76,10 +88,16 @@ fn empty_pages_exhaust_history_before_preferring_mac() {
     let history = json!({"workflow_runs":[run(11,"native/arm64",1,"success"),
         run(9,"native/check",2,"failure")]});
     let mut calls = Vec::new();
-    let result = decide("native/check", 12, NOW, &history, |id| {
-        calls.push(id);
-        Some(json!({"jobs":[]}))
-    });
+    let result = decide(
+        "native/check",
+        12,
+        || NOW,
+        &history,
+        |id| {
+            calls.push(id);
+            Some(json!({"jobs":[]}))
+        },
+    );
     assert_eq!(calls, [11, 9]);
     assert_eq!(result, (None, MAC.into(), "preferred".into()));
 }
@@ -89,10 +107,31 @@ fn no_prior_run_prefers_mac_without_a_job_lookup() {
     for (branch, workflow) in [("native/check", 2), ("native/arm64", 1), ("main", 0)] {
         for runs in [json!([]), json!([run(12, branch, workflow, "success")])] {
             let history = json!({"workflow_runs":runs});
-            let result = decide(branch, 12, NOW, &history, |id| {
-                panic!("unexpected lookup {id}")
-            });
+            let result = decide(
+                branch,
+                12,
+                || NOW,
+                &history,
+                |id| panic!("unexpected lookup {id}"),
+            );
             assert_eq!(result, (None, MAC.into(), "preferred".into()));
         }
     }
+}
+#[test]
+fn waiting_time_includes_the_job_lookup() {
+    let page = json!({"workflow_runs":[run(7,"main",0,"success")]});
+    let mut clock = [NOW, NOW + 2].into_iter();
+    let result = decide(
+        "main",
+        12,
+        || clock.next().unwrap(),
+        &page,
+        |_| {
+            Some(json!({
+                "jobs":[{"name":"z0","labels":[MAC],"status":"queued","steps":[],"created_at":"2024-01-01T00:03:01Z"}]
+            }))
+        },
+    );
+    assert_eq!(result, (None, ARM.into(), "queue.7".into()));
 }

@@ -87,7 +87,36 @@ fn proof(lane: usize, n: usize) -> Proof {
         total: 50,
         graph,
         controls: Value::Null,
+        submitted: (0..n).map(|i| format!("t{i}")).collect(),
+        stage_rows: 0,
     }
+}
+
+#[test]
+fn a_successful_ledger_observation_is_not_a_submitted_feature() {
+    let raw = json!({"rows":[[50,"rejected_state_changes",0,"B"]],"ledger":{"samples":[1,2,3]}});
+    let mut b = proof(1, 0);
+    (b.submitted, b.stage_rows) = inputs(Some(&serde_json::to_vec(&raw).unwrap())).unwrap();
+    let a = proof(0, 0);
+    let f = "wtn-zyme/tests/scope.rs";
+    b.graph.data.files.insert(f.into());
+    for id in &a.pending {
+        b.graph.data.link(id, "checked_by", f);
+    }
+    let out = compare(&a, &b).unwrap();
+    let e = &out["evidence"];
+    assert_eq!(e["test_files"], 1);
+    assert_eq!(e["linked"], 10);
+    assert_eq!(e["stage_rows"], 1);
+    assert_eq!(e["selected_missing"], 10);
+    assert_eq!(e["selected_submitted"], 0);
+    assert_eq!(e["first_missing"], "t0");
+    assert_eq!(out["eligible"], false);
+    b.submitted.extend(["t0".to_owned(), "outside".to_owned()]);
+    let out = compare(&a, &b).unwrap();
+    assert_eq!(out["evidence"]["selected_submitted"], 1);
+    assert_eq!(out["evidence"]["submitted"], 2);
+    assert_eq!(out["resolved"], 0);
 }
 
 #[test]

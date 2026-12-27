@@ -48,7 +48,7 @@ fn ticket(g: &Graph, slots: &[Vec<usize>]) -> Option<String> {
 }
 
 impl Graph {
-    pub(super) fn tests_for<'a>(&'a self, id: &str) -> impl Iterator<Item = &'a str> {
+    pub(crate) fn tests_for<'a>(&'a self, id: &str) -> impl Iterator<Item = &'a str> {
         let start = (id.to_string(), String::new(), String::new());
         let key = id.to_string();
         self.data
@@ -169,6 +169,7 @@ impl Graph {
                         r["resolved"]
                     ]),
                     json!(["next", r["next"]]),
+                    json!(["evidence", r["evidence"]]),
                     json!(["synthetic", r["controls"]]),
                     json!(["from", r["from"], r["receipts"][0]]),
                     json!(["to", r["to"], r["receipts"][1]]),
