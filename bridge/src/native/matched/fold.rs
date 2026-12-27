@@ -1,5 +1,9 @@
 use super::*;
 
+#[cfg(test)]
+mod fold_tests;
+mod gather;
+
 fn render(
     doc: &projection::Projection,
     view: &Held<'_>,
@@ -34,10 +38,16 @@ pub(super) fn project(
     fold: bool,
     out: impl Write,
 ) -> R<()> {
-    let Some(period) = fold.then(|| view.period(ids.queries())).flatten() else {
-        return direct(doc, view, ids.replay(), out);
-    };
-    emit(doc, view, ids.queries(), period, out)
+    if fold {
+        if let Some(period) = view.period(ids.queries()) {
+            return emit(doc, view, ids.queries(), period, out);
+        }
+        let [n, _, cursors] = ids.layout();
+        if cursors > 0 && n >= 16 {
+            return gather::emit(doc, view, ids.replay(), out);
+        }
+    }
+    direct(doc, view, ids.replay(), out)
 }
 
 pub(super) fn emit(
