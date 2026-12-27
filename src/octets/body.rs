@@ -1,12 +1,44 @@
 use super::*;
 use std::borrow::Cow;
 
+struct Decoder {
+    bytes: Vec<u8>,
+    digits: usize,
+}
+
+impl Decoder {
+    fn new(size: usize) -> Self {
+        let capacity = if size <= LIMIT { size } else { 0 };
+        Self {
+            bytes: vec![0; capacity],
+            digits: 0,
+        }
+    }
+
+    fn append(&mut self, chunk: &str) -> Option<()> {
+        if !(1..=2 * LIMIT).contains(&chunk.len()) {
+            return None;
+        }
+        for c in chunk.bytes() {
+            let value = nibble(c)?;
+            if let Some(slot) = self.bytes.get_mut(self.digits / 2) {
+                *slot = (*slot << 4) | value;
+            }
+            self.digits += 1;
+        }
+        Some(())
+    }
+
+    fn finish(self) -> Option<Vec<u8>> {
+        (self.digits == 2 * self.bytes.len()).then_some(self.bytes)
+    }
+}
+
 fn raw(v: &Value) -> Option<Vec<u8>> {
     let s = v.as_str()?;
-    if !lower(s, 2 * LIMIT) {
-        return None;
-    }
-    hex::decode(s).ok()
+    let mut decoder = Decoder::new(s.len() / 2);
+    decoder.append(s)?;
+    decoder.finish()
 }
 
 pub(super) fn denial(v: &Value) -> Option<Identity<'_>> {
@@ -98,37 +130,29 @@ pub(super) fn assemble(
         None => None,
     };
     let pieces = rows(parts, 1, if token.is_some() { 2 * LIMIT } else { LIMIT })?;
-    if !(1..=LIMIT).contains(&expected) {
-        return Some(hold("length"));
-    }
-    let mut digits = String::with_capacity(2 * expected);
+    let mut decoder = Decoder::new(expected);
     for part in pieces {
-        let data = match (token, part.as_array()?.as_slice()) {
+        let chunk = match (token, part.as_array()?.as_slice()) {
             (Some(id), [ref_id, cut, data])
-                if number(ref_id)? == id && number(cut)? == digits.len() =>
+                if number(ref_id)? == id && number(cut)? == decoder.digits =>
             {
-                data
+                data.as_str()?
             }
             (None, [cut, data])
-                if number(cut)? == digits.len() / 2 && data.as_str()?.len().is_multiple_of(2) =>
+                if number(cut)? == decoder.digits / 2 && data.as_str()?.len().is_multiple_of(2) =>
             {
-                data
+                data.as_str()?
             }
             _ => return None,
         };
-        let chunk = data.as_str()?;
-        if !lower(chunk, 2 * LIMIT) {
-            return None;
-        }
-        if digits.len() + chunk.len() > 2 * expected {
-            return Some(hold("length"));
-        }
-        digits.push_str(chunk);
+        decoder.append(chunk)?;
     }
-    let bytes = hex::decode(digits).ok()?;
-    if bytes.len() != expected {
+    if !decoder.digits.is_multiple_of(2) {
+        return None;
+    }
+    let Some(bytes) = decoder.finish() else {
         return Some(hold("length"));
-    }
+    };
     let valid = std::str::from_utf8(&bytes).is_ok();
     Some(json!([
         source,
