@@ -23,6 +23,8 @@ mod product_map;
 mod rollout_tests;
 mod search;
 mod status;
+mod trials;
+pub(crate) use trials::{Trial, assessed, bind_trials};
 mod system;
 mod system_map;
 mod work;

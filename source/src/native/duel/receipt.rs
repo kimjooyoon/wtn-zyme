@@ -111,6 +111,16 @@ pub(super) fn issue(binding: &Value, platform: &str, raw: &Value) -> Result<Valu
         check(fields == 6, "gather_parent")?;
         fields += 1;
     }
+    if let Some(series) = raw.get("paired") {
+        check(
+            fields == 7
+                && raw["gather"]["trace"] == 1
+                && raw["seal"] == super::trials::seal(binding, platform, raw)?,
+            "trial_seal",
+        )?;
+        super::review::paired::replay(series)?;
+        fields += 2;
+    }
     check(
         raw.as_object().is_some_and(|v| v.len() == fields)
             && bins.len() == 2

@@ -63,6 +63,7 @@ struct Graph {
     inventory: inventory::Inventory,
     report: Option<Value>,
     ledger: Option<Value>,
+    trials: BTreeMap<String, Value>,
     comparison: Option<Value>,
 }
 

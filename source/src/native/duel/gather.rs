@@ -84,7 +84,7 @@ pub(super) fn collect(wt: &Path, zy: &Path) -> Result<Value> {
     Ok(json!({"rows":rows,"rejection":[75,27,16,0],"order":ORDER,"trace":1}))
 }
 
-fn split(series: &Value) -> Result<[Vec<Row>; 2]> {
+pub(super) fn split(series: &Value) -> Result<[Vec<Row>; 2]> {
     let mut samples = [Vec::with_capacity(PAIRS), Vec::with_capacity(PAIRS)];
     let rows = series.as_array().ok_or("gather_trace")?;
     check(rows.len() == PAIRS, "gather_pairs")?;

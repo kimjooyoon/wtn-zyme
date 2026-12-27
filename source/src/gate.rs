@@ -117,6 +117,7 @@ pub(crate) fn evaluate(
     let (p, mut out) = bind(source, plan, run, attempt)?;
     let mut values = std::collections::BTreeMap::new();
     let mut targets = None;
+    let mut trials = Vec::new();
     if let Some(raw) = evidence {
         let e = crate::record::record(raw)?;
         check(
@@ -132,7 +133,8 @@ pub(crate) fn evaluate(
         }
         let rows = array(&e["rows"])?;
         if let Some(proof) = e.get("ledger") {
-            out["ledger"] = crate::native::duel::replay(source, run, attempt, proof, rows)?;
+            (out["ledger"], trials) =
+                crate::native::duel::replay(source, run, attempt, proof, rows)?;
         }
         check((targets.is_some() || !rows.is_empty()) && rows.len() <= 90)?;
         for row in rows {
@@ -145,7 +147,7 @@ pub(crate) fn evaluate(
         out["observations"] = hash(raw).into();
     }
     let graph: V = serde_json::from_slice(source)?;
-    let result = crate::plan::assess(&p, &graph, targets.as_ref())?;
+    let result = crate::plan::assessed(&p, &graph, targets.as_ref(), trials)?;
     let mut current = set(&p["current"])?;
     let done = set(&result["verified"])?;
     if !done.is_empty() {
@@ -310,6 +312,7 @@ pub(crate) fn bind_review(g: &mut crate::Graph, gate: &V, digest: &str) -> Resul
     g.data.nodes.insert(node.clone());
     g.data.link(&crate::plan::catalog().anchor, "review", &node);
     if let Some(series) = gate.get("ledger") {
+        crate::plan::bind_trials(g, gate, &node)?;
         g.ledger = Some(series.clone());
         g.data.link("plan/50", "observed_on", &node);
         use crate::native::duel;

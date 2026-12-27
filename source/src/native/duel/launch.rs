@@ -154,7 +154,7 @@ fn reading(raw: &[u8], outer: u64) -> Result<[u64; 2]> {
     Ok([ns, peak])
 }
 
-fn isolated(cmd: Command, root: &Path, bytes: &[u8], max: usize) -> Result<Output> {
+pub(super) fn isolated(cmd: Command, root: &Path, bytes: &[u8], max: usize) -> Result<Output> {
     let mut out = capture(cmd, root, bytes, max)?;
     if !out.status.success() {
         return Err("pair_meter_exit".into());

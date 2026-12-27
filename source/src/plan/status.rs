@@ -130,6 +130,15 @@ pub fn family_done(id: &str, mut verified: impl FnMut(&str) -> bool) -> bool {
 }
 
 pub fn assess(p: &Value, graph: &Value, rows: Option<&Value>) -> Result<Value> {
+    checked(p, graph, rows, &BTreeSet::new())
+}
+
+pub(super) fn checked(
+    p: &Value,
+    graph: &Value,
+    rows: Option<&Value>,
+    blocked: &BTreeSet<&str>,
+) -> Result<Value> {
     let c = catalog();
     let live: BTreeSet<&str> = p["current"]
         .as_array()
@@ -163,6 +172,8 @@ pub fn assess(p: &Value, graph: &Value, rows: Option<&Value>) -> Result<Value> {
             }
             if let Some(why) = comparison(row, leaf.check)? {
                 rejected.insert(id, why);
+            } else if blocked.contains(id) {
+                rejected.insert(id, "head_control");
             } else {
                 candidates.insert(id, row);
             }

@@ -107,7 +107,15 @@ pub(in crate::plan) fn facts(g: &Graph, id: &str) -> Vec<Value> {
             out.push(json!(["scope", edge["jobs"], edge["limit"]]));
         }
     }
-    if !g.inventory.verified.contains(id) {
+    if let Some(t) = g.trials.get(id) {
+        out.push(json!([
+            "trial",
+            t["hold"],
+            t["pairs"],
+            t["error_bp"],
+            ["worth", id]
+        ]));
+    } else if !g.inventory.verified.contains(id) {
         out.push(json!(["hold", "missing_accepted_pair", ["worth", id]]));
     }
     out

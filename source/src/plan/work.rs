@@ -123,6 +123,9 @@ impl Graph {
         if key == "costs" {
             return request::costs(self);
         }
+        if key == "trials" {
+            return Some(self.trial_index());
+        }
         if key == "ledger" || key == "gather" {
             if let Some(v) = &self.ledger {
                 let rows = v.as_array()?;

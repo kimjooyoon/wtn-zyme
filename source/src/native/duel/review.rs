@@ -11,6 +11,7 @@ mod framing;
 mod join;
 mod market;
 mod mixtures;
+pub(super) mod paired;
 mod scope;
 
 pub(super) const ID: &str = "wtn-zyme#recovery_step.review_recovery_capsule";

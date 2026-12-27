@@ -122,7 +122,14 @@ fn replay_files(run: &Run, artifact: Value, files: &Bytes, repo: &Bytes) -> Resu
         Value::Null
     };
     let need = gate["batch"]["minimum"].as_u64().ok_or("minimum")? as usize;
-    let (submitted, stage_rows) = inputs(observations)?;
+    let (mut submitted, stage_rows) = inputs(observations)?;
+    submitted.extend(
+        graph
+            .trials
+            .keys()
+            .filter(|id| graph.inventory.verified.contains(*id))
+            .cloned(),
+    );
     Ok(Proof {
         source: run.source(),
         artifact,
@@ -198,13 +205,24 @@ fn compare(a: &Proof, b: &Proof) -> Result<Value> {
     .into_iter()
     .filter_map(|(yes, key)| yes.then_some(key))
     .collect();
+    let mut evidence = json!({"test_files":tests.len(),"linked":connected,"stage_rows":b.stage_rows,
+        "submitted":b.submitted.len(),"selected_submitted":coverage,"selected_missing":a.pending.len()-coverage,
+        "first_missing":gap,"input":"plan-observations.json#/batches"});
+    if !b.graph.trials.is_empty() {
+        evidence["trials"] = json!(b.graph.trials.len());
+        evidence["selected_tried"] = json!(
+            a.pending
+                .iter()
+                .filter(|id| b.graph.trials.contains_key(*id))
+                .count()
+        );
+        evidence["trace"] = json!("plan-observations.json#/ledger/raw");
+    }
     Ok(
         json!({"v":1,"from":a.source,"to":b.source,"receipts":[a.artifact,b.artifact],"remaining":remaining,
       "minimum":need,"resolved":added,"selected":a.pending.len(),"lost":lost.len(),"missing":missing.len(),
       "changed":changed,"unresolved":drift,"next":lost.first().or(missing.first()),"hold":hold,
-      "evidence":{"test_files":tests.len(),"linked":connected,"stage_rows":b.stage_rows,
-        "submitted":b.submitted.len(),"selected_submitted":coverage,"selected_missing":a.pending.len()-coverage,
-        "first_missing":gap,"input":"plan-observations.json#/batches"},
+      "evidence":evidence,
       "eligible":hold.is_empty(),"dispatch":false,"authority":[],"controls":b.controls}),
     )
 }

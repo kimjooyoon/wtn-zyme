@@ -1,5 +1,19 @@
 #[path = "../src/native/duel/meter.rs"]
 mod meter;
+#[path = "../src/native/pipe.rs"]
+mod pipe;
+#[path = "../src/record.rs"]
+mod record;
+#[path = "../src/native/duel/review/execute.rs"]
+mod recover;
+use serde_json::Value;
+use sha2::{Digest, Sha256};
+
+type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+
+fn hash(bytes: &[u8]) -> String {
+    hex::encode(Sha256::digest(bytes))
+}
 
 use std::{
     env,
@@ -12,6 +26,20 @@ use std::{
 fn main() -> io::Result<()> {
     let args: Vec<_> = env::args_os().skip(1).collect();
     let mut cmd = match args.as_slice() {
+        [op, bin, arm]
+            if !cfg!(debug_assertions)
+                && (op == "1" || op == "2")
+                && Path::new(bin).is_absolute()
+                && (arm == "0" || arm == "1") =>
+        {
+            if op == "2" {
+                return recover::run(Path::new(bin), arm == "1")
+                    .map_err(|_| io::ErrorKind::InvalidData.into());
+            }
+            let mut c = Command::new(env::current_exe()?);
+            c.arg("2").arg(bin).arg(arm);
+            c
+        }
         [load] if load == "2" || load == "18" => {
             let n = if load == "2" { 2 } else { 18 };
             let mut bytes = vec![0u8; n << 20];

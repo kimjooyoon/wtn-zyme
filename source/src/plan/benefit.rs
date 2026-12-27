@@ -85,6 +85,9 @@ impl Graph {
         } else {
             rows.push(json!(["observed", null]));
         }
+        if let Some(trial) = self.trials.get(id) {
+            rows.extend(super::trials::detail(trial));
+        }
         Some(rows)
     }
 }

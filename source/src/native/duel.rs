@@ -19,6 +19,7 @@ mod race;
 mod receipt;
 mod review;
 mod rules;
+mod trials;
 
 pub(crate) const GATHER_ID: &str = "wtn-zyme#ledger_refinement.snapshot_field_projection";
 pub(crate) const GATHER_FILE: &str = "wtn-zyme/source/src/native/duel/gather.rs";
@@ -27,6 +28,7 @@ pub(crate) const GATHER_PROOF: (&str, &[u8]) = (
     include_bytes!("../../../proof/ledger/gather.smt2"),
 );
 pub(crate) const REVIEW_ID: &str = review::ID;
+pub(crate) const TRIAL_FILE: &str = review::paired::FILE;
 pub(crate) const REVIEW_FILE: &str = review::PATH;
 pub(crate) const REVIEW_PROOF: (&str, &[u8]) = review::PROOF;
 
@@ -160,7 +162,7 @@ fn refusals(wt: &Path, zy: &Path) -> Result<[usize; 3]> {
     Ok(counts)
 }
 
-fn tools() -> Result<Value> {
+fn tools(binding: &Value, platform: &str) -> Result<Value> {
     let wt = path("WTN")?;
     let zy = path("ZYME_BRIDGE")?;
     let meter = path("ZYME_METER")?;
@@ -179,13 +181,14 @@ fn tools() -> Result<Value> {
         }
     }
     let recovery = review::collect(Some(&wt))?;
+    let paired = review::paired::collect(&meter, &wt)?;
     let gather = gather::collect(&wt, &zy)?;
     check(bins == [digests(&wt)?, digests(&zy)?], "pair_binary_change")?;
     check(monitor == digests(&meter)?, "pair_meter_changed")?;
-    Ok(
-        json!({"bins":bins,"rejected":rejected,"winners":winners,"samples":rows,"review":recovery,"gather":gather,
-        "meter":["wait4_child_ns_B",monitor,probe]}),
-    )
+    let mut raw = json!({"bins":bins,"rejected":rejected,"winners":winners,"samples":rows,"review":recovery,"gather":gather,
+        "meter":["wait4_child_ns_B",monitor,probe],"paired":paired});
+    raw["seal"] = trials::seal(binding, platform, &raw)?.into();
+    Ok(raw)
 }
 
 pub(super) fn entry(op: &str, args: &[String]) -> Result<Value> {
@@ -216,7 +219,7 @@ pub(super) fn entry(op: &str, args: &[String]) -> Result<Value> {
                 _ => return Err("pair_host".into()),
             };
             rules::prove()?;
-            receipt::issue(&binding, platform, &tools()?)
+            receipt::issue(&binding, platform, &tools(&binding, platform)?)
         }
         ("69", [file, previous @ ..]) if previous.len() <= 1 => {
             let r = crate::record::record(&crate::gate::read(file, 256 << 10)?)?;
@@ -251,7 +254,7 @@ pub(crate) fn replay(
     attempt: u64,
     v: &Value,
     rows: &[Value],
-) -> Result<Value> {
+) -> Result<(Value, Vec<crate::plan::Trial>)> {
     let g = crate::record::record(source)?;
     let b = receipt::binding(&g, &hash(source), run, attempt)?;
     check(
@@ -266,6 +269,10 @@ pub(crate) fn replay(
         g["files"].get(gather::trace::FILE).is_some() == v["raw"]["gather"].get("trace").is_some(),
         "gather_trace_version",
     )?;
+    check(
+        g["files"].get(TRIAL_FILE).is_some() == v["raw"].get("paired").is_some(),
+        "review_pairs_version",
+    )?;
     receipt::verify(&b, v)?;
     for row in receipt::samples(&b)[1].as_array().ok_or("pair_rows")? {
         check(
@@ -273,5 +280,8 @@ pub(crate) fn replay(
             "pair_missing_observation",
         )?;
     }
-    receipt::page(v, &hash(&serde_json::to_vec(v)?))
+    Ok((
+        receipt::page(v, &hash(&serde_json::to_vec(v)?))?,
+        trials::extract(v)?,
+    ))
 }
