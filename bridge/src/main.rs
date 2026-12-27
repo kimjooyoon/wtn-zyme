@@ -149,6 +149,14 @@ fn run() -> R<()> {
     {
         return Err((27, 0));
     }
+    if mode == "77" {
+        return Host::cycle_read(
+            Path::new(dir),
+            Scope::read_range(rest)?,
+            io::stdin().lock(),
+            io::BufWriter::new(io::stdout().lock()),
+        );
+    }
     if program || claims || matches!(mode.as_str(), "74" | "76") {
         let [digest, tag, words @ ..] = rest else {
             return Err((27, 2));

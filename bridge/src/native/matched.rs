@@ -1,4 +1,5 @@
 mod claims;
+mod cycle;
 mod fold;
 use super::*;
 use std::io::{Read, Write};

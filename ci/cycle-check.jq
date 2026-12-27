@@ -74,5 +74,5 @@ def summary($denied; $pin):
     all(.[]; .frame_bytes==5+5*.period and .stdout_bytes>0 and .stdout_bytes<=8388608 and
       (.sha256|test("^[0-9a-f]{64}$"))) and $denied==([malformed]|length); "cycle coverage") |
   {v:1,source:$pin,mode:77,comparisons:(map(.rows)|add),unit:"balance_rows",
-   rejected:($denied+([invalid]|length)),compiler_rejected:([invalid]|length),frame_rejected:$denied,
+   rejected:($denied+([invalid]|length)+6),compiler_rejected:([invalid]|length),frame_rejected:$denied,scope_rejected:6,
    cases:.,dispatch:false,retry:false,promote:false};

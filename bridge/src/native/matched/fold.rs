@@ -32,20 +32,39 @@ pub(super) fn project(
     view: &Held<'_>,
     ids: Reads,
     fold: bool,
-    mut out: impl Write,
+    out: impl Write,
 ) -> R<()> {
     let Some(period) = fold.then(|| view.period(ids.queries())).flatten() else {
         return direct(doc, view, ids.replay(), out);
     };
+    emit(doc, view, ids.queries(), period, out)
+}
+
+pub(super) fn emit(
+    doc: &projection::Projection,
+    view: &Held<'_>,
+    ids: impl ExactSizeIterator<Item = Query> + Clone,
+    period: usize,
+    mut out: impl Write,
+) -> R<()> {
+    let n = ids.len();
+    if period == 0 || period > n {
+        return Err((4, period));
+    }
+    if n == period {
+        return direct(doc, view, ids, out);
+    }
     let mut tape = Vec::with_capacity(period);
-    let n = ids.queries().len();
-    for (i, query) in ids.queries().take(period).enumerate() {
+    let mut space = 65536;
+    for (i, query) in ids.clone().take(period).enumerate() {
         let mut row = Vec::with_capacity(96);
         render(doc, view, query, &mut row).map_err(|(c, _)| (c, i))?;
         row.push(b'\n');
-        if row.len() > 8192 {
-            return direct(doc, view, ids.queries(), out);
+        if row.len() > 8192 || row.len() > space {
+            drop(tape);
+            return direct(doc, view, ids, out);
         }
+        space -= row.len();
         tape.push(row.into_boxed_slice());
     }
     for (i, row) in tape.iter().cycle().take(n).enumerate() {

@@ -77,6 +77,14 @@ while IFS= read -r sample; do
     preserved
     denied=$((denied+1))
 done <bad
+jq -er '.pages' frames | xxd -r -p >frame
+isolated "$BRIDGE" 77 "$d/market" 0 65535 <frame >ranged
+for limits in "0 128" "1 65535" "5 4" "0 65536" "0" "0 65535 3"; do
+    if isolated "$BRIDGE" 77 "$d/market" $limits <frame >refused 2>fault; then exit 1; fi
+    test ! -s refused
+    preserved
+done
+test "$(shasum -a 256 <ranged|cut -d' ' -f1)" = "$(jq -er 'select(.case=="pages")|.sha256' checks)"
 append revision
 compare pages appended
 append fallback

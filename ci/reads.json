@@ -82,6 +82,7 @@
   "src/author/store/projection.rs",
   "src/book.rs",
   "src/book/balances.rs",
+  "src/book/cycle.rs",
   "src/book/draft.rs",
   "src/book/held.rs",
   "src/book/index.rs",
