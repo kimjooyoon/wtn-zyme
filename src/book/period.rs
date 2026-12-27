@@ -1,4 +1,8 @@
 use std::io::Write;
+use std::ops::Range;
+
+mod prefix;
+pub use prefix::prefix;
 
 const TAG: u8 = 98;
 const VERSION: u8 = 1;
@@ -54,6 +58,52 @@ pub fn pack(n: usize, p: usize, rows: &[u8]) -> Result<Vec<u8>, (u32, usize)> {
     Ok(frame)
 }
 
+struct Frame<'a> {
+    n: usize,
+    p: usize,
+    rows: &'a [u8],
+}
+
+impl<'a> Frame<'a> {
+    fn header(frame: &'a [u8], offset: usize) -> Result<Self, (u32, usize)> {
+        let [TAG, VERSION, lo, hi, last, rows @ ..] = frame else {
+            return Err((9, 0));
+        };
+        let n = usize::from(u16::from_le_bytes([*lo, *hi])) + 1;
+        let p = usize::from(*last) + 1;
+        if !selects(n, p) {
+            return Err((4, 4));
+        }
+        if offset >= n {
+            return Err((4, 0));
+        }
+        Ok(Self { n, p, rows })
+    }
+
+    fn emit(
+        &self,
+        edges: &[usize],
+        range: Range<usize>,
+        out: &mut impl Write,
+    ) -> Result<(), (u32, usize)> {
+        for i in range {
+            let slot = i % self.p;
+            write_piece(&self.rows[edges[slot]..edges[slot + 1]], i, out)?;
+        }
+        Ok(())
+    }
+}
+
+fn write_piece(mut bytes: &[u8], i: usize, out: &mut impl Write) -> Result<(), (u32, usize)> {
+    while !bytes.is_empty() {
+        match out.write(bytes) {
+            Ok(written) if written > 0 && written <= bytes.len() => bytes = &bytes[written..],
+            _ => return Err((11, i)),
+        }
+    }
+    Ok(())
+}
+
 pub fn expand(
     frame: &[u8],
     offset: usize,
@@ -61,40 +111,20 @@ pub fn expand(
     limit: usize,
     mut out: impl Write,
 ) -> Result<(), (u32, usize)> {
-    let [TAG, VERSION, lo, hi, last, rows @ ..] = frame else {
-        return Err((9, 0));
-    };
-    let n = usize::from(u16::from_le_bytes([*lo, *hi])) + 1;
-    let p = usize::from(*last) + 1;
-    if !selects(n, p) {
-        return Err((4, 4));
-    }
-    if offset >= n {
-        return Err((4, 0));
-    }
-    if take == 0 || take > n - offset {
+    let frame = Frame::header(frame, offset)?;
+    if take == 0 || take > frame.n - offset {
         return Err((4, 1));
     }
     if !(1..=MAX_LIMIT).contains(&limit) {
         return Err((4, 2));
     }
-    let edges = boundaries(rows, p)?;
-    let prefix = |i: usize| (i / p) * rows.len() + edges[i % p];
+    let edges = boundaries(frame.rows, frame.p)?;
+    let prefix = |i: usize| (i / frame.p) * frame.rows.len() + edges[i % frame.p];
     let end = offset + take;
     if prefix(end) - prefix(offset) > limit {
         return Err((4, 2));
     }
-    for i in offset..end {
-        let slot = i % p;
-        let mut row = &rows[edges[slot]..edges[slot + 1]];
-        while !row.is_empty() {
-            match out.write(row) {
-                Ok(written) if written > 0 && written <= row.len() => row = &row[written..],
-                _ => return Err((11, i)),
-            }
-        }
-    }
-    Ok(())
+    frame.emit(&edges, offset..end, &mut out)
 }
 
 #[cfg(test)]
@@ -102,7 +132,7 @@ mod tests {
     use super::*;
     use std::io::{self, ErrorKind};
 
-    struct NoOutput;
+    pub(super) struct NoOutput;
 
     impl Write for NoOutput {
         fn write(&mut self, _: &[u8]) -> io::Result<usize> {
