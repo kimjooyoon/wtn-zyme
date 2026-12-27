@@ -183,7 +183,7 @@ fn run() -> R<()> {
             io::BufWriter::new(io::stdout().lock()),
         );
     }
-    if program || claims || matches!(mode.as_str(), "74" | "76") {
+    if program || claims || matches!(mode.as_str(), "74" | "76" | "104") {
         let [digest, tag, words @ ..] = rest else {
             return Err((27, 2));
         };
@@ -195,8 +195,10 @@ fn run() -> R<()> {
         if !scope.writable() {
             return Err((18, 0));
         }
-        if program || claims {
-            let submit = if mode == "92" {
+        if program || claims || mode == "104" {
+            let submit = if mode == "104" {
+                Host::commit_map
+            } else if mode == "92" {
                 Host::commit_market
             } else if mode == "88" {
                 Host::commit_approved

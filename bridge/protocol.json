@@ -53,7 +53,8 @@
     [99,"offset","take","limit_B"],
     [100,"offset","budget_B"],
     [103,"dir","seal"],
-    [103,"dir","seal","actor_min","actor_max"]
+    [103,"dir","seal","actor_min","actor_max"],
+    [104,"dir","rev_hex","seal","scope3..."]
   ],
   "balances":{
     "argv":[5,"dir"],
@@ -218,6 +219,26 @@
       "scope":"projection",
       "snapshot":"one",
       "unit":"byte"
+    },
+    "fused":{
+      "compile":[64,104,"rev_hex","job?","writes_or_inputs","[actor,cursor?]*","frame_hex_budget_B"],
+      "dispatch":false,
+      "frame":[104,1,"writes_minus_one:u16le","matched.scatter(pre_revision)","word:u64le*"],
+      "kind":["op=2..4","offer","cancel","pay"],
+      "max":[65536,65536,256],
+      "out":["added_lf","balance_jsonl"],
+      "retry":false,
+      "scope":"3",
+      "seal":[
+        "sha256",
+        [64,1,104],
+        "revision32",
+        "frame"
+      ],
+      "stale":19,
+      "uncertain":[21,"reconcile"],
+      "view":"retained_commit",
+      "word":["amount:30","kind:2","actor:16","kind==0?op:arg:16"]
     },
     "lf_required":true,
     "modes":{

@@ -130,6 +130,9 @@ pub(super) fn issue(binding: &Value, platform: &str, raw: &Value) -> Result<Valu
                     fields += 1;
                     if raw.get("scatter").is_some() {
                         fields += 1;
+                        if raw.get("fused").is_some() {
+                            fields += 1;
+                        }
                     }
                 }
             }
@@ -181,6 +184,9 @@ pub(super) fn issue(binding: &Value, platform: &str, raw: &Value) -> Result<Valu
         result["scale"] = super::scale::replay(scale, &measures, run)?.into();
         if raw.get("scatter").is_some() {
             result["scatter"] = super::scatter::replay(raw, &result["scale"])?.into();
+            if let Some(series) = raw.get("fused") {
+                result["fused"] = super::fused::replay(series)?.into();
+            }
         }
     }
     Ok(result)
@@ -261,6 +267,9 @@ pub(super) fn page(v: &Value, sha: &str) -> Result<Value> {
     }
     if let Some(pages) = v.get("scatter") {
         rows.extend(pages.as_array().ok_or("scatter_pages")?.iter().cloned());
+    }
+    if let Some(pages) = v.get("fused") {
+        rows.extend(pages.as_array().ok_or("fused_pages")?.iter().cloned());
     }
     Ok(rows.into())
 }

@@ -10,6 +10,15 @@ const LIMITS: [u64; 4] = [7, 65535, 65535, 1_000_000_000];
 pub(crate) struct Word(u64);
 
 impl Word {
+    pub(super) fn pack(event: Event) -> Option<[u8; 8]> {
+        Some(Self::encode(event)?.0.to_le_bytes())
+    }
+
+    pub(super) fn unpack(bytes: [u8; 8]) -> Option<Event> {
+        let event = Self(u64::from_le_bytes(bytes)).decode();
+        (Self::pack(event)? == bytes).then_some(event)
+    }
+
     fn encode(e @ [op, who, arg, n]: Event) -> Option<Self> {
         if !valid(e) {
             return None;

@@ -1,6 +1,7 @@
 mod balances;
 pub mod cycle;
 pub mod draft;
+pub mod fused;
 pub mod held;
 mod index;
 pub mod market;

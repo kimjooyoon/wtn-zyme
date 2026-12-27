@@ -155,29 +155,39 @@ struct Writes {
 }
 fn validate(rows: String, scope: &Scope) -> R<Writes> {
     let body = rows.strip_suffix('\n').ok_or((13, 0))?;
+    let input = body
+        .split('\n')
+        .enumerate()
+        .map(|(i, line)| projection::decode(line).ok_or((27, i)));
+    let (n, names) = authorize(input, scope, |_, _| Ok(()))?;
+    Ok(Writes { rows, n, names })
+}
+
+fn authorize(
+    events: impl Iterator<Item = R<Event>>,
+    scope: &Scope,
+    mut put: impl FnMut(usize, Event) -> R<()>,
+) -> R<(usize, Vec<u64>)> {
     let mut names = wtn_zyme::book::program::Targets::default();
     let mut debit = 0;
     let mut n = 0;
-    for (i, line) in body.split('\n').enumerate() {
+    for (i, event) in events.enumerate() {
         if i >= MAX_EVENTS {
             return Err((4, i));
         }
-        let e @ [_, _, _, amount] = projection::decode(line).ok_or((27, i))?;
+        let e = event?;
         scope.permit(e, 3, i)?;
-        debit += amount;
+        debit += e[3];
         if debit > scope.remaining || i as u64 >= scope.writes {
             return Err((18, i));
         }
-        n += 1;
         names.include(e, i)?;
+        put(i, e)?;
+        n += 1;
     }
-
-    Ok(Writes {
-        rows,
-        n,
-        names: names.into_words(),
-    })
+    Ok((n, names.into_words()))
 }
+
 fn targets(names: &[u64]) -> impl Iterator<Item = u16> + '_ {
     names.iter().enumerate().flat_map(|(chunk, &word)| {
         let mut bits = word;

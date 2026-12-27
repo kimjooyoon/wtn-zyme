@@ -23,6 +23,14 @@ use std::{
     time::Instant,
 };
 
+fn digest(value: &std::ffi::OsStr) -> bool {
+    value.to_str().is_some_and(|s| {
+        s.len() == 64
+            && s.bytes()
+                .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+    })
+}
+
 fn main() -> io::Result<()> {
     let args: Vec<_> = env::args_os().skip(1).collect();
     let mut cmd = match args.as_slice() {
@@ -63,12 +71,11 @@ fn main() -> io::Result<()> {
                 [op, dir] if dir == root.as_os_str() => {
                     op.to_str().is_some_and(|s| meter::SNAPSHOTS.contains(&s))
                 }
-                [op, dir, tag] if op == "103" && dir == root.as_os_str() => {
-                    tag.to_str().is_some_and(|s| {
-                        s.len() == 64
-                            && s.bytes()
-                                .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
-                    })
+                [op, dir, tag] if op == "103" && dir == root.as_os_str() => digest(tag),
+                [op, dir, rev, seal, scope @ ..]
+                    if dir == root.as_os_str() && (op == "76" || op == "104") =>
+                {
+                    scope.len() == 10 && digest(rev) && digest(seal)
                 }
                 [op, dir, _, scope @ ..] if dir == root.as_os_str() => {
                     (op == "70" || op == "72") && scope.len() == 10

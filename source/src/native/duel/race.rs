@@ -6,7 +6,7 @@ use std::{
     thread,
 };
 
-const LANES: usize = 8;
+pub(super) const LANES: usize = 8;
 type Reply = (bool, Vec<u8>, Vec<u8>);
 
 fn deposit(lane: usize) -> Vec<u8> {
@@ -55,6 +55,13 @@ pub(super) fn race(bin: &Path, mode: u8) -> crate::Result<usize> {
     let root = &dir.0;
     let revision = hash(b"");
     let submit = |input: &[u8]| write(bin, mode, root, &revision, &SCOPE, input);
+    contend(root, submit)
+}
+
+pub(super) fn contend(
+    root: &Path,
+    submit: impl Fn(&[u8]) -> crate::Result<Reply> + Sync,
+) -> crate::Result<usize> {
     let gate = RwLock::new(false);
     let replies = thread::scope(|scope| -> crate::Result<Vec<Reply>> {
         let mut release = gate.write().map_err(|_| "pair_race_gate")?;
@@ -62,6 +69,7 @@ pub(super) fn race(bin: &Path, mode: u8) -> crate::Result<usize> {
         let mut handles = Vec::with_capacity(LANES);
         for lane in 0..LANES {
             let gate = &gate;
+            let submit = &submit;
             let ready = ready.clone();
             let input = deposit(lane);
             handles.push(thread::Builder::new().spawn_scoped(scope, move || {

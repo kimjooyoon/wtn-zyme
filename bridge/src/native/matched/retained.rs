@@ -25,31 +25,9 @@ pub(super) fn commit(
 
 #[cfg(test)]
 mod tests {
+    use super::super::check::{Interrupt, Scratch};
     use super::*;
     use serde_json::json;
-    use std::os::unix::fs::DirBuilderExt;
-    use std::sync::atomic::{AtomicU64, Ordering};
-
-    struct Scratch(PathBuf);
-
-    impl Scratch {
-        fn new() -> Self {
-            static NEXT: AtomicU64 = AtomicU64::new(0);
-            let path = std::env::temp_dir().canonicalize().unwrap().join(format!(
-                "zyme-retained-{}-{}",
-                std::process::id(),
-                NEXT.fetch_add(1, Ordering::Relaxed)
-            ));
-            fs::DirBuilder::new().mode(0o700).create(&path).unwrap();
-            Self(path)
-        }
-    }
-
-    impl Drop for Scratch {
-        fn drop(&mut self) {
-            fs::remove_dir_all(&self.0).unwrap();
-        }
-    }
 
     fn scope() -> Scope {
         Scope::parse(
@@ -73,25 +51,6 @@ mod tests {
             plan[3].as_str().unwrap().as_bytes(),
             out,
         )
-    }
-
-    struct Interrupt {
-        limit: usize,
-        written: usize,
-    }
-
-    impl Write for Interrupt {
-        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-            let take = bytes.len().min(self.limit - self.written);
-            if take == 0 {
-                return Err(std::io::ErrorKind::BrokenPipe.into());
-            }
-            self.written += take;
-            Ok(take)
-        }
-        fn flush(&mut self) -> std::io::Result<()> {
-            Err(std::io::ErrorKind::BrokenPipe.into())
-        }
     }
 
     #[test]

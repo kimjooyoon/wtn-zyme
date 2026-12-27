@@ -15,7 +15,7 @@ pub(crate) const PROOF: (&str, &[u8]) = (
     "proof/ledger/scatter.smt2",
     include_bytes!("../../../../proof/ledger/scatter.smt2"),
 );
-const ORDER: [[usize; 3]; 4] = [[0, 1, 2], [2, 1, 0], [0, 2, 1], [1, 2, 0]];
+pub(super) const ORDER: [[usize; 3]; 4] = [[0, 1, 2], [2, 1, 0], [0, 2, 1], [1, 2, 0]];
 
 struct Prepared {
     frame: Vec<u8>,
@@ -24,7 +24,7 @@ struct Prepared {
     ns: u64,
 }
 
-fn query(q: &str) -> Result<Value> {
+pub(super) fn query(q: &str) -> Result<Value> {
     let word =
         |s: &str, p| -> Result<u16> { Ok(s.strip_prefix(p).ok_or("scatter_prefix")?.parse()?) };
     let args = q.strip_prefix("balance ").ok_or("scatter_verb")?;

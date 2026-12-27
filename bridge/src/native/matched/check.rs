@@ -1,4 +1,46 @@
 use super::*;
+use std::os::unix::fs::DirBuilderExt;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+pub(super) struct Scratch(pub(super) PathBuf);
+
+impl Scratch {
+    pub(super) fn new() -> Self {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let path = std::env::temp_dir().canonicalize().unwrap().join(format!(
+            "zyme-commit-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        fs::DirBuilder::new().mode(0o700).create(&path).unwrap();
+        Self(path)
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        fs::remove_dir_all(&self.0).unwrap();
+    }
+}
+
+pub(super) struct Interrupt {
+    pub(super) limit: usize,
+    pub(super) written: usize,
+}
+
+impl Write for Interrupt {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        let take = bytes.len().min(self.limit - self.written);
+        if take == 0 {
+            return Err(std::io::ErrorKind::BrokenPipe.into());
+        }
+        self.written += take;
+        Ok(take)
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Err(std::io::ErrorKind::BrokenPipe.into())
+    }
+}
 
 #[test]
 fn funded_targets_are_checked_before_the_first_write() {

@@ -1,6 +1,12 @@
 use super::*;
 
 pub(super) fn more(key: &str) -> Vec<Value> {
+    if key == "commit_scatter" {
+        return vec![json!({
+            "example":[64,104,"a".repeat(64),[[2,9,0,6],[5,9,20,3]],[[9],[9,20],[9],[65535]],200],
+            "task":[1,4,[[64,104,{"1":[0]},{"1":[1]},{"1":[2]},{"1":[3]}]],[{"0":[0]}]]
+        })];
+    }
     if key == "retained_commit" {
         return vec![json!({
             "wire":[64,101,"revision","writes","reads"],
@@ -39,6 +45,18 @@ pub(super) fn more(key: &str) -> Vec<Value> {
 
 pub(super) fn details(n: &Node) -> Option<Value> {
     Some(match n.kind {
+        Contract if n.key == "commit_scatter_costs" => json!({
+            "query":["work","fused"],"boundary":"prepared_frame","compile":"separate",
+            "arms":["wtn.add+snapshot",76,104],"pairs":31,"limit_bp":300,"dispatch":false}),
+        Wire(64) if n.key == "commit_scatter" => json!({
+            "wire":[64,104,"pre_revision","job?","events_or_inputs","[actor,cursor?]*","frame_hex_budget_B"],
+            "out":[64,[104,3,"pre_revision","seal"],["writes","debit","reads","keys","frame_B"],"frame_hex|null",false],
+            "max":[65536,65536,256],"host":1443,"dispatch":false,"retry":false}),
+        Bridge(104, 3) => json!({
+            "bridge":104,"argv":[104,"dir","rev_hex","seal","scope3..."],"compile":1442,"stdin":"unhex(frame_hex)",
+            "out":["added_lf","balance_jsonl"],"scope":"retained_after_commit","stale":19,
+            "uncertain":[21,"reconcile"],"schema":"bridge/protocol.json#/matched/fused",
+            "evidence":["work","fused"],"dispatch":false,"retry":false}),
         Contract if n.key == "scatter_costs" => json!({
             "query":["work","scatter"],"boundary":"prepared_frame","compile":"separate",
             "arms":["wtn.snapshot","text","103"],"pairs":31,"limit_bp":300,"dispatch":false}),

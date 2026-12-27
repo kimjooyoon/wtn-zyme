@@ -7,7 +7,7 @@ pub(super) fn ledger(g: &Graph, key: &Value) -> Option<Vec<Value>> {
         if base || rows.iter().any(|r| &r[0] == key) {
             let include = |r: &&Value| match r[0].as_str() {
                 Some("source" | "pins") => true,
-                Some("scale" | "gather" | "scatter") => &r[0] == key,
+                Some("scale" | "gather" | "scatter" | "fused") => &r[0] == key,
                 _ => base,
             };
             return Some(rows.iter().filter(include).cloned().collect());

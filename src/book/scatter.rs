@@ -39,6 +39,10 @@ impl<'a> Map<'a> {
         if &seal(frame) != expected {
             return Err((31, 0));
         }
+        Self::parse(frame)
+    }
+
+    pub(super) fn parse(frame: &'a [u8]) -> R<Self> {
         let Some((prefix @ [TAG, 1, ..], body)) = frame.split_first_chunk::<PREFIX>() else {
             return Err((9, 0));
         };

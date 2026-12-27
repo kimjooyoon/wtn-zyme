@@ -1,5 +1,6 @@
 use super::*;
 use wtn_zyme::book::scatter::{KEYS, Map, PREFIX, extent};
+mod commit;
 
 const MAX_CACHE: usize = 65536;
 
@@ -105,6 +106,11 @@ impl Source<'_> {
 
 fn checked<'a>(scope: &Scope, tag: &Revision, bytes: &'a [u8]) -> R<Map<'a>> {
     let map = Map::open(bytes, tag)?;
+    permit(scope, &map)?;
+    Ok(map)
+}
+
+fn permit(scope: &Scope, map: &Map<'_>) -> R<()> {
     for (index, (actor, _)) in map.keys().enumerate() {
         if let Err((code, _)) = scope.permit([0, actor.into(), 0, 0], 0, index) {
             let i = map
@@ -115,20 +121,27 @@ fn checked<'a>(scope: &Scope, tag: &Revision, bytes: &'a [u8]) -> R<Map<'a>> {
             return Err((code, i));
         }
     }
-    Ok(map)
+    Ok(())
 }
 
-fn receive(mut input: impl Read) -> R<Vec<u8>> {
-    let mut prefix = [0; PREFIX];
+fn receive(input: impl Read) -> R<Vec<u8>> {
+    packet_bytes::<PREFIX>(input, |p| Ok(extent(p)))
+}
+
+fn packet_bytes<const N: usize>(
+    mut input: impl Read,
+    size: impl FnOnce([u8; N]) -> R<usize>,
+) -> R<Vec<u8>> {
+    let mut prefix = [0; N];
     input.read_exact(&mut prefix).map_err(|e| match e.kind() {
         std::io::ErrorKind::UnexpectedEof => (4, 0),
         _ => (13, 0),
     })?;
-    let size = extent(prefix);
+    let size = size(prefix)?;
     let mut bytes = Vec::with_capacity(size + 1);
     bytes.extend_from_slice(&prefix);
     input
-        .take((size - PREFIX + 1) as u64)
+        .take((size - N + 1) as u64)
         .read_to_end(&mut bytes)
         .map_err(|_| (13, 0))?;
     Ok(bytes)

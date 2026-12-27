@@ -1,6 +1,7 @@
 use super::{Event, MAX_EVENTS, R, Value, held, json};
 use sha2::{Digest, Sha256};
 use std::fmt::Write;
+pub mod input;
 
 pub fn valid_claim([op, actor, claim, n]: Event) -> bool {
     op == 8
@@ -233,6 +234,13 @@ pub(crate) fn dispatch(args: &[Value], bank: &crate::library::Bank) -> R<Value> 
         [kind, count, pattern] if kind == 77 => super::cycle::compile(count, pattern),
         [kind, count, pattern] if kind == 98 => super::cycle::route(count, pattern),
         [mode, rev, queries, limit] if mode == 103 => super::scatter::compile(rev, queries, limit),
+        [mode, rev, rows, queries, limit] if mode == 104 => {
+            super::fused::compile(rev, rows, queries, limit, None)
+        }
+        [mode, rev, job, rows, queries, limit] if mode == 104 => {
+            let product = bank.product(job)?;
+            super::fused::compile(rev, rows, queries, limit, Some(&product.plan))
+        }
         [kind, queries] => plan_reads(kind, queries),
         [mode, rev, who, pairs] if mode == 82 => super::draft::plan(rev, who, pairs),
         [mode, draft, tag, grant] if mode == 83 => super::draft::review(draft, tag, grant),

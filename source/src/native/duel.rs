@@ -12,6 +12,7 @@ mod controls;
 mod corpus;
 #[cfg(test)]
 mod corpus_tests;
+mod fused;
 mod gather;
 mod launch;
 mod meter;
@@ -37,7 +38,7 @@ pub(crate) use review::tickets::FILE as TABLE_FILE;
 pub(crate) use scale::FILE as SCALE_FILE;
 pub(crate) use scatter::FILE as SCATTER_FILE;
 pub(crate) use scatter::short::FILE as SHORT_FILE;
-pub(crate) const OPTIONAL_PROOFS: [(&str, (&str, &[u8])); 7] = [
+pub(crate) const OPTIONAL_PROOFS: [(&str, (&str, &[u8])); 8] = [
     (REVIEW_FILE, REVIEW_PROOF),
     (GATHER_FILE, GATHER_PROOF),
     (FLIGHT_FILE, FLIGHT_PROOF),
@@ -45,6 +46,7 @@ pub(crate) const OPTIONAL_PROOFS: [(&str, (&str, &[u8])); 7] = [
     (SCALE_FILE, scale::PROOF),
     (SCATTER_FILE, scatter::PROOF),
     (TABLE_FILE, review::tickets::PROOF),
+    (fused::FILE, fused::PROOF),
 ];
 pub(crate) const REVIEW_FILE: &str = review::PATH;
 pub(crate) const REVIEW_PROOF: (&str, &[u8]) = review::PROOF;
@@ -211,11 +213,12 @@ fn tools(binding: &Value, platform: &str, base: Option<&str>) -> Result<Value> {
     let recovery_ns = elapsed();
     let gather = gather::collect(&wt, &zy)?;
     let clocks = [control_ns, small_ns, scale_ns, recovery_ns, elapsed()];
+    let fused = fused::collect(&wt, &zy)?;
     check(bins == [digests(&wt)?, digests(&zy)?], "pair_binary_change")?;
     check(monitor == digests(&meter)?, "pair_meter_changed")?;
     let mut raw = json!({"bins":bins,"rejected":rejected,"winners":winners,"samples":rows,"review":recovery,"gather":gather,
         "meter":["wait4_child_ns_B",monitor,probe],"paired":paired,"flights":flights,"close":close,
-        "scale":[build,clocks,scaled],"scatter":scatter});
+        "scale":[build,clocks,scaled],"scatter":scatter,"fused":fused});
     raw["seal"] = trials::seal(binding, platform, &raw)?.into();
     Ok(raw)
 }
@@ -283,6 +286,9 @@ pub(crate) fn link_ledger(g: &mut crate::Graph, node: &str) {
         ("wtn-zyme#scatter_costs", SHORT_FILE),
         ("wtn-zyme#review_table", TABLE_FILE),
         ("wtn-zyme#review_table_costs", TABLE_FILE),
+        ("wtn-zyme#commit_scatter", fused::FILE),
+        ("wtn-zyme#wtn_commit_scatter", fused::FILE),
+        ("wtn-zyme#commit_scatter_costs", fused::FILE),
     ] {
         if g.data.files.contains(file) {
             g.data.link(id, "observed_on", node);
@@ -296,6 +302,12 @@ pub(crate) fn link_ledger(g: &mut crate::Graph, node: &str) {
         "proof/ledger/scale.smt2",
         "proof/ledger/scatter.smt2",
         "proof/ledger/Tickets.smt2",
+        "proof/ledger/fused.smt2",
+        "src/book/fused.rs",
+        "src/book/post/input.rs",
+        "bridge/src/native/matched/scatter/commit.rs",
+        "source/src/native/duel/fused/run.rs",
+        "source/src/native/duel/fused/controls.rs",
         "src/recovery/tickets.rs",
         "bridge/src/native/matched/scatter.rs",
         "src/book/scatter.rs",
@@ -363,6 +375,10 @@ pub(crate) fn replay(
     check(
         g["files"].get(TABLE_FILE).is_some() == v["raw"]["paired"].get(3).is_some(),
         "review_table_version",
+    )?;
+    check(
+        g["files"].get(fused::FILE).is_some() == v["raw"].get("fused").is_some(),
+        "fused_version",
     )?;
     receipt::verify(&b, v)?;
     for row in receipt::samples(&b)[1].as_array().ok_or("pair_rows")? {

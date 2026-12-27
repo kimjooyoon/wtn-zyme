@@ -128,7 +128,7 @@ impl Graph {
         }
         if matches!(
             key.as_str(),
-            Some("ledger" | "gather" | "scale" | "scatter")
+            Some("ledger" | "gather" | "scale" | "scatter" | "fused")
         ) {
             return request::ledger(self, key);
         }

@@ -1,0 +1,125 @@
+#[test]
+fn compile_scattered_commit_from_kernel_or_rows_without_dispatch() {
+    use wtn_zyme::book::{fused, post};
+    let mut a = fresh();
+    let info = all(&mut a, json!(["show", "commit_scatter"]));
+    let plan = &info[1];
+    let host = all(&mut a, json!(["show", plan["host"]]));
+    assert_eq!(host[0][2], "needs_bridge");
+    assert_eq!(host[1]["compile"], info[0][0]);
+    assert_eq!(host[1]["retry"], false);
+    let abi: Value = serde_json::from_str(include_str!("../../bridge/protocol.json")).unwrap();
+    assert!(abi["argv"].as_array().unwrap().contains(&host[1]["argv"]));
+    assert_eq!(abi["matched"]["fused"]["max"], plan["max"]);
+    let mut q = info[2]["example"].clone();
+    let out = a.request(&q).unwrap();
+    let task=a.tool(&json!({"call":"task","args":["run",info[2]["task"],[q[2],q[3],q[4],q[5]]],"tokens":768,"remaining":4096}));
+    assert_eq!(task["data"], json!([out]));
+    let job: Value = serde_json::from_str(include_str!("../../bridge/program.json")).unwrap();
+    let inputs = json!([[2, 9, 0, 2, 4], [5, 9, 20, 2, 1]]);
+    assert_eq!(
+        a.request(&json!([64, 104, q[2], job, inputs, q[4], q[5]]))
+            .unwrap(),
+        out
+    );
+    let bytes = hex::decode(out[3].as_str().unwrap()).unwrap();
+    let pin = [0xaa; 32];
+    let tag = post::seal(104, &pin, &bytes);
+    assert_eq!(out[1], json!([104, 3, q[2], hex::encode(tag)]));
+    assert_eq!(out[2], json!([2, 9, 4, 3, bytes.len()]));
+    assert_eq!(out[4], false);
+    let f = fused::Commit::open(&bytes, &pin, &tag).unwrap();
+    assert_eq!(
+        f.writes().collect::<Result<Vec<_>, _>>().unwrap(),
+        [[2, 9, 0, 6], [5, 9, 20, 3]]
+    );
+    assert!(
+        f.reads()
+            .queries()
+            .eq([(9, None), (9, Some(20)), (9, None), (65535, None)])
+    );
+    for cap in [0, bytes.len() * 2 - 1, bytes.len() * 2] {
+        q[5] = json!(cap);
+        let mut expected = out.clone();
+        if cap < bytes.len() * 2 {
+            expected[3] = Value::Null;
+        }
+        assert_eq!(a.request(&q).unwrap(), expected);
+    }
+    for i in 0..bytes.len() {
+        let mut bad = bytes.clone();
+        bad[i] ^= 1;
+        assert!(fused::Commit::open(&bad, &pin, &tag).is_err());
+        assert!(fused::Commit::open(&bytes[..i], &pin, &tag).is_err());
+    }
+    let forged = [0x55; 32];
+    assert!(fused::Commit::open(&bytes, &forged, &post::seal(104, &forged, &bytes)).is_err());
+    let mut over = bytes.clone();
+    over.push(0);
+    assert!(fused::Commit::open(&over, &pin, &post::seal(104, &pin, &over)).is_err());
+}
+
+#[test]
+fn fused_maximum_extent_and_exact_word_domains() {
+    use wtn_zyme::book::{fused, post};
+    let mut a = fresh();
+    let rev = "00".repeat(32);
+    let rows = json!([
+        [2, 65535, 0, 1_000_000_000],
+        [3, 0, 0, 1],
+        [4, 0, 0, 1],
+        [5, 0, 65535, 2],
+        [6, 0, 65535, 0],
+        [7, 65535, 0, 2]
+    ]);
+    let q = json!([[65535, 65535], [0], [0, 0]]);
+    let read = |x: &Value| hex::decode(x[3].as_str().unwrap()).unwrap();
+    let make = |w: &Value| json!([64, 104, rev, w, q, 2 * fused::MAX_BYTES]);
+    let bytes = read(&a.request(&make(&rows)).unwrap());
+    let open = |raw: &[u8]| {
+        let pin = [0; 32];
+        fused::Commit::open(raw, &pin, &post::seal(104, &pin, raw))
+            .unwrap()
+            .writes()
+            .collect::<Result<Vec<_>, _>>()
+    };
+    assert_eq!(json!(open(&bytes).unwrap()), rows);
+    let mut bad = bytes.clone();
+    let n = bad.len();
+    bad[n - 8..].copy_from_slice(&(5u64 | (2 << 34)).to_le_bytes());
+    assert_eq!(open(&bad), Err((27, 5)));
+    let reads = (0..65536).map(|i| [i % 256]).collect::<Vec<_>>();
+    let huge = json!([
+        64,
+        104,
+        rev,
+        [3, 65536, [], [[2, 0, 0, 1]]],
+        reads,
+        2 * fused::MAX_BYTES
+    ]);
+    let big = read(&a.request(&huge).unwrap());
+    assert_eq!(big.len(), fused::MAX_BYTES);
+    assert_eq!(
+        fused::extent(*big.first_chunk().unwrap()).unwrap(),
+        big.len()
+    );
+    assert_eq!(open(&big).unwrap().len(), 65536);
+    for v in [
+        make(&json!([])),
+        make(&json!([[0, 1, 0, 0]])),
+        make(&json!([[7, 0, 0, 2]])),
+        make(&json!([[2, 65536, 0, 5]])),
+        make(&json!([[2, 1, 0, 1_000_000_001]])),
+        json!([64, 104, rev, rows, [], 4]),
+        json!([
+            64,
+            104,
+            rev,
+            rows,
+            (0..257).map(|i| [i]).collect::<Vec<_>>(),
+            0
+        ]),
+    ] {
+        assert!(a.request(&v).is_err());
+    }
+}

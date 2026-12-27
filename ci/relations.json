@@ -78,5 +78,10 @@
 ["scatter_reads","reads","wtn#snapshot"],
 ["wtn_snapshot_scatter","reads","wtn#snapshot"],
 ["review_table","compares","wtn#reconcile"],
-["review_table","compares","wtn#purchase_receipts"]
+["review_table","compares","wtn#purchase_receipts"],
+["commit_scatter","models","lines#document"],
+["wtn_commit_scatter","models","lines#append"],
+["wtn_commit_scatter","reads","wtn#snapshot"],
+["commit_scatter_costs","compares","wtn#snapshot"],
+["commit_scatter_costs","compares","deals#batch"]
 ]
