@@ -122,8 +122,8 @@ fn evaluate(op: u16, c: &Claim, body: Option<&Original>, work: &mut Work) -> (&'
         return ("pending", 0);
     };
     match c.want.check {
-        Check::Digest(expected) if op != 827 => (verdict(body.digest == expected), 0),
-        Check::Text(rules, count) if op != 826 => {
+        Check::Digest(expected) => (verdict(body.digest == expected), 0),
+        Check::Text(rules, count) => {
             let Ok(source) = std::str::from_utf8(&body.bytes) else {
                 return ("pending", 0);
             };
@@ -136,7 +136,7 @@ fn evaluate(op: u16, c: &Claim, body: Option<&Original>, work: &mut Work) -> (&'
             }
             (verdict(text::accepts(rules, source)), charge)
         }
-        _ => ("pending", 0),
+        Check::Program => ("pending", 0),
     }
 }
 
@@ -182,6 +182,10 @@ pub(super) fn plan(
     let mut checked = BTreeMap::new();
     let mut rows = Vec::with_capacity(states.len());
     for (i, (c, state)) in evidence.claims.iter().zip(&states).enumerate() {
+        let state = match (op, c.want.check) {
+            (826, Check::Digest(_)) | (827, Check::Text(..)) | (828 | 829, _) => state,
+            _ => &Decision::Pending,
+        };
         let mut label = state.label();
         let mut charge = 0;
         if let Some(key) = state.key() {
