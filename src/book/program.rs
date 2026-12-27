@@ -1,4 +1,7 @@
-use super::{Event, MAX_EVENTS, R, Value, held, json, post, series::Series};
+use super::{Event, MAX_EVENTS, R, Value, held, json, period, post, series::Series};
+
+#[cfg(test)]
+mod retained;
 
 pub const MAX_FRAME: usize = 65536;
 type Query = (u16, Option<u16>);
@@ -105,6 +108,10 @@ impl Program {
         Self::decode(78, pin, tag, frame)
     }
 
+    pub fn open_retained(pin: &[u8; 32], tag: &[u8; 32], frame: &[u8]) -> R<Self> {
+        Self::decode(101, pin, tag, frame)
+    }
+
     pub fn open_claims(pin: &[u8; 32], tag: &[u8; 32], frame: &[u8]) -> R<Self> {
         Self::decode(80, pin, tag, frame)
     }
@@ -123,8 +130,8 @@ impl Program {
         if serde_json::to_vec(&pair).map_err(|_| (13, 0))? != frame {
             return Err((27, 0));
         }
-        let program = Self::build(mode, pin, frame, &pair[0], &pair[1], true)?;
-        if &program.digest != tag {
+        let (chosen, program) = Self::build(mode, pin, frame, &pair[0], &pair[1], true)?;
+        if chosen != mode || &program.digest != tag {
             return Err((31, 0));
         }
         Ok(program)
@@ -168,7 +175,7 @@ impl Program {
         events: &Value,
         queries: &Value,
         keep: bool,
-    ) -> R<Self> {
+    ) -> R<(u8, Self)> {
         let writes =
             Series::for_program(events.as_array().ok_or((27, 3))?, mode == 80)?.ok_or((27, 3))?;
         let Some([kind, total, cycle]) = queries.as_array().map(Vec::as_slice) else {
@@ -185,6 +192,11 @@ impl Program {
             .as_array()
             .filter(|v| (1..=count).contains(&v.len()))
             .ok_or((4, 4))?;
+        let mode = if mode == 101 && !period::selects(count, cycle.len()) {
+            78
+        } else {
+            mode
+        };
         let mut h = post::Binding::new(mode, pin, &(frame.len() as u32).to_le_bytes());
         h.extend(frame);
         let mut rows = String::with_capacity(if keep { 16 * writes.count } else { 4096 });
@@ -247,7 +259,7 @@ impl Program {
         }
         h.extend(&block.as_bytes()[..tail]);
         let bytes = cut + copies * block.len() + tail;
-        Ok(Self {
+        let program = Self {
             rows,
             pattern,
             digest: h.finish(),
@@ -255,7 +267,8 @@ impl Program {
             need,
             targets,
             claims,
-        })
+        };
+        Ok((mode, program))
     }
 }
 
@@ -271,10 +284,10 @@ pub(super) fn lower(
     if frame.len() > MAX_FRAME {
         return Err((4, 0));
     }
-    let p = Program::build(mode, pin, frame.as_bytes(), events, queries, false)?;
+    let (chosen, p) = Program::build(mode, pin, frame.as_bytes(), events, queries, false)?;
     let mut rows = vec![
         json!(64),
-        json!([mode, 3, rev, hex::encode(p.digest)]),
+        json!([chosen, 3, rev, hex::encode(p.digest)]),
         json!(p.sizes),
     ];
     if let Some(grant) = preview {

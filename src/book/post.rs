@@ -242,7 +242,9 @@ pub(crate) fn dispatch(args: &[Value], bank: &crate::library::Bank) -> R<Value> 
         [mode, draft, tag, grant] if mode == 91 => super::market::prepare(draft, tag, grant),
         [mode, rev, who, pairs] if mode == 84 => super::selection::plan(rev, who, pairs),
         [mode, draft, tag, grant] if mode == 85 => super::selection::prepare(draft, tag, grant),
-        [mode, rev, writes, reads, rest @ ..] if (mode == 79 || mode == 81) && rest.len() <= 1 => {
+        [mode, rev, writes, reads, rest @ ..]
+            if (mode == 79 || mode == 81 || mode == 102) && rest.len() <= 1 =>
+        {
             preview(
                 mode,
                 rev,
@@ -268,7 +270,11 @@ pub(crate) fn preview(
     grant: &Value,
 ) -> R<Value> {
     super::program::lower(
-        if mode == 81 { 80 } else { 78 },
+        match mode.as_u64() {
+            Some(81) => 80,
+            Some(102) => 101,
+            _ => 78,
+        },
         rev,
         &revision(rev)?,
         events,
@@ -284,11 +290,11 @@ pub(crate) fn lower(
     queries: &Value,
     plan: Option<&crate::Plan>,
 ) -> R<Value> {
-    let Some(m @ (74 | 76 | 78 | 80)) = mode.as_u64() else {
+    let Some(m @ (74 | 76 | 78 | 80 | 101)) = mode.as_u64() else {
         return Err((27, 1));
     };
     let pin = revision(rev)?;
-    if matches!(m, 78 | 80) {
+    if matches!(m, 78 | 80 | 101) {
         if plan.is_some() {
             return Err((27, 1));
         }
