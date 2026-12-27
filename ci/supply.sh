@@ -120,7 +120,8 @@ sh ci/claims.sh "$d" "$z" >"$d/checked-claims"
 mkdir "$d/fault"
 cp "$d/binding" "$d/selected" "$d/fault/"
 for mutate in '.rows[1].decision[0][2][5][1][0][0]+=1' '.rows[0].decision[0][2][1][7]=0' '.rows[0].decision[0][3][1]=.rows[0].decision[0][3][0]' \
-    '.rows[1].decision[1][5][0][1][2]=1' '.tests.uncertain=0' '.rows[1].applied[0]=2'; do
+    '.rows[1].decision[1][5][0][1][2]=1' '.tests.uncertain=0' '.rows[1].applied[0]=2' \
+    'del(.tests.draft)' '.tests.draft.rows[2][2][1]=1' '.tests.draft.dispatch=true'; do
     jq -ce "$mutate" "$d/claims" >"$d/fault/claims"
     if sh ci/claims.sh "$d/fault" "$z" >"$d/reject"; then exit 1; fi
 done

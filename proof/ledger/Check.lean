@@ -82,6 +82,7 @@ run_cmd do
       ``Claims.admitted, ``Claims.covered, ``Claims.balances, ``Claims.conservation, ``Claims.fresh,
       ``Claims.distinct, ``Claims.rejected, ``Claims.short, ``Claims.denied, ``Claims.committed,
       ``Claims.stale, ``Claims.ordered, ``Claims.withheld,
+      ``Claims.executable, ``Claims.prepared, ``Claims.no_grant,
       ``Transfer.exact_terms, ``Transfer.matched, ``Transfer.unresolved, ``Transfer.incomplete, ``Transfer.aligned,
       ``Intake.exact_bytes, ``Intake.reorder, ``Intake.conflict, ``Intake.no_overwrite,
       ``Intake.replay, ``Intake.stop_iff, ``Intake.unknown,

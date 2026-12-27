@@ -33,5 +33,9 @@
   ["claim_commit","models","deals#claim"],
   ["claim_host","models","lines#append"],
   ["claim_route","compares","wtn#claim"],
-  ["claim_route","compares","wtn#balance"]
+  ["claim_route","compares","wtn#balance"],
+  ["claim_probe","reads","deals#offer"],
+  ["claim_probe","reads","wtn#balance"],
+  ["claim_probe","reads","lines#document"],
+  ["claim_prepare","models","deals#claim"]
 ]

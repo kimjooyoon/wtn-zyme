@@ -73,19 +73,18 @@ fn statement(text: &mut String, e @ [op, ..]: Event) -> Option<()> {
     }
 }
 
+fn standing(doc: &Ledger, who: u64, id: u64) -> Option<(bool, u64)> {
+    let c = doc.active_claim(&name!("c{id}"))?;
+    (c.phase == Phase::Offered && c.by.is_empty() && c.proof.is_empty())
+        .then(|| (c.payer == name!("a{who}").as_str(), deals::bond(c.amount)))
+}
+
 fn eligible(doc: &Ledger, [op, who, arg, n]: Event) -> Option<()> {
-    if matches!(op, 6 | 8) {
-        let c = doc.active_claim(&name!("c{arg}"))?;
-        if c.phase != Phase::Offered
-            || !c.by.is_empty()
-            || !c.proof.is_empty()
-            || op == 6 && c.payer != name!("a{who}").as_str()
-            || op == 8 && deals::bond(c.amount) != n
-        {
-            return None;
-        }
+    match op {
+        6 => standing(doc, who, arg)?.0.then_some(()),
+        8 => (standing(doc, who, arg)? == (false, n)).then_some(()),
+        _ => Some(()),
     }
-    Some(())
 }
 
 fn line(text: &mut String, doc: &Ledger, event: Event) -> Option<()> {

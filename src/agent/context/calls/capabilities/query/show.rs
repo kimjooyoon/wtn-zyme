@@ -281,6 +281,13 @@ impl Graph {
             Wire(65) => json!({"op":65,"job":[65],"task":"supply_review","host":"verified_current_payer_need",
                 "in":["rev64","have,want,cap,balance,reserve,max_cost,max_stake,sellers","[id,paid01,cost,takes,gives][]","[rev64,quote64,[id,seller,cost,stake,takes,gives][]][]"],
                 "masks":"u64","rows":64,"quotes":16,"out":545,"dispatch":false,"retry":false}),
+            Wire(64) if n.key=="claim_plan"=>json!({
+                "task":"claim_plan","in":[64,82,"rev64","actor","[id,bond][]"],"source":695,
+                "out":[64,82,[80,3,"rev64","tag"],"writes","reads","need603"],"next":694,
+                "grant":false,"dispatch":false,"retry":false}),
+            Wire(64) if n.key=="claim_prepare"=>json!({
+                "task":["claim_prepare",["draft693","approved_tag","grant603"]],
+                "review":[64,83],"compile":[64,80],"out":677,"host":679,"dispatch":false,"retry":false}),
             Wire(64) if n.key=="claim_scope"=>json!({
                 "task":"claim_scope","in":[64,81,"rev",582,[2,"n","[actor,cursor?][]"],"grant|null"],
                 "event":[8,"actor","unique_offer","4*reward"],"out":[64,"binding","counts",603,"missing|null"],"next":677,
@@ -339,6 +346,9 @@ impl Graph {
             Bridge(69, _) => {
                 json!({"bridge":69,"modes":[0,1,3],"schema":[51,crate::book::tape::ID]})
             }
+            Bridge(82,mode)=>json!({"bridge":82,"mode":mode,"bin":"wtn-zyme-claim","build":686,
+                "argv":[82,"dir","rev64","limits603"],"mask":3,"in":["[actor,start,step,n]","[actor,ids]"],
+                "only":"unassigned_plain","out":693,"dispatch":false,"retry":false}),
             Bridge(80,mode)=>json!({"bridge":80,"mode":mode,"bin":"wtn-zyme-claim","build":686,
                 "argv":[80,"dir","rev64","tag","grant603..."],"stdin":"frame",
                 "only":"existing,unsigned,unassigned,no_proof","19":"stale","21":"reconcile","dispatch":false,"retry":false}),

@@ -68,7 +68,7 @@
       "proofs":["Budget.stop_safe","Budget.invariant","Budget.maximal"]
     },
     "claims":{
-      "actions":[676,677,678,679],
+      "actions":[676,677,678,679,693,694,695],
       "assumes":[
         "unsigned_existing_ledger",
         "authorized_exact_actor_and_id",
@@ -103,7 +103,10 @@
         "Claims.committed",
         "Claims.stale",
         "Claims.ordered",
-        "Claims.withheld"
+        "Claims.withheld",
+        "Claims.executable",
+        "Claims.prepared",
+        "Claims.no_grant"
       ]
     },
     "commit":{

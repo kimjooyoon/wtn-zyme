@@ -2,6 +2,19 @@ use super::{Relation, Relation::*};
 
 #[rustfmt::skip]
 pub(super) const EDGES: &[(&str,Relation,&str)] = &[
+    ("task_graph",Offers,"claim_plan claim_prepare"),
+    ("wtn",Offers,"claim_probe claim_plan claim_prepare"),
+    ("claim_probe",Uses,"claim_plan program_limits"),
+    ("claim_probe",Requires,"host_authority exact_ledger"),
+    ("claim_probe",CheckedBy,"bridge/src/native/matched/claims.rs bridge/claim/Cargo.toml examples/evidence/claims/draft.rs proof/ledger/Claims.lean"),
+    ("claim_plan",Uses,"claim_scope"),
+    ("claim_plan",CheckedBy,"src/book/draft.rs src/book/series.rs tests/checks/draft.rs proof/ledger/Claims.lean"),
+    ("claim_prepare",Requires,"claim_plan host_authority verify_before_commit"),
+    ("claim_prepare",Uses,"claim_scope claim_host"),
+    ("claim_prepare",CheckedBy,"src/book/draft.rs tests/checks/draft.rs examples/evidence/claims/draft.rs ci/claims.sh"),
+    ("claim_plan",Excludes,"implicit_write retry_uncertain_write"),
+    ("claim_prepare",Excludes,"implicit_write retry_uncertain_write"),
+    ("claim_probe",Excludes,"implicit_write retry_uncertain_write"),
     ("task_graph",Offers,"claim_scope claim_commit claim_route"),
     ("wtn",Offers,"claim_scope claim_commit"),
     ("claim_scope",Uses,"write_program program_limits plan_reads"),

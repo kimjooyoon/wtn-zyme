@@ -171,4 +171,46 @@ theorem withheld (h : commit p before expected next xs = (after,false))
     observe p before expected next xs read save keys = none := by
   simp [observe,h]
 
+def planned (p : Policy) (s : State) (actor : Nat) (xs : List Row) :=
+  (xs.map Row.id).Nodup ∧ total xs ≤ s.available actor ∧
+  ∀ x ∈ xs, x.actor = actor ∧ p.plain actor x.id = true ∧ s.taken x.id = false ∧
+    x.bond = 4 * p.reward x.id ∧ x.bond ≤ p.step
+
+theorem executable (actor : Nat) (draft : planned p s actor xs)
+    (grant : ∀ x ∈ xs, p.permit x = true) : ∃ t, run p s xs = some t := by
+  induction xs generalizing s with
+  | nil => exact ⟨s, rfl⟩
+  | cons x xs ih =>
+    obtain ⟨unique, funds, checks⟩ := draft
+    obtain ⟨alone, tail⟩ := List.nodup_cons.mp unique
+    obtain ⟨who, plain, unused, bond, step⟩ := checks x (by simp)
+    have enough : x.bond + total xs ≤ s.available actor := by simpa [total] using funds
+    have ok : accepts p s x :=
+      ⟨grant x (by simp), by rw [who]; exact plain, unused, bond, step, by rw [who]; omega⟩
+    have rest : planned p (reserve s x) actor xs := by
+      refine ⟨tail, ?_, ?_⟩
+      · simp [reserve, who]
+        omega
+      · intro y mem
+        have ne : y.id ≠ x.id := fun eq => alone (List.mem_map.mpr ⟨y,mem,eq⟩)
+        simpa [reserve,ne] using checks y (List.mem_cons_of_mem x mem)
+    simpa [run,ok] using ih rest (fun y mem => grant y (List.mem_cons_of_mem x mem))
+
+theorem prepared (actor : Nat) (draft : planned p before.ledger actor xs)
+    (grant : ∀ x ∈ xs, p.permit x = true) (count : xs.length ≤ p.count)
+    (limit : total xs ≤ p.limit) (next : Nat) :
+    ∃ t, commit p before before.rev next xs = (⟨next,t⟩,true) ∧
+      t.available actor + total xs = before.ledger.available actor ∧
+      t.held actor = before.ledger.held actor + total xs := by
+  obtain ⟨t,h⟩ := executable actor draft grant
+  have eq : debit xs actor = total xs := by
+    unfold debit total
+    congr 1
+    exact List.map_congr_left fun x mem => by simp [(draft.2.2 x mem).1]
+  exact ⟨t,by simp [commit,count,limit,h],by simpa [eq] using balances h actor⟩
+
+theorem no_grant (hx : x ∈ xs) (blocked : p.permit x = false) :
+    commit p before expected next xs = (before,false) :=
+  denied hx (Or.inl blocked)
+
 end Claims

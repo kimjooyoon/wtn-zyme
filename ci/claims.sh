@@ -8,6 +8,29 @@ if [ "$2" = seal ]; then
     exit
 fi
 test "$oracle" = "$(jq -er '.selected.claims|select(.v==1)|.oracle' "$d/binding")"
+if jq -e '.selected.claims|has("draft")' "$d/binding" >/dev/null; then
+    jq -e '.selected.claims.draft==1' "$d/binding" >/dev/null
+    jq -ce '.tests.draft | select(.v==1 and .graph==[693,694,695] and .dispatch==false and .retry==false and
+        .refused.scope==11 and .refused.priority==18 and .refused.stale==19 and (.refused.excluded|unique|length)==7 and
+        [.rows[]|.[:2]]==[[1,false],[3,true],[4096,false]]) |
+        .rows[] | . as [$n,$mixed,$wire,$digests] |
+        [64,82,$digests[0][1],2,if $mixed then [[2,12],[0,20],[1,68]] else [range($n)|[.,40]] end]' "$d/claims" >"$d/plan-requests"
+    "$2" 0 <"$d/plan-requests" >"$d/plan-replies"
+    jq -ces 'select(length==3)|.[]|[64,83,.,.[2][3],.[5]], [64,80,.[2][2],.[3],.[4]]' "$d/plan-replies" >"$d/plan-check"
+    "$2" 0 <"$d/plan-check" >"$d/plan-outputs"
+    jq -e --slurpfile drafts "$d/plan-replies" --slurpfile out "$d/plan-outputs" '
+        .tests.draft.rows as $rows | ($out|length)==6 and all(range(3); . as $i |
+        $rows[$i] as [$n,$mixed,$wire,$digests] | $drafts[$i] as $p | $out[2*$i] as $check | $out[2*$i+1] as $b |
+        $p[:2]==[64,82] and $p[2]==$b[1] and $p[4]==[2,1,[[2]]] and $p[5][0]==257 and
+        $check==($b[:3]+[$p[5],0]) and $b[0]==64 and $b[1][:3]==[80,3,$digests[0][1]] and
+        $b[2][0]==$n and $b[2][2]==1 and $digests[2][0]==$wire[1] and $digests[0][0]+$b[2][3]==$digests[3][0] and
+        $wire==[$digests[1][0],($p|tojson|utf8bytelength),($b[3]|utf8bytelength),$b[2][4]])' "$d/claims" >/dev/null
+    for i in 0 1 2; do
+        test "$(jq -cjs ".[$i]" "$d/plan-replies" | shasum -a 256 | cut -d' ' -f1)" = "$(jq -er ".tests.draft.rows[$i][3][2][1]" "$d/claims")"
+    done
+else
+    jq -e '.tests|has("draft")|not' "$d/claims" >/dev/null
+fi
 jq -ce '.rows[]|.decision[0][2] as $s | $s[0],([64,81]+$s[0][2:]+[$s[1]]),.decision[0]' "$d/claims" >"$d/claim-requests"
 "$2" 0 <"$d/claim-requests" >"$d/claim-replies"
 jq -ce --slurpfile frames "$d/claim-replies" --slurpfile ref "$d/selected" --arg oracle "$oracle" '

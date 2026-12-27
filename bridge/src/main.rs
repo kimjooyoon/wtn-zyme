@@ -110,6 +110,22 @@ fn run() -> R<()> {
     };
     let program = env!("CARGO_BIN_NAME") == "wtn-zyme-program";
     let claims = env!("CARGO_BIN_NAME") == "wtn-zyme-claim";
+    if claims && mode == "82" {
+        let [digest, words @ ..] = rest else {
+            return Err((27, 2));
+        };
+        let mut expected = [0; 32];
+        hex::decode_to_slice(digest, &mut expected).map_err(|_| (27, 2))?;
+        let draft = Host::plan_claims(
+            Path::new(dir),
+            Scope::parse("3", words)?,
+            expected,
+            io::stdin().lock(),
+        )?;
+        let mut out = io::BufWriter::new(io::stdout().lock());
+        serde_json::to_writer(&mut out, &draft).map_err(|_| (11, 0))?;
+        return out.flush().map_err(|_| (11, 0));
+    }
     if program != (mode == "78")
         || claims != (mode == "80")
         || (!program && !claims && env!("CARGO_BIN_NAME") != "wtn-zyme-bridge" && mode != "76")

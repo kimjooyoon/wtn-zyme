@@ -1,3 +1,4 @@
+mod draft;
 use super::{Channel, host::*, joined::bind, judge::sha};
 use serde_json::{Value, json};
 use std::{
@@ -281,7 +282,8 @@ pub(super) fn run(c: &mut Channel) -> Value {
         let bytes = fs::read(cmd.get_program()).unwrap();
         json!([bytes.len(), sha(&bytes)])
     });
-    let tests = controls(c);
+    let mut tests = controls(c);
+    tests["draft"] = draft::check(c);
     let rows = [1, 4096].map(|n| compare(c, n, &json!(binary)));
     json!({"v":1,"graph":[676,677,678,679],"binary":binary,"tests":tests,"rows":rows,
         "scope":"WTN_add_snapshot_fresh_ledger_warm_fs","samples":[2,20,5],"processes":[2,1],

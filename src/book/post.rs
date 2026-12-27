@@ -217,6 +217,8 @@ pub(crate) fn dispatch(args: &[Value], bank: &crate::library::Bank) -> R<Value> 
     match args {
         [kind, rows] if kind == 3 => super::series::plan(rows),
         [kind, queries] => plan_reads(kind, queries),
+        [mode, rev, who, pairs] if mode == 82 => super::draft::plan(rev, who, pairs),
+        [mode, draft, tag, grant] if mode == 83 => super::draft::review(draft, tag, grant),
         [mode, rev, writes, reads, rest @ ..] if (mode == 79 || mode == 81) && rest.len() <= 1 => {
             preview(
                 mode,

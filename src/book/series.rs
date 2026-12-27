@@ -61,7 +61,7 @@ pub(crate) fn wire(input: &[u8]) -> Option<Reply> {
     let (64, 3, Words(rows)) = serde_json::from_slice::<(u8, u8, Words)>(input).ok()? else {
         return None;
     };
-    let (bytes, program) = fit(&rows, |row, _| Ok(row.decode())).ok()?;
+    let (bytes, program) = fit(&rows, false, |row, _| Ok(row.decode())).ok()?;
     Some(match program {
         Some(value) => Reply::Json(value),
         None => Reply::WriteRows(bytes, rows),
@@ -144,6 +144,14 @@ impl<'a> Series<'a> {
             .ok_or((4, 3))? as usize;
         let prefix = start.as_array().ok_or((27, 3))?;
         let rows = cycle.as_array().ok_or((27, 3))?;
+        if claims && rows.len() == count && prefix.is_empty() && count > PERIOD {
+            return Ok(Some(Self {
+                count,
+                prefix: rows,
+                lanes: Vec::new(),
+                claims,
+            }));
+        }
         if prefix.len() > START
             || !(1..=PERIOD).contains(&rows.len())
             || prefix.len() + rows.len() > count
@@ -266,7 +274,11 @@ fn infer<T>(
             op.first,
             a.encode(LIMITS[1])?,
             b.encode(LIMITS[2])?,
-            n.encode(LIMITS[3])?
+            n.encode(if op.first == 8 {
+                4_000_000_000
+            } else {
+                LIMITS[3]
+            })?
         ]));
     }
     Some(Value::Array(cycle))
@@ -274,7 +286,7 @@ fn infer<T>(
 
 pub(crate) fn plan(raw: &Value) -> R<Value> {
     let rows = raw.as_array().ok_or((27, 2))?;
-    let (bytes, program) = fit(rows, event)?;
+    let (bytes, program) = fit(rows, false, event)?;
     Ok(program.unwrap_or_else(|| {
         Value::Array(vec![
             json!(64),
@@ -284,8 +296,9 @@ pub(crate) fn plan(raw: &Value) -> R<Value> {
     }))
 }
 
-fn fit<T: Serialize>(
+pub(super) fn fit<T>(
     rows: &[T],
+    claims: bool,
     read: impl Fn(&T, usize) -> R<Event> + Copy,
 ) -> R<(usize, Option<Value>)> {
     let n = rows.len();
@@ -295,7 +308,11 @@ fn fit<T: Serialize>(
     let mut bytes = 1;
     for (i, row) in rows.iter().enumerate() {
         let e = read(row, i)?;
-        if !valid(e) {
+        if !(if claims {
+            super::post::valid_claim(e)
+        } else {
+            valid(e)
+        }) {
             return Err((27, i));
         }
         bytes += 6 + e
@@ -313,7 +330,12 @@ fn fit<T: Serialize>(
             let Some(cycle) = infer(&rows[offset..], width, &mut budget, read) else {
                 continue;
             };
-            let program = json!([3, n, &rows[..offset], cycle]);
+            let prefix = rows[..offset]
+                .iter()
+                .enumerate()
+                .map(|(i, row)| read(row, i))
+                .collect::<R<Vec<_>>>()?;
+            let program = json!([3, n, prefix, cycle]);
             let size = serde_json::to_vec(&program).map_err(|_| (11, 0))?.len();
             if size < best.0 {
                 best = (size, offset, width, Some(program));
@@ -323,7 +345,7 @@ fn fit<T: Serialize>(
     }
     let (cost, start, period, program) = best;
     if let Some(p) = &program {
-        Series::parse(p.as_array().ok_or((31, 0))?)?
+        Series::for_program(p.as_array().ok_or((31, 0))?, claims)?
             .ok_or((31, 0))?
             .emit(|i, e| {
                 if e == read(&rows[i], i)? {
