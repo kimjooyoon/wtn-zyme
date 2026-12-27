@@ -53,7 +53,7 @@ impl Graph {
                 json!(["next","outcome|goal|family|target?","design_only"]),
                 json!(["forecast",["target_id","before","after"],["calls","input_bytes","elapsed_ns","peak_bytes","decision_errors"],"no_promotion"]),
                 json!(["checkpoint","null=active|10..100",["id","state","outcome"]]),
-                json!(["batch","null=summary|groups|items|missing|checks|schedule|evidence|costs","unique_unverified","10%=report"]),
+                json!(["batch","null=summary|groups|items|missing|checks|schedule|evidence|costs|fold","unique_unverified","10%=report"]),
                 json!(["schedule",["if_accepted","remaining","minimum","size","through","mode"]]),
                 json!(["terms","prefix|[field,prefix]"]),
                 json!(["milestones|criteria|samples"]),

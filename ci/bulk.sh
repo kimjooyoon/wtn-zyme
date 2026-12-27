@@ -23,13 +23,15 @@ esac
 sh ci/vectors.sh "$tmp" "$cases" >"$tmp/results"
 sh ci/crash.sh >"$tmp/crash"
 sh ci/spans.sh >"$tmp/spans"
+sh ci/race.sh >"$tmp/race"
 jq -nce --slurpfile checkpoint "$tmp/checkpoint.json" --slurpfile vectors "$tmp/results" \
-    --slurpfile crash "$tmp/crash" --slurpfile spans "$tmp/spans" --slurpfile original "$d/original.json" '
-    select(([$checkpoint,$vectors,$crash,$spans,$original]|all(length==1)) and $spans[0].refinement=="unsat" and
+    --slurpfile race "$tmp/race" --slurpfile crash "$tmp/crash" --slurpfile spans "$tmp/spans" --slurpfile original "$d/original.json" '
+    select(([$checkpoint,$vectors,$crash,$spans,$original,$race]|all(length==1)) and $spans[0].refinement=="unsat" and
        $vectors[0].source==$checkpoint[0].source and
-       $original[0].source!=null and $original[0].authority=="none" and
+       $race[0].refinement=="unsat" and $race[0].safety=="unsat" and
+       $original[0].source==$original[0].append.source and $original[0].source!=null and $original[0].authority=="none" and
        $crash[0].safety=="unsat" and $crash[0].refinement=="unsat") |
-    {v:2,vectors:($vectors[0]|del(.source)),crash:$crash[0],original:$original[0],spans:$spans[0]}' >"$tmp/bulk"
+    {v:3,race:$race[0],vectors:($vectors[0]|del(.source)),crash:$crash[0],original:$original[0],spans:$spans[0]}' >"$tmp/bulk"
 if [ "$mode" = emit ]; then
     "$ZYME" 20 rows ci/bulk.json <"$tmp/bulk"
     if [ "$cases" = "$tmp/ranked" ]; then
@@ -41,5 +43,5 @@ fi
 jq -ce --slurpfile expected ci/bulk.json --slurpfile actual "$tmp/bulk" \
     --slurpfile g "$d/62.json" '
     select($actual==$expected and $actual[0].original.source==$g[0].repo.wtn[0] and
-        .models[-2:]==[["proof/ledger/crash.smt2",$actual[0].crash.model],["proof/ledger/spans.smt2",$actual[0].spans.model]]) |
-    .v=5 | .execution=$actual[0]' "$tmp/checkpoint.json"
+        .models[-3:]==[["proof/ledger/crash.smt2",$actual[0].crash.model],["proof/ledger/spans.smt2",$actual[0].spans.model],["proof/ledger/race.smt2",$actual[0].race.model]]) |
+    .v=6 | .execution=$actual[0]' "$tmp/checkpoint.json"

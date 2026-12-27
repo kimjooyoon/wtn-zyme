@@ -10,7 +10,7 @@ for name in octets recheck usage; do
     test "$(z3 -T:8 -smt2 "$model")" = unsat
     shasum -a 256 "$model" | awk '{ print $1, $2 }'
 done >"$tmp/models"
-shasum -a 256 proof/ledger/crash.smt2 proof/ledger/spans.smt2 | awk '{ print $1, $2 }' >>"$tmp/models"
+shasum -a 256 proof/ledger/crash.smt2 proof/ledger/spans.smt2 proof/ledger/race.smt2 | awk '{ print $1, $2 }' >>"$tmp/models"
 jq -L ci -ce --slurpfile graph "$d/62.json" --slurpfile gate "$d/gate.json" '
   include "batch";
   . as $plan | $graph[0] as $g | checkpoint_ids($plan;$gate[0]) as $ids | ($ids|length) as $n |

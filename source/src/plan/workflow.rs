@@ -180,6 +180,14 @@ impl Graph {
             "proof/ledger/paired.smt2",
             "src/checks/view/paired.rs",
             "examples/evidence/disk/paired.rs",
+            "ci/fold.sh",
+            "ci/read-matrix.sh",
+            "ci/read-matrix.jq",
+            "proof/ledger/fold.smt2",
+            "src/book/held.rs",
+            "bridge/src/native/matched/fold.rs",
+            "examples/evidence/disk/fold.rs",
+            "source/src/report/fold.rs",
         ] {
             let name = format!("wtn-zyme/{path}");
             if self.files.contains_key(&name) {
@@ -202,9 +210,23 @@ impl Graph {
                 continue;
             };
             self.data.link(id, "checked_by", path);
+            if matches!(
+                value[2].as_str(),
+                Some("fair_status" | "fair_age" | "span_reconcile")
+            ) || entry.family == "wtn-zyme#revision_cas"
+            {
+                for key in ["ci/race.sh", "ci/race.jq", "proof/ledger/race.smt2"] {
+                    self.data.link(id, "checked_by", &format!("wtn-zyme/{key}"));
+                }
+            }
             let files: &[&str] = match entry.family {
                 "wtn-zyme#delivery_octets" => &["ci/original.sh", "ci/octets.sh", "ci/octets.jq"],
-                "wtn-zyme#byte_conservation" => &["ci/spans.sh", "proof/ledger/spans.smt2"],
+                "wtn-zyme#byte_conservation" => &[
+                    "ci/spans.sh",
+                    "proof/ledger/spans.smt2",
+                    "ci/append-oracle.sh",
+                    "ci/append-oracle.jq",
+                ],
                 "wtn-zyme#crash_replay" => {
                     &["ci/crash.sh", "ci/crash.jq", "proof/ledger/crash.smt2"]
                 }

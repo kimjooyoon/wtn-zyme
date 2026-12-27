@@ -1,4 +1,5 @@
 use crate::{Graph, Result, Value, hash, json};
+pub(crate) mod fold;
 
 fn require(ok: bool) -> Result<()> {
     if ok { Ok(()) } else { Err("report".into()) }
@@ -104,6 +105,13 @@ pub fn attach(g: &mut Graph, gate: &Value, bytes: &[u8], pin: &str) -> Result<()
             ),
     )?;
     decision(&report["paired"])?;
+    let mut measured = vec!["wtn-zyme#view_costs".to_owned()];
+    if g.data.nodes.contains(fold::NAME) {
+        fold::verify(&report["fold"])?;
+        measured.push(fold::NAME.to_owned());
+    } else {
+        require(report.get("fold").is_none())?;
+    }
     let ids: Vec<_> = g
         .data
         .edges
@@ -116,10 +124,7 @@ pub fn attach(g: &mut Graph, gate: &Value, bytes: &[u8], pin: &str) -> Result<()
             && expected["vectors"]["rejected"] == ids.len(),
     )?;
     let source = format!("run/{}/{attempt}", gate["run"]);
-    for (i, mut subjects) in [ids, vec!["wtn-zyme#view_costs".to_owned()]]
-        .into_iter()
-        .enumerate()
-    {
+    for (i, mut subjects) in [ids, measured].into_iter().enumerate() {
         let node = format!("{source}/{}", artifacts[i][0]);
         g.data.nodes.insert(node.clone());
         for id in subjects.drain(..) {
@@ -233,6 +238,29 @@ pub fn rows(g: &Graph, costs: bool) -> Vec<Value> {
                 s["replies"],
                 s["refinement"],
                 s["model"]
+            ]));
+        }
+        if let Some(a) = r.get("append") {
+            out.push(json!([
+                "wtn.append",
+                a["source"],
+                a["added"],
+                a["snapshot_reads"],
+                a["cuts"],
+                a["refusals"],
+                a["zyme_calls"]
+            ]));
+        }
+        if let Some(a) = e.get("race") {
+            out.push(json!([
+                "race",
+                a["scope"],
+                a["writers"],
+                a["schedules"],
+                a["commits"],
+                a["conflicts"],
+                a["refinement"],
+                a["model"]
             ]));
         }
         out.push(json!(["evidence", "ci/bulk.json", v["hashes"]["vectors"]]));

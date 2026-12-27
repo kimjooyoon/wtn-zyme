@@ -5,4 +5,7 @@ select($verify.source==$view.source and $c.execution!=null and $c.promote==false
   $view.dispatch==false and $view.retry==false and $view.paired.pairs==31) |
 {v:1,source:$view.source,artifacts:[$verify.artifact,$view.artifact],
  binding:$c.source,execution:$c.execution,peer:$view.peer,host:$view.host,
- paired:$view.paired,authority:[],promote:false}
+ paired:$view.paired,authority:[],promote:false} +
+(if $c.execution.v>=3 then
+  select($view.fold.pairs==31 and $view.fold.retry==false and $view.fold.dispatch==false) | {fold:$view.fold}
+ else {} end)

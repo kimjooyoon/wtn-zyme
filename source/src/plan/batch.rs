@@ -73,6 +73,7 @@ impl Graph {
             "" => out.push(batch.summary),
             "evidence" => return Some(crate::report::rows(self, false)),
             "costs" => return Some(crate::report::rows(self, true)),
+            "fold" => return Some(crate::report::fold::rows(self)),
             "schedule" => {
                 let mut accepted = self.inventory.verified.clone();
                 let mut wave = batch;

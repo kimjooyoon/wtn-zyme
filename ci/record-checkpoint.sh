@@ -8,7 +8,7 @@ if git --no-replace-objects cat-file -e "$rev:ci/bulk.sh" 2>/dev/null; then
     git --no-replace-objects show "$rev:ci/vectors.jsonl" >"$d/cases"
     vectors=$(shasum -a 256 <"$d/cases"|cut -d' ' -f1)
 fi
-for name in resume octets recheck usage crash spans; do
+for name in resume octets recheck usage crash spans race; do
     git --no-replace-objects show "$rev:proof/ledger/$name.smt2" >"$d/$name-model" 2>/dev/null || continue
     jq -cn --arg p "proof/ledger/$name.smt2" --arg sha "$(shasum -a 256 <"$d/$name-model"|cut -d' ' -f1)" '[$p,$sha]'
 done >"$d/model-keys"
@@ -21,7 +21,13 @@ jq -L ci -cse --slurpfile run "$d/run" --slurpfile art "$d/art" --slurpfile gate
     select($g.qualified and .source==($g|{graph,plan,run,attempt}) and
         .linked==$n and .authority==[] and .promote==false and
         (if $vectors!="" then [.execution]==$expected and
-            (if ($models|length)==6 then .v==5 and .execution.v==2 and
+            (if ($models|length)>=6 then
+                (if ($models|length)==7 then .v==6 and .execution.v==3 and
+                   .execution.race.model==$models[6][1] and .execution.race.refinement=="unsat" and
+                   .execution.race.safety=="unsat" and .execution.race.schedules>=1024 and
+                   .execution.original.append.source==$gph[0].repo.wtn[0] and
+                   .execution.original.append.retry==false and .execution.original.append.dispatch==false
+                 else .v==5 and .execution.v==2 end) and
                 .execution.spans.model==$models[5][1] and .execution.spans.refinement=="unsat"
              else .v==4 and .execution.v==1 end) and
             .execution.original.source==$gph[0].repo.wtn[0] and
@@ -32,11 +38,11 @@ jq -L ci -cse --slurpfile run "$d/run" --slurpfile art "$d/art" --slurpfile gate
             .execution.crash.refinement=="unsat" and
             $run[0][:3]==[$gph[0].repo["wtn-zyme"][0],.source.run,.source.attempt]
          else .v<=3 and (has("execution")|not) end) and
-        (if $g.batch!=null then (.v>=3 and .v<=5) and .batch==$g.batch and .step==$g.next and
+        (if $g.batch!=null then (.v>=3 and .v<=6) and .batch==$g.batch and .step==$g.next and
           .checks==([.tasks[][3][]]|unique) else .v<=2 and .step==10 and (has("batch")|not) end) and
         $models[0]==["proof/ledger/resume.smt2",.restart.model] and
         (if .v==1 then ($models|map(.[0]))==["proof/ledger/resume.smt2","proof/ledger/usage.smt2"] and (has("models")|not)
-         else (.v>=2 and .v<=5) and ($models|length)==([4,.v+1]|max) and .models==$models[1:] end) and
+         else (.v>=2 and .v<=6) and ($models|length)==([4,.v+1]|max) and .models==$models[1:] end) and
         all(.tasks[]; . as [$id,$name,$key,$files] | length==4 and ($key|test("^[a-f0-9]{64}$")) and
             any($links[$id][]; .[1:]==["task_name","task/"+$name]) and ($files|length)>0 and
             all($files[]; . as $path | ($path|startswith("wtn-zyme/tests/")) and any($links[$id][]; .[1:]==["checked_by",$path]))) and
