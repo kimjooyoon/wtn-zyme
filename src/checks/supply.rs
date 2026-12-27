@@ -3,6 +3,7 @@ use crate::library::Bank;
 use std::collections::BTreeSet;
 use std::sync::OnceLock;
 
+pub(crate) mod claims;
 pub(crate) mod quotes;
 mod selected;
 mod slots;

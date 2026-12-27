@@ -259,6 +259,9 @@ impl Agent {
             [op, v, scope, rows] if op == 67 && v == 3 => {
                 crate::checks::supply::quotes::route(scope, rows)
             }
+            [op, v, scope, rows] if op == 67 && v == 4 => {
+                crate::checks::supply::claims::route(scope, rows)
+            }
             [op, req, page] if op == 66 => crate::checks::delivery::check(req, page),
             [op, v, revision, rows, evidence] if op == 66 && v == 2 => {
                 crate::checks::delivery::inputs::review(revision, rows, evidence)
@@ -268,21 +271,7 @@ impl Agent {
                 crate::checks::supply::quotes::plan(scope, names)
             }
             [op, args @ ..] if op == 65 => crate::checks::supply::review(args),
-            [op, kind, rows] if op == 64 && kind == 3 => crate::book::series::plan(rows),
-            [op, kind, queries] if op == 64 => crate::book::post::plan_reads(kind, queries),
-            [op, mode, rev, writes, reads] if op == 64 && mode == 79 => {
-                crate::book::post::preview(rev, writes, reads, &Value::Null)
-            }
-            [op, mode, rev, writes, reads, grant] if op == 64 && mode == 79 => {
-                crate::book::post::preview(rev, writes, reads, grant)
-            }
-            [op, mode, rev, rows, queries] if op == 64 => {
-                crate::book::post::lower(mode, rev, rows, queries, None)
-            }
-            [op, mode, rev, job, inputs, queries] if op == 64 => {
-                let product = self.bank.product(job)?;
-                crate::book::post::lower(mode, rev, inputs, queries, Some(&product.plan))
-            }
+            [op, rest @ ..] if op == 64 => crate::book::post::dispatch(rest, &self.bank),
             [op, events, queries] if op == 57 => crate::book::held::run(events, queries, None),
             [op, job, inputs, queries] if op == 57 => {
                 let product = self.bank.product(job)?;

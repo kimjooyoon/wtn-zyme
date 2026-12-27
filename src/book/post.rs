@@ -2,6 +2,21 @@ use super::{Event, MAX_EVENTS, R, Value, held, json};
 use sha2::{Digest, Sha256};
 use std::fmt::Write;
 
+pub fn valid_claim([op, actor, claim, n]: Event) -> bool {
+    op == 8
+        && actor <= 65535
+        && claim <= 65535
+        && (8..=4_000_000_000).contains(&n)
+        && n.is_multiple_of(4)
+}
+
+pub fn claim_statement(text: &mut String, event @ [_, actor, claim, _]: Event) -> Option<()> {
+    if !valid_claim(event) {
+        return None;
+    }
+    write!(text, "claim c{claim} a{actor}").ok()
+}
+
 pub fn valid([op, who, arg, n]: Event) -> bool {
     who <= 65535
         && arg <= 65535
@@ -198,8 +213,43 @@ fn revision(rev: &Value) -> R<[u8; 32]> {
     Ok(pin)
 }
 
-pub(crate) fn preview(rev: &Value, events: &Value, queries: &Value, grant: &Value) -> R<Value> {
-    super::program::lower(rev, &revision(rev)?, events, queries, Some(grant))
+pub(crate) fn dispatch(args: &[Value], bank: &crate::library::Bank) -> R<Value> {
+    match args {
+        [kind, rows] if kind == 3 => super::series::plan(rows),
+        [kind, queries] => plan_reads(kind, queries),
+        [mode, rev, writes, reads, rest @ ..] if (mode == 79 || mode == 81) && rest.len() <= 1 => {
+            preview(
+                mode,
+                rev,
+                writes,
+                reads,
+                rest.first().unwrap_or(&Value::Null),
+            )
+        }
+        [mode, rev, rows, queries] => lower(mode, rev, rows, queries, None),
+        [mode, rev, job, inputs, queries] if mode == 74 || mode == 76 || mode == 78 => {
+            let product = bank.product(job)?;
+            lower(mode, rev, inputs, queries, Some(&product.plan))
+        }
+        _ => Err((27, 1)),
+    }
+}
+
+pub(crate) fn preview(
+    mode: &Value,
+    rev: &Value,
+    events: &Value,
+    queries: &Value,
+    grant: &Value,
+) -> R<Value> {
+    super::program::lower(
+        if mode == 81 { 80 } else { 78 },
+        rev,
+        &revision(rev)?,
+        events,
+        queries,
+        Some(grant),
+    )
 }
 
 pub(crate) fn lower(
@@ -209,15 +259,15 @@ pub(crate) fn lower(
     queries: &Value,
     plan: Option<&crate::Plan>,
 ) -> R<Value> {
-    let Some(m @ (74 | 76 | 78)) = mode.as_u64() else {
+    let Some(m @ (74 | 76 | 78 | 80)) = mode.as_u64() else {
         return Err((27, 1));
     };
     let pin = revision(rev)?;
-    if m == 78 {
+    if matches!(m, 78 | 80) {
         if plan.is_some() {
             return Err((27, 1));
         }
-        return super::program::lower(rev, &pin, events, queries, None);
+        return super::program::lower(m as u8, rev, &pin, events, queries, None);
     }
     let rows = events.as_array().ok_or((27, 3))?;
     let raw = queries.as_array().ok_or((27, 4))?;

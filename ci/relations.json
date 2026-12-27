@@ -28,5 +28,10 @@
   ["quote_series","reads","wtn#quote"],
   ["quote_series","reads","lines#document"],
   ["quote_trace","compares","wtn#quotes"],
-  ["quote_path","models","wtn#quotes"]
+  ["quote_path","models","wtn#quotes"],
+  ["claim_scope","reads","deals#offer"],
+  ["claim_commit","models","deals#claim"],
+  ["claim_host","models","lines#append"],
+  ["claim_route","compares","wtn#claim"],
+  ["claim_route","compares","wtn#balance"]
 ]

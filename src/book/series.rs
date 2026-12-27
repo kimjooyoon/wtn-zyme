@@ -76,8 +76,7 @@ struct Lane {
 }
 
 impl Lane {
-    fn parse(raw: &Value, field: usize, i: usize) -> R<Self> {
-        let cap = LIMITS[field];
+    fn parse(raw: &Value, field: usize, i: usize, cap: u64) -> R<Self> {
         let read = |v: &Value| v.as_u64().filter(|&x| x <= cap).ok_or((27, i));
         let Some(a) = raw.as_array() else {
             return Ok(Self {
@@ -124,10 +123,15 @@ pub(super) struct Series<'a> {
     pub(super) count: usize,
     prefix: &'a [Value],
     lanes: Vec<[Lane; 4]>,
+    claims: bool,
 }
 
 impl<'a> Series<'a> {
     pub(super) fn parse(raw: &'a [Value]) -> R<Option<Self>> {
+        Self::for_program(raw, false)
+    }
+
+    pub(super) fn for_program(raw: &'a [Value], claims: bool) -> R<Option<Self>> {
         let [op, n, start, cycle] = raw else {
             return Ok(None);
         };
@@ -147,12 +151,17 @@ impl<'a> Series<'a> {
             return Err((4, 3));
         }
         let mut lanes = Vec::with_capacity(rows.len());
+        let limits = if claims {
+            [8, 65535, 65535, 4_000_000_000]
+        } else {
+            LIMITS
+        };
         for (i, row) in rows.iter().enumerate() {
             let at = prefix.len() + i;
             let parts = row.as_array().filter(|v| v.len() == 4).ok_or((27, at))?;
             let mut lane = [Lane::default(); 4];
             for (j, value) in parts.iter().enumerate() {
-                lane[j] = Lane::parse(value, j, at)?;
+                lane[j] = Lane::parse(value, j, at, limits[j])?;
             }
             lanes.push(lane);
         }
@@ -160,6 +169,7 @@ impl<'a> Series<'a> {
             count,
             prefix,
             lanes,
+            claims,
         }))
     }
 
@@ -172,7 +182,11 @@ impl<'a> Series<'a> {
                 let width = self.lanes.len();
                 self.lanes[j % width].map(|x| x.at((j / width) as u64))
             };
-            if !valid(e) {
+            if self.claims {
+                if !super::post::valid_claim(e) {
+                    return Err((27, i));
+                }
+            } else if !valid(e) {
                 return Err((27, i));
             }
             put(i, e)?;

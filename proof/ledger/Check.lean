@@ -10,6 +10,7 @@ import ProgramScope
 import Supply
 import Delivery
 import Quotes
+import Claims
 import Budget
 import Transfer
 import Intake
@@ -78,6 +79,9 @@ run_cmd do
       ``Delivery.Inputs.decision, ``Delivery.Inputs.run_equivalent,
       ``Quotes.hit, ``Quotes.failed, ``Quotes.keep, ``Quotes.ordered, ``Quotes.fresh, ``Quotes.slots, ``Quotes.two_windows,
       ``Quotes.blocked, ``Quotes.rebound, ``Quotes.bounded, ``Quotes.stale, ``Quotes.expanded,
+      ``Claims.admitted, ``Claims.covered, ``Claims.balances, ``Claims.conservation, ``Claims.fresh,
+      ``Claims.distinct, ``Claims.rejected, ``Claims.short, ``Claims.denied, ``Claims.committed,
+      ``Claims.stale, ``Claims.ordered, ``Claims.withheld,
       ``Transfer.exact_terms, ``Transfer.matched, ``Transfer.unresolved, ``Transfer.incomplete, ``Transfer.aligned,
       ``Intake.exact_bytes, ``Intake.reorder, ``Intake.conflict, ``Intake.no_overwrite,
       ``Intake.replay, ``Intake.stop_iff, ``Intake.unknown,

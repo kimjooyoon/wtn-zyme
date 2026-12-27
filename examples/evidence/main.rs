@@ -1,5 +1,6 @@
 mod append;
 mod bench;
+mod claims;
 mod delivery;
 mod disk;
 mod families;
@@ -92,6 +93,7 @@ fn main() {
         "66" => delivery::check(&mut c, args.get(1).is_some_and(|s| s == "smoke")),
         "643" => inputs::run(&mut c),
         "650" => quotes::run(&mut c),
+        "676" => claims::run(&mut c),
         "9" => bench::run(&mut c, &z, &args[1]),
         "12" => score::run(&mut c, &args[1]),
         "10" => feedback::loopback(),

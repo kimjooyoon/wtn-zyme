@@ -51,6 +51,9 @@ impl Graph {
             Contract if n.key=="delivery_cursor"=>json!({"out":[69,"token","verified_prefix","request|null"],"next":[69,"token","reply"],
                 "stop":"null|fault","error":"drop","trust":"pinned_host_ordered_reply","channel":"initialized_read_only",
                 "budget":"0|batch.items.B","dispatch":false,"retry":false,"consumed":false}),
+            Contract if n.key=="claim_pair"=>json!({
+                "evidence":"55.json#/claims","processes":[["add","snapshot"],[679]],"equal":["initial","ledger","stdout"],
+                "ns":"sum","rss_B":"max","gate":[97,103,103,97],"windows":2,"next":678,"dispatch":false,"retry":false}),
             Contract if n.key=="quote_host"=>json!({
                 "build":["sh","bridge/quote.sh","wtn_git","target"],"bin":"release/wtn-zyme-quote",
                 "argv":["fixed_market","quote","name|-"],"stdin":"names_lf","limits":[256,100,1048576],
@@ -222,6 +225,9 @@ impl Graph {
                 "profile":553,"lookup":556,"out":555,"max":256,"modern":"2026-07-28","legacy":"2025-11-25","dispatch":false,"retry":false}),
             Wire(68) => json!({"op":68,"task":"delivery_profile","profile":[["exe_sha256","role","modern","n","width","repeat"],"sample.551","holdout.551"],
                 "out":[68,"pin","route","masks",false],"record":["sh","ci/record.sh","run_id","delivery"],"path":"profiles","lookup":556,"stream":554,"dispatch":false}),
+            Wire(67) if n.key=="claim_route"=>json!({
+                "task":"claim_route","wire":[67,4],"in":[["req64.80","grant","tag","exe[B,sha]x2","before[B,sha]","[after,stdout]x2"],"[[[ns20,rss5]x2]x2]"],
+                "pick":[0,679],"ci":687,"job":[67],"dispatch":false,"retry":false}),
             Wire(67) if n.key=="quote_route"=>json!({
                 "wire":[67,3],"task":"quote_route","job":[67],
                 "in":[["req650|666","seal","[B,sha256]x2_exe","[B,sha256]x2_out","receipt_if666"],"[[[ns20,rss5]x2]x2]"],
@@ -271,6 +277,14 @@ impl Graph {
             Wire(65) => json!({"op":65,"job":[65],"task":"supply_review","host":"verified_current_payer_need",
                 "in":["rev64","have,want,cap,balance,reserve,max_cost,max_stake,sellers","[id,paid01,cost,takes,gives][]","[rev64,quote64,[id,seller,cost,stake,takes,gives][]][]"],
                 "masks":"u64","rows":64,"quotes":16,"out":545,"dispatch":false,"retry":false}),
+            Wire(64) if n.key=="claim_scope"=>json!({
+                "task":"claim_scope","in":[64,81,"rev",582,[2,"n","[actor,cursor?][]"],"grant|null"],
+                "event":[8,"actor","unique_offer","4*reward"],"out":[64,"binding","counts",603,"missing|null"],"next":677,
+                "grant":false,"dispatch":false,"retry":false}),
+            Wire(64) if n.key=="claim_commit"=>json!({
+                "task":["claim_commit",["review676","rev","claims","reads","grant"]],"wire":[64,80],
+                "out":[64,[80,3,"rev64","tag"],["n","bond","reads","write_B","total_B"],"frame"],
+                "host":679,"max_B":65536,"dispatch":false,"retry":false}),
             Wire(64) if n.key=="program_scope"=>json!({
                 "task":["run","program_scope",["rev","writes","reads","grant|null"]],
                 "wire":[64,79],"out":[64,"binding78","counts","need","missing|null"],
@@ -321,6 +335,9 @@ impl Graph {
             Bridge(69, _) => {
                 json!({"bridge":69,"modes":[0,1,3],"schema":[51,crate::book::tape::ID]})
             }
+            Bridge(80,mode)=>json!({"bridge":80,"mode":mode,"bin":"wtn-zyme-claim","build":686,
+                "argv":[80,"dir","rev64","tag","grant603..."],"stdin":"frame",
+                "only":"existing,unsigned,unassigned,no_proof","19":"stale","21":"reconcile","dispatch":false,"retry":false}),
             Bridge(78,mode)=>json!({"bridge":78,"mode":mode,"bin":"wtn-zyme-program",
                 "argv":[78,"dir","rev_hex","seal","scope3..."],"stdin":"frame","fault21":"reconcile",
                 "schema":"bridge/protocol.json#/matched/program","preview":600,"retry":false,"dispatch":false}),

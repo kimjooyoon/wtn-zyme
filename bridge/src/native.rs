@@ -13,7 +13,6 @@ use deals::{Ledger, Phase, Place, Purse};
 use lines::{Document, Store, name};
 use std::{
     cell::{Cell, RefCell},
-    fmt::Write as _,
     fs::{self, File},
     io::{BufRead, BufReader, ErrorKind},
     os::unix::fs::{FileExt, MetadataExt, OpenOptionsExt},
@@ -66,15 +65,15 @@ fn row(doc: &Ledger, evt @ [op, who, arg, _]: Event, extended: bool) -> Receipt 
     ]
 }
 
-fn statement(text: &mut String, e @ [op, who, arg, _]: Event) -> Option<()> {
+fn statement(text: &mut String, e @ [op, ..]: Event) -> Option<()> {
     if op == 8 {
-        write!(text, "claim c{arg} a{who}").ok()
+        wtn_zyme::book::post::claim_statement(text, e)
     } else {
         wtn_zyme::book::post::statement(text, e)
     }
 }
 
-fn line(text: &mut String, doc: &Ledger, event @ [op, who, arg, n]: Event) -> Option<()> {
+fn eligible(doc: &Ledger, [op, who, arg, n]: Event) -> Option<()> {
     if matches!(op, 6 | 8) {
         let c = doc.active_claim(&name!("c{arg}"))?;
         if c.phase != Phase::Offered
@@ -86,6 +85,11 @@ fn line(text: &mut String, doc: &Ledger, event @ [op, who, arg, n]: Event) -> Op
             return None;
         }
     }
+    Some(())
+}
+
+fn line(text: &mut String, doc: &Ledger, event: Event) -> Option<()> {
+    eligible(doc, event)?;
     statement(text, event)
 }
 
@@ -232,12 +236,17 @@ fn revision(hex: &str) -> R<Revision> {
 
 impl Host {
     pub fn open(dir: &Path, scope: Scope) -> R<Self> {
+        Self::access(dir, scope, true)
+    }
+
+    fn access(dir: &Path, scope: Scope, create: bool) -> R<Self> {
         let file = dir
             .canonicalize()
             .map_err(|_| (11, 0))?
             .join("market.deals");
         file.to_str().ok_or((11, 0))?;
-        if scope.writable()
+        if create
+            && scope.writable()
             && let Err(e) = File::options()
                 .create_new(true)
                 .write(true)

@@ -23,6 +23,15 @@ if [ "$1" = run ]; then
     sh bridge/quote.sh "$d" "$d/build"
     WTN_NEW="$d/build/release/wtn" ZYME_QUOTE="$d/build/release/wtn-zyme-quote" \
         "${ZYME_EVIDENCE:-target/release/examples/evidence}" 650 >"$d/quotes"
+    test "$(shasum -a 256 <bridge/claim/Cargo.lock | cut -d' ' -f1)" = "$(jq -er .selected.claims.lock "$spec")"
+    for lib in deals lines; do
+        source=$(grep -F "source = \"git+https://github.com/kimjooyoon/$lib#" "$d/3/Cargo.lock")
+        test "$source" = "$(grep -F "source = \"git+https://github.com/kimjooyoon/$lib#" bridge/claim/Cargo.lock)"
+    done
+    cargo build --locked --offline --release --manifest-path bridge/claim/Cargo.toml --target-dir "$d/build"
+    sh ci/arm.sh bin "$d/build/release/wtn-zyme-claim"
+    WTN="$d/build/release/wtn" ZYME_ADAPTERS="$d/build/release" \
+        "${ZYME_EVIDENCE:-target/release/examples/evidence}" 676 >"$d/claims"
     exit
 fi
 test "$1" = replay

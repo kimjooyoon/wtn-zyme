@@ -26,7 +26,7 @@ fn isolated(root: &Path, mode: u64, rev: &str, seal: &str, scope: [u64; 10]) -> 
         .args(scope.map(|v| v.to_string()));
     cmd
 }
-fn bind(mode: u64, rev: &str, bytes: &[u8]) -> String {
+pub(super) fn bind(mode: u64, rev: &str, bytes: &[u8]) -> String {
     sha(&[&[64, 1, mode as u8][..], &hex::decode(rev).unwrap(), bytes].concat())
 }
 

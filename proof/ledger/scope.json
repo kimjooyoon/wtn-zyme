@@ -67,6 +67,45 @@
       "file":"Budget.lean",
       "proofs":["Budget.stop_safe","Budget.invariant","Budget.maximal"]
     },
+    "claims":{
+      "actions":[676,677,678,679],
+      "assumes":[
+        "unsigned_existing_ledger",
+        "authorized_exact_actor_and_id",
+        "unassigned_plain_offer",
+        "external_WTN_reward",
+        "trusted_revision_CAS",
+        "atomic_native_commit",
+        "pure_retained_queries",
+        "distinct_success_revision"
+      ],
+      "check":"proof/ledger/Check.lean",
+      "excludes":[
+        "Rust_refinement",
+        "filesystem_failure",
+        "attribution",
+        "proof_offer",
+        "response_recovery",
+        "signed_ledger",
+        "authorization_inference"
+      ],
+      "file":"Claims.lean",
+      "proofs":[
+        "Claims.admitted",
+        "Claims.covered",
+        "Claims.balances",
+        "Claims.conservation",
+        "Claims.fresh",
+        "Claims.distinct",
+        "Claims.rejected",
+        "Claims.short",
+        "Claims.denied",
+        "Claims.committed",
+        "Claims.stale",
+        "Claims.ordered",
+        "Claims.withheld"
+      ]
+    },
     "commit":{
       "assumptions":["atomic_serial_append","authorization_predicate","exact_version_equality","book_subset"],
       "mode":4,

@@ -91,7 +91,7 @@ pub(crate) fn trace(request: &Value, receipt: &Value, packet: &Value) -> R<Value
     Ok(json!([65, 5, seal, totals, path, false, false]))
 }
 
-fn artifact(v: &Value) -> R<u64> {
+pub(super) fn artifact(v: &Value) -> R<u64> {
     let [bytes, id] = list(v)? else {
         return Err((27, 0));
     };
@@ -127,9 +127,6 @@ pub(crate) fn route(scope: &Value, rows: &Value) -> R<Value> {
     let [op, version, revision, names] = list(request)? else {
         return Err((27, 0));
     };
-    let [old, new] = list(exe)? else {
-        return Err((27, 0));
-    };
     let [left, right] = list(packets)? else {
         return Err((27, 0));
     };
@@ -138,12 +135,17 @@ pub(crate) fn route(scope: &Value, rows: &Value) -> R<Value> {
         (Some(4), [receipt]) => trace(request, receipt, left)?,
         _ => return Err((27, 0)),
     };
-    if *op != 65
-        || compiled[2] != *seal
-        || left != right
-        || artifact(left)? > 1 << 20
-        || old[1] == new[1]
-    {
+    if *op != 65 || compiled[2] != *seal || left != right || artifact(left)? > 1 << 20 {
+        return Err((31, 0));
+    }
+    paired(3, scope, rows, exe)
+}
+
+pub(super) fn paired(kind: u8, scope: &Value, rows: &Value, exe: &Value) -> R<Value> {
+    let [old, new] = list(exe)? else {
+        return Err((27, 0));
+    };
+    if old[1] == new[1] {
         return Err((31, 0));
     }
     let [sample, holdout] = list(rows)? else {
@@ -164,10 +166,10 @@ pub(crate) fn route(scope: &Value, rows: &Value) -> R<Value> {
     }
     Ok(json!([
         67,
-        3,
+        kind,
         u8::from(flags == [0, 0]),
         flags,
-        hash(&json!([67, 3, scope, rows])),
+        hash(&json!([67, kind, scope, rows])),
         metrics,
         false
     ]))

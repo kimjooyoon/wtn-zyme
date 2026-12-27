@@ -10,6 +10,11 @@
   "lock":"79626921f82b48add5e915b53dc92a97167fbf39c11c0a05ec72b5dcf48852b7",
   "repo":"kimjooyoon/wtn",
   "selected":{
+    "claims":{
+      "lock":"0cefc9b859b603fe88223b9db8271736c0fd17b60a6080e8a078d4222f2e0f39",
+      "oracle":"39f2085066dbaccad95d210b2794eee1ede6f989c09ec8573d89d573184d9938",
+      "v":1
+    },
     "inputs":{
       "deals":"53baca7d500133947bcd4bb18e6b43f08b2bf660",
       "issue":145,

@@ -384,7 +384,7 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         ("agent_100x",Because,"bounded_context"),
         ("full_refinement",Because,"verify_before_commit"),
         ("full_refinement",Requires,"proof typed_dag"),
-    ].into_iter().chain(quotes::EDGES.iter().copied()) {
+    ].into_iter().chain(quotes::EDGES.iter().chain(claims::EDGES).copied()) {
         for target in targets.split_ascii_whitespace() {
             g.link(source, relation, target)?;
         }

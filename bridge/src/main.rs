@@ -109,12 +109,14 @@ fn run() -> R<()> {
         return Err((27, 0));
     };
     let program = env!("CARGO_BIN_NAME") == "wtn-zyme-program";
+    let claims = env!("CARGO_BIN_NAME") == "wtn-zyme-claim";
     if program != (mode == "78")
-        || (!program && env!("CARGO_BIN_NAME") != "wtn-zyme-bridge" && mode != "76")
+        || claims != (mode == "80")
+        || (!program && !claims && env!("CARGO_BIN_NAME") != "wtn-zyme-bridge" && mode != "76")
     {
         return Err((27, 0));
     }
-    if program || matches!(mode.as_str(), "74" | "76") {
+    if program || claims || matches!(mode.as_str(), "74" | "76") {
         let [digest, tag, words @ ..] = rest else {
             return Err((27, 2));
         };
@@ -126,8 +128,13 @@ fn run() -> R<()> {
         if !scope.writable() {
             return Err((18, 0));
         }
-        if program {
-            return Host::commit_program(
+        if program || claims {
+            let submit = if claims {
+                Host::commit_claims
+            } else {
+                Host::commit_program
+            };
+            return submit(
                 Path::new(dir),
                 scope,
                 expected,

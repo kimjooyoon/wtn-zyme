@@ -20,7 +20,7 @@ impl Need {
         self.0[0] |= 1 << op;
         self.cover(1, who);
         match op {
-            5 | 6 => self.cover(3, arg),
+            5 | 6 | 8 => self.cover(3, arg),
             7 => self.cover(5, arg),
             _ => (),
         }
@@ -92,10 +92,25 @@ pub struct Program {
     digest: [u8; 32],
     need: Need,
     targets: Targets,
+    claims: Vec<(u16, u16, u32)>,
 }
 
 impl Program {
     pub fn open(pin: &[u8; 32], tag: &[u8; 32], frame: &[u8]) -> R<Self> {
+        Self::decode(78, pin, tag, frame)
+    }
+
+    pub fn open_claims(pin: &[u8; 32], tag: &[u8; 32], frame: &[u8]) -> R<Self> {
+        Self::decode(80, pin, tag, frame)
+    }
+
+    pub fn claims(&self) -> impl ExactSizeIterator<Item = Event> + '_ {
+        self.claims
+            .iter()
+            .map(|&(who, id, n)| [8, who.into(), id.into(), n.into()])
+    }
+
+    fn decode(mode: u8, pin: &[u8; 32], tag: &[u8; 32], frame: &[u8]) -> R<Self> {
         if frame.len() > MAX_FRAME {
             return Err((4, 0));
         }
@@ -103,7 +118,7 @@ impl Program {
         if serde_json::to_vec(&pair).map_err(|_| (13, 0))? != frame {
             return Err((27, 0));
         }
-        let program = Self::build(pin, frame, &pair[0], &pair[1], true)?;
+        let program = Self::build(mode, pin, frame, &pair[0], &pair[1], true)?;
         if &program.digest != tag {
             return Err((31, 0));
         }
@@ -141,8 +156,16 @@ impl Program {
         (rows, ids)
     }
 
-    fn build(pin: &[u8; 32], frame: &[u8], events: &Value, queries: &Value, keep: bool) -> R<Self> {
-        let writes = Series::parse(events.as_array().ok_or((27, 3))?)?.ok_or((27, 3))?;
+    fn build(
+        mode: u8,
+        pin: &[u8; 32],
+        frame: &[u8],
+        events: &Value,
+        queries: &Value,
+        keep: bool,
+    ) -> R<Self> {
+        let writes =
+            Series::for_program(events.as_array().ok_or((27, 3))?, mode == 80)?.ok_or((27, 3))?;
         let Some([kind, total, cycle]) = queries.as_array().map(Vec::as_slice) else {
             return Err((27, 4));
         };
@@ -157,14 +180,34 @@ impl Program {
             .as_array()
             .filter(|v| (1..=count).contains(&v.len()))
             .ok_or((4, 4))?;
-        let mut h = post::Binding::new(78, pin, &(frame.len() as u32).to_le_bytes());
+        let mut h = post::Binding::new(mode, pin, &(frame.len() as u32).to_le_bytes());
         h.extend(frame);
         let mut rows = String::with_capacity(if keep { 16 * writes.count } else { 4096 });
         let mut need = Need::new();
         let mut targets = Targets::default();
+        let mut claims = Vec::with_capacity(if keep && mode == 80 { writes.count } else { 0 });
+        let mut seen = if mode == 80 {
+            vec![0_u64; 1024]
+        } else {
+            Vec::new()
+        };
         let mut cut = 0;
         writes.emit(|i, event| {
-            post::statement(&mut rows, event).ok_or((27, i))?;
+            if mode == 80 {
+                let [_, who, id, n] = event;
+                post::claim_statement(&mut rows, event).ok_or((27, i))?;
+                let group = &mut seen[id as usize / 64];
+                let bit = 1_u64 << (id % 64);
+                if *group & bit != 0 {
+                    return Err((27, i));
+                }
+                *group |= bit;
+                if keep {
+                    claims.push((who as u16, id as u16, n as u32));
+                }
+            } else {
+                post::statement(&mut rows, event).ok_or((27, i))?;
+            }
             rows.push('\n');
             need.write(event);
             if keep {
@@ -206,11 +249,13 @@ impl Program {
             sizes: [need.0[9], need.0[7], count as u64, cut as u64, bytes as u64],
             need,
             targets,
+            claims,
         })
     }
 }
 
 pub(super) fn lower(
+    mode: u8,
     rev: &Value,
     pin: &[u8; 32],
     events: &Value,
@@ -221,10 +266,10 @@ pub(super) fn lower(
     if frame.len() > MAX_FRAME {
         return Err((4, 0));
     }
-    let p = Program::build(pin, frame.as_bytes(), events, queries, false)?;
+    let p = Program::build(mode, pin, frame.as_bytes(), events, queries, false)?;
     let mut rows = vec![
         json!(64),
-        json!([78, 3, rev, hex::encode(p.digest)]),
+        json!([mode, 3, rev, hex::encode(p.digest)]),
         json!(p.sizes),
     ];
     if let Some(grant) = preview {

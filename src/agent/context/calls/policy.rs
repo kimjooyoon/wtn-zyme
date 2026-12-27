@@ -1,6 +1,7 @@
 use super::capabilities::{Graph, Kind::*, Relation, Relation::*};
 use crate::R;
 
+mod claims;
 mod quotes;
 mod relations;
 
@@ -72,6 +73,18 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         (673,"ci/phase.sh",Check,"verify arm64 main artifacts compare run pair replay forecast"),
         (674,"tests/meta/phases.rs",Check,"same id different job metric bound exact change test"),
         (675,"ci_forecast",Contract,"bind predicted phase costs to prior run scope"),
+        (676,"claim_scope",Wire(64),"review bond scope grant held open claim standing offer range preview"),
+        (677,"claim_commit",Wire(64),"claim batch bond balance commit authorized receipt replay atomic"),
+        (678,"claim_route",Wire(67),"claim one write many balance receipt WTN comparison verified route"),
+        (679,"claim_host",Bridge(80,3),"wtn-zyme-claim isolated revision atomic native claim balance"),
+        (680,"bridge/src/native/matched/claims.rs",Check,"claim grant commit reread retained revision"),
+        (681,"src/checks/supply/claims.rs",Check,"claim observations gate receipt"),
+        (682,"tests/checks/claims.rs",Check,"claim scope counterexample"),
+        (683,"examples/evidence/claims.rs",Check,"WTN claim sealed frame refusal parity"),
+        (684,"ci/claims.sh",Check,"verify claims paired evidence"),
+        (685,"proof/ledger/Claims.lean",Check,"claim proof atomic budget bond conservation"),
+        (686,"bridge/claim/Cargo.toml",Check,"isolated claim build"),
+        (687,"claim_pair",Contract,"claim two processes versus one commit read equal ledger stdout cost raw samples"),
         (56,"capabilities",Wire(56),"why features identity graph design search direction reasons"),
         (57,"build_cache",Rule,"cache idle expire ttl 3600 hour one"),
         (58,"apple_silicon",Rule,"prefer apple silicon macos mac m4"),
