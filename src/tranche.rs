@@ -82,10 +82,14 @@ pub(crate) fn envelope(preview: &Value) -> Value {
 
 impl Family {
     pub(crate) fn eval(&self, step: &Step, params: &[&Value]) -> R<Value> {
+        self.preview(step, params).map(|data| envelope(&data))
+    }
+
+    pub(crate) fn preview(&self, step: &Step, params: &[&Value]) -> R<Value> {
         if params.len() != step.fields.len() {
             return Err((27, 0));
         }
-        (self.run)(step.name, params).map(|data| envelope(&data))
+        (self.run)(step.name, params)
     }
 }
 

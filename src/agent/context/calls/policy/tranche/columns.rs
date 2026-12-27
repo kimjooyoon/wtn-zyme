@@ -92,6 +92,13 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
     let indexed = "indexed_batch";
     let select = "indexed_plan";
     let warm = "resident_costs";
+    let heap = "heap_costs";
+    g.add(
+        1488,
+        heap,
+        Contract,
+        "Rust heap allocation peak retained release by frame independent of RSS",
+    )?;
     g.add(
         1480,
         indexed,
@@ -116,6 +123,7 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         g.link(key, Requires, "bounded_context")?;
         g.link(key, Excludes, "implicit_write")?;
         g.link(key, MeasuredBy, warm)?;
+        g.link(key, MeasuredBy, heap)?;
     }
     g.link(select, Uses, indexed)?;
     g.link(select, Uses, plan)?;
@@ -138,6 +146,27 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         )?;
         for k in [select, indexed, warm] {
             g.link(k, CheckedBy, file)?;
+        }
+    }
+    for (i, file) in [
+        "source/src/native/duel/columns/heap.rs",
+        "source/examples/zyme-heap.rs",
+        "perf/src/meter.rs",
+        "proof/ledger/heap.smt2",
+        "src/agent/context/tasks/bundle/stream/columns/indexed/keys.rs",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        g.add(
+            1489 + i as u16,
+            file,
+            Check,
+            "indexed heap accounting lifetime replay",
+        )?;
+        g.link(heap, CheckedBy, file)?;
+        if i >= 3 {
+            g.link(indexed, CheckedBy, file)?;
         }
     }
     Ok(())

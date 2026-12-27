@@ -271,6 +271,7 @@ pub(super) fn entry(args: &[String]) -> Result<bool> {
         [op, rest @ ..] if op == "73" => duel::columns::probe(&bin, rest)?,
         [op] if op == "74" => octets::retained::capture()?.0,
         [op, rest @ ..] if op == "75" => duel::columns::resident::probe(&bin, rest)?,
+        [op] if op == "76" => duel::columns::heap::probe(&bin)?,
         [op] if op == "53" => trial::feedback()?,
         [op] if op == "54" => queue::previews()?,
         [op] if op == "57" => trial::matrix()?,

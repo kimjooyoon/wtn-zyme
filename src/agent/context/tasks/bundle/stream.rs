@@ -6,15 +6,27 @@ use serde::{
 use std::{collections::HashMap, fmt, io, ops::Range};
 mod columns;
 
-struct Capped<'a> {
+struct Capped<'a, const TIGHT: bool> {
     bytes: &'a mut Vec<u8>,
     limit: usize,
 }
 
-impl io::Write for Capped<'_> {
+fn room(out: &mut Vec<u8>, extra: usize, limit: usize) {
+    let needed = out.len() + extra + 5;
+    if needed > out.capacity() {
+        let grow = out.capacity() + out.capacity() / 4;
+        let size = needed.max(grow).next_multiple_of(128).min(limit);
+        out.reserve_exact(size - out.len());
+    }
+}
+
+impl<const TIGHT: bool> io::Write for Capped<'_, TIGHT> {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
         if self.bytes.len() + buf.len() > self.limit {
             return Err(io::ErrorKind::WriteZero.into());
+        }
+        if TIGHT {
+            room(self.bytes, buf.len(), self.limit + 2);
         }
         self.bytes.extend_from_slice(buf);
         Ok(buf.len())
@@ -25,19 +37,21 @@ impl io::Write for Capped<'_> {
     }
 }
 
-struct Batch {
+struct Batch<K = Box<[u8]>> {
     rows: usize,
+    unshared: usize,
     remaining: usize,
     limit: usize,
     key: Vec<u8>,
-    memo: HashMap<Box<[u8]>, Range<usize>>,
+    memo: HashMap<K, Range<usize>>,
     output: Vec<u8>,
 }
 
-impl Batch {
+impl<K> Batch<K> {
     fn new(limit: usize) -> Self {
         Self {
             rows: 0,
+            unshared: 0,
             remaining: BYTES - 2,
             limit,
             key: Vec::new(),
@@ -59,6 +73,63 @@ impl Batch {
         Some(())
     }
 
+    fn repeat<const TIGHT: bool>(&mut self, range: Range<usize>) -> Option<()> {
+        if self.output.len() + range.len() > self.limit - 2 {
+            return None;
+        }
+        if TIGHT {
+            room(&mut self.output, range.len(), self.limit);
+        }
+        self.output.extend_from_within(range);
+        Some(())
+    }
+
+    fn sink<const TIGHT: bool>(&mut self) -> Capped<'_, TIGHT> {
+        Capped {
+            bytes: &mut self.output,
+            limit: self.limit - 2,
+        }
+    }
+
+    fn finish(mut self) -> Option<Reply> {
+        let count = (self.memo.len() + self.unshared).to_string();
+        if self.rows == 0 || self.output.len() + count.len() + 1 > self.limit {
+            return None;
+        }
+        self.output.splice(4..5, count.bytes());
+        self.output.extend_from_slice(b"]]");
+        Some(Reply(self.output))
+    }
+}
+
+impl<'a> Batch<&'a [u8]> {
+    fn indexed(
+        &mut self,
+        row: &'a [u8],
+        unique: bool,
+        make: impl FnOnce() -> Option<Value>,
+    ) -> Option<()> {
+        use std::io::Write;
+        if !unique && let Some(range) = self.memo.get(row) {
+            return self.repeat::<true>(range.clone());
+        }
+        let start = self.output.len();
+        let data = make()?;
+        let mut sink = self.sink::<true>();
+        sink.write_all(br#"[{"authority":"none","dispatch":false,"preview":"#)
+            .ok()?;
+        serde_json::to_writer(&mut sink, &data).ok()?;
+        sink.write_all(b"}]").ok()?;
+        if unique {
+            self.unshared += 1;
+        } else {
+            self.memo.insert(row, start..self.output.len());
+        }
+        Some(())
+    }
+}
+
+impl Batch {
     fn push(
         &mut self,
         row: &Value,
@@ -67,7 +138,7 @@ impl Batch {
     ) -> Option<()> {
         self.charge(extra)?;
         self.key.clear();
-        let key = Capped {
+        let key = Capped::<false> {
             bytes: &mut self.key,
             limit: self.remaining,
         };
@@ -79,31 +150,15 @@ impl Batch {
     fn emit(&mut self, make: impl FnOnce() -> Option<Value>) -> Option<()> {
         let start = self.output.len();
         if let Some(range) = self.memo.get(self.key.as_slice()) {
-            if start + range.len() > self.limit - 2 {
-                return None;
-            }
-            self.output.extend_from_within(range.clone());
-        } else {
+            return self.repeat::<false>(range.clone());
+        }
+        {
             let data = make()?;
-            let sink = Capped {
-                bytes: &mut self.output,
-                limit: self.limit - 2,
-            };
-            serde_json::to_writer(sink, &data).ok()?;
+            serde_json::to_writer(self.sink::<false>(), &data).ok()?;
             self.memo
                 .insert(self.key.as_slice().into(), start..self.output.len());
         }
         Some(())
-    }
-
-    fn finish(mut self) -> Option<Reply> {
-        let count = self.memo.len().to_string();
-        if self.rows == 0 || self.output.len() + count.len() + 1 > self.limit {
-            return None;
-        }
-        self.output.splice(4..5, count.bytes());
-        self.output.extend_from_slice(b"]]");
-        Some(Reply(self.output))
     }
 }
 

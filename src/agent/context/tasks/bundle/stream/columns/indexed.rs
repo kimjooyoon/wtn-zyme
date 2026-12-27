@@ -3,10 +3,9 @@ use serde::{
     Deserializer,
     de::{DeserializeSeed, Error, SeqAccess, Visitor},
 };
-use std::{
-    collections::{HashMap, HashSet},
-    fmt,
-};
+use std::{collections::HashMap, fmt};
+
+mod keys;
 
 const MAX: usize = 512 * FIELDS;
 
@@ -38,14 +37,21 @@ fn encode(source: &Value, code: &Value) -> Option<(Value, usize)> {
     Some((frame, size))
 }
 
-struct Frame(usize);
+struct Frame<'a>(usize, &'a [u8]);
+
+struct Field {
+    last: u16,
+    slot: u16,
+    size: u32,
+}
+
+const _: () = assert!(MAX <= u16::MAX as usize);
 
 struct Index {
     k: Kernel,
-    n: usize,
     unit: usize,
     raw: Vec<u8>,
-    last: Vec<usize>,
+    fields: Vec<Field>,
     cap: usize,
 }
 
@@ -74,63 +80,73 @@ impl Index {
             return None;
         }
         let raw = hex::decode(text).ok()?;
-        let mut last = Vec::with_capacity(n);
+        let mut fields = Vec::with_capacity(n);
         for (i, cell) in raw.chunks_exact(unit).enumerate() {
             let index = id(cell);
-            if index == last.len() && index < n {
-                last.push(i);
+            if index == fields.len() && index < n {
+                fields.push(Field {
+                    last: i as u16,
+                    slot: 0,
+                    size: 0,
+                });
             } else {
-                *last.get_mut(index)? = i;
+                fields.get_mut(index)?.last = i as u16;
             }
         }
-        if last.len() != n {
+        if fields.len() != n {
             return None;
         }
         Some(Self {
             k,
-            n,
             unit,
             raw,
-            last,
+            fields,
             cap,
         })
     }
 
-    fn evaluate(&self, mut take: impl FnMut() -> Option<Value>) -> Option<Vec<u8>> {
-        let mut cells: Vec<(usize, Value)> = Vec::with_capacity(self.n);
-        let mut keys = HashSet::with_capacity(self.n);
+    fn evaluate(mut self, wire: &[u8], mut take: impl FnMut() -> Option<Value>) -> Option<Vec<u8>> {
+        let mut values = Vec::new();
+        let mut free = Vec::new();
+        let mut keys = keys::Keys::new(wire, self.fields.len());
         let mut batch = Batch::new(self.cap);
         let width = self.k.width;
         let mut ids = [0; FIELDS];
         for (i, row) in self.raw.chunks_exact(width * self.unit).enumerate() {
+            let mut unique = false;
             let mut cost = self.k.name.len() + 6 + width;
             for (slot, raw) in ids.iter_mut().zip(row.chunks_exact(self.unit)) {
                 *slot = id(raw);
-                if *slot == cells.len() {
+                let entry = &mut self.fields[*slot];
+                if entry.size == 0 {
+                    unique |= (entry.last as usize) < (i + 1) * width;
                     let cell = take()?;
                     plain(std::slice::from_ref(&cell))?;
-                    let key = serde_json::to_vec(&cell).ok()?;
-                    let len = key.len();
-                    if !keys.insert(key) {
-                        return None;
-                    }
-                    cells.push((len, cell));
+                    entry.size = keys.insert(&cell)?;
+                    entry.slot = if let Some(pos) = free.pop() {
+                        values[pos as usize] = cell;
+                        pos
+                    } else {
+                        let pos = values.len() as u16;
+                        values.push(cell);
+                        pos
+                    };
                 }
-                cost = cost.checked_add(cells[*slot].0)?;
+                cost = cost.checked_add(entry.size as usize)?;
             }
             batch.charge(cost)?;
-            batch.key.clear();
-            batch.key.extend_from_slice(row);
-            batch.emit(|| {
+            batch.indexed(row, unique, || {
                 let mut args = [&Value::Null; FIELDS];
                 for j in 0..width {
-                    args[j] = &cells[ids[j]].1;
+                    args[j] = &values[self.fields[ids[j]].slot as usize];
                 }
-                self.k.apply(&args[..width])
+                self.k.preview(&args[..width])
             })?;
             for (j, &slot) in ids[..width].iter().enumerate() {
-                if self.last[slot] == i * width + j {
-                    cells[slot].1 = Value::Null;
+                let entry = &self.fields[slot];
+                if entry.last as usize == i * width + j {
+                    values[entry.slot as usize] = Value::Null;
+                    free.push(entry.slot);
                 }
             }
         }
@@ -138,20 +154,23 @@ impl Index {
     }
 }
 
-impl<'de> DeserializeSeed<'de> for Index {
+struct Input<'a>(Index, &'a [u8]);
+
+impl<'de> DeserializeSeed<'de> for Input<'_> {
     type Value = Vec<u8>;
     fn deserialize<D: Deserializer<'de>>(self, d: D) -> Result<Self::Value, D::Error> {
         d.deserialize_seq(self)
     }
 }
-impl<'de> Visitor<'de> for Index {
+impl<'de> Visitor<'de> for Input<'_> {
     type Value = Vec<u8>;
     fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("dictionary")
     }
     fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
         let result = self
-            .evaluate(|| seq.next_element().ok().flatten())
+            .0
+            .evaluate(self.1, || seq.next_element().ok().flatten())
             .ok_or_else(|| A::Error::custom("cell"))?;
         if seq.next_element::<serde::de::IgnoredAny>()?.is_some() {
             return Err(A::Error::custom("unused"));
@@ -159,7 +178,7 @@ impl<'de> Visitor<'de> for Index {
         Ok(result)
     }
 }
-impl<'de> Visitor<'de> for Frame {
+impl<'de> Visitor<'de> for Frame<'_> {
     type Value = Vec<u8>;
     fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("109")
@@ -173,7 +192,10 @@ impl<'de> Visitor<'de> for Frame {
         let count = seq.next_element()?.ok_or_else(bad)?;
         let data = seq.next_element::<String>()?.ok_or_else(bad)?;
         let plan = Index::new(code, count, &data, self.0).ok_or_else(bad)?;
-        let bytes = seq.next_element_seed(plan)?.ok_or_else(bad)?;
+        drop(data);
+        let bytes = seq
+            .next_element_seed(Input(plan, self.1))?
+            .ok_or_else(bad)?;
         if seq.next_element::<usize>()? != Some(self.0)
             || seq.next_element::<serde::de::IgnoredAny>()?.is_some()
         {
@@ -191,7 +213,12 @@ pub(super) fn stream(wire: &[u8]) -> Option<Vec<u8>> {
     let last = body.iter().rposition(|&b| b == b',')?;
     let cap = serde_json::from_slice(&body[last + 1..]).ok()?;
     let mut d = serde_json::Deserializer::from_slice(wire);
-    let out = d.deserialize_seq(Frame(cap)).ok()?;
+    let bank = wire
+        .splitn(6, |&b| b == b',')
+        .nth(5)
+        .and_then(|v| v.strip_prefix(b"["))
+        .unwrap_or_default();
+    let out = d.deserialize_seq(Frame(cap, bank)).ok()?;
     d.end().ok()?;
     Some(out)
 }
@@ -242,7 +269,7 @@ pub(super) fn request(args: &[Value]) -> R<Value> {
                 .ok_or(no)?
                 .iter()
                 .cloned();
-            let bytes = index.evaluate(|| cells.next()).ok_or(no)?;
+            let bytes = index.evaluate(&[], || cells.next()).ok_or(no)?;
             serde_json::from_slice(&bytes).map_err(|_| no)
         }
         _ => Err(no),

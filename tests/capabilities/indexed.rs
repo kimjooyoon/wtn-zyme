@@ -12,6 +12,13 @@ fn graph_selects_executable_indexed_preview_without_extra_authority() {
     assert_eq!(lookup[1]["authority"], json!([]));
     let costs = all(&mut agent, json!(["show", rows[1]["costs"]]));
     assert_eq!(costs[1]["query"], json!(["work", "resident"]));
+    let heap = all(&mut agent, json!(["show", rows[1]["heap"]]));
+    assert_eq!(heap[1]["query"], json!(["work", "heap"]));
+    assert_eq!(heap[1]["time_and_rss"], rows[1]["costs"]);
+    assert_eq!(
+        (heap[1]["promote"].as_bool(), heap[1]["rss"].as_bool()),
+        (Some(false), Some(false))
+    );
     let request = &rows[2]["example"];
     let plan = agent.request(request).unwrap();
     assert_eq!(plan[3][1], 109);
@@ -145,4 +152,34 @@ fn repeated_large_cell_cannot_expand_past_plain_input_limit() {
     frame[4] = json!("0001".repeat(32));
     assert!(Agent::stream_columns(&wire(&frame)).is_none());
     assert!(fresh().request(&frame).is_err());
+}
+
+#[test]
+fn borrowed_keys_and_reused_cells_preserve_wire_and_reject_mixed_duplicates() {
+    let a = [1, 1, 1, 1];
+    let b = [1, 2, 1, 1];
+    let c = [1, 3, 1, 1];
+    let rows = json!([
+        ["reader_reset", [a, a]],
+        ["reader_reset", [b, c]],
+        ["reader_reset", [b, c]],
+        ["reader_reset", [c, c]]
+    ]);
+    let frame = Agent::indexed_frame(&rows).unwrap();
+    let expected = Agent::stream_bundle(&wire(&json!([71, rows]))).unwrap();
+    let canonical = frame.to_string();
+    for input in [
+        canonical.clone(),
+        canonical.replace("[1,2,1,1]", "[ 1, 2,1,1]"),
+    ] {
+        assert_eq!(Agent::stream_columns(input.as_bytes()).unwrap(), expected);
+    }
+    let bad = canonical.replace("[1,2,1,1]", "[ 1, 1,1,1]");
+    assert_ne!(bad, canonical);
+    assert!(Agent::stream_columns(bad.as_bytes()).is_none());
+    assert!(
+        fresh()
+            .request(&serde_json::from_str(&bad).unwrap())
+            .is_err()
+    );
 }

@@ -21,6 +21,7 @@ pub(crate) fn link_ledger(g: &mut crate::Graph, node: &str) {
         ("wtn-zyme#indexed_plan", columns::resident::FILE),
         ("wtn-zyme#indexed_batch", columns::resident::FILE),
         ("wtn-zyme#resident_costs", columns::resident::FILE),
+        ("wtn-zyme#heap_costs", columns::heap::FILE),
     ] {
         if g.data.files.contains(file) {
             g.data.link(id, "observed_on", node);
@@ -28,6 +29,11 @@ pub(crate) fn link_ledger(g: &mut crate::Graph, node: &str) {
         }
     }
     if let Some(rows) = g.ledger.as_ref().and_then(Value::as_array) {
+        for r in rows.iter().filter(|r| r[0] == "heap" && r[1] != "summary") {
+            if let Some(subject) = r[5].as_str() {
+                g.data.link(subject, "measured_by", columns::heap::FILE);
+            }
+        }
         for r in rows
             .iter()
             .filter(|r| (r[0] == "columns" || r[0] == "resident") && r[1] != "summary")
@@ -56,6 +62,10 @@ pub(crate) fn link_ledger(g: &mut crate::Graph, node: &str) {
         "source/src/native/octets/retained.rs",
         "proof/ledger/retained_page.smt2",
         "proof/ledger/indexed.smt2",
+        "proof/ledger/heap.smt2",
+        "src/agent/context/tasks/bundle/stream/columns/indexed/keys.rs",
+        "source/examples/zyme-heap.rs",
+        "perf/src/meter.rs",
         "src/agent/context/tasks/bundle/stream/columns/indexed.rs",
         "source/examples/zyme-meter.rs",
         "src/agent/context/tasks/bundle/stream/columns.rs",

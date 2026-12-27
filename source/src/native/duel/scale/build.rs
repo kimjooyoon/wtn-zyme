@@ -2,14 +2,15 @@ use super::{Path, Result, Value, check, json};
 use crate::{gate::read, record::record};
 
 const LABELS: [&str; 3] = ["bridge.test", "bridge.meter", "wtn.reference"];
-const TARGETS: [(&str, &str); 3] = [
+const TARGETS: [(&str, &str); 4] = [
     ("wtn_zyme", "lib"),
     ("wtn-zyme-bridge", "bin"),
     ("zyme-meter", "example"),
+    ("zyme-heap", "example"),
 ];
 
-fn artifacts(input: &[u8], binaries: [&Path; 2]) -> Result<[bool; 3]> {
-    let mut seen = [None; 3];
+fn artifacts(input: &[u8], binaries: [&Path; 3]) -> Result<[bool; 4]> {
+    let mut seen = [None; 4];
     let mut finished = false;
     for line in input.split_inclusive(|b| *b == b'\n') {
         check(!finished, "build_trailing")?;
@@ -45,14 +46,14 @@ fn artifacts(input: &[u8], binaries: [&Path; 2]) -> Result<[bool; 3]> {
         }
         seen[i] = Some(row["fresh"].as_bool().ok_or("build_fresh")?);
     }
-    let [Some(lib), Some(bin), Some(meter)] = seen else {
+    let [Some(lib), Some(bin), Some(meter), Some(heap)] = seen else {
         return Err("build_targets".into());
     };
     check(finished, "build_eof")?;
-    Ok([lib, bin, meter])
+    Ok([lib, bin, meter, heap])
 }
 
-pub(in super::super) fn collect(base: Option<&str>, binaries: [&Path; 2]) -> Result<Value> {
+pub(in super::super) fn collect(base: Option<&str>, binaries: [&Path; 3]) -> Result<Value> {
     let Some(dir) = base else {
         return Ok(Value::Null);
     };
@@ -69,12 +70,13 @@ pub(in super::super) fn verify(data: &Value, run: u64) -> Result<Vec<Value>> {
         return Ok(vec![json!(["scale", "build", "unobserved"])]);
     }
     let [costs, cache]: [Value; 2] = serde_json::from_value(data.clone())?;
-    let _: [bool; 3] = serde_json::from_value(cache.clone())?;
+    let flags: Vec<bool> = serde_json::from_value(cache.clone())?;
+    check(matches!(flags.len(), 3 | 4), "build_count")?;
     let rows: [[Value; 5]; 3] = serde_json::from_value(costs)?;
     let mut out = vec![json!([
         "scale",
         "fresh",
-        TARGETS.map(|t| t.0),
+        &TARGETS.map(|t| t.0)[..flags.len()],
         cache,
         "overflow_checks",
         true
@@ -107,12 +109,12 @@ mod tests {
         })).to_vec();
         let read = |v: &[Value]| {
             let bytes = v.iter().map(|r| format!("{r}\n")).collect::<String>();
-            artifacts(bytes.as_bytes(), [&path, &path])
+            artifacts(bytes.as_bytes(), [&path, &path, &path])
         };
         assert!(read(&lines).is_err());
         lines.push(json!({"reason":"build-finished","success":true}));
-        assert_eq!(read(&lines)?, [true; 3]);
-        for i in 0..3 {
+        assert_eq!(read(&lines)?, [true; 4]);
+        for i in 0..TARGETS.len() {
             let mut missing = lines.clone();
             missing.remove(i);
             assert!(read(&missing).is_err());
@@ -141,6 +143,11 @@ mod tests {
             [false, true, false]
         ]);
         assert!(verify(&r, 1).is_ok());
+        r[1] = json!([false, true, false, true]);
+        assert!(verify(&r, 1).is_ok());
+        r[1] = json!([false, true, false, true, true]);
+        assert!(verify(&r, 1).is_err());
+        r[1] = json!([false, true, false, true]);
         r[0][0][2] = 1.into();
         assert!(verify(&r, 1).is_err());
         r[0][0] = r[0][1].clone();

@@ -132,7 +132,16 @@ impl Graph {
         }
         if matches!(
             key.as_str(),
-            Some("ledger" | "gather" | "scale" | "scatter" | "fused" | "columns" | "resident")
+            Some(
+                "ledger"
+                    | "gather"
+                    | "scale"
+                    | "scatter"
+                    | "fused"
+                    | "columns"
+                    | "resident"
+                    | "heap"
+            )
         ) {
             return request::ledger(self, key);
         }

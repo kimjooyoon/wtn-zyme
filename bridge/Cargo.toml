@@ -23,6 +23,10 @@ sha2 = "0.11"
 name = "zyme-meter"
 path = "../source/examples/zyme-meter.rs"
 
+[[example]]
+name = "zyme-heap"
+path = "../source/examples/zyme-heap.rs"
+
 [patch."https://github.com/kimjooyoon/lines"]
 lines = { path = "../../lines" }
 

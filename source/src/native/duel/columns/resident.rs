@@ -12,7 +12,7 @@ const DESIGN: &str = "3402baa9d9ee19ca581b6f85a227a3b8746243e9afdfc6ea08ef110061
 
 #[derive(Default)]
 pub(super) struct Prepared {
-    input: [Vec<u8>; 2],
+    pub(super) input: [Vec<u8>; 2],
     choices: [usize; 3],
 }
 
@@ -92,7 +92,7 @@ fn design<'a>(specs: impl Iterator<Item = &'a Value>) -> Result<String> {
     ))?))
 }
 
-fn prepare(cases: &[Case]) -> Result<(String, Vec<Value>)> {
+pub(super) fn prepare(cases: &[Case]) -> Result<(String, Vec<Value>)> {
     let specs: Vec<_> = cases.iter().map(|c| c.prepared.spec(c)).collect();
     Ok((design(specs.iter())?, specs))
 }

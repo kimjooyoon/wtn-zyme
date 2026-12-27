@@ -83,10 +83,14 @@ pub(super) fn details(n: &Node) -> Option<Value> {
     Some(match n.kind {
         Wire(64) if n.key == "indexed_batch" => json!({
             "wire":[64,109,"step_id","unique_count","row_refs","unique_args","max_reply_B"],"out":[71,"distinct","ordered_results"],
-            "max":[16,512,8192,262144],"dispatch":false,"authority":[],"plan":1481,"costs":1482}),
+            "max":[16,512,8192,262144],"dispatch":false,"authority":[],"plan":1481,"costs":1482,"heap":1488}),
         Wire(64) if n.key == "indexed_plan" => json!({
             "wire":[64,110,"[name,args]*","max_wire_B"],"out":[64,110,["id","count","71_B","106_B","109_B|null"],"71|106|109|null",false],
-            "choose":"min_wire_B_ties_71_106_109","batch":1480,"costs":1482,"dispatch":false}),
+            "choose":"min_wire_B_ties_71_106_109","batch":1480,"costs":1482,"heap":1488,"dispatch":false}),
+        Contract if n.key == "heap_costs" => json!({
+            "query":["work","heap"],"step_query":["work",["heap","id"]],"native":[13,76],
+            "scope":"rust_global_alloc_requested","unit":"B","exact_replays":2,"release_delta":0,
+            "time_and_rss":1482,"rss":false,"WTN_timed":false,"promote":false,"dispatch":false}),
         Contract if n.key == "resident_costs" => json!({
             "query":["work","resident"],"step_query":["work",["resident","id"]],"native":[13,75,"1|step?"],
             "method":"block_decode_eval_encode_compare","pairs":31,"limit_bp":300,"WTN_timed":false,"dispatch":false}),

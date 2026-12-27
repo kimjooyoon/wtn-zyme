@@ -109,7 +109,10 @@ fn order(v: &Value) -> Option<Order> {
     })
 }
 
-fn preview(s: &Step, fields: &[&Value]) -> Option<Value> {
+pub(crate) fn preview(s: &Step, fields: &[&Value]) -> Option<Value> {
+    if fields.len() != s.n {
+        return None;
+    }
     let at = stamp(fields[0])?;
     if s.id == 780 {
         return Some(json!((at.actor != 0).then_some(at.actor)));
@@ -262,9 +265,6 @@ pub(crate) fn retained(args: &[Value]) -> Option<Value> {
 }
 
 pub(crate) fn run(s: &Step, params: &[&Value]) -> R<Value> {
-    if params.len() != s.n {
-        return Err((27, 0));
-    }
     let data = preview(s, params).ok_or((27, 0))?;
     Ok(json!({"preview":data,"authority":"none","dispatch":false}))
 }

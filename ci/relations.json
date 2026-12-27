@@ -99,5 +99,9 @@
 ["resident_costs","compares","wtn#read"],
 ["resident_costs","compares","wtn#reads"],
 ["resident_costs","compares","wtn#claims"],
-["resident_costs","compares","deals#input_evidence"]
+["resident_costs","compares","deals#input_evidence"],
+["heap_costs","compares","wtn#read"],
+["heap_costs","compares","wtn#reads"],
+["heap_costs","compares","wtn#claims"],
+["heap_costs","compares","deals#input_evidence"]
 ]

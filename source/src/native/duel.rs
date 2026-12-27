@@ -43,7 +43,7 @@ pub(crate) use review::tickets::FILE as TABLE_FILE;
 pub(crate) use scale::FILE as SCALE_FILE;
 pub(crate) use scatter::FILE as SCATTER_FILE;
 pub(crate) use scatter::short::FILE as SHORT_FILE;
-pub(crate) const OPTIONAL_PROOFS: [(&str, (&str, &[u8])); 12] = [
+pub(crate) const OPTIONAL_PROOFS: [(&str, (&str, &[u8])); 13] = [
     (REVIEW_FILE, REVIEW_PROOF),
     (GATHER_FILE, GATHER_PROOF),
     (FLIGHT_FILE, FLIGHT_PROOF),
@@ -56,6 +56,7 @@ pub(crate) const OPTIONAL_PROOFS: [(&str, (&str, &[u8])); 12] = [
     (columns::FILE, columns::PROOF),
     (columns::ACCESS_FILE, columns::ACCESS_PROOF),
     (columns::resident::FILE, columns::resident::PROOF),
+    (columns::heap::FILE, columns::heap::PROOF),
 ];
 pub(crate) const REVIEW_FILE: &str = review::PATH;
 pub(crate) const REVIEW_PROOF: (&str, &[u8]) = review::PROOF;
@@ -194,7 +195,8 @@ fn tools(binding: &Value, platform: &str, base: Option<&str>) -> Result<Value> {
     let wt = path("WTN")?;
     let zy = path("ZYME_BRIDGE")?;
     let meter = path("ZYME_METER")?;
-    let build = scale::build::collect(base, [&zy, &meter])?;
+    let heap = path("ZYME_HEAP")?;
+    let build = scale::build::collect(base, [&zy, &meter, &heap])?;
     scale::build::verify(&build, binding["source"][1].as_u64().ok_or("pair_run")?)?;
     let mut start = std::time::Instant::now();
     let mut elapsed = || {
@@ -207,6 +209,8 @@ fn tools(binding: &Value, platform: &str, base: Option<&str>) -> Result<Value> {
     let bins = [digests(&wt)?, digests(&zy)?];
     check(bins[0] != bins[1], "pair_same_binary")?;
     let monitor = digests(&meter)?;
+    let allocator = digests(&heap)?;
+    check(allocator != monitor, "pair_heap_binary")?;
     let probe = launch::probe(&meter)?;
     let rejected = refusals(&wt, &zy)?;
     let winners = [race::race(&zy, 70)?, race::race(&zy, 72)?];
@@ -225,6 +229,10 @@ fn tools(binding: &Value, platform: &str, base: Option<&str>) -> Result<Value> {
     let fused = fused::collect(&wt, &zy)?;
     let epochs = epochs::collect(&meter, [&wt, &zy])?;
     let columns = columns::collect(&meter)?;
+    check(
+        columns[5][0] == allocator && allocator == digests(&heap)?,
+        "pair_heap_changed",
+    )?;
     check(bins == [digests(&wt)?, digests(&zy)?], "pair_binary_change")?;
     check(monitor == digests(&meter)?, "pair_meter_changed")?;
     let mut raw = json!({"bins":bins,"rejected":rejected,"winners":winners,"samples":rows,"review":recovery,"gather":gather,

@@ -3,6 +3,7 @@ use crate::native::octets;
 use program::Case;
 use std::process::Command;
 mod access;
+pub(crate) mod heap;
 mod program;
 pub(crate) mod resident;
 pub(crate) const ACCESS_FILE: &str = "wtn-zyme/source/src/native/duel/columns/access.rs";
@@ -51,9 +52,20 @@ pub(super) fn points(entry: &Value) -> Result<Vec<Row>> {
 }
 
 pub(super) fn version(g: &Value, v: &Value) -> Result<()> {
+    let raw = &v["raw"];
+    if !raw["scale"][0].is_null() {
+        check(
+            raw["scale"][0][1].get(3).is_some() == raw["columns"].get(5).is_some(),
+            "heap_build",
+        )?;
+    }
+    if let Some(h) = raw["columns"].get(5) {
+        check(h[0] != raw["meter"][1], "heap_separate")?;
+    }
     for (file, pos, key) in [
         (ACCESS_FILE, 3, "retained_version"),
         (resident::FILE, 4, "resident_version"),
+        (heap::FILE, 5, "heap_version"),
     ] {
         check(
             g["files"].get(file).is_some() == v["raw"]["columns"].get(pos).is_some(),
@@ -73,8 +85,11 @@ pub(super) fn verify(v: &Value, binding: &Value) -> Result<()> {
     let valid = match extra {
         [] => base == DESIGN,
         [ext] => access_design(&base, ext)? == ACCESS_DESIGN,
-        [ext, hot] => {
+        [ext, hot, more @ ..] if more.len() <= 1 => {
             resident::pages(hot, entries)?;
+            if let [h] = more {
+                heap::pages(h, &hot[1])?;
+            }
             access_design(&base, ext)? == ACCESS_DESIGN
         }
         _ => false,
@@ -140,6 +155,9 @@ pub(super) fn pages(v: &Value) -> Result<Vec<Value>> {
             hot,
             v[2].as_array().ok_or("resident_base")?,
         )?);
+    }
+    if let Some(heap) = v.get(5) {
+        out.extend(heap::pages(heap, &v[4][1])?);
     }
     Ok(out)
 }
@@ -207,6 +225,7 @@ pub(super) fn collect(meter: &Path) -> Result<Value> {
     let rows = v.as_array_mut().ok_or("access_shape")?;
     rows.push(extension);
     rows.push(resident::collect(&cases, meter)?);
+    rows.push(heap::collect(&cases)?);
     Ok(v)
 }
 

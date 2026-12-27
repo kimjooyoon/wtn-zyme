@@ -43,7 +43,7 @@ phase() {
 bridge=$base/wtn-zyme/bridge/Cargo.toml
 phase 1 bridge.test cargo test -q --locked --manifest-path "$bridge" --target-dir "$target" --bin wtn-zyme-bridge native::matched >&2
 set -- cargo build -q --locked --release --manifest-path "$bridge" --target-dir "$target" --bin wtn-zyme-bridge
-if [ -n "$graph" ]; then set -- "$@" --example zyme-meter --message-format=json-render-diagnostics; fi
+if [ -n "$graph" ]; then set -- "$@" --example zyme-meter --example zyme-heap --message-format=json-render-diagnostics; fi
 phase 2 bridge.meter "$@" >"$base/artifacts"
 phase 3 wtn.reference cargo build -q --locked --release --manifest-path "$base/wtn/Cargo.toml" --target-dir "$target" --bin wtn --bin wtn-trial
 test "$(git hash-object --no-filters "$base/wtn/Cargo.lock")" = "$lock"
@@ -52,6 +52,8 @@ sh ci/arm.sh bin "$WTN"
 sh ci/arm.sh bin "$ZYME_BRIDGE"
 if [ -n "$graph" ]; then
     export ZYME_METER="$target/release/examples/zyme-meter"
+    export ZYME_HEAP="$target/release/examples/zyme-heap"
     sh ci/arm.sh bin "$ZYME_METER"
+    sh ci/arm.sh bin "$ZYME_HEAP"
     "$tool" 13 68 "$graph" "${GITHUB_RUN_ID:-0}" "${GITHUB_RUN_ATTEMPT:-1}" "$base"
 fi

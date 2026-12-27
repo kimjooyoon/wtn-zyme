@@ -40,6 +40,12 @@ impl Kernel {
         }
         None
     }
+    fn preview(&self, args: &[&Value]) -> Option<Value> {
+        match self.target {
+            Some((f, s)) => f.preview(s, args).ok(),
+            None => grants::preview(grants::STEPS.iter().find(|s| s.id == self.code)?, args),
+        }
+    }
     fn apply(&self, args: &[&Value]) -> Option<Value> {
         let row = match self.target {
             Some((f, s)) => f.eval(s, args),
