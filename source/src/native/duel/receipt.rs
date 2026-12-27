@@ -74,8 +74,28 @@ pub(super) fn issue(binding: &Value, platform: &str, raw: &Value) -> Result<Valu
         "pair_host",
     )?;
     let bins = raw["bins"].as_array().ok_or("pair_bins")?;
+    let fields = if let Some(review) = raw.get("review") {
+        check(
+            review == &super::review::collect(None)?,
+            "pair_review_replay",
+        )?;
+        let [method, exe, pair] = raw["meter"].as_array().ok_or("pair_meter")?.as_slice() else {
+            return Err("pair_meter".into());
+        };
+        let [a, b]: [u64; 2] = serde_json::from_value(pair.clone())?;
+        check(
+            method == "wait4_child_ns_B"
+                && crate::record::digest(exe)
+                && a > 0
+                && b.saturating_sub(a) >= 8 << 20,
+            "pair_meter_probe",
+        )?;
+        6
+    } else {
+        4
+    };
     check(
-        raw.as_object().is_some_and(|v| v.len() == 4)
+        raw.as_object().is_some_and(|v| v.len() == fields)
             && bins.len() == 2
             && bins[0] != bins[1]
             && bins.iter().all(crate::record::digest)
@@ -178,6 +198,10 @@ pub(super) fn page(v: &Value, sha: &str) -> Result<Value> {
             [m["speed_1000x"], m["memory_1000x"]],
             m["reasons"]
         ]));
+    }
+    if let Some(review) = v["raw"].get("review") {
+        rows.push(json!(["meter", v["raw"]["meter"], "touch_MiB", [2, 18]]));
+        rows.push(super::review::page(review)?);
     }
     Ok(rows.into())
 }

@@ -309,6 +309,12 @@ pub(crate) fn bind_review(g: &mut crate::Graph, gate: &V, digest: &str) -> Resul
     if let Some(series) = gate.get("ledger") {
         g.ledger = Some(series.clone());
         g.data.link("plan/50", "observed_on", &node);
+        if g.data.files.contains(crate::native::duel::REVIEW_FILE) {
+            g.data
+                .link(crate::native::duel::REVIEW_ID, "observed_on", &node);
+            g.data
+                .link(&node, "measured_by", crate::native::duel::REVIEW_FILE);
+        }
         for path in [
             "ci/ledger-pairs.sh",
             "bridge/src/native/matched.rs",

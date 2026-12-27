@@ -41,7 +41,7 @@ pub(super) fn image(root: &Path, expected: &[u8]) -> Result<()> {
     Ok(())
 }
 
-fn capture(mut cmd: Command, root: &Path, input: &[u8], limit: usize) -> Result<Output> {
+pub(super) fn capture(mut cmd: Command, root: &Path, input: &[u8], limit: usize) -> Result<Output> {
     cmd.env_clear()
         .current_dir(root)
         .env("PATH", "/usr/bin:/bin")
@@ -118,7 +118,7 @@ pub(super) fn write(
     Ok((out.status.success(), out.stdout, out.stderr))
 }
 
-pub(super) fn run(bin: &Path, mode: u8, root: &Path, input: &[u8], limit: usize) -> Result<Output> {
+fn command(bin: &Path, mode: u8, root: &Path) -> Result<Command> {
     let cmd = match mode {
         0 | 1 => {
             let mut cmd = Command::new(bin);
@@ -135,5 +135,70 @@ pub(super) fn run(bin: &Path, mode: u8, root: &Path, input: &[u8], limit: usize)
         }
         _ => return Err("pair_mode".into()),
     };
-    capture(cmd, root, input, limit)
+    Ok(cmd)
+}
+
+pub(super) fn run(bin: &Path, mode: u8, root: &Path, input: &[u8], limit: usize) -> Result<Output> {
+    capture(command(bin, mode, root)?, root, input, limit)
+}
+
+fn reading(raw: &[u8], outer: u64) -> Result<[u64; 2]> {
+    let [time, rss] =
+        <&[[u8; 8]; 2]>::try_from(raw.as_chunks::<8>().0).map_err(|_| "pair_meter_frame")?;
+    let ns = u64::from_le_bytes(*time);
+    let peak = u64::from_le_bytes(*rss);
+    if raw.len() != 16 || ns == 0 || ns > outer || peak == 0 {
+        return Err("pair_meter_data".into());
+    }
+    Ok([ns, peak])
+}
+
+fn isolated(cmd: Command, root: &Path, bytes: &[u8], max: usize) -> Result<Output> {
+    let mut out = capture(cmd, root, bytes, max)?;
+    if !out.status.success() {
+        return Err("pair_meter_exit".into());
+    }
+    out.costs = reading(&out.stderr, out.costs[0])?;
+    out.stderr.clear();
+    Ok(out)
+}
+
+pub(super) fn probe(meter: &Path) -> Result<[u64; 2]> {
+    let root = fresh(b"")?;
+    let sample = |size: &str| -> Result<u64> {
+        let mut cmd = Command::new(meter);
+        cmd.args(["0", size]);
+        Ok(isolated(cmd, &root.0, &[], 0)?.costs[1])
+    };
+    let pair = [sample("2")?, sample("18")?];
+    image(&root.0, b"")?;
+    super::check(
+        pair[1].saturating_sub(pair[0]) >= 8 << 20,
+        "pair_meter_floor",
+    )?;
+    Ok(pair)
+}
+
+pub(super) fn measured(
+    bin: &Path,
+    mode: u8,
+    root: &Path,
+    bytes: &[u8],
+    max: usize,
+) -> Result<Output> {
+    let child = command(bin, mode, root)?;
+    let mut cmd = Command::new(super::path("ZYME_METER")?);
+    cmd.arg(child.get_program()).args(child.get_args());
+    isolated(cmd, root, bytes, max)
+}
+
+#[test]
+fn inner_time_cannot_exceed_the_parent_or_include_stderr() {
+    let mut b = [91u64.to_le_bytes(), 4096u64.to_le_bytes()].concat();
+    assert_eq!(reading(&b, 93).unwrap(), [91, 4096]);
+    assert!(reading(&b, 90).is_err());
+    assert!(reading(&b[..15], 93).is_err());
+    assert!(reading(&[0; 16], 93).is_err());
+    b.push(10);
+    assert!(reading(&b, 93).is_err());
 }

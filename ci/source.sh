@@ -12,7 +12,7 @@ test "$(git --no-replace-objects rev-parse HEAD^)" = "$base"
 stage=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/zyme-source.XXXXXXXX")
 trap 'rm -r "$stage"' EXIT
 cargo test --quiet --locked --manifest-path source/Cargo.toml --target-dir target
-cargo build --quiet --locked --manifest-path source/Cargo.toml --target-dir target
+cargo build --quiet --locked --manifest-path source/Cargo.toml --target-dir target --bin wtn-zyme-source --example zyme-meter
 src=target/debug/wtn-zyme-source
 "$src" 13 62 >"$stage/pins"
 set -- .

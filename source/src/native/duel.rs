@@ -16,7 +16,12 @@ mod launch;
 mod meter;
 mod race;
 mod receipt;
+mod review;
 mod rules;
+
+pub(crate) const REVIEW_ID: &str = review::ID;
+pub(crate) const REVIEW_FILE: &str = review::PATH;
+pub(crate) const REVIEW_PROOF: (&str, &[u8]) = review::PROOF;
 
 const SCOPE: [u64; 10] = [
     511,
@@ -81,7 +86,7 @@ impl Task {
         };
         let dir = launch::fresh(seed)?;
         let (input, expected) = self.io(mode);
-        let result = launch::run(bin, mode, &dir.0, input, expected.len())?;
+        let result = launch::measured(bin, mode, &dir.0, input, expected.len())?;
         launch::image(&dir.0, &self.batch)?;
         check(
             result.status.success() && result.stderr.is_empty(),
@@ -151,9 +156,12 @@ fn refusals(wt: &Path, zy: &Path) -> Result<[usize; 3]> {
 fn tools() -> Result<Value> {
     let wt = path("WTN")?;
     let zy = path("ZYME_BRIDGE")?;
+    let meter = path("ZYME_METER")?;
     let digests = |path: &Path| -> Result<String> { Ok(hash(&fs::read(path)?)) };
     let bins = [digests(&wt)?, digests(&zy)?];
     check(bins[0] != bins[1], "pair_same_binary")?;
+    let monitor = digests(&meter)?;
+    let probe = launch::probe(&meter)?;
     let rejected = refusals(&wt, &zy)?;
     let winners = [race::race(&zy, 70)?, race::race(&zy, 72)?];
     let mut rows = Vec::new();
@@ -163,8 +171,13 @@ fn tools() -> Result<Value> {
             rows.push(task.pair(&wt, &zy, mode)?);
         }
     }
+    let recovery = review::collect(Some(&wt))?;
     check(bins == [digests(&wt)?, digests(&zy)?], "pair_binary_change")?;
-    Ok(json!({"bins":bins,"rejected":rejected,"winners":winners,"samples":rows}))
+    check(monitor == digests(&meter)?, "pair_meter_changed")?;
+    Ok(
+        json!({"bins":bins,"rejected":rejected,"winners":winners,"samples":rows,"review":recovery,
+        "meter":["wait4_child_ns_B",monitor,probe]}),
+    )
 }
 
 pub(super) fn entry(op: &str, args: &[String]) -> Result<Value> {
@@ -233,6 +246,10 @@ pub(crate) fn replay(
 ) -> Result<Value> {
     let g = crate::record::record(source)?;
     let b = receipt::binding(&g, &hash(source), run, attempt)?;
+    check(
+        g["files"].get(REVIEW_FILE).is_some() == v["raw"].get("review").is_some(),
+        "pair_review_version",
+    )?;
     receipt::verify(&b, v)?;
     for row in receipt::samples(&b)[1].as_array().ok_or("pair_rows")? {
         check(

@@ -34,6 +34,10 @@ cargo build -q --locked --release --manifest-path "$base/wtn-zyme/bridge/Cargo.t
 cargo build -q --locked --release --manifest-path "$base/wtn/Cargo.toml" --target-dir "$target" --bin wtn --bin wtn-trial
 test "$(git hash-object --no-filters "$base/wtn/Cargo.lock")" = "$lock"
 export WTN="$target/release/wtn" ZYME_BRIDGE="$target/release/wtn-zyme-bridge"
+export ZYME_METER="$PWD/target/debug/examples/zyme-meter"
 sh ci/arm.sh bin "$WTN"
 sh ci/arm.sh bin "$ZYME_BRIDGE"
-if [ -n "$graph" ]; then "$tool" 13 68 "$graph" "${GITHUB_RUN_ID:-0}" "${GITHUB_RUN_ATTEMPT:-1}"; fi
+if [ -n "$graph" ]; then
+    sh ci/arm.sh bin "$ZYME_METER"
+    "$tool" 13 68 "$graph" "${GITHUB_RUN_ID:-0}" "${GITHUB_RUN_ATTEMPT:-1}"
+fi

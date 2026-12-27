@@ -28,6 +28,28 @@ fn altered(original: &Value, path: &str, replacement: Value) -> Value {
 }
 
 #[test]
+fn paired_recovery_binds_calls_omissions_and_peak_control() {
+    let (binding, mut raw) = inputs();
+    raw["review"] = super::super::review::collect(None).unwrap();
+    raw["meter"] = json!(["wait4_child_ns_B", "e".repeat(64), [4194304, 20971520]]);
+    let original = issue(&binding, "arm64_linux", &raw).unwrap();
+    verify(&binding, &original).unwrap();
+    for (p, v) in [
+        ("/review/retry_payment", json!(true)),
+        ("/review/rows/0/0/1", json!(31)),
+        ("/review/proof", json!("0".repeat(64))),
+        ("/meter/2/1", json!(4194304)),
+        ("/meter/2/0", json!(0)),
+        ("/meter/1", json!("bad")),
+    ] {
+        assert!(
+            issue(&binding, "arm64_linux", &altered(&raw, p, v)).is_err(),
+            "{p}"
+        );
+    }
+}
+
+#[test]
 fn exact_replay_reconstructs_both_corpora_and_routes() {
     let (binding, raw) = inputs();
     let receipt = issue(&binding, "arm64_apple", &raw).unwrap();

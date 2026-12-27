@@ -72,6 +72,12 @@ fn replay_files(run: &Run, artifact: Value, files: &Bytes, repo: &Bytes) -> Resu
         for (key, bytes) in crate::native::duel::proof_files() {
             require(get(repo, key)? == bytes, "pair_proof_source")?;
         }
+        let (file, model) = crate::native::duel::REVIEW_PROOF;
+        if graph.data.files.contains(crate::native::duel::REVIEW_FILE) {
+            require(get(repo, file)? == model, "review_proof_source")?;
+        } else {
+            require(!repo.contains_key(file), "unexpected_review_proof")?;
+        }
     } else {
         require(gate.get("ledger").is_none(), "unexpected_ledger_pairs")?;
     }

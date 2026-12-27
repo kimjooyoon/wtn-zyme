@@ -52,6 +52,15 @@ pub(crate) fn link(graph: &mut crate::Graph, anchor: &str) {
                         .insert(((*key).clone(), "checked_by".into(), file.clone()));
                 }
             }
+            if file == duel::REVIEW_FILE
+                || file.starts_with("wtn-zyme/source/src/native/duel/review/")
+            {
+                graph.data.edges.insert((
+                    duel::REVIEW_ID.into(),
+                    "checked_by".into(),
+                    file.clone(),
+                ));
+            }
         }
     }
 }
