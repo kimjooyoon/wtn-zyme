@@ -1,10 +1,22 @@
 use super::{Key, catalog, intent::intents, observe, workflow::workflow};
 use crate::{BTreeMap, BTreeSet, Graph, Value, hash, json};
+mod checks;
+mod pack;
+mod refill;
+mod request;
+mod speed;
 
 fn split(g: &Graph, ranks: &[usize], workers: usize) -> Option<Vec<Vec<usize>>> {
     if !(1..=32).contains(&workers) {
         return None;
     }
+    if ranks.is_empty() {
+        return Some(vec![Vec::new(); workers]);
+    }
+    pack::pack(groups(g, ranks), workers, &BTreeMap::new())
+}
+
+fn groups(g: &Graph, ranks: &[usize]) -> Vec<Vec<usize>> {
     let c = catalog();
     let mut owners = BTreeMap::new();
     let mut labels: Vec<_> = (0..ranks.len()).collect();
@@ -38,17 +50,7 @@ fn split(g: &Graph, ranks: &[usize], workers: usize) -> Option<Vec<Vec<usize>>> 
     for (group, &rank) in labels.into_iter().zip(ranks) {
         groups.entry(group).or_default().push(rank);
     }
-    let mut by_size: Vec<_> = groups.into_values().collect();
-    by_size.sort_by_key(|group| (std::cmp::Reverse(group.len()), group[0]));
-    let mut lanes = vec![Vec::new(); workers];
-    for group in by_size {
-        let slot = lanes.iter_mut().min_by_key(|slot| slot.len())?;
-        slot.extend(group);
-    }
-    for lane in &mut lanes {
-        lane.sort_unstable();
-    }
-    Some(lanes)
+    groups.into_values().collect()
 }
 
 impl Graph {
@@ -119,6 +121,14 @@ impl Graph {
     }
 
     pub fn work_rows(&self, key: &Value) -> Option<Vec<Value>> {
+        if let Some((op, tail)) = key.as_array().and_then(|v| v.split_first())
+            && let Some(op) = op.as_str()
+        {
+            return request::query(self, op, tail);
+        }
+        if key == "costs" {
+            return request::costs(self);
+        }
         if key == "advance" {
             let path = "wtn-zyme/source/src/advance.rs";
             if let Some(r) = &self.comparison {

@@ -189,7 +189,7 @@ impl Graph {
             Rule if n.key=="json_writer"=>crate::author::schema(),
             Rule if n.key=="local_trial"=>json!({"wire":[63,["trial"]],"tool":"zyme_trial","entry":{"op":"trial"},
                 "bundle":["sh","ci/trial-bundle.sh"],"target":"aarch64-apple-darwin","scope":"session",
-                "network":false,"publish":false,"dispatch":false,"verify":["sh","ci/trial.sh","binary"]}),
+                "network":false,"publish":false,"dispatch":false,"verify":["wtn-zyme-source",13,53]}),
             Rule if n.key=="trial_install"=>match crate::agent::context::tasks::install() {
                 Ok(entry)=>json!({"target":529,"source":"src/agent/context/tasks/catalog.json#/install",
                     "build_rev":entry["argv"][5],"tool":"zyme_trial","check":[63,["run","verify_install",["$install"]]],
@@ -203,7 +203,7 @@ impl Graph {
                 Err(_)=>json!({"fault":31,"dispatch":false,"publish":false}),
             },
             Rule if n.key=="trial_arguments"=>json!({"target":529,"dispatch":false,
-                "arguments":["sh","ci/trial-grid.sh","binary"],"integer":"unsigned_decimal_digits","evidence":"58.json",
+                "arguments":["wtn-zyme-source",13,57],"integer":"unsigned_decimal_digits","evidence":"58.json",
                 "record":["sh","ci/record.sh","run_id","trial"]}),
             Rule if n.key=="trial_frames"=>json!({"target":529,"live":589,"lf_B":crate::Agent::TRIAL_FRAME_BYTES,
                 "modes":["execute","reject_id","close"],"error":-32600,"notify":false,"retry":false,

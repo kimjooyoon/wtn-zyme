@@ -222,6 +222,9 @@ pub fn worker(expected: &str) -> R<Value> {
         let mut cmd = if payload[0] == 1 {
             let mut c = Command::new("cargo");
             c.args(["test", "--offline", "--locked"]);
+            if std::env::var("GITHUB_ACTIONS").as_deref() == Ok("true") {
+                c.arg("--no-fail-fast");
+            }
             let jobs = list(&payload[3])?;
             let names = list(&schema()["classes"][0][2])?;
             if jobs.len() != names.len() {

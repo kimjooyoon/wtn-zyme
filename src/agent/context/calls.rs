@@ -113,7 +113,7 @@ impl Context {
             let mut hits = vec![];
             let names = call_names(agent);
             if needle.is_empty() {
-                return Ok((self.history.start(), Retained::Lookup));
+                return rows(self.history.start());
             }
             if needle == "*" {
                 return Ok((names.map(|n| json!(n)).collect(), Retained::Lookup));

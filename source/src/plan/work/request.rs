@@ -1,0 +1,152 @@
+use super::{BTreeMap, Graph, Value, checks, groups, hash, json, observe, pack, refill, speed};
+
+pub(super) fn costs(g: &Graph) -> Option<Vec<Value>> {
+    let batch = g.pending_batch();
+    let mut rows = vec![
+        json!([
+            "epoch",
+            g.epoch,
+            "pins",
+            observe::pins(g).ok()?,
+            "authority",
+            []
+        ]),
+        json!([
+            "rank1",
+            "batch.items",
+            "ordered_ns",
+            batch.ranks.len(),
+            "unverified"
+        ]),
+    ];
+    for group in groups(g, &batch.ranks) {
+        let first = *group.first()?;
+        let ranks: Vec<_> = group.iter().map(|i| i + 1).collect();
+        rows.push(json!([first + 1, ranks]));
+    }
+    Some(rows)
+}
+
+pub(super) fn query(g: &Graph, op: &str, args: &[Value]) -> Option<Vec<Value>> {
+    match op {
+        "frontier" => {
+            let [n] = args else { return None };
+            pack::frontier(
+                &groups(g, &g.pending_batch().ranks),
+                usize::try_from(n.as_u64()?).ok()?,
+            )
+        }
+        "refill" => refill::refill(g, args),
+        "resume" => refill::resume(g, args),
+        "mask" => checks::compact(g, args),
+        "affected" => checks::affected(g, args),
+        "speed" => speed::compare(&g.epoch, args),
+        "pack" => weighted(g, args),
+        _ => None,
+    }
+}
+
+fn weighted(g: &Graph, args: &[Value]) -> Option<Vec<Value>> {
+    let [workers, epoch, values] = args else {
+        return None;
+    };
+    let workers = usize::try_from(workers.as_u64()?).ok()?;
+    if !(1..=32).contains(&workers) {
+        return None;
+    }
+    if epoch.as_str()? != g.epoch {
+        return Some(vec![json!(["hold", "stale", ["work", "costs"]])]);
+    }
+    if observe::pins(g).ok()? != 0 {
+        return Some(vec![json!(["hold", "pins", ["work", "pins"]])]);
+    }
+    let ranks = &g.pending_batch().ranks;
+    let ns = values.as_array()?;
+    if ns.len() != ranks.len() || ns.is_empty() {
+        return None;
+    }
+    let weights: BTreeMap<usize, u64> = ranks
+        .iter()
+        .copied()
+        .zip(ns)
+        .map(|(i, t)| Some((i, t.as_u64().filter(|v| *v != 0)?)))
+        .collect::<Option<_>>()?;
+    let units = groups(g, ranks);
+    let before = pack::pack(units.clone(), workers, &BTreeMap::new())?;
+    let slots = pack::pack(units, workers, &weights)?;
+    let loads = |lanes: &[Vec<usize>]| {
+        lanes
+            .iter()
+            .map(|lane| {
+                lane.iter()
+                    .try_fold(0u64, |n, i| n.checked_add(*weights.get(i)?))
+            })
+            .collect::<Option<Vec<_>>>()
+    };
+    let old = loads(&before)?.into_iter().max()?;
+    let current = loads(&slots)?;
+    let new = *current.iter().max()?;
+    if new > old {
+        return None;
+    }
+    let ticket = hash(&serde_json::to_vec(&("pack/1", &g.epoch, workers, ranks, ns, &slots)).ok()?);
+    let mut rows = vec![
+        json!({"estimate_ns":[old,new],"scheduled":ranks.len(),"source":"caller",
+        "ticket":&ticket[..32],"dispatch":false,"promote":false}),
+    ];
+    for (i, (lane, load)) in slots.iter().zip(current).enumerate() {
+        if lane.is_empty() {
+            rows.push(json!([i, "idle", "no_unowned_family"]));
+        } else {
+            let ids: Vec<_> = lane.iter().map(|r| *r + 1).collect();
+            rows.push(json!([i, load, ids]));
+        }
+    }
+    Some(rows)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn proposed_costs_cannot_overwrite_rank_identity_or_unpin_checks() {
+        let mut g = Graph {
+            epoch: "a".repeat(64),
+            ..Graph::default()
+        };
+        let peers: Value =
+            serde_json::from_str(include_str!("../../../../ci/source.json")).unwrap();
+        g.repos.insert("wtn-zyme".into(), "1".repeat(40));
+        for p in peers.as_array().unwrap() {
+            g.repos
+                .insert(p[0].as_str().unwrap().into(), p[2].as_str().unwrap().into());
+        }
+        let costs = g.work_rows(&json!("costs")).unwrap();
+        let expected: Vec<_> = g.pending_batch().ranks.iter().map(|n| n + 1).collect();
+        assert_eq!(costs[1][3], expected.len());
+        let weights: Vec<_> = expected.iter().map(|r| 1 + (*r % 13)).collect();
+        let mut input = json!(["pack", 6, costs[0][1], weights]);
+        let rows = g.work_rows(&input).unwrap();
+        assert_eq!(rows[0]["promote"], false);
+        assert_eq!(rows[0]["dispatch"], false);
+        let mut seen: Vec<_> = rows[1..]
+            .iter()
+            .filter_map(|r| r[2].as_array())
+            .flatten()
+            .map(|r| r.as_u64().unwrap() as usize)
+            .collect();
+        seen.sort_unstable();
+        assert_eq!(seen, expected);
+        let ticket = &rows[0]["ticket"];
+        input[3][0] = json!(18);
+        assert_ne!(g.work_rows(&input).unwrap()[0]["ticket"], *ticket);
+        input[3][0] = json!(0);
+        assert!(g.work_rows(&input).is_none());
+        input[3] = json!([1]);
+        assert!(g.work_rows(&input).is_none());
+        g.repos.remove("lines");
+        assert_eq!(g.work_rows(&input).unwrap()[0][1], "pins");
+        g.epoch = "b".repeat(64);
+        assert_eq!(g.work_rows(&input).unwrap()[0][1], "stale");
+    }
+}

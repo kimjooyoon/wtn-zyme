@@ -1,6 +1,9 @@
 mod bundle;
+mod enrollment;
+mod queue;
 mod renew;
 mod stream;
+mod trial;
 
 use crate::{Result, Value, hash, json};
 use std::os::unix::fs::DirBuilderExt;
@@ -166,6 +169,15 @@ pub(super) fn entry(args: &[String]) -> Result<bool> {
         .map(PathBuf::from)
         .unwrap_or_else(|| "target/debug/wtn-zyme".into());
     let result = match args {
+        [op, repeats] if op == "18" => enrollment::compare(&bin, repeats.parse()?)?,
+        [op] if op == "53" => trial::feedback()?,
+        [op] if op == "54" => queue::previews()?,
+        [op] if op == "57" => trial::matrix()?,
+        [op] if op == "58" => {
+            let grid = queue::trial()?;
+            eprintln!("{}", grid.get("each").ok_or("trial_grid")?);
+            grid
+        }
         [op, part]
             if matches!(op.as_str(), "71" | "22") && matches!(part.as_str(), "0" | "1" | "2") =>
         {

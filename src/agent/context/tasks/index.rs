@@ -114,8 +114,16 @@ fn shape(spec: &Value) -> Option<Vec<u8>> {
 }
 
 pub(super) fn candidates(query: &Value) -> R<Vec<Value>> {
+    matches(query, usize::MAX)
+}
+
+fn matches(query: &Value, limit: usize) -> R<Vec<Value>> {
     if let Some(s) = query.as_str() {
-        if s.len() > 96 || !s.is_ascii() || s.bytes().any(|c| c.is_ascii_control()) {
+        if s.len() > 96
+            || !s.is_ascii()
+            || s.contains('#')
+            || s.bytes().any(|c| c.is_ascii_control())
+        {
             return Err((27, 1));
         }
         let s = s.to_ascii_lowercase();
@@ -139,6 +147,7 @@ pub(super) fn candidates(query: &Value) -> R<Vec<Value>> {
                         .is_ok()
                 })
             })
+            .take(limit)
             .map(|row| hit(row, "terms"))
             .collect();
         return Ok(if hits.is_empty() {
@@ -158,6 +167,35 @@ pub(super) fn candidates(query: &Value) -> R<Vec<Value>> {
         hits.push(json!(["unknown", "plan"]));
     }
     Ok(hits)
+}
+
+pub(in crate::agent::context) fn tool_links(
+    id: u16,
+    query: &Value,
+    implicit: bool,
+) -> R<Vec<Value>> {
+    let hits = if implicit {
+        let Some(term) = query.as_str() else {
+            return Ok(vec![]);
+        };
+        if let Some(row) = named(&term.to_ascii_lowercase()) {
+            vec![hit(row, "exact_name")]
+        } else if (2..=8).contains(&terms(term).take(9).count()) {
+            matches(query, 2)?
+        } else {
+            return Ok(vec![]);
+        }
+    } else {
+        candidates(query)?
+    };
+    if implicit && hits.len() != 1 {
+        return Ok(vec![]);
+    }
+    Ok(hits
+        .into_iter()
+        .filter(|h| h[0] != "unknown")
+        .map(|h| json!([id,h[0],h[1],{"call":"task","args":h[2]}]))
+        .collect())
 }
 
 pub(super) fn similar(query: &Value) -> Option<Vec<Value>> {

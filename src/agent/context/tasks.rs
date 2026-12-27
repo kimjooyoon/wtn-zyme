@@ -9,6 +9,7 @@ use std::{
 pub(super) mod bundle;
 mod index;
 mod ops;
+pub(super) use index::tool_links;
 pub(super) use ops::reuse::{Probe, Snapshot};
 
 fn catalog() -> &'static Value {

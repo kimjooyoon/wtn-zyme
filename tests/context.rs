@@ -5,10 +5,16 @@ use std::{
 };
 use wtn_zyme::Agent;
 
+#[path = "context/expiry.rs"]
+mod expiry;
 #[path = "context/fragment.rs"]
 mod fragment;
 #[path = "context/onboarding.rs"]
 mod onboarding;
+#[path = "context/tool_budget.rs"]
+mod tool_budget;
+#[path = "context/tool_identity.rs"]
+mod tool_identity;
 
 fn agent() -> Agent {
     Agent::open(None).unwrap()
@@ -251,6 +257,7 @@ fn mcp_stdio_is_single_tool_and_bounded() {
     assert_eq!(r[6]["error"]["code"], -32602);
     assert_eq!(r[7]["id"], 8);
     assert_eq!(value(8)["data"][9][1], "guard");
+    assert_eq!(value(8)["data"][10][1], "match");
     assert!(size(&value(9)) <= 180);
     assert_eq!(value(9)["data"][1][1], "because");
     assert_eq!(value(10)["data"], json!([[1, 3]]));

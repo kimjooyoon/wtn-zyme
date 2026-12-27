@@ -140,6 +140,19 @@ fn run() -> Result<(), Fault> {
                 std::process::exit(code)
             }
         }
+        [mode, op, rev, lock, host] if mode == "18" && op == "1" => {
+            let ticket = wtn_zyme::checks::queue::suites(rev, lock, host)?;
+            writeln!(out, "{ticket}").map_err(ioerr)?;
+        }
+        [mode, op, ticket, rev] if mode == "18" && op == "2" => {
+            let bytes = input(stdin)?;
+            if bytes.len() > LIMIT {
+                return Err((4, LIMIT));
+            }
+            let row: Value = serde_json::from_slice(&bytes).map_err(|_| (13, 0))?;
+            wtn_zyme::checks::queue::verify_suites(ticket, rev, &row)?;
+            writeln!(out, "{}", json!([62, ticket, rev, "passed"])).map_err(ioerr)?;
+        }
         [mode] if mode == "18" => {
             let data = input(stdin)?;
             if data.len() > LIMIT {

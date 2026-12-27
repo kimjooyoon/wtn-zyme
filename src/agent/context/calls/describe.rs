@@ -101,7 +101,7 @@ fn describe(name: &str, active: Option<(u32, &Program)>) -> R<Value> {
     }
     if name == "find" {
         return Ok(
-            json!({"example":{"call":"find","args":["append"]},"grammar":{"q":"?"},"why":{"q":"??comments"}}),
+            json!({"example":{"call":"find","args":["append"]},"grammar":{"q":"?"},"why":{"q":"??comments"},"match":[9,"name|terms|plan"]}),
         );
     }
     if let Some(id) = JOBS.iter().position(|n| *n == name) {

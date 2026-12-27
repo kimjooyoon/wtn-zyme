@@ -39,6 +39,9 @@ pub(super) fn more(key: &str) -> Vec<Value> {
 
 pub(super) fn details(n: &Node) -> Option<Value> {
     Some(match n.kind {
+        Tool if n.key == "parallel_work" => {
+            json!({"entry":["api","parallel"],"checks":["work",["affected","repo/path"]],"costs":["work","costs"],"authority":[],"dispatch":false,"promote":false})
+        }
         Tool if n.key == "tool_match" => {
             json!({"call":"task","args":["match","terms|name|plan"],"reuse":"exact_plan","review":["terms","similar_shape"],"dispatch":false})
         }

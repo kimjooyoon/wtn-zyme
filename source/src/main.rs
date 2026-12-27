@@ -10,6 +10,7 @@ mod partition;
 mod plan;
 mod probes;
 mod query;
+mod record;
 mod registry;
 mod relations;
 mod replay;

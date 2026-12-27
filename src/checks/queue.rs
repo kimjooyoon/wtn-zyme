@@ -1,4 +1,6 @@
 use super::{BTreeSet, R, Value, hash, json, list, n, pin, schema};
+mod enroll;
+mod receipt;
 use std::{
     fs::{self, File},
     io::{Read, Write},
@@ -250,6 +252,30 @@ fn root() -> R<PathBuf> {
 
 pub fn call(args: &[Value]) -> R<Vec<Value>> {
     query(&root()?, args)
+}
+
+fn isolated() -> R<PathBuf> {
+    std::env::var_os("ZYME_QUEUE_ROOT").ok_or((11, 0))?;
+    root()
+}
+
+fn suite_tickets(names: &[Value], revision: &Value, pins: &Value) -> Vec<Value> {
+    names
+        .iter()
+        .enumerate()
+        .map(|(i, name)| {
+            let priority = if name == "checks" { 2 } else { 1 };
+            json!([i + 1, priority, 1, revision, pins, [i]])
+        })
+        .collect()
+}
+
+pub fn suites(revision: &str, lock: &str, host: &str) -> R<String> {
+    enroll::enroll(&isolated()?, Path::new("tests"), revision, lock, host)
+}
+
+pub fn verify_suites(expected: &str, revision: &str, receipt: &Value) -> R<()> {
+    receipt::verify(&isolated()?, expected, revision, receipt)
 }
 
 fn exclusive(dir: &Path) -> R<File> {

@@ -61,7 +61,17 @@ impl Graph {
                 json!(["preview","exact_id|task|[id,args]|[id,null,field]","field=inputs|result|seal","pure_no_dispatch"]),
                 json!(["work","workers=1..32|[workers,lane,ticket]|id|checks|pins|versions|advance","single_owner_per_family","one_check_per_file"]),
                 json!(["work","advance","CI GitHub Actions native verify merge","read_only"]),
+                json!(["work",["affected","repo/path..."],"parallel dedup suggested checks","no_skip"]),
+                json!(["work",["mask","repo/path..."],"parallel affected checks 64 bit hex","sorted unique path index 0=lsb"]),
+                json!(["work",["resume","refill_cursor","[lane,group][]"],"parallel acknowledged groups only","no_global_lease"]),
+                json!(["work",["refill","epoch","workers=1..32","finished_groups[]","[lane,group][]"],"parallel resume idle workers","advisory"]),
+                json!(["work","costs","parallel epoch and pending rank order","batch items"]),
+                json!(["work",["pack","workers=1..32","epoch","cost_ns[] in pending order"],"parallel lanes","estimate_only"]),
+                json!(["work",["speed",["epoch","before","after"],"..."],["work_sha256","out_sha256","ns","checks"],"parallel paired wall including queue","unverified"]),
+                json!(["work",["frontier","workers=1..32"],"parallel concurrency bound","unit_cost_only"]),
                 json!(["native",[13,"71|22","matrix=0|gate=1|proof=2"],"batch stream","host_only"]),
+                json!(["native",[13,18,"pairs=1..31"],"queue enrollment paired timing identical pending snapshot","temporary_only"]),
+                json!(["native",[13,"53=trial|57=trial_grid|54=preview|58=join"],"MCP synthetic verified protocol sessions","host_only"]),
                 json!(["feature|why|worth","target_id"]),
                 json!(["next","outcome|goal|family|target?","design_only"]),
                 json!(["forecast",["target_id","before","after"],["calls","input_bytes","elapsed_ns","peak_bytes","decision_errors"],"no_promotion"]),
@@ -313,7 +323,7 @@ impl Graph {
         if !(128..=4096).contains(&cap) {
             return None;
         }
-        let domain = if op == "api" { "api/2" } else { op };
+        let domain = if op == "api" { "api/3" } else { op };
         let mut stamp = hash(format!("{}\0{domain}\0{key}", self.epoch).as_bytes());
         stamp.truncate(32);
         let start = if let Some(cursor) = fields.get(3) {

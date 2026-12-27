@@ -1,3 +1,4 @@
+use crate::record::digest;
 use crate::{Result, hash};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -22,40 +23,8 @@ fn bytes<'a>(files: &'a Files, path: &str) -> Result<&'a [u8]> {
         .ok_or_else(|| format!("checkpoint_file {path}").into())
 }
 
-fn fields(value: &Value) -> usize {
-    match value {
-        Value::Object(map) => map.len() + map.values().map(fields).sum::<usize>(),
-        Value::Array(items) => items.iter().map(fields).sum(),
-        _ => 0,
-    }
-}
-
 fn read(files: &Files, path: &str) -> Result<Value> {
-    let raw = bytes(files, path)?;
-    let value: Value = serde_json::from_slice(raw)?;
-    let mut count = 0;
-    let mut quoted = false;
-    let mut iter = raw.iter();
-    while let Some(&b) = iter.next() {
-        match b {
-            b'\\' if quoted => {
-                let _ = iter.next();
-            }
-            b'"' => quoted = !quoted,
-            b':' if !quoted => count += 1,
-            _ => (),
-        }
-    }
-    require(count == fields(&value), "checkpoint_duplicate_key")?;
-    Ok(value)
-}
-
-fn digest(v: &Value) -> bool {
-    v.as_str().is_some_and(|s| {
-        s.len() == 64
-            && s.bytes()
-                .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
-    })
+    crate::record::record(bytes(files, path)?)
 }
 
 fn model(repo: &Files, name: &str) -> Result<String> {

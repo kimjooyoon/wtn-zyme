@@ -1,6 +1,7 @@
 mod guard;
 mod show;
 use super::*;
+use crate::agent::context::tasks::tool_links;
 
 const MODES: [&str; 8] = [
     "search",
@@ -15,7 +16,7 @@ const MODES: [&str; 8] = [
 
 fn menu() -> Vec<Value> {
     vec![
-        json!({"call":"find","args":["append"]}),
+        json!({"call":"find","args":[6]}),
         json!([0, "search", "term"]),
         json!([1, "show", "id|key"]),
         json!([2, "edges", "id", "-?rel|*", "1..4"]),
@@ -25,6 +26,7 @@ fn menu() -> Vec<Value> {
         json!([6, "direction"]),
         json!([7, "relations"]),
         json!([8, "guard", "key", "state", "src", "rel", "dst"]),
+        json!([9, "match", "key|dag"]),
     ]
 }
 
@@ -274,7 +276,22 @@ pub(in super::super) fn shorthand(agent: Scope, q: &str) -> R<Vec<Value>> {
     if let Some(s) = q.strip_prefix('?') {
         return ask(agent, &[json!(3), json!(s)]);
     }
-    ask(agent, &[json!(0), json!(q)])
+    let g = Graph::get()?;
+    let hits = g.search(q)?;
+    let mut rows = g.results(agent, &hits);
+    if !q.contains('#')
+        && !matches!(&hits[..], [i] if g.nodes[i].key.eq_ignore_ascii_case(q.trim_ascii()))
+    {
+        let id = g.id("tool_match")?;
+        let links = tool_links(id, &json!(q), true)?;
+        if !links.is_empty() {
+            if hits.is_empty() {
+                rows[0] = g.row(agent, id);
+            }
+            rows.splice(1..1, links);
+        }
+    }
+    Ok(rows)
 }
 
 pub(in super::super) fn ask(agent: Scope, args: &[Value]) -> R<Vec<Value>> {
@@ -284,6 +301,17 @@ pub(in super::super) fn ask(agent: Scope, args: &[Value]) -> R<Vec<Value>> {
     };
     if mode == 8 || mode == "guard" {
         return g.guard(agent, tail);
+    }
+    if mode == 9 || mode == "match" {
+        let [value] = tail else {
+            return Err((27, 1));
+        };
+        let rows = tool_links(g.id("tool_match")?, value, false)?;
+        return Ok(if rows.is_empty() {
+            vec![json!([0, "unknown"])]
+        } else {
+            rows
+        });
     }
     if args.len() > 4
         || args
