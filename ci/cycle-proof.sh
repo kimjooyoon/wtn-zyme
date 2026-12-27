@@ -15,4 +15,10 @@ jq -nce --arg model "$(cut -d' ' -f1 "$d/hash")" --rawfile verdicts "$d/verdicts
         {v:1,model:$model,safety:"unsat",lemmas:$lemmas,mutants:$mutants,counterexamples:"sat",
          scope:"cycle_read_contract",op:[64,77],frame_version:1,rows:[1,65536],period:[1,256],
          frame_bytes:[10,1285],retry:false,dispatch:false,promote:false,authority:[]}
-    else error("cycle_proof_rejected") end'
+    else
+        ($verdicts|split("\n")) as $seen |
+        ([range(0;$lemmas+$mutants) |
+          select($seen[.]!=(if .<$lemmas then "unsat" else "sat" end))][0] // ($lemmas+$mutants)) as $i |
+        error(["cycle_proof_rejected",$i+1,
+          ($seen[$i]|if IN("timeout","unknown","unsat","sat") then . else "invalid" end)]|tojson)
+    end'

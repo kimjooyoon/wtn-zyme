@@ -59,9 +59,9 @@
 (define-fun wire ((off Int)) Int
  (let ((pos (- off 5))) (entry-byte (div pos 5) (mod pos 5))))
 (define-fun read-word ((off Int)) Int (le (wire off) (wire (+ off 1))))
-(define-fun who ((s Int)) Int (read-word (at s)))
-(define-fun tag ((s Int)) Int (wire (+ (at s) 2)))
-(define-fun page ((s Int)) Int (read-word (+ (at s) 3)))
+(define-fun who ((s Int)) Int (le (lo (actor s)) (hi (actor s))))
+(define-fun tag ((s Int)) Int (present (cursor s)))
+(define-fun page ((s Int)) Int (le (lo (payload (cursor s))) (hi (payload (cursor s)))))
 (define-fun from ((s Int)) Int (decode (tag s) (page s)))
 (define-fun row ((idx Int)) Bool (and (<= 0 idx) (< idx n)))
 (define-fun slot ((s Int)) Bool (and (<= 0 s) (< s p)))
@@ -124,28 +124,37 @@
            (= x (payload (decode flag x)))))
   (distinct (decode 0 0) (decode 1 0))))
 (push) (assert (not cursor-canonical)) (check-sat) (pop)
+(define-fun decoded () Bool
+ (and (= (who j) (read-word (at j))) (= (tag j) (wire (+ (at j) 2)))
+      (= (page j) (read-word (+ (at j) 3)))))
 (define-fun entry-roundtrip () Bool
  (=> (and valid (slot j) (source j))
   (and (= (who j) (actor j)) (= (from j) (cursor j))
        (canonical (tag j) (page j))
        (=> (<= 0 k 4) (byte (wire (+ (at j) k)))))))
-(push) (assert (not entry-roundtrip)) (check-sat) (pop)
+(push) (assert (not (and decoded entry-roundtrip))) (check-sat) (pop)
+(define-fun span ((b Int)) Bool
+ (or (= p (+ b 1)) (= p (+ b 2)) (= p (+ b 3)) (= p (+ b 4)) (= p (+ b 5)) (= p (+ b 6)) (= p (+ b 7)) (= p (+ b 8))
+     (= p (+ b 9)) (= p (+ b 10)) (= p (+ b 11)) (= p (+ b 12)) (= p (+ b 13)) (= p (+ b 14)) (= p (+ b 15)) (= p (+ b 16))))
+(define-fun partition () Bool
+ (or (<= p 0) (> p 256) (span 0) (span 16) (span 32) (span 48) (span 64) (span 80) (span 96) (span 112)
+     (span 128) (span 144) (span 160) (span 176) (span 192) (span 208) (span 224) (span 240)))
 (define-fun no-unused-pattern () Bool
  (=> valid
   (and (=> (row i) (slot expected))
        (=> (slot j) (and (row j) (= (mod j p) j))))))
-(push) (assert (not no-unused-pattern)) (check-sat) (pop)
+(push) (assert (not (and partition no-unused-pattern))) (check-sat) (pop)
 (define-fun rotation-step () Bool
  (=> (and valid (row i))
   (and (= (mod 0 p) 0) (= (rotate expected) (mod (+ i 1) p))
        (= (mod (+ i p) p) expected))))
-(push) (assert (not rotation-step)) (check-sat) (pop)
+(push) (assert partition) (assert (not rotation-step)) (check-sat-using (then simplify split-clause solve-eqs smt)) (pop)
 (define-fun partial-cycle () Bool
  (=> valid
   (and (<= 1 (div n p) n) (= prefix (* (div n p) p)) (<= 0 rest) (< rest p)
        (= (mod (- n 1) p) (ite (= rest 0) (- p 1) (- rest 1)))
        (=> (and (row i) (>= i prefix)) (and (= expected (- i prefix)) (< expected rest))))))
-(push) (assert (not partial-cycle)) (check-sat) (pop)
+(push) (assert partition) (assert (not partial-cycle)) (check-sat-using (then simplify split-clause solve-eqs smt)) (pop)
 (define-fun host-scan () Bool
  (=> (and valid (slot j) (slot k))
   (and (covers 0 true j)
@@ -163,7 +172,7 @@
         (let ((op (command (from j))))
          (invariant (+ i 1) (rotate j) (following epoch op)
                     (+ loads (actions op)) (+ writes (actions op))))))))
-(push) (assert (not read-epoch)) (check-sat) (pop)
+(push) (assert rotation-step) (assert (not read-epoch)) (check-sat) (pop)
 (define-fun ordered-response () Bool
  (=> running (exact epoch (who j) (from j) 10)))
 (push) (assert (not ordered-response)) (check-sat) (pop)
