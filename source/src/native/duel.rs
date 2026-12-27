@@ -1,0 +1,244 @@
+use super::{Session, pipe};
+use crate::{Result, Value, hash, json};
+use launch::write;
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
+
+mod boundaries;
+mod choice;
+mod controls;
+mod corpus;
+#[cfg(test)]
+mod corpus_tests;
+mod launch;
+mod meter;
+mod race;
+mod receipt;
+mod rules;
+
+const SCOPE: [u64; 10] = [
+    511,
+    0,
+    65535,
+    0,
+    65535,
+    0,
+    65535,
+    1 << 56,
+    4_000_000_000,
+    65536,
+];
+const PAIRS: usize = 31;
+const WARM: usize = 3;
+const SUBJECTS: [(usize, u16); 2] = [(512, 0), (683, 97)];
+const VARIANTS: [u8; 4] = [70, 72, 71, 73];
+type Row = [u64; 6];
+
+fn check(ok: bool, reason: &'static str) -> Result<()> {
+    if ok { Ok(()) } else { Err(reason.into()) }
+}
+
+fn path(key: &str) -> Result<PathBuf> {
+    let path = PathBuf::from(std::env::var_os(key).ok_or("pair_bin")?).canonicalize()?;
+    check(path.is_file(), "pair_path")?;
+    Ok(path)
+}
+
+struct Task {
+    batch: Vec<u8>,
+    reads: Vec<u8>,
+    answers: Vec<u8>,
+    ack: Vec<u8>,
+}
+
+impl Task {
+    fn new((rounds, salt): (usize, u16)) -> Result<Self> {
+        let [batch, reads, answers] = corpus::make(rounds, salt).ok_or("pair_corpus")?;
+        let ack = format!("{{\"added\":{}}}\n", rounds * 6).into_bytes();
+        Ok(Self {
+            batch,
+            reads,
+            answers,
+            ack,
+        })
+    }
+
+    fn io(&self, mode: u8) -> (&[u8], &[u8]) {
+        if mode % 2 == 1 {
+            (&self.reads, &self.answers)
+        } else {
+            (&self.batch, &self.ack)
+        }
+    }
+
+    fn run(&self, bin: &Path, mode: u8) -> Result<[u64; 2]> {
+        let seed = if mode % 2 == 1 {
+            self.batch.as_slice()
+        } else {
+            b""
+        };
+        let dir = launch::fresh(seed)?;
+        let (input, expected) = self.io(mode);
+        let result = launch::run(bin, mode, &dir.0, input, expected.len())?;
+        launch::image(&dir.0, &self.batch)?;
+        check(
+            result.status.success() && result.stderr.is_empty(),
+            "pair_status",
+        )?;
+        if result.stdout != expected {
+            let at = result
+                .stdout
+                .iter()
+                .zip(expected)
+                .take_while(|(a, b)| a == b)
+                .count();
+            return Err(format!("pair_output/{mode}/{at}").into());
+        }
+        Ok(result.costs)
+    }
+
+    fn pair(&self, wt: &Path, zy: &Path, mode: u8) -> Result<Vec<Row>> {
+        let mut rows = Vec::with_capacity(PAIRS);
+        for n in 0..WARM + PAIRS {
+            let order = (n + WARM) % 2;
+            let mut times = [[0u64; 2]; 2];
+            for arm in [order, 1 - order] {
+                times[arm] = if arm == 0 {
+                    self.run(wt, mode % 2)?
+                } else {
+                    self.run(zy, mode)?
+                };
+            }
+            if n >= WARM {
+                let [[a, b], [c, d]] = times;
+                rows.push([(n - WARM) as u64, order as u64, a, b, c, d]);
+            }
+        }
+        Ok(rows)
+    }
+}
+
+fn refusals(wt: &Path, zy: &Path) -> Result<[usize; 3]> {
+    let seed = b"deposit a0 100\n";
+    let dir = launch::fresh(seed)?;
+    let mut counts = [0; 3];
+    for input in [
+        &b"withdraw a0 99999\n"[..],
+        b"deposit a0 1\nwithdraw a0 99999\ngrant a0 3\n",
+    ] {
+        let out = launch::run(wt, 0, &dir.0, input, 4096)?;
+        launch::image(&dir.0, seed)?;
+        check(
+            !out.status.success()
+                && [&out.stdout, &out.stderr]
+                    .iter()
+                    .any(|b| b.windows(7).any(|w| w == b"refused")),
+            "pair_refusal",
+        )?;
+        counts[0] += 1;
+    }
+    for (i, mode) in [70, 72].into_iter().enumerate() {
+        let dir = launch::fresh(seed)?;
+        counts[i + 1] = controls::verify(zy, mode, &dir.0, seed)?;
+        counts[i + 1] += boundaries::boundaries(zy, mode)?;
+        launch::image(&dir.0, seed)?;
+    }
+    Ok(counts)
+}
+
+fn tools() -> Result<Value> {
+    let wt = path("WTN")?;
+    let zy = path("ZYME_BRIDGE")?;
+    let digests = |path: &Path| -> Result<String> { Ok(hash(&fs::read(path)?)) };
+    let bins = [digests(&wt)?, digests(&zy)?];
+    check(bins[0] != bins[1], "pair_same_binary")?;
+    let rejected = refusals(&wt, &zy)?;
+    let winners = [race::race(&zy, 70)?, race::race(&zy, 72)?];
+    let mut rows = Vec::new();
+    for subject in SUBJECTS {
+        let task = Task::new(subject)?;
+        for mode in VARIANTS {
+            rows.push(task.pair(&wt, &zy, mode)?);
+        }
+    }
+    check(bins == [digests(&wt)?, digests(&zy)?], "pair_binary_change")?;
+    Ok(json!({"bins":bins,"rejected":rejected,"winners":winners,"samples":rows}))
+}
+
+pub(super) fn entry(op: &str, args: &[String]) -> Result<Value> {
+    let [graph, run, attempt, rest @ ..] = args else {
+        return Err("pair_args".into());
+    };
+    let raw = crate::gate::read(graph, 8 << 20)?;
+    let data = crate::record::record(&raw)?;
+    let binding = receipt::binding(&data, &hash(&raw), run.parse()?, attempt.parse()?)?;
+    match (op, rest) {
+        ("68", []) => {
+            let sha = pipe::exchange(
+                std::process::Command::new("git").args([
+                    "--no-replace-objects",
+                    "rev-parse",
+                    "--verify",
+                    "HEAD",
+                ]),
+                b"",
+                64,
+                "pair_head",
+            )?;
+            let pins = crate::record::record(include_bytes!("../../../ci/source.json"))?;
+            super::pins::check(&pins, &data, std::str::from_utf8(&sha)?.trim_end())?;
+            let platform = match (std::env::consts::ARCH, std::env::consts::OS) {
+                ("aarch64", "macos") => "arm64_apple",
+                ("aarch64", "linux") => "arm64_linux",
+                _ => return Err("pair_host".into()),
+            };
+            rules::prove()?;
+            receipt::issue(&binding, platform, &tools()?)
+        }
+        ("69", [file, previous @ ..]) if previous.len() <= 1 => {
+            let r = crate::record::record(&crate::gate::read(file, 256 << 10)?)?;
+            receipt::verify(&binding, &r)?;
+            let mut sample = receipt::samples(&binding);
+            if let [path] = previous {
+                let mut old = crate::record::record(&crate::gate::read(path, 8 << 20)?)?;
+                check(
+                    old.as_array().is_some_and(|a| a.len() == 3) && old[0] == sample[0],
+                    "pair_parent",
+                )?;
+                old[1]
+                    .as_array_mut()
+                    .ok_or("pair_previous")?
+                    .extend(sample[1].as_array().ok_or("pair_row")?.iter().cloned());
+                sample = old;
+            }
+            sample.as_array_mut().ok_or("pair_pack")?.push(r);
+            Ok(sample)
+        }
+        _ => Err("pair_mode".into()),
+    }
+}
+
+pub(crate) fn proof_files() -> impl Iterator<Item = (&'static str, &'static [u8])> {
+    rules::MODELS.into_iter()
+}
+
+pub(crate) fn replay(
+    source: &[u8],
+    run: u64,
+    attempt: u64,
+    v: &Value,
+    rows: &[Value],
+) -> Result<Value> {
+    let g = crate::record::record(source)?;
+    let b = receipt::binding(&g, &hash(source), run, attempt)?;
+    receipt::verify(&b, v)?;
+    for row in receipt::samples(&b)[1].as_array().ok_or("pair_rows")? {
+        check(
+            rows.iter().filter(|&r| r == row).count() == 1,
+            "pair_missing_observation",
+        )?;
+    }
+    receipt::page(v, &hash(&serde_json::to_vec(v)?))
+}

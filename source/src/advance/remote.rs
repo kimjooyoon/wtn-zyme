@@ -78,7 +78,7 @@ pub(super) fn ancestry(refs: &[String; 2]) -> Result<()> {
 }
 
 pub(super) fn files(sha: &str) -> Result<Bytes> {
-    let paths = [
+    let mut paths = vec![
         "ci/source.json",
         "ci/bulk.json",
         "ci/vectors.jsonl",
@@ -96,7 +96,9 @@ pub(super) fn files(sha: &str) -> Result<Bytes> {
         "proof/ledger/bundle.smt2",
         "proof/ledger/stream.smt2",
         "proof/ledger/Resale.smt2",
+        "ci/ledger-pairs.sh",
     ];
+    paths.extend(crate::native::duel::proof_files().map(|(key, _)| key));
     let request = paths
         .iter()
         .map(|p| format!("{sha}:{p}\n"))
@@ -112,7 +114,10 @@ pub(super) fn files(sha: &str) -> Result<Bytes> {
         let nl = rest.iter().position(|&c| c == b'\n').ok_or("git_record")?;
         let header = std::str::from_utf8(&rest[..nl])?;
         rest = &rest[nl + 1..];
-        if path == "ci/fixtures.json" && header == format!("{sha}:{path} missing") {
+        if (matches!(path, "ci/fixtures.json" | "ci/ledger-pairs.sh")
+            || crate::native::duel::proof_files().any(|(k, _)| k == path))
+            && header == format!("{sha}:{path} missing")
+        {
             continue;
         }
         let (_, size) = header.split_once(" blob ").ok_or("blob")?;

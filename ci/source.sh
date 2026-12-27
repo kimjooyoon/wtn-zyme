@@ -33,7 +33,12 @@ for id in $ids; do wait "$id" || status=1; done
 test "$status" = 0
 "$src" 2 "$@" >"$out" || { "$src" 13 62 "$out" "$(git rev-parse HEAD)"; exit 1; }
 "$src" 13 62 "$out" "$(git rev-parse HEAD)"
-sh ci/plan.sh "$out"
+if [ "$mode" = original ]; then
+    sh ci/ledger-pairs.sh "$stage" "$out" >"$stage/ledger-pairs.json"
+    sh ci/plan.sh "$out" "$stage/ledger-pairs.json"
+else
+    sh ci/plan.sh "$out"
+fi
 if [ "$mode" = original ]; then
     sh ci/original.sh "$stage" >"$stage/original"
     cp "$stage/resale" "$(dirname "$out")/resale.json"

@@ -1,0 +1,183 @@
+use super::{
+    PAIRS, Result, Row, SUBJECTS, Task, VARIANTS, Value, WARM, check, choice, hash, json, rules,
+};
+
+#[cfg(test)]
+mod binding_tests;
+#[cfg(test)]
+mod route_tests;
+
+pub(super) fn binding(g: &Value, sha: &str, run: u64, attempt: u64) -> Result<Value> {
+    check(
+        attempt > 0 && g["ok"] == true && g["hold"] == json!([]),
+        "pair_graph",
+    )?;
+    let mut pins = Vec::new();
+    for repo in ["wtn", "lines", "deals", "wtn-zyme"] {
+        let id = g["repo"][repo][0].as_str().ok_or("pair_pin")?;
+        check(
+            id.len() == 40
+                && id
+                    .bytes()
+                    .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase()),
+            "pair_pin",
+        )?;
+        pins.push((repo, id));
+    }
+    Ok(json!({"source":[sha,run,attempt,crate::plan::catalog().anchor],"pins":pins}))
+}
+
+fn route(measures: &[Value], read: usize) -> Result<Value> {
+    let mut qualified = Vec::new();
+    let mut routes = Vec::new();
+    for i in [2 * read, 2 * read + 1] {
+        let v = measures.get(i).ok_or("pair_point")?;
+        let m = v["candidate"][0][2].as_u64().ok_or("pair_p95")?;
+        let peak = v["candidate"][1][4].as_u64().ok_or("pair_peak")?;
+        if v["eligible"] == true {
+            qualified.push((m, peak, VARIANTS[i], i));
+        }
+        routes.push(VARIANTS[i]);
+    }
+    let mut selected = None;
+    let status = if let Some((_, _, mode, i)) = qualified.into_iter().min() {
+        if measures.get(VARIANTS.len() + i).ok_or("pair_holdout")?["eligible"] == true {
+            selected = Some(mode);
+            "validated"
+        } else {
+            "holdout"
+        }
+    } else {
+        "training"
+    };
+    Ok(
+        json!({"task":(["add","snapshot"][read]),"modes":routes,"selected":selected,
+        "fallback":"wtn","decision":status,"dispatch":false}),
+    )
+}
+
+fn identity(t: &Task, mode: u8) -> Value {
+    let (input, output) = t.io(mode);
+    json!([
+        mode,
+        input.len(),
+        hash(input),
+        output.len(),
+        hash(output),
+        hash(&t.batch)
+    ])
+}
+
+pub(super) fn issue(binding: &Value, platform: &str, raw: &Value) -> Result<Value> {
+    check(
+        matches!(platform, "arm64_apple" | "arm64_linux"),
+        "pair_host",
+    )?;
+    let bins = raw["bins"].as_array().ok_or("pair_bins")?;
+    check(
+        raw.as_object().is_some_and(|v| v.len() == 4)
+            && bins.len() == 2
+            && bins[0] != bins[1]
+            && bins.iter().all(crate::record::digest)
+            && raw["rejected"] == json!([2, 22, 22])
+            && raw["winners"] == json!([1, 1]),
+        "pair_controls",
+    )?;
+    let samples = raw["samples"].as_array().ok_or("pair_rows")?;
+    check(
+        samples.len() == SUBJECTS.len() * VARIANTS.len(),
+        "pair_count",
+    )?;
+    let mut measures = Vec::new();
+    let mut subjects = Vec::new();
+    for (s, subject) in SUBJECTS.into_iter().enumerate() {
+        let t = Task::new(subject)?;
+        for (i, mode) in VARIANTS.into_iter().enumerate() {
+            let series = &samples[s * VARIANTS.len() + i];
+            check(
+                series.as_array().is_some_and(|v| v.len() == PAIRS),
+                "pair_repeats",
+            )?;
+            let rows: Vec<Row> = serde_json::from_value(series.clone())?;
+            measures.push(choice::assess(&rows).ok_or("pair_measure")?);
+            subjects.push(identity(&t, mode));
+        }
+    }
+    let picks = [route(&measures, 0)?, route(&measures, 1)?];
+    Ok(
+        json!({"v":1,"binding":binding,"platform":platform,"profile":"release","warmup":WARM,
+        "cache":"warm_files_cold_process","boundary":"spawn_through_exit_with_io",
+        "scope":"unsigned_exact_numeric_synthetic_empty_root","corpora":SUBJECTS,
+        "subject_fields":["mode","stdin_B","stdin_sha256","stdout_B","stdout_sha256","ledger_sha256"],
+        "row_fields":["index","candidate_first","wtn_ns","wtn_peak_B","zyme_ns","zyme_peak_B"],
+        "subjects":subjects,"raw":raw,"measures":measures,"routes":picks,
+        "proofs":rules::proofs(),"observed":[[50,"rejected_state_changes",0,"B"]],
+        "dispatch":false,"promote":false,"authority":[]}),
+    )
+}
+
+pub(super) fn verify(binding: &Value, v: &Value) -> Result<()> {
+    let expected = issue(
+        binding,
+        v["platform"].as_str().ok_or("pair_host")?,
+        &v["raw"],
+    )?;
+    check(*v == expected, "pair_mismatch")
+}
+
+pub(super) fn samples(binding: &Value) -> Value {
+    json!([
+        binding["source"],
+        [[50, "rejected_state_changes", 0, "B"]],
+        []
+    ])
+}
+
+pub(super) fn page(v: &Value, sha: &str) -> Result<Value> {
+    let mut rows = vec![
+        json!(["source", v["binding"]["source"], v["platform"], sha]),
+        json!(["pins", v["binding"]["pins"]]),
+        json!(["routes", v["routes"]]),
+        json!([
+            "corpora",
+            v["corpora"],
+            "rejected",
+            v["raw"]["rejected"],
+            "writers",
+            8,
+            "winners",
+            v["raw"]["winners"]
+        ]),
+        json!([
+            "fields",
+            "corpus",
+            "mode",
+            "p50_ns",
+            "peak_B",
+            "floor_milli",
+            "stable_gain",
+            "1000x",
+            "hold"
+        ]),
+    ];
+    for (i, m) in v["measures"]
+        .as_array()
+        .ok_or("pair_measures")?
+        .iter()
+        .enumerate()
+    {
+        let a = &m["baseline"];
+        let b = &m["candidate"];
+        rows.push(json!([
+            i / VARIANTS.len(),
+            VARIANTS[i % VARIANTS.len()],
+            [a[0][1], b[0][1]],
+            [a[1][4], b[1][4]],
+            m["ratio_milli"],
+            m["eligible"],
+            [m["speed_1000x"], m["memory_1000x"]],
+            m["reasons"]
+        ]));
+    }
+    Ok(rows.into())
+}

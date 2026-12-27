@@ -62,6 +62,7 @@ struct Graph {
     epoch: String,
     inventory: inventory::Inventory,
     report: Option<Value>,
+    ledger: Option<Value>,
     comparison: Option<Value>,
 }
 

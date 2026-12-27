@@ -118,18 +118,22 @@ pub(crate) fn evaluate(
     let mut values = std::collections::BTreeMap::new();
     let mut targets = None;
     if let Some(raw) = evidence {
-        let e: V = serde_json::from_slice(raw)?;
+        let e = crate::record::record(raw)?;
         check(
             e["binding"] == out
                 && e.as_object().is_some_and(|m| {
-                    m.keys()
-                        .all(|key| matches!(key.as_str(), "binding" | "rows" | "batches"))
+                    m.keys().all(|key| {
+                        matches!(key.as_str(), "binding" | "rows" | "batches" | "ledger")
+                    })
                 }),
         )?;
         if let Some(batches) = e.get("batches") {
             targets = Some(crate::plan::reduce(batches)?);
         }
         let rows = array(&e["rows"])?;
+        if let Some(proof) = e.get("ledger") {
+            out["ledger"] = crate::native::duel::replay(source, run, attempt, proof, rows)?;
+        }
         check((targets.is_some() || !rows.is_empty()) && rows.len() <= 90)?;
         for row in rows {
             check(array(row)?.len() == 4)?;
@@ -302,6 +306,20 @@ pub(crate) fn bind_review(g: &mut crate::Graph, gate: &V, digest: &str) -> Resul
     let node = format!("evidence/{digest}");
     g.data.nodes.insert(node.clone());
     g.data.link(&crate::plan::catalog().anchor, "review", &node);
+    if let Some(series) = gate.get("ledger") {
+        g.ledger = Some(series.clone());
+        g.data.link("plan/50", "observed_on", &node);
+        for path in [
+            "ci/ledger-pairs.sh",
+            "bridge/src/native/matched.rs",
+            "source/src/native/duel.rs",
+        ] {
+            let file = format!("wtn-zyme/{path}");
+            if g.data.files.contains(&file) {
+                g.data.link(&node, "measured_by", &file);
+            }
+        }
+    }
     for id in set(&gate["verified"])? {
         check(
             g.inventory.live.contains_key(id)
@@ -331,13 +349,16 @@ pub fn entry(args: &[String], pack: bool) -> Result<()> {
     let attempt = args[3].parse::<u64>()?;
     let extra = args.get(4).map(|s| read(s, 8 << 20)).transpose()?;
     if pack {
-        let v: V = serde_json::from_slice(extra.as_deref().ok_or("samples")?)?;
+        let v = crate::record::record(extra.as_deref().ok_or("samples")?)?;
         check(
-            array(&v)?.len() == 3
+            matches!(array(&v)?.len(), 3 | 4)
                 && v[0] == json!([g.epoch, run, attempt, crate::plan::catalog().anchor]),
         )?;
         let (_, binding) = bind(&source, &plan, run, attempt)?;
         let mut e = json!({"binding":binding,"rows":v[1]});
+        if let Some(receipt) = v.get(3) {
+            e["ledger"] = receipt.clone();
+        }
         if !array(&v[2])?.is_empty() {
             e["batches"] = v[2].clone()
         }

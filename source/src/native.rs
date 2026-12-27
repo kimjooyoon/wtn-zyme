@@ -1,5 +1,6 @@
 mod bundle;
 mod deciles;
+pub(crate) mod duel;
 mod enrollment;
 mod manifest;
 mod octets;
@@ -218,6 +219,7 @@ pub(super) fn entry(args: &[String]) -> Result<bool> {
         [op, repeats] if op == "18" => enrollment::compare(&bin, repeats.parse()?)?,
         [op] if op == "67" => octets::capture(&bin, false)?,
         [op, mode] if op == "67" && mode == "1" => octets::capture(&bin, true)?,
+        [op, rest @ ..] if op == "68" || op == "69" => duel::entry(op, rest)?,
         [op] if op == "53" => trial::feedback()?,
         [op] if op == "54" => queue::previews()?,
         [op] if op == "57" => trial::matrix()?,

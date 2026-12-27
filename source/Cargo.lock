@@ -330,6 +330,7 @@ version = "0.1.0"
 dependencies = [
  "flate2",
  "hex",
+ "libc",
  "proc-macro2",
  "rawzip",
  "serde_json",

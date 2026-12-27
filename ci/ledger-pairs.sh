@@ -1,0 +1,39 @@
+set -eu
+umask 077
+test "$#" = 1 || test "$#" = 2
+stage=$1
+graph=${2-}
+base="$stage/ledger-pair"
+tool=${ZYME_SOURCE:-target/debug/wtn-zyme-source}
+target=${CARGO_TARGET_DIR:-"$PWD/target"}
+case "$target" in /*) ;; *) target="$PWD/$target" ;; esac
+mkdir "$base"
+"$tool" 13 62 >"$base/pins"
+while read -r slug repo rev; do
+    case "$slug" in
+        deals|lines|wtn)
+            test "$slug" = "$repo"
+            test "$(git -C "$stage/$slug" --no-replace-objects rev-parse HEAD)" = "$rev"
+            mkdir "$base/$slug"
+            git -C "$stage/$slug" --no-replace-objects archive -o "$base/$slug.tar" "$rev"
+            tar -xf "$base/$slug.tar" -C "$base/$slug"
+            if [ "$slug" = wtn ]; then
+                lock=$(git -C "$stage/$slug" --no-replace-objects rev-parse "$rev:Cargo.lock")
+                test "$(git hash-object --no-filters "$base/wtn/Cargo.lock")" = "$lock"
+            fi
+            ;;
+    esac
+done <"$base/pins"
+mkdir "$base/wtn-zyme"
+git --no-replace-objects archive -o "$base/zyme.tar" HEAD
+tar -xf "$base/zyme.tar" -C "$base/wtn-zyme"
+if [ -n "$graph" ]; then "$tool" 13 62 "$graph" "$(git rev-parse HEAD)" >/dev/null; fi
+export CARGO_PROFILE_RELEASE_INCREMENTAL=false CARGO_PROFILE_RELEASE_STRIP=symbols
+export RUSTFLAGS="-Ctarget-cpu=native"
+cargo build -q --locked --release --manifest-path "$base/wtn-zyme/bridge/Cargo.toml" --target-dir "$target" --bin wtn-zyme-bridge
+cargo build -q --locked --release --manifest-path "$base/wtn/Cargo.toml" --target-dir "$target" --bin wtn --bin wtn-trial
+test "$(git hash-object --no-filters "$base/wtn/Cargo.lock")" = "$lock"
+export WTN="$target/release/wtn" ZYME_BRIDGE="$target/release/wtn-zyme-bridge"
+sh ci/arm.sh bin "$WTN"
+sh ci/arm.sh bin "$ZYME_BRIDGE"
+if [ -n "$graph" ]; then "$tool" 13 68 "$graph" "${GITHUB_RUN_ID:-0}" "${GITHUB_RUN_ATTEMPT:-1}"; fi

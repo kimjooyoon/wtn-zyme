@@ -5,7 +5,7 @@ use std::{
     thread,
 };
 
-fn receive(mut stream: impl Read, limit: usize) -> Result<Vec<u8>> {
+pub(super) fn receive(mut stream: impl Read, limit: usize) -> Result<Vec<u8>> {
     let mut bytes = Vec::new();
     stream.by_ref().take(limit as u64).read_to_end(&mut bytes)?;
     if bytes.len() == limit && stream.read(&mut [0])? != 0 {

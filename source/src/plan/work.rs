@@ -123,6 +123,17 @@ impl Graph {
         if key == "costs" {
             return request::costs(self);
         }
+        if key == "ledger" {
+            return match &self.ledger {
+                Some(rows) => rows.as_array().cloned(),
+                None => Some(vec![json!([
+                    "hold",
+                    "unmeasured",
+                    "ledger",
+                    self.repos.get("wtn-zyme")
+                ])]),
+            };
+        }
         if key == "advance" {
             let path = "wtn-zyme/source/src/advance.rs";
             if let Some(r) = &self.comparison {

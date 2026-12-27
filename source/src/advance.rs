@@ -67,6 +67,14 @@ fn replay_files(run: &Run, artifact: Value, files: &Bytes, repo: &Bytes) -> Resu
         require(expected.insert(name, rev).is_none(), "duplicate_pin")?;
     }
     require(graph.repos == expected, "pinned_source")?;
+    if repo.contains_key("ci/ledger-pairs.sh") {
+        require(gate.get("ledger").is_some(), "missing_ledger_pairs")?;
+        for (key, bytes) in crate::native::duel::proof_files() {
+            require(get(repo, key)? == bytes, "pair_proof_source")?;
+        }
+    } else {
+        require(gate.get("ledger").is_none(), "unexpected_ledger_pairs")?;
+    }
     gate::exact(&graph, program)?;
     gate::bind_review(&mut graph, &gate, &hash(review))?;
     let pending = pending(&graph, &gate)?;
