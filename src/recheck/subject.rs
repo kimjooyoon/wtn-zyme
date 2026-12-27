@@ -221,18 +221,23 @@ impl<'a> Evidence<'a> {
     }
 
     pub fn decide(&self, access: &Access, resume: Option<&Value>) -> Option<Vec<Decision>> {
-        let tickets = match resume {
-            Some(rows) => Some(list(rows, MAX_ROWS).filter(|r| r.len() == self.claims.len())?),
-            None => None,
-        };
-        let mut decisions = Vec::with_capacity(self.claims.len());
-        for (i, c) in self.claims.iter().enumerate() {
-            if let Some(tickets) = tickets {
-                let [order, rule, key] = tuple(&tickets[i])?;
-                id(order)?;
-                id(rule)?;
+        let mut tickets = BTreeMap::new();
+        if let Some(input) = resume {
+            let rows = list(input, self.claims.len()).filter(|r| !r.is_empty())?;
+            for row in rows.iter().rev() {
+                let [order, rule, key] = tuple(row)?;
                 digest(key.as_str()?)?;
-                if c.ticket(&c.memo_key(&self.pin)) != tickets[i] || c.exact() {
+                tickets
+                    .entry((id(order)?, id(rule)?))
+                    .or_insert_with(Vec::new)
+                    .push(row);
+            }
+        }
+        let mut decisions = Vec::with_capacity(self.claims.len());
+        for c in &self.claims {
+            if resume.is_some() {
+                let ticket = tickets.get_mut(&(c.order, c.want.id)).and_then(Vec::pop);
+                if c.exact() || ticket.is_none_or(|t| c.ticket(&c.memo_key(&self.pin)) != *t) {
                     decisions.push(Decision::Pending);
                     continue;
                 }
