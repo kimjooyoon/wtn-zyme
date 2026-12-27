@@ -1,6 +1,8 @@
 use serde_json::{Value, json};
 use wtn_zyme::Agent;
 
+include!("meta/place.rs");
+
 #[test]
 fn workflows_are_compiled() {
     let mut a = Agent::open(None).unwrap();

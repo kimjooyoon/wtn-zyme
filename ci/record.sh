@@ -13,10 +13,19 @@ gh api "$api/runs/$1" | jq -ce --arg run "$1" '
     (.head_branch=="native/confirm" and .path==".github/workflows/5.yml") or
     (.head_branch=="native/held" and .path==".github/workflows/4.yml")) and .conclusion=="success" and (.head_sha|test("^[a-f0-9]{40}$"))) |
   [.head_sha,.id,.run_attempt,.head_branch]' >"$d/run"
-gh api "$api/runs/$1/artifacts" | jq -ce --arg mode "${2-}" --slurpfile run "$d/run" '
+pair=1
+case "${2-}" in supply|delivery)
+    rev=$(jq -er '.[0]' "$d/run")
+    git --no-replace-objects show "$rev:.github/workflows/0.yml" >"$d/flow"
+    pair=$(jq -er '[.jobs|to_entries[]|select(.key=="z0" or .key=="z1") |
+        .key[1:] as $i|.value.steps[] | select(.name=="recovery.pair" and .run=="sh ci/observe.sh 1095 recovery.pair") |
+        $i] | select(length==1) | .[0]' "$d/flow")
+    ;;
+esac
+gh api "$api/runs/$1/artifacts" | jq -ce --arg mode "${2-}" --arg pair "$pair" --slurpfile run "$d/run" '
   [.artifacts[]|select(.expired==false and .size_in_bytes<1048576 and
       (if $mode=="approved" or $mode=="builds" then $run[0][3]=="main" and (.name=="z5-z3-\($run[0][2])" or .name=="z5-l3-\($run[0][2])")
-       elif $mode=="supply" or $mode=="delivery" then $run[0][3]=="main" and (.name=="z5-z1-\($run[0][2])" or .name=="z5-l1-\($run[0][2])")
+       elif $mode=="supply" or $mode=="delivery" then $run[0][3]=="main" and (.name=="z5-z\($pair)-\($run[0][2])" or .name=="z5-l\($pair)-\($run[0][2])")
        elif $mode=="view" or $mode=="reuse" then $run[0][3]=="main" and (.name=="z5-z2-\($run[0][2])" or .name=="z5-l2-\($run[0][2])")
        elif $run[0][3]=="native/held" then .name=="z5-held-\($run[0][2])"
        elif $run[0][3]=="native/confirm" then .name=="z5-confirm-\($run[0][2])"

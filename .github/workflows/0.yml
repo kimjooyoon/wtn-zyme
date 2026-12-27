@@ -173,6 +173,13 @@
           "run":"sh ci/observe.sh 1057 cost.test"
         },
         {
+          "env":{
+            "ZYME_PHASE":"sh ci/supply.sh >target/evidence/55.json"
+          },
+          "name":"recovery.pair",
+          "run":"sh ci/observe.sh 1095 recovery.pair"
+        },
+        {
           "if":"always()",
           "name":"cost",
           "run":"sh ci/summary.sh"
@@ -328,13 +335,6 @@
           },
           "name":"proof.pattern",
           "run":"sh ci/observe.sh 1094 proof.pattern"
-        },
-        {
-          "env":{
-            "ZYME_PHASE":"sh ci/supply.sh >target/evidence/55.json"
-          },
-          "name":"recovery.pair",
-          "run":"sh ci/observe.sh 1095 recovery.pair"
         },
         {
           "if":"always()",
@@ -557,6 +557,27 @@
           "run":"sh ci/observe.sh 1166 reuse.fit"
         },
         {
+          "env":{
+            "ZYME_PHASE":"sh proof/induction/rewardrevision/check.sh 1 >target/evidence/29.json"
+          },
+          "name":"proof.revision",
+          "run":"sh ci/observe.sh 1216 proof.revision"
+        },
+        {
+          "env":{
+            "ZYME_PHASE":"sh proof/induction/choice/check.sh 1 8 >target/evidence/44.json"
+          },
+          "name":"proof.choice",
+          "run":"sh ci/observe.sh 1217 proof.choice"
+        },
+        {
+          "env":{
+            "ZYME_PHASE":"sh proof/induction/approval/check.sh 1 >target/evidence/49.json"
+          },
+          "name":"proof.approval",
+          "run":"sh ci/observe.sh 1218 proof.approval"
+        },
+        {
           "if":"always()",
           "name":"cost",
           "run":"sh ci/summary.sh"
@@ -707,27 +728,6 @@
           "run":"sh ci/observe.sh 1188 receipt.v1"
         },
         {
-          "env":{
-            "ZYME_PHASE":"sh proof/induction/rewardrevision/check.sh 1 >target/evidence/29.json"
-          },
-          "name":"proof.revision",
-          "run":"sh ci/observe.sh 1216 proof.revision"
-        },
-        {
-          "env":{
-            "ZYME_PHASE":"sh proof/induction/choice/check.sh 1 8 >target/evidence/44.json"
-          },
-          "name":"proof.choice",
-          "run":"sh ci/observe.sh 1217 proof.choice"
-        },
-        {
-          "env":{
-            "ZYME_PHASE":"sh proof/induction/approval/check.sh 1 >target/evidence/49.json"
-          },
-          "name":"proof.approval",
-          "run":"sh ci/observe.sh 1218 proof.approval"
-        },
-        {
           "if":"always()",
           "name":"cost",
           "run":"sh ci/summary.sh"
@@ -873,6 +873,13 @@
           },
           "name":"cost.test",
           "run":"sh ci/observe.sh 1057 cost.test"
+        },
+        {
+          "env":{
+            "ZYME_PHASE":"sh ci/supply.sh >target/evidence/55.json"
+          },
+          "name":"recovery.pair",
+          "run":"sh ci/observe.sh 1095 recovery.pair"
         },
         {
           "if":"always()",
@@ -1029,13 +1036,6 @@
           },
           "name":"proof.pattern",
           "run":"sh ci/observe.sh 1094 proof.pattern"
-        },
-        {
-          "env":{
-            "ZYME_PHASE":"sh ci/supply.sh >target/evidence/55.json"
-          },
-          "name":"recovery.pair",
-          "run":"sh ci/observe.sh 1095 recovery.pair"
         },
         {
           "if":"always()",
@@ -1257,6 +1257,27 @@
           "run":"sh ci/observe.sh 1166 reuse.fit"
         },
         {
+          "env":{
+            "ZYME_PHASE":"sh proof/induction/rewardrevision/check.sh 1 >target/evidence/29.json"
+          },
+          "name":"proof.revision",
+          "run":"sh ci/observe.sh 1216 proof.revision"
+        },
+        {
+          "env":{
+            "ZYME_PHASE":"sh proof/induction/choice/check.sh 1 8 >target/evidence/44.json"
+          },
+          "name":"proof.choice",
+          "run":"sh ci/observe.sh 1217 proof.choice"
+        },
+        {
+          "env":{
+            "ZYME_PHASE":"sh proof/induction/approval/check.sh 1 >target/evidence/49.json"
+          },
+          "name":"proof.approval",
+          "run":"sh ci/observe.sh 1218 proof.approval"
+        },
+        {
           "if":"always()",
           "name":"cost",
           "run":"sh ci/summary.sh"
@@ -1404,27 +1425,6 @@
           },
           "name":"receipt.v1",
           "run":"sh ci/observe.sh 1188 receipt.v1"
-        },
-        {
-          "env":{
-            "ZYME_PHASE":"sh proof/induction/rewardrevision/check.sh 1 >target/evidence/29.json"
-          },
-          "name":"proof.revision",
-          "run":"sh ci/observe.sh 1216 proof.revision"
-        },
-        {
-          "env":{
-            "ZYME_PHASE":"sh proof/induction/choice/check.sh 1 8 >target/evidence/44.json"
-          },
-          "name":"proof.choice",
-          "run":"sh ci/observe.sh 1217 proof.choice"
-        },
-        {
-          "env":{
-            "ZYME_PHASE":"sh proof/induction/approval/check.sh 1 >target/evidence/49.json"
-          },
-          "name":"proof.approval",
-          "run":"sh ci/observe.sh 1218 proof.approval"
         },
         {
           "if":"always()",

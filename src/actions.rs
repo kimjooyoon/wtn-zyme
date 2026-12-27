@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 use std::sync::OnceLock;
 
 pub(crate) mod cost;
+pub(crate) mod place;
 
 pub(super) fn ops() -> &'static Value {
     static TABLE: OnceLock<Value> = OnceLock::new();
@@ -52,7 +53,7 @@ pub(super) fn emit(src: &Value, params: &Value, checks: bool) -> R<Value> {
                 && (!actions.contains(&24)
                     || actions
                         .iter()
-                        .any(|id| !matches!(id, 0..=5 | 8 | 13 | 24 | 28 | 32..=38))))
+                        .any(|id| !matches!(id, 0..=5 | 8 | 13 | 24 | 28 | 32..=38 | 40))))
         {
             return Err((35, i));
         }
@@ -95,7 +96,11 @@ pub(super) fn emit(src: &Value, params: &Value, checks: bool) -> R<Value> {
                     } else {
                         cmd
                     };
-                    let key = id * 32 + j as u64;
+                    let key = match (id, j, tag) {
+                        (40, 0, "recovery.pair") => 1095,
+                        (40, _, _) | (34, 7.., _) => return Err((35, i)),
+                        _ => id * 32 + j as u64,
+                    };
                     let mut step = if checks {
                         json!({"name":tag,"run":cmd})
                     } else {
@@ -190,6 +195,7 @@ pub(super) fn main_flow(src: &Value, params: &Value) -> R<Value> {
         return Err((35, 0));
     }
     let mut out = emit(src, params, false)?;
+    place::verify(&out[1], &spec["placement"])?;
     let check = emit(&json!(bank.product(&spec["checks"])?.src), params, true)?;
     let workflow = &mut out[3];
     workflow["name"] = json!("z12");
