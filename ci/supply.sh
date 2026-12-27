@@ -121,6 +121,11 @@ binary=$(jq -er '.binary[1]' "$d/selected")
 sh ci/reconnect.sh "$out/reconnect.json" "$binary" >"$d/decision"
 sh ci/payout.sh "$out/reconnect.json" >"$d/payout"
 sh ci/fence.sh "$out/reconnect.json" >"$d/fence"
+sh ci/visibility.sh "$out/reconnect.json" >"$d/visibility"
+for mutate in 'del(.visibility)' '.visibility.trace="1"+.visibility.trace[1:]' '.visibility.pages[7][2][1][1]=0' '.visibility.pages[6][2][2][2]=0' '.visibility.pages[2][2][0][1]=null'; do
+    jq -ce "$mutate" "$out/reconnect.json" >"$d/invalid"
+    if sh ci/visibility.sh "$d/invalid" >"$d/reject"; then exit 1; fi
+done
 for mutate in 'del(.fences)' '.fences[0][2][1][3][0]=0' '.fences[0][2][2][3]=1' '.fences[1][1][3][2][2][0]=1' '.fences[1][0][3][0][3][1][1]=1'; do
     jq -ce "$mutate" "$out/reconnect.json" >"$d/invalid"
     if sh ci/fence.sh "$d/invalid" >"$d/reject"; then exit 1; fi

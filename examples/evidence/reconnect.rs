@@ -1,6 +1,7 @@
 use super::{Channel, host, judge::sha, quotes};
 mod decisions;
 mod fence;
+mod visibility;
 use serde_json::{Value, json};
 use std::{
     env, fs,
@@ -292,5 +293,6 @@ pub(super) fn run(c: &mut Channel) -> Value {
         .unwrap();
     let (cases, views, fences): (Vec<_>, Vec<_>, Vec<_>) =
         [1, 2].into_iter().map(|v| fixture(c, &bin, v)).collect();
-    json!({"v":1,"wtn":sha(&fs::read(bin).unwrap()),"cases":cases,"views":views,"fences":fences,"synthetic":true,"dispatch":false,"retry":false,"decisions":decisions::check(c)})
+    let visibility = visibility::check(c, &bin);
+    json!({"v":1,"wtn":sha(&fs::read(bin).unwrap()),"cases":cases,"views":views,"fences":fences,"visibility":visibility,"synthetic":true,"dispatch":false,"retry":false,"decisions":decisions::check(c)})
 }

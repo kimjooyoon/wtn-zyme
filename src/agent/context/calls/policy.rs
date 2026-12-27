@@ -2,6 +2,7 @@ use super::capabilities::{Graph, Kind::*, Relation, Relation::*};
 use crate::R;
 
 mod claims;
+mod grants;
 mod quotes;
 mod recovery;
 mod relations;
@@ -394,5 +395,6 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         ("cancel","revoke"),
     ] { g.tags(key,tags)?; }
     recovery::attach(g)?;
+    grants::attach(g)?;
     relations::attach(g)
 }

@@ -5,7 +5,9 @@ impl Graph {
     pub(super) fn show(&self, agent: Scope, id: Id) -> Vec<Value> {
         let n = &self.nodes[&id];
         let mut result = vec![self.row(agent, id)];
-        if let Some(value) = crate::recovery::describe(n.key) {
+        if let Some(value) =
+            crate::recovery::describe(n.key).or_else(|| crate::grants::describe(n.key))
+        {
             result.extend(value);
             return result;
         }
