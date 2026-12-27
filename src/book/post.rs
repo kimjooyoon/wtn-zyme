@@ -222,6 +222,7 @@ pub(crate) fn dispatch(args: &[Value], bank: &crate::library::Bank) -> R<Value> 
         [mode, rev, policy, cash, offers] if mode == 90 => {
             super::market::plan(rev, policy, cash, offers)
         }
+        [mode, draft, tag, grant] if mode == 95 => super::market::seal_approval(draft, tag, grant),
         [mode, draft, tag, grant] if mode == 91 => super::market::prepare(draft, tag, grant),
         [mode, rev, who, pairs] if mode == 84 => super::selection::plan(rev, who, pairs),
         [mode, draft, tag, grant] if mode == 85 => super::selection::prepare(draft, tag, grant),

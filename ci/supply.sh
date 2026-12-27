@@ -127,7 +127,9 @@ for mutate in '.rows[1].decision[0][2][5][1][0][0]+=1' '.rows[0].decision[0][2][
     'del(.rows[3].decision[0][2][6])' '.rows[3].decision[0][2][6][2][1][9][0]+=1' '.rows[3].decision[0][2][6][1][0]=1' \
     'del(.tests.direct)' '.rows[4].decision[0][2][6][0]=84' '.rows[4].decision[0][2][6][1][0][0]=[1,2,3]' '.rows[4].applied[0]=2' \
     'del(.tests.market)' '.rows[5].decision[0][2][6][1][0][4][0]+=1' '.rows[5].decision[0][2][6][2][1][21]=[1,2]' \
-    '.rows[5].decision[0][2][0][2][3][0][1]=0' '.rows[5].wire[0]-=1' '.rows[5].applied[0]=2'; do
+    '.rows[5].decision[0][2][0][2][3][0][1]=0' '.rows[5].wire[0]-=1' '.rows[5].applied[0]=2' \
+    'del(.tests.session)' '.rows[6].decision[0][2][6][3][7]+=1' '.rows[6].decision[0][2][6][2][0][9][0]+=1' \
+    '.rows[6].decision[0][2][6][2][1][22]+=[1]' '.rows[6].decision[0][2][6][0]=90' '.rows[6].applied[0]=2'; do
     jq -ce "$mutate" "$d/claims" >"$d/fault/claims"
     if sh ci/claims.sh "$d/fault" "$z" >"$d/reject"; then exit 1; fi
 done

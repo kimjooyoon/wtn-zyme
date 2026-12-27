@@ -5,7 +5,7 @@ use super::{
 const N: u16 = 1536;
 const READ: &[u8] = b"balance a2\n";
 const POLICY: [u64; 7] = [2, 2, 0, 1535, 14000, 600, 300];
-const LIMITS: Grant = [3, 2, 2, 0, 1535, 0, 0, 14000, 600, 300];
+pub(super) const LIMITS: Grant = [3, 2, 2, 0, 1535, 0, 0, 14000, 600, 300];
 type Offer = (u16, u32, u8);
 
 fn reward(i: u16) -> u64 {

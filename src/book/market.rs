@@ -41,13 +41,17 @@ impl Policy {
     }
 
     pub fn read(self, grant: &Grant) -> R<()> {
-        let [.., budget, step, n] = self.0;
-        let mut need = self.need(budget, step, n);
+        let mut need = self.ceiling();
         need[0] = 3;
         if grant[0] != 3 || !program::covers_claims(need, grant) {
             return Err((18, 0));
         }
         Ok(())
+    }
+
+    pub fn ceiling(self) -> Grant {
+        let [.., budget, step, n] = self.0;
+        self.need(budget, step, n)
     }
 
     pub fn choose(self, pin: &[u8; 32], available: u64, mut offers: Vec<Offer>) -> R<Choice> {
@@ -215,19 +219,55 @@ pub fn review(draft: &Value, expected: &[u8; 32], tag: &[u8; 32], grant: &Grant)
 
 pub(crate) fn prepare(draft: &Value, tag: &Value, grant: &Value) -> R<Value> {
     let grant = Grant::deserialize(grant).map_err(|_| (27, 4))?;
-    let policy = review(
+    review(
         draft,
         &post::revision(&draft[2][2])?,
         &post::revision(tag)?,
         &grant,
     )?;
+    envelope(draft, serde_json::to_string(draft).map_err(|_| (13, 0))?)
+}
+
+pub fn unchanged(mut source: impl std::io::Read, expected: &[u8; 32]) -> R<()> {
+    let mut bytes = [0u8; 16384];
+    let mut hash = Sha256::new();
+    loop {
+        let n = source.read(&mut bytes).map_err(|_| (10, 0))?;
+        if n == 0 {
+            break;
+        }
+        hash.update(&bytes[..n]);
+    }
+    if <[u8; 32]>::from(hash.finalize()) != *expected {
+        return Err((19, 0));
+    }
+    Ok(())
+}
+
+pub fn approve(draft: &Value, pin: &[u8; 32], tag: &Value, grant: &Value) -> R<()> {
+    let authority = Grant::deserialize(grant).map_err(|_| (27, 4))?;
+    review(draft, pin, &post::revision(tag)?, &authority)?;
+    if grant != &draft[3][2] {
+        return Err((18, 0));
+    }
+    Ok(())
+}
+
+pub(crate) fn seal_approval(draft: &Value, tag: &Value, grant: &Value) -> R<Value> {
+    approve(draft, &post::revision(&draft[2][2])?, tag, grant)?;
+    let mut frame = serde_json::to_string(&json!([92, tag, grant])).map_err(|_| (13, 0))?;
+    frame.push('\n');
+    envelope(draft, frame)
+}
+
+fn envelope(draft: &Value, frame: String) -> R<Value> {
     let data = &draft[3];
     let len = data[3][4].as_u64().ok_or((27, 2))?;
-    let frame = serde_json::to_string(draft).map_err(|_| (13, 0))?;
+    let actor = data[0][0].as_u64().ok_or((27, 2))?;
     Ok(json!([
         64,
         draft[2],
-        [data[2][9], data[2][7], 1, len, len + width(policy.0[0])],
+        [data[2][9], data[2][7], 1, len, len + width(actor)],
         frame
     ]))
 }

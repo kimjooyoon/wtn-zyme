@@ -2,6 +2,17 @@ use super::*;
 
 pub(super) fn details(n: &Node) -> Option<Value> {
     Some(match n.kind {
+        Rule if n.key == "claim_window" => json!({
+            "argv":[96,"dir","rev","canonical_policy723","ceiling603"],"ceiling":[259,"actor","actor","lo","hi",0,0,"budget","each","jobs"],
+            "stdout":["draft715","page716*","added","balance"],"pages":"pinned","dispatch":false,"retry":false}),
+        Wire(64) if n.key == "claim_seal" => json!({
+            "task":["claim_seal",["draft715","approved_tag","exact_grant603"]],"wire":[64,95],
+            "out":[64,"header","cost","frame"],"frame":[92,"tag","grant"],"task_out":["cost","frame"],"host":727,"dispatch":false,"retry":false}),
+        Bridge(96, mode) => {
+            json!({"bridge":96,"mode":mode,"bin":"wtn-zyme-claim","argv":728,"stdin":"host_only",
+            "lf_max_B":192,"page":[94,"at","1..32"],"max_pages":2048,"terminal":[726,"EOF"],
+            "fault19":"stale","fault21":"uncertain","dispatch":false,"retry":false})
+        }
         Rule if n.key == "claim_budget" => json!({
                 "policy":["actor","kind","lo","hi","budget","each","jobs"],"kind":["open","assigned_to_actor","both"],
                 "order":["bond","id"],"only":"plain_not_self","goal":"max_count_min_total","empty":7,"dispatch":false,"retry":false}),
@@ -20,10 +31,10 @@ pub(super) fn details(n: &Node) -> Option<Value> {
                 "argv":[92,"dir","rev64","approved_tag","grant603"],"mask":259,"in":"canonical_draft715",
                 "out":["added","balance"],"fault21":"uncertain","dispatch":false,"retry":false}),
         Contract if n.key == "claim_pipeline" => json!({
-                "extend":678,"scope_last":[[84,"exe","2x25x3"],[88,"2x25x2"],[90,"3","2"]],"order":[[706,705,707],[706,712],[715,717]],
+                "extend":678,"scope_last":[[84,"exe","2x25x3"],[88,"2x25x2"],[90,"3","2"],[96,"3","1"]],"order":[[706,705,707],[706,712],[715,717],[727]],
                 "ns":"sum","rss_B":"max","exe_B":"unique_sum","approval":"external","dispatch":false,"retry":false}),
         Contract if n.key == "claim_pair" => json!({
-                "evidence":"55.json#/claims","processes":[["add","snapshot"],[679,707,712,717]],"equal":["initial","ledger","stdout"],
+                "evidence":"55.json#/claims","processes":[["add","snapshot"],[679,707,712,717,727]],"equal":["initial","ledger","stdout"],
                 "ns":"sum","rss_B":"max","gate":[97,103,103,97],"windows":2,"next":678,"dispatch":false,"retry":false}),
         Wire(67) if n.key == "claim_route" => json!({
                 "task":"claim_route","wire":[67,4],"in":[["64.80|85|91","grant","tag","exe[B,sha]x2","before[B,sha]","[after,stdout]x2","711?"],"[[[ns20,rss5]x2]x2]"],

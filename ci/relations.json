@@ -50,5 +50,9 @@
   ["claim_discover","reads","lines#document"],
   ["claim_inspect","reads","deals#offer"],
   ["claim_reserve","models","deals#claim"],
-  ["claim_reserve","models","lines#append"]
+  ["claim_reserve","models","lines#append"],
+  ["claim_session","reads","deals#offer"],
+  ["claim_session","reads","wtn#balance"],
+  ["claim_session","models","deals#claim"],
+  ["claim_session","models","lines#append"]
 ]

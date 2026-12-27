@@ -110,6 +110,21 @@ fn run() -> R<()> {
     };
     let program = env!("CARGO_BIN_NAME") == "wtn-zyme-program";
     let claims = env!("CARGO_BIN_NAME") == "wtn-zyme-claim";
+    if claims && mode == "96" {
+        let [digest, policy, words @ ..] = rest else {
+            return Err((27, 2));
+        };
+        let mut expected = [0; 32];
+        hex::decode_to_slice(digest, &mut expected).map_err(|_| (27, 2))?;
+        return Host::market_session(
+            Path::new(dir),
+            Scope::parse("3", words)?,
+            expected,
+            policy.as_bytes(),
+            io::stdin().lock(),
+            io::BufWriter::new(io::stdout().lock()),
+        );
+    }
     if claims && matches!(mode.as_str(), "82" | "84" | "90" | "94") {
         let [digest, words @ ..] = rest else {
             return Err((27, 2));

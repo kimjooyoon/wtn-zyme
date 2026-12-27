@@ -12,6 +12,7 @@ import Delivery
 import Quotes
 import Claims
 import Market
+import Session
 import Budget
 import Transfer
 import Intake
@@ -87,6 +88,8 @@ run_cmd do
       ``Claims.expanded, ``Claims.same_program, ``Claims.same_order, ``Claims.changed, ``Claims.selected_balance,
       ``Claims.direct_eq, ``Claims.direct_approved,
       ``Market.lower, ``Market.tight, ``Market.optimal, ``Market.reserve_optimal,
+      ``ClaimSession.terminal, ``ClaimSession.no_approval, ``ClaimSession.stale,
+      ``ClaimSession.verified, ``ClaimSession.equivalent, ``ClaimSession.once,
       ``Transfer.exact_terms, ``Transfer.matched, ``Transfer.unresolved, ``Transfer.incomplete, ``Transfer.aligned,
       ``Intake.exact_bytes, ``Intake.reorder, ``Intake.conflict, ``Intake.no_overwrite,
       ``Intake.replay, ``Intake.stop_iff, ``Intake.unknown,

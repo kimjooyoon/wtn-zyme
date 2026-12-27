@@ -1,3 +1,4 @@
+mod session;
 use super::*;
 use wtn_zyme::book::market::{self, Choice, Policy};
 
@@ -91,6 +92,16 @@ impl Host {
         if choice.draft != draft {
             return Err((31, 0));
         }
+        host.finish_market(policy, choice, &current, out)
+    }
+
+    fn finish_market(
+        &mut self,
+        policy: Policy,
+        choice: Choice,
+        current: &str,
+        out: impl Write,
+    ) -> R<()> {
         let actor = policy.range().0;
         let n = choice.offers.len();
         let len = choice.draft[3][3][4].as_u64().ok_or((31, 0))? as usize;
@@ -103,6 +114,6 @@ impl Host {
         if rows.len() != len {
             return Err((31, 0));
         }
-        host.finish_claims(&rows, &current, n, std::iter::once((actor, None)), out)
+        self.finish_claims(&rows, current, n, std::iter::once((actor, None)), out)
     }
 }

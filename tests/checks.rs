@@ -271,6 +271,7 @@ include!("checks/claims.rs");
 include!("checks/draft.rs");
 include!("checks/selection.rs");
 include!("checks/market.rs");
+include!("checks/session.rs");
 include!("checks/supply.rs");
 include!("checks/delivery.rs");
 include!("checks/inputs.rs");

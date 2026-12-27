@@ -940,6 +940,35 @@
       "source":"Matched.lean"
     },
     "sequence":["run_append","offer_cancel","no_replay","balance_after","claim_after","row_count"],
+    "session":{
+      "actions":[726,727,728],
+      "assumes":[
+        "host_only_approval_channel",
+        "exact_grant_and_tag_after_decode",
+        "same_revision_same_projection",
+        "unsigned_existing_plain",
+        "atomic_native_add_at",
+        "distinct_next_revision",
+        "truthful_byte_check"
+      ],
+      "check":"proof/ledger/Check.lean",
+      "excludes":[
+        "Rust_refinement",
+        "external_io_failure",
+        "message_authentication",
+        "hash_collision_analysis",
+        "concurrent_uncooperative_filesystem_writes"
+      ],
+      "file":"Session.lean",
+      "proofs":[
+        "ClaimSession.terminal",
+        "ClaimSession.no_approval",
+        "ClaimSession.stale",
+        "ClaimSession.verified",
+        "ClaimSession.equivalent",
+        "ClaimSession.once"
+      ]
+    },
     "sparse":{
       "assumes":["Index.Address.valid","purse:u64[2]","rank=count(mask[0..lane])"],
       "group":1024,

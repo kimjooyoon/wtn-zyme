@@ -2,6 +2,20 @@ use super::{Relation, Relation::*};
 
 #[rustfmt::skip]
 pub(super) const EDGES: &[(&str,Relation,&str)] = &[
+    ("task_graph",Offers,"claim_seal"),
+    ("wtn",Offers,"claim_seal claim_session"),
+    ("claim_session",Uses,"claim_discover claim_inspect claim_reserve claim_window"),
+    ("claim_session",Requires,"host_authority exact_ledger verify_before_commit claim_seal"),
+    ("claim_session",MeasuredBy,"claim_pair"),
+    ("claim_session",CheckedBy,"bridge/src/native/matched/claims/market/session.rs proof/ledger/Session.lean examples/evidence/claims/session.rs"),
+    ("claim_seal",Requires,"claim_review host_authority"),
+    ("claim_seal",CheckedBy,"src/book/market.rs tests/checks/session.rs ci/session.sh"),
+    ("claim_seal",Excludes,"implicit_write retry_uncertain_write"),
+    ("claim_session",Excludes,"implicit_write retry_uncertain_write"),
+    ("claim_window",CheckedBy,"proof/ledger/Session.lean src/agent/context/calls/capabilities/query/show/claims.rs"),
+    ("claim_route",Uses,"claim_session"),
+    ("claim_route",CheckedBy,"ci/session.sh examples/evidence/claims/compare.rs tests/checks/session.rs"),
+    ("claim_pair",CheckedBy,"examples/evidence/claims/compare.rs examples/evidence/claims/session.rs"),
     ("task_graph",Offers,"claim_pick claim_review"),
     ("wtn",Offers,"claim_discover claim_inspect claim_pick claim_review claim_reserve"),
     ("claim_discover",Uses,"claim_pick claim_budget"),
