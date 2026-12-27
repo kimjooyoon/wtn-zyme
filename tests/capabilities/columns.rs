@@ -5,6 +5,40 @@ fn wire(v: &Value) -> Vec<u8> {
 }
 
 #[test]
+fn streamed_rows_commit_only_on_a_complete_matching_budget() {
+    let mut agent = fresh();
+    let set = json!(vec![
+        json!([
+            "body_mode",
+            [["2025-11-25", true], "read", "body"]
+        ]);
+        512
+    ]);
+    let mut q = Agent::column_frame(&set).unwrap();
+    let want = wire(&agent.request(&q).unwrap());
+    assert_eq!(Agent::stream_columns(&wire(&q)), Some(want.clone()));
+    let mut good = wire(&q);
+    good.extend_from_slice(b" \r\n");
+    assert_eq!(Agent::stream_columns(&good), Some(want.clone()));
+    for i in [0, 7, 18, 42, good.len() - 5, good.len() - 8] {
+        assert!(Agent::stream_columns(&good[..i]).is_none());
+    }
+    for tail in [b"[]".as_slice(), b",99]", b"true"] {
+        let mut extra = good.clone();
+        extra.extend_from_slice(tail);
+        assert!(Agent::stream_columns(&extra).is_none());
+    }
+    q[6] = json!(want.len());
+    assert_eq!(Agent::stream_columns(&wire(&q)), Some(want));
+    let mut extra = q.clone();
+    extra.as_array_mut().unwrap().push(q[6].clone());
+    assert!(Agent::stream_columns(&wire(&extra)).is_none());
+    q[5][511] = json!([true]);
+    assert!(Agent::stream_columns(&wire(&q)).is_none());
+    assert!(agent.request(&q).is_err());
+}
+
+#[test]
 fn discovery_returns_a_bounded_non_executing_plan() {
     let mut a = fresh();
     let info = all(&mut a, json!(["show", "column_plan"]));

@@ -1,7 +1,12 @@
 use super::super::{Agent, reference};
-use super::{BYTES, Batch, Capped, Value};
+use super::{BYTES, Batch, Value};
 use crate::{R, grants, tranche};
+use serde::{
+    Deserializer,
+    de::{DeserializeSeed, Error, SeqAccess, Visitor},
+};
 use serde_json::json;
+use std::{fmt, io};
 
 const FIELDS: usize = 16;
 
@@ -53,17 +58,25 @@ fn plain(row: &[Value]) -> Option<()> {
     Some(())
 }
 
-fn length(v: &Value) -> Option<usize> {
-    let mut bytes = Vec::new();
-    serde_json::to_writer(
-        Capped {
-            bytes: &mut bytes,
-            limit: BYTES,
-        },
-        v,
-    )
-    .ok()?;
-    Some(bytes.len())
+struct Capacity(usize);
+
+impl io::Write for Capacity {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        self.0 = self
+            .0
+            .checked_sub(buf.len())
+            .ok_or(io::ErrorKind::WriteZero)?;
+        Ok(buf.len())
+    }
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+fn length(v: &Value, limit: usize) -> Option<usize> {
+    let mut remaining = Capacity(limit);
+    serde_json::to_writer(&mut remaining, v).ok()?;
+    Some(limit - remaining.0)
 }
 
 fn rows(value: &Value) -> Option<&[Value]> {
@@ -73,62 +86,140 @@ fn rows(value: &Value) -> Option<&[Value]> {
         .map(Vec::as_slice)
 }
 
+struct Fold<'a> {
+    kernel: Kernel,
+    slots: [&'a Value; FIELDS],
+    varying: [usize; FIELDS],
+    count: usize,
+    extra: usize,
+    batch: Batch,
+}
+
+impl<'a> Fold<'a> {
+    fn new(code: u16, bits: usize, constant: &'a Value, cap: usize) -> Option<Self> {
+        let kernel = Kernel::find(|n, _| n == code)?;
+        let n = kernel.width;
+        let fixed = constant.as_array()?;
+        if n > FIELDS
+            || bits >> n != 0
+            || fixed.len() != bits.count_ones() as usize
+            || !(9..=BYTES).contains(&cap)
+        {
+            return None;
+        }
+        plain(fixed)?;
+        let extra = kernel.name.len() + 5 + length(constant, BYTES)? - 2
+            + usize::from(!fixed.is_empty() && fixed.len() != n);
+        let mut slots = [&Value::Null; FIELDS];
+        let mut varying = [0; FIELDS];
+        let mut next = fixed.iter();
+        let mut count = 0;
+        for (i, slot) in slots[..n].iter_mut().enumerate() {
+            if bits & (1 << i) != 0 {
+                *slot = next.next()?
+            } else {
+                varying[count] = i;
+                count += 1;
+            }
+        }
+        Some(Self {
+            kernel,
+            slots,
+            varying,
+            count,
+            extra,
+            batch: Batch::new(cap),
+        })
+    }
+
+    fn push(&mut self, point: &Value) -> Option<()> {
+        let cells = point.as_array().filter(|v| v.len() == self.count)?;
+        plain(cells)?;
+        self.batch.push(point, self.extra, || {
+            let mut slots = self.slots;
+            for (col, cell) in cells.iter().enumerate() {
+                slots[self.varying[col]] = cell;
+            }
+            self.kernel.apply(&slots[..self.kernel.width])
+        })
+    }
+}
+
 fn execute(args: &[Value]) -> Option<Vec<u8>> {
-    let [op, id, mask, constant, points, cap] = args else {
+    let [op, id, mask, fixed, points, cap] = args else {
         return None;
     };
     if op != 106 {
         return None;
     }
-    let code = u16::try_from(id.as_u64()?).ok()?;
-    let kernel = Kernel::find(|n, _| n == code)?;
-    let n = kernel.width;
-    let bits = usize::try_from(mask.as_u64()?).ok()?;
-    let fixed = constant.as_array()?;
+    let mut fold = Fold::new(
+        id.as_u64()?.try_into().ok()?,
+        mask.as_u64()?.try_into().ok()?,
+        fixed,
+        cap.as_u64()?.try_into().ok()?,
+    )?;
     let data = rows(points)?;
-    let cap = usize::try_from(cap.as_u64()?).ok()?;
-    if n > FIELDS
-        || bits >> n != 0
-        || fixed.len() != bits.count_ones() as usize
-        || !(9..=BYTES).contains(&cap)
-    {
+    if (fold.extra + 3) * data.len() + 1 > BYTES {
         return None;
-    }
-    plain(fixed)?;
-    let extra = kernel.name.len() + 5 + length(constant)? - 2
-        + usize::from(!fixed.is_empty() && fixed.len() != n);
-    if (extra + 3) * data.len() + 1 > BYTES {
-        return None;
-    }
-    let mut batch = Batch::new(cap);
-    let mut slots = [&Value::Null; FIELDS];
-    let mut varying = [0; FIELDS];
-    let mut next = fixed.iter();
-    let mut count = 0;
-    for (i, slot) in slots[..n].iter_mut().enumerate() {
-        if bits & (1 << i) != 0 {
-            *slot = next.next()?
-        } else {
-            varying[count] = i;
-            count += 1;
-        }
     }
     for point in data {
-        let cells = point.as_array().filter(|v| v.len() == count)?;
-        plain(cells)?;
-        batch.push(point, extra, || {
-            for (col, cell) in cells.iter().enumerate() {
-                slots[varying[col]] = cell;
-            }
-            kernel.apply(&slots[..n])
-        })?;
+        fold.push(point)?;
     }
-    Some(batch.finish()?.0)
+    Some(fold.batch.finish()?.0)
+}
+
+impl<'de> DeserializeSeed<'de> for Fold<'_> {
+    type Value = Vec<u8>;
+    fn deserialize<D: Deserializer<'de>>(self, d: D) -> Result<Self::Value, D::Error> {
+        d.deserialize_seq(self)
+    }
+}
+impl<'de> Visitor<'de> for Fold<'_> {
+    type Value = Vec<u8>;
+    fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("points")
+    }
+    fn visit_seq<A: SeqAccess<'de>>(mut self, mut seq: A) -> Result<Vec<u8>, A::Error> {
+        while let Some(row) = seq.next_element::<Value>()? {
+            self.push(&row).ok_or_else(|| A::Error::custom("column"))?;
+        }
+        Ok(self
+            .batch
+            .finish()
+            .ok_or_else(|| A::Error::custom("size"))?
+            .0)
+    }
+}
+
+struct Frame(usize);
+
+impl<'de> Visitor<'de> for Frame {
+    type Value = Vec<u8>;
+    fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("106")
+    }
+    fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Vec<u8>, A::Error> {
+        let fault = || A::Error::custom("frame");
+        if seq.next_element::<u8>()? != Some(64) || seq.next_element::<u8>()? != Some(106) {
+            return Err(fault());
+        }
+        let code = seq.next_element::<u16>()?.ok_or_else(fault)?;
+        let mask = seq.next_element::<usize>()?.ok_or_else(fault)?;
+        let fixed = seq.next_element::<Value>()?.ok_or_else(fault)?;
+        let fold = Fold::new(code, mask, &fixed, self.0).ok_or_else(fault)?;
+        let bytes = seq.next_element_seed(fold)?.ok_or_else(fault)?;
+        if seq.next_element::<usize>()? != Some(self.0)
+            || seq.next_element::<serde::de::IgnoredAny>()?.is_some()
+        {
+            return Err(fault());
+        }
+        Ok(bytes)
+    }
 }
 
 fn pack(source: &Value) -> Option<(usize, Value)> {
     let input = rows(source)?;
-    let original = length(source)? + 5;
+    let original = length(source, BYTES)? + 5;
     let [op, first] = input[0].as_array()?.as_slice() else {
         return None;
     };
@@ -183,7 +274,7 @@ fn pack(source: &Value) -> Option<(usize, Value)> {
 
 fn select(source: &Value, limit: usize) -> Option<Value> {
     let (original, frame) = pack(source)?;
-    let packed = serde_json::to_vec(&frame).ok()?.len();
+    let packed = length(&frame, BYTES + 64)?;
     let spec = json!([
         frame[2],
         frame[3],
@@ -212,8 +303,13 @@ impl Agent {
         if !wire.starts_with(b"[64,106,") || wire.len() > BYTES + 64 {
             return None;
         }
-        let args: Vec<Value> = serde_json::from_slice(wire).ok()?;
-        execute(&args[1..])
+        let body = wire.trim_ascii_end().strip_suffix(b"]")?;
+        let last = body.iter().rposition(|&b| b == b',')?;
+        let cap = serde_json::from_slice::<usize>(&body[last + 1..]).ok()?;
+        let mut d = serde_json::Deserializer::from_slice(wire);
+        let bytes = d.deserialize_seq(Frame(cap)).ok()?;
+        d.end().ok()?;
+        Some(bytes)
     }
 
     pub fn pack_columns(input: &Value, limit: usize) -> R<Value> {
