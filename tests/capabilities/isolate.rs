@@ -308,7 +308,14 @@ mod isolate {
         let snapshot = |rev, left, right| {
             let image = json!([5, rev, [[10, 1, 1, left], [20, 1, 1, right]]]);
             let handles = run("epoch_share", json!([image, readers]))[1].take();
-            Arc::new((image, handles))
+            let compiled = wtn_zyme::Epochs::open(&json!([image])).unwrap();
+            assert_eq!(
+                compiled
+                    .run(&json!([[960, rev, readers]]), &json!(65536))
+                    .unwrap()[2][0][1],
+                handles
+            );
+            Arc::new((image, handles, compiled))
         };
         let live = RwLock::new(snapshot(7, 3, 1));
         let update = snapshot(8, 4, 2);
@@ -332,9 +339,17 @@ mod isolate {
                         return;
                     }
                     let acknowledged = Arc::clone(&shared.read().unwrap());
-                    let read = |view: &(Value, Value)| {
+                    let read = |view: &(Value, Value, wtn_zyme::Epochs)| {
                         let req = json!([view.0, owner, view.1[i], [10, 20, 10]]);
                         let result = run("epoch_get", req);
+                        let batch = view
+                            .2
+                            .run(
+                                &json!([[961, view.0[1], owner, view.1[i], [10, 20, 10]]]),
+                                &json!(1024),
+                            )
+                            .unwrap();
+                        assert_eq!(batch[2][0], result);
                         assert_eq!(result[1][0], result[1][2]);
                         json!([result[0], result[1][0][3], result[1][1][3]])
                     };

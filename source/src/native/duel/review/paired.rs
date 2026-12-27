@@ -73,26 +73,46 @@ pub(super) fn measure(
     input: &[u8],
     verify: impl Fn(&Value, usize, [u64; 2]) -> Result<Cost>,
 ) -> Result<Value> {
-    let sample = |arm: usize| -> Result<Cost> {
-        let dir = launch::fresh(image)?;
-        let mut cmd = Command::new(meter);
-        cmd.arg("1").arg(wt).arg(arm.to_string());
-        let out = launch::isolated(cmd, &dir.0, input, 1 << 20)?;
-        launch::image(&dir.0, image)?;
-        verify(&crate::record::record(&out.stdout)?, arm, out.costs)
-    };
+    compare(meter, [wt, wt], image, input, verify)
+}
+
+pub(in super::super) fn compare(
+    meter: &Path,
+    bins: [&Path; 2],
+    image: &[u8],
+    input: &[u8],
+    verify: impl Fn(&Value, usize, [u64; 2]) -> Result<Cost>,
+) -> Result<Value> {
     let mut samples = Vec::with_capacity(PAIRS);
     for n in 0..WARM + PAIRS {
         let order = (n + WARM) % 2;
         let mut costs = [[0; 3]; 2];
         for arm in [order, 1 - order] {
-            costs[arm] = sample(arm)?;
+            costs[arm] = sample(meter, bins, image, input, arm, &verify)?;
         }
         if n >= WARM {
             samples.push((n - WARM, order, costs));
         }
     }
     Ok(json!(samples))
+}
+
+pub(in super::super) fn sample(
+    meter: &Path,
+    bins: [&Path; 2],
+    image: &[u8],
+    input: &[u8],
+    arm: usize,
+    verify: impl FnOnce(&Value, usize, [u64; 2]) -> Result<Cost>,
+) -> Result<Cost> {
+    let dir = launch::fresh(image)?;
+    let mut cmd = Command::new(meter);
+    cmd.arg("1")
+        .arg(bins.get(arm).ok_or("sample_arm")?)
+        .arg(arm.to_string());
+    let out = launch::isolated(cmd, &dir.0, input, 1 << 20)?;
+    launch::image(&dir.0, image)?;
+    verify(&crate::record::record(&out.stdout)?, arm, out.costs)
 }
 
 pub(in super::super) fn collect(meter: &Path, wt: &Path) -> Result<Value> {
@@ -116,7 +136,7 @@ pub(in super::super) fn replay(v: &Value) -> Result<Vec<Row>> {
     reduce(rows)
 }
 
-pub(super) fn reduce(rows: &Value) -> Result<Vec<Row>> {
+pub(in super::super) fn reduce(rows: &Value) -> Result<Vec<Row>> {
     let rows = rows
         .as_array()
         .filter(|s| s.len() == PAIRS)

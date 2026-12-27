@@ -13,6 +13,57 @@ const NAMES: [&str; 4] = ["train", "holdout", "advance", "large"];
 const MODES: [u8; 2] = [76, 104];
 type Sample = (usize, usize, [[u64; 2]; 4]);
 
+pub(in super::super) fn compare(args: &[String]) -> Result<Value> {
+    use super::{WARM, path};
+    let filter = match args {
+        [] => None,
+        [key] if NAMES.contains(&key.as_str()) => Some(key.as_str()),
+        _ => return Err("fused_stage".into()),
+    };
+    let bins = [
+        path("WTN")?,
+        path("ZYME_PREVIOUS")?,
+        path("ZYME_BRIDGE")?,
+        path("ZYME_METER")?,
+    ];
+    let digests = || {
+        bins.iter()
+            .map(|p| Ok(hash(&std::fs::read(p)?)))
+            .collect::<Result<Vec<_>>>()
+    };
+    let before = digests()?;
+    check(before[1] != before[2], "fused_identical")?;
+    let mut stages = Vec::new();
+    for (label, (seed, task)) in NAMES.into_iter().zip(run::cases()?) {
+        if filter.is_some_and(|v| v != label) {
+            continue;
+        }
+        let case = run::Case::new(seed, task)?;
+        case.original(&bins[0])?;
+        let mut pairs = Vec::with_capacity(PAIRS);
+        for k in 0..WARM + PAIRS {
+            let order = (k + WARM) % 2;
+            let mut paid = [[0; 2]; 2];
+            for arm in [order, 1 - order] {
+                paid[arm] = case.bridge(&bins[arm + 1], 1)?;
+            }
+            if k >= WARM {
+                let [[a, b], [c, d]] = paid;
+                pairs.push([(k - WARM) as u64, order as u64, a, b, c, d]);
+            }
+        }
+        let measure = choice::assess(&pairs).ok_or("fused_measure")?;
+        stages.push(json!([label, case.identity, measure, pairs]));
+    }
+    check(before == digests()?, "fused_changed")?;
+    Ok(
+        json!({"v":1,"mode":104,"platform":[std::env::consts::ARCH,std::env::consts::OS],
+        "binary_order":["WTN","ZYME_PREVIOUS","ZYME_BRIDGE","ZYME_METER"],"bins":before,
+        "scope":"prepared_frame_WTN_oracle_once","warmup":WARM,"stages":stages,
+        "promote":false,"dispatch":false,"authority":[]}),
+    )
+}
+
 pub(super) fn collect(wt: &Path, zy: &Path) -> Result<Value> {
     let mut subjects = Vec::new();
     let atomic = controls::atomic(Some((wt, zy)))?;

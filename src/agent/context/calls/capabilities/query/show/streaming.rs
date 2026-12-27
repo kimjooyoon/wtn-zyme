@@ -1,6 +1,15 @@
 use super::*;
 
 pub(super) fn more(key: &str) -> Vec<Value> {
+    if key == "epoch_batch" {
+        return vec![json!({
+            "example":[64,105,[[1,7,[[2,1,0,11]]],[1,8,[[2,1,0,12]]]],
+                [[965,[1,2,3,4],[1,8],[7]],[965,[1,2,3,4],[1,8],[7,8]]],256],
+            "task":[1,3,[[64,105,{"1":[0]},{"1":[1]},{"1":[2]}]],[{"0":[0]}]],
+            "root_arg":"rev","roots_arg":"revs","pair_arg":["rev","handle"],
+            "step":[960,969],"on_error":"reject_all"
+        })];
+    }
     if key == "commit_scatter" {
         return vec![
             json!({
@@ -48,8 +57,17 @@ pub(super) fn more(key: &str) -> Vec<Value> {
 
 pub(super) fn details(n: &Node) -> Option<Value> {
     Some(match n.kind {
+        Wire(64) if n.key == "epoch_batch" => json!({
+            "wire":[64,105,"roots:[view,rev,rows]*","[step_id,...args]*","max_reply_B"],
+            "out":[64,105,"ordered_results",false],"max":[16,256,65536],"rows_per_root":256,
+            "scope":"one_host_view","authority":[],"dispatch":false,"costs":1456}),
+        Contract if n.key == "epoch_costs" => json!({
+            "query":["work","trials"],"step_query":["worth","wtn-zyme#reader_isolation.<step>"],
+            "arms":["wtn.snapshot+scalar", [103,105]],"pairs":31,"limit_bp":300,"dispatch":false,
+            "sample":["wtn-zyme-source",13,70,"step_id?"],"bins":["WTN","ZYME_BRIDGE","ZYME_METER"]}),
         Contract if n.key == "commit_scatter_costs" => json!({
             "query":["work","fused"],"boundary":"prepared_frame","compile":"separate",
+            "compare":["wtn-zyme-source",13,72,"train|holdout|advance|large?"],"bins":["WTN","ZYME_PREVIOUS","ZYME_BRIDGE","ZYME_METER"],
             "arms":["wtn.add+snapshot",76,104],"pairs":31,"limit_bp":300,"dispatch":false}),
         Wire(64) if n.key == "commit_scatter" => json!({
             "wire":[64,104,"pre_revision","job?","events_or_inputs","[actor,cursor?]*","frame_hex_budget_B"],

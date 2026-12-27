@@ -1,6 +1,8 @@
 use crate::{R, Value, json, library::hash, tranche::Step};
 use std::collections::{BTreeMap, BTreeSet};
 
+mod batch;
+pub use batch::Epochs;
 mod readers;
 mod scan;
 
@@ -139,27 +141,35 @@ impl Root {
     }
 }
 
+impl Root {
+    fn read(&self, name: &str, handle: &Value, args: &[&Value]) -> Option<Value> {
+        match (name, args) {
+            ("epoch_get", [keys]) => self.lookup(keys),
+            ("epoch_page", [cursor, take]) => self.page(handle, cursor, take),
+            ("epoch_range", [span, budget]) => self.range(span, budget),
+            ("epoch_project", [filter, columns]) => self.project(filter, columns),
+            ("epoch_summary", [partitions, groups]) => self.summary(partitions, groups),
+            _ => None,
+        }
+    }
+}
+
 fn preview(name: &str, params: &[&Value]) -> Option<Value> {
     match (name, params) {
-        ("epoch_share", [root, readers]) => readers::share(Root::load(root)?, readers),
-        ("epoch_ack", [owner, ack, roots]) => readers::after_ack(host(owner)?, ack, roots),
+        ("epoch_share", [root, readers]) => readers::share(&Root::load(root)?, readers),
+        ("epoch_ack", [owner, ack, roots]) => {
+            readers::after_ack(host(owner)?, ack, &readers::images(roots)?)
+        }
         ("epoch_delta", [owner, old, new, keys]) => scan::delta(host(owner)?, old, new, keys),
         ("epoch_recover", [root, owner, saved, cursor]) => {
-            readers::recover(Root::load(root)?, host(owner)?, saved, cursor)
+            readers::recover(&Root::load(root)?, host(owner)?, saved, cursor)
         }
         ("epoch_handoff", [roots, outgoing, incoming]) => {
-            readers::handoff(roots, outgoing, incoming)
+            readers::handoff(&readers::images(roots)?, outgoing, incoming)
         }
         (_, [image, owner, handle, args @ ..]) => {
             let root = Root::pinned(image, host(owner)?, handle)?;
-            match (name, args) {
-                ("epoch_get", [keys]) => root.lookup(keys),
-                ("epoch_page", [cursor, take]) => root.page(handle, cursor, take),
-                ("epoch_range", [span, budget]) => root.range(span, budget),
-                ("epoch_project", [filter, columns]) => root.project(filter, columns),
-                ("epoch_summary", [partitions, groups]) => root.summary(partitions, groups),
-                _ => None,
-            }
+            root.read(name, handle, args)
         }
         _ => None,
     }

@@ -2,6 +2,7 @@ use super::{Key, catalog, intent::intents, observe, workflow::workflow};
 use crate::{BTreeMap, BTreeSet, Graph, Value, hash, json};
 mod checks;
 mod claims;
+mod gaps;
 #[cfg(test)]
 mod handoff_tests;
 #[cfg(test)]
@@ -125,6 +126,9 @@ impl Graph {
         }
         if key == "trials" {
             return Some(self.trial_index());
+        }
+        if key == "gaps" {
+            return gaps::rows(self, &[]);
         }
         if matches!(
             key.as_str(),

@@ -51,6 +51,7 @@ pub(super) fn costs(g: &Graph) -> Option<Vec<Value>> {
 pub(super) fn query(g: &Graph, op: &str, args: &[Value]) -> Option<Vec<Value>> {
     match op {
         "spread" => g.spread(args),
+        "gaps" => super::gaps::rows(g, args),
         "frontier" => {
             let [n] = args else { return None };
             pack::frontier(

@@ -12,7 +12,10 @@ mod controls;
 mod corpus;
 #[cfg(test)]
 mod corpus_tests;
+mod epochs;
+pub(super) use epochs::probe as probe_epochs;
 mod fused;
+pub(super) use fused::compare as compare_commits;
 mod gather;
 mod launch;
 mod meter;
@@ -32,13 +35,14 @@ pub(crate) const GATHER_PROOF: (&str, &[u8]) = (
 );
 pub(crate) const REVIEW_ID: &str = review::ID;
 pub(crate) const TRIAL_FILE: &str = review::paired::FILE;
+pub(crate) use epochs::{FILE as EPOCH_FILE, ids as epoch_ids};
 pub(crate) use review::close::{FILE as CLOSE_FILE, IDS as CLOSE_IDS, PROOF as CLOSE_PROOF};
 pub(crate) use review::flights::{FILE as FLIGHT_FILE, IDS as FLIGHT_IDS, PROOF as FLIGHT_PROOF};
 pub(crate) use review::tickets::FILE as TABLE_FILE;
 pub(crate) use scale::FILE as SCALE_FILE;
 pub(crate) use scatter::FILE as SCATTER_FILE;
 pub(crate) use scatter::short::FILE as SHORT_FILE;
-pub(crate) const OPTIONAL_PROOFS: [(&str, (&str, &[u8])); 8] = [
+pub(crate) const OPTIONAL_PROOFS: [(&str, (&str, &[u8])); 9] = [
     (REVIEW_FILE, REVIEW_PROOF),
     (GATHER_FILE, GATHER_PROOF),
     (FLIGHT_FILE, FLIGHT_PROOF),
@@ -47,6 +51,7 @@ pub(crate) const OPTIONAL_PROOFS: [(&str, (&str, &[u8])); 8] = [
     (SCATTER_FILE, scatter::PROOF),
     (TABLE_FILE, review::tickets::PROOF),
     (fused::FILE, fused::PROOF),
+    (EPOCH_FILE, epochs::PROOF),
 ];
 pub(crate) const REVIEW_FILE: &str = review::PATH;
 pub(crate) const REVIEW_PROOF: (&str, &[u8]) = review::PROOF;
@@ -214,11 +219,12 @@ fn tools(binding: &Value, platform: &str, base: Option<&str>) -> Result<Value> {
     let gather = gather::collect(&wt, &zy)?;
     let clocks = [control_ns, small_ns, scale_ns, recovery_ns, elapsed()];
     let fused = fused::collect(&wt, &zy)?;
+    let epochs = epochs::collect(&meter, [&wt, &zy])?;
     check(bins == [digests(&wt)?, digests(&zy)?], "pair_binary_change")?;
     check(monitor == digests(&meter)?, "pair_meter_changed")?;
     let mut raw = json!({"bins":bins,"rejected":rejected,"winners":winners,"samples":rows,"review":recovery,"gather":gather,
         "meter":["wait4_child_ns_B",monitor,probe],"paired":paired,"flights":flights,"close":close,
-        "scale":[build,clocks,scaled],"scatter":scatter,"fused":fused});
+        "scale":[build,clocks,scaled],"scatter":scatter,"fused":fused,"epochs":epochs});
     raw["seal"] = trials::seal(binding, platform, &raw)?.into();
     Ok(raw)
 }
@@ -289,6 +295,8 @@ pub(crate) fn link_ledger(g: &mut crate::Graph, node: &str) {
         ("wtn-zyme#commit_scatter", fused::FILE),
         ("wtn-zyme#wtn_commit_scatter", fused::FILE),
         ("wtn-zyme#commit_scatter_costs", fused::FILE),
+        ("wtn-zyme#epoch_batch", EPOCH_FILE),
+        ("wtn-zyme#epoch_costs", EPOCH_FILE),
     ] {
         if g.data.files.contains(file) {
             g.data.link(id, "observed_on", node);
@@ -303,6 +311,11 @@ pub(crate) fn link_ledger(g: &mut crate::Graph, node: &str) {
         "proof/ledger/scatter.smt2",
         "proof/ledger/Tickets.smt2",
         "proof/ledger/fused.smt2",
+        "proof/ledger/epochs.smt2",
+        "source/src/native/duel/epochs/image.rs",
+        "source/src/native/duel/epochs/fixture.rs",
+        "source/src/native/duel/epochs/worker.rs",
+        "src/isolate/batch.rs",
         "src/book/fused.rs",
         "src/agent/commit.rs",
         "src/book/post/input.rs",
@@ -337,37 +350,25 @@ pub(crate) fn replay(
 ) -> Result<(Value, Vec<crate::plan::Trial>)> {
     let g = crate::record::record(source)?;
     let b = receipt::binding(&g, &hash(source), run, attempt)?;
-    check(
-        g["files"].get(REVIEW_FILE).is_some() == v["raw"].get("review").is_some(),
-        "pair_review_version",
-    )?;
-    check(
-        g["files"].get(GATHER_FILE).is_some() == v["raw"].get("gather").is_some(),
-        "gather_version",
-    )?;
+    for (path, raw, why) in [
+        (REVIEW_FILE, "review", "pair_review_version"),
+        (GATHER_FILE, "gather", "gather_version"),
+        (TRIAL_FILE, "paired", "review_pairs_version"),
+        (FLIGHT_FILE, "flights", "flight_version"),
+        (CLOSE_FILE, "close", "close_version"),
+        (SCALE_FILE, "scale", "scale_version"),
+        (SCATTER_FILE, "scatter", "scatter_version"),
+        (fused::FILE, "fused", "fused_version"),
+        (EPOCH_FILE, "epochs", "epoch_version"),
+    ] {
+        check(
+            g["files"].get(path).is_some() == v["raw"].get(raw).is_some(),
+            why,
+        )?;
+    }
     check(
         g["files"].get(gather::trace::FILE).is_some() == v["raw"]["gather"].get("trace").is_some(),
         "gather_trace_version",
-    )?;
-    check(
-        g["files"].get(TRIAL_FILE).is_some() == v["raw"].get("paired").is_some(),
-        "review_pairs_version",
-    )?;
-    check(
-        g["files"].get(FLIGHT_FILE).is_some() == v["raw"].get("flights").is_some(),
-        "flight_version",
-    )?;
-    check(
-        g["files"].get(CLOSE_FILE).is_some() == v["raw"].get("close").is_some(),
-        "close_version",
-    )?;
-    check(
-        g["files"].get(SCALE_FILE).is_some() == v["raw"].get("scale").is_some(),
-        "scale_version",
-    )?;
-    check(
-        g["files"].get(SCATTER_FILE).is_some() == v["raw"].get("scatter").is_some(),
-        "scatter_version",
     )?;
     check(
         g["files"].get(SHORT_FILE).is_some() == v["raw"]["scatter"].get(2).is_some(),
@@ -376,10 +377,6 @@ pub(crate) fn replay(
     check(
         g["files"].get(TABLE_FILE).is_some() == v["raw"]["paired"].get(3).is_some(),
         "review_table_version",
-    )?;
-    check(
-        g["files"].get(fused::FILE).is_some() == v["raw"].get("fused").is_some(),
-        "fused_version",
     )?;
     receipt::verify(&b, v)?;
     for row in receipt::samples(&b)[1].as_array().ok_or("pair_rows")? {

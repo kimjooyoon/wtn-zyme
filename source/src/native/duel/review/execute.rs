@@ -11,6 +11,8 @@ mod cases;
 mod close;
 #[path = "decide.rs"]
 mod decide;
+#[path = "../epochs/worker.rs"]
+mod epochs;
 #[path = "framing.rs"]
 mod framing;
 #[path = "market.rs"]
@@ -80,6 +82,9 @@ pub(super) fn run(bin: &Path, candidate: bool) -> Result<()> {
     }
     if payload[0] == 73 {
         return close::run(bin, candidate, &payload);
+    }
+    if payload[0] == 75 {
+        return epochs::run(bin, candidate, &payload);
     }
     let rows = payload
         .as_array()

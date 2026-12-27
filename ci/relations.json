@@ -83,5 +83,10 @@
 ["wtn_commit_scatter","models","lines#append"],
 ["wtn_commit_scatter","reads","wtn#snapshot"],
 ["commit_scatter_costs","compares","wtn#snapshot"],
-["commit_scatter_costs","compares","deals#batch"]
+["commit_scatter_costs","compares","deals#batch"],
+["epoch_batch","models","lines#snapshot"],
+["epoch_batch","reads","wtn#reads"],
+["epoch_costs","compares","wtn#snapshot"],
+["epoch_costs","compares","wtn#reads"],
+["epoch_costs","compares","wtn#commit_group"]
 ]

@@ -67,6 +67,7 @@ impl Graph {
                 json!(["work","fused","add snapshot WTN 76 104 precondition retained commit text binary no retry"]),
                 json!(["work","gather","snapshot cursor reuse WTN 73 75 shared reference active canceled read-only"]),
                 json!(["work","trials","paired task admission","id hold pairs spread_bp worth"]),
+                json!(["work","gaps|[gaps,family]","pending ranked evidence gaps missing implementations comparisons holds consume verified CI only"]),
                 json!(["work",["spread","id"],"paired elapsed_ns peak_bytes extrema original sample index raw paths"]),
                 json!(["work",["affected","repo/path..."],"parallel dedup suggested checks","no_skip"]),
                 json!(["work",["mask","repo/path..."],"parallel affected checks 64 bit hex","sorted unique path index 0=lsb"]),

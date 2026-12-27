@@ -20,7 +20,14 @@ fn compile(seed: &[u8], writes: Value, queries: Value) -> (Revision, Revision, V
     let rev = pin(seed);
     let plan = Agent::open(None)
         .unwrap()
-        .request(&json!([64, 104, hex::encode(rev), writes, queries, 10000]))
+        .request(&json!([
+            64,
+            104,
+            hex::encode(rev),
+            writes,
+            queries,
+            2 * fused::MAX_BYTES
+        ]))
         .unwrap();
     let tag = revision(plan[1][3].as_str().unwrap()).unwrap();
     (rev, tag, hex::decode(plan[3].as_str().unwrap()).unwrap())
@@ -113,7 +120,8 @@ fn retained_reads_do_not_move_with_the_live_head() {
         json!([[2, 1, 0, 7], [5, 1, 9, 2]]),
         json!([[1], [1, 9], [1], [1, 10], [1, 99]]),
     );
-    let (writes, program) = prepare(&bytes, &grant(), &rev, &tag).unwrap();
+    let mut header = Vec::new();
+    let (writes, program) = prepare(&bytes[..], &mut header, &grant(), &rev, &tag).unwrap();
     let mut host = Host::open(&dir.0, grant()).unwrap();
     let (head, mut store) = host.commit_matched(true, rev, writes).unwrap();
     let mut next = Host::open(&dir.0, grant()).unwrap();
@@ -125,8 +133,8 @@ fn retained_reads_do_not_move_with_the_live_head() {
     )
     .unwrap();
     let mut out = vec![];
-    Source::Projected(store.retained(&head).unwrap().unwrap())
-        .emit(program.reads(), &mut out)
+    Source::projected(store.retained(&head).unwrap().unwrap())
+        .emit(&program, &mut out)
         .unwrap();
     let rows: Vec<Value> = serde_json::Deserializer::from_slice(&out)
         .into_iter()
@@ -138,4 +146,20 @@ fn retained_reads_do_not_move_with_the_live_head() {
     assert_eq!(rows[1]["held"][0]["claim"], "c9");
     assert_eq!(rows[3], rows[1]);
     assert_eq!(rows[4]["held"], json!([]));
+}
+
+#[test]
+fn denial_at_zero_still_checks_the_tail_before_opening_a_host() {
+    let dir = Scratch::new();
+    let (rev, tag, mut wire) = compile(b"", json!(vec![[2, 1, 0, 1]; 1033]), json!([[1]]));
+    let mut words = grant().words();
+    words[0] = 1;
+    let deny = || Scope::parse("3", &words.map(|x| x.to_string())).unwrap();
+    let mut out = Vec::new();
+    let mut run = |s: &[u8]| Host::commit_map(&dir.0, deny(), rev, tag, s, &mut out);
+    assert_eq!(run(&wire), Err((18, 0)));
+    assert_eq!(run(&wire[..wire.len() - 1]), Err((25, 0)));
+    *wire.last_mut().unwrap() ^= 1;
+    assert_eq!(run(&wire), Err((31, 0)));
+    assert!(out.is_empty() && !dir.0.join("market.deals").exists())
 }

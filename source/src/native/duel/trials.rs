@@ -6,6 +6,10 @@ mod spread;
 
 pub(super) fn seal(binding: &Value, platform: &str, raw: &Value) -> Result<String> {
     check(
+        raw.get("epochs").is_none() || raw.get("fused").is_some(),
+        "epochs_parent",
+    )?;
+    check(
         raw.get("scatter").is_none() || raw.get("scale").is_some(),
         "scatter_parent",
     )?;
@@ -43,9 +47,13 @@ pub(super) fn seal(binding: &Value, platform: &str, raw: &Value) -> Result<Strin
         Some(p) => hash(&serde_json::to_vec(&("zyme.trial.5", v4, p))?),
         None => return Ok(v4),
     };
-    match raw.get("fused") {
-        Some(p) => Ok(hash(&serde_json::to_vec(&("zyme.trial.6", v5, p))?)),
-        None => Ok(v5),
+    let Some(p) = raw.get("fused") else {
+        return Ok(v5);
+    };
+    let v6 = hash(&serde_json::to_vec(&("zyme.trial.6", v5, p))?);
+    match raw.get("epochs") {
+        Some(series) => Ok(hash(&serde_json::to_vec(&("zyme.trial.7", v6, series))?)),
+        None => Ok(v6),
     }
 }
 
@@ -291,6 +299,44 @@ pub(super) fn extract(receipt: &Value) -> Result<Vec<Trial>> {
                     ]),
                 ],
                 calls: [u(&s[5][0][0])?, u(&s[5][1][0])?],
+                bytes: u(&s[2])?,
+                pairs,
+                blocked: Vec::new(),
+            });
+        }
+    }
+    if let Some(f) = raw.get("epochs") {
+        for (i, (id, pairs)) in super::epoch_ids()
+            .zip(super::epochs::verify(f)?)
+            .enumerate()
+        {
+            let s = &f[2][i][0];
+            let metric = match s[1].as_u64() {
+                Some(960 | 969) => ("parallel_readers", u(&s[8])?, "workers"),
+                _ => ("torn_snapshot", 0, "reads"),
+            };
+            episodes.push(Episode {
+                id,
+                test: "wtn-zyme/tests/capabilities/isolate.rs",
+                references: ["lines#snapshot", "wtn#reads"],
+                measurement: metric,
+                work: [
+                    s[3].clone(),
+                    s[4].clone(),
+                    json!([
+                        105,
+                        s[1],
+                        "WTN.snapshot+scalar",
+                        "103+epoch_batch",
+                        "one_live_read_and_plan_calls",
+                        "max_process_rss",
+                        s[6],
+                        s[7],
+                        f[0],
+                        f[1]
+                    ]),
+                ],
+                calls: [u(&s[5][0])?, u(&s[5][1])?],
                 bytes: u(&s[2])?,
                 pairs,
                 blocked: Vec::new(),

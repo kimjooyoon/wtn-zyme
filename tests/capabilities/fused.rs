@@ -187,3 +187,77 @@ fn direct_frame_has_a_detached_seal_and_a_hard_output_budget() {
         assert!(!hold.status.success() && hold.stdout.is_empty());
     }
 }
+
+#[test]
+fn segmented_commit_pins_counts_offsets_and_remainder_under_arbitrary_reads() {
+    use std::io::{ErrorKind, Read};
+    use wtn_zyme::book::{fused, post};
+    struct Short<'a>(&'a [u8], usize, bool);
+    impl Read for Short<'_> {
+        fn read(&mut self, b: &mut [u8]) -> std::io::Result<usize> {
+            self.2 = !self.2;
+            if self.2 {
+                return Err(ErrorKind::Interrupted.into());
+            }
+            let n = b.len().min(self.1);
+            self.0.read(&mut b[..n])
+        }
+    }
+    let pin = [0x35; 32];
+    for n in [1usize, 1023, 1024, 1025, 2049, 65536] {
+        let events = (0..n).map(|i| [2, i % 257, 0, i + 1]).collect::<Vec<_>>();
+        let q = json!([
+            64,
+            104,
+            hex::encode(pin),
+            events,
+            [[2], [2, 9], [0], [2]],
+            0
+        ]);
+        let packet = fresh().prepare_commit(&q).unwrap();
+        let tag: [u8; 32] = hex::decode(packet.header()[1][3].as_str().unwrap())
+            .unwrap()
+            .try_into()
+            .unwrap();
+        let bytes = packet.release(&tag, fused::MAX_BYTES).unwrap();
+        let dir_size = bytes.len() - n * 8;
+        let original = fused::Commit::open(&bytes, &pin, &tag).unwrap();
+        for window in [7, 509, 8192] {
+            let mut dir = Vec::new();
+            let mut src =
+                fused::Pending::start(Short(&bytes, window, false), &mut dir, &pin, &tag).unwrap();
+            assert_eq!(src.count_words(), n);
+            assert!((&mut src).eq(original.writes()));
+            let map = src.verify_directory().unwrap();
+            assert!(map.queries().eq(original.reads().queries()));
+            assert_eq!(dir.len(), dir_size)
+        }
+        for cut in [
+            0,
+            fused::PREFIX - 1,
+            fused::PREFIX,
+            dir_size - 1,
+            dir_size,
+            bytes.len() - 1,
+        ] {
+            let mut buf = Vec::new();
+            let fault = fused::Pending::start(&bytes[..cut], &mut buf, &pin, &tag)
+                .and_then(|v| v.verify_directory())
+                .err();
+            assert_eq!(fault, Some((if cut < fused::PREFIX { 4 } else { 25 }, 0)));
+        }
+        let mut trailing = std::io::Cursor::new(bytes.repeat(2));
+        let mut buf = Vec::new();
+        let src = fused::Pending::start(&mut trailing, &mut buf, &pin, &tag).unwrap();
+        assert_eq!(src.verify_directory().err(), Some((25, 0)));
+        assert_eq!(trailing.position(), bytes.len() as u64 + 1);
+        let mut bad = bytes.clone();
+        bad[dir_size + 8 * (n - 1)..].fill(255);
+        let mut src = fused::Pending::start(&bad[..], &mut buf, &pin, &tag).unwrap();
+        let _ = src.next();
+        assert_eq!(src.verify_directory().err(), Some((31, 0)));
+        let seal = post::seal(104, &pin, &bad);
+        let mut src = fused::Pending::start(&bad[..], &mut buf, &pin, &seal).unwrap();
+        assert_eq!(src.nth(n - 1), Some(Err((27, n - 1))));
+    }
+}

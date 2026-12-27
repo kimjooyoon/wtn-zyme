@@ -56,10 +56,38 @@ impl Cache {
 
 enum Source<'a> {
     Native(&'a Ledger),
-    Projected(&'a projection::Projection),
+    Projected(&'a projection::Projection, Held<'a>),
 }
 
-impl Source<'_> {
+impl<'a> Source<'a> {
+    fn projected(doc: &'a projection::Projection) -> Self {
+        Self::Projected(doc, doc.book.holdings())
+    }
+
+    fn exceeds(&self, map: &Map<'_>) -> bool {
+        let Self::Projected(_, view) = self else {
+            return false;
+        };
+        let per_claim =
+            ITEM_START.len() + ITEM_PAYER.len() + ITEM_REWARD.len() + ITEM_END.len() + 3;
+        if map.keys().len() * wtn_zyme::book::held::PAGE * per_claim <= MAX_CACHE {
+            return false;
+        }
+        let mut bytes = 0;
+        for (actor, cursor) in map.keys() {
+            bytes += per_claim * view.page(actor, cursor.unwrap_or(0)).0.len();
+            if bytes > MAX_CACHE {
+                return true;
+            }
+        }
+        false
+    }
+    fn stream(&self, map: &Map<'_>, out: impl Write) -> R<()> {
+        match self {
+            Self::Projected(doc, view) => fold::emit_pages(doc, view, map.queries(), out),
+            Self::Native(_) => self.render(map.queries(), true, out),
+        }
+    }
     fn render(
         &self,
         ids: impl ExactSizeIterator<Item = Query>,
@@ -68,18 +96,18 @@ impl Source<'_> {
     ) -> R<()> {
         match self {
             Self::Native(doc) => native(doc, ids, cache, out),
-            Self::Projected(doc) => {
-                let view = doc.book.holdings();
-                send(ids, cache, out, |query, row| {
-                    fold::render(doc, &view, query, row)
-                })
-            }
+            Self::Projected(doc, view) => send(ids, cache, out, |query, row| {
+                fold::render(doc, view, query, row)
+            }),
         }
     }
 
     fn emit(&self, map: &Map<'_>, out: impl Write) -> R<()> {
         if map.keys().len() == map.slots().len() {
             return self.render(map.queries(), false, out);
+        }
+        if self.exceeds(map) {
+            return self.stream(map, out);
         }
         let n = map.keys().len();
         let mut cache = Cache {
@@ -90,7 +118,7 @@ impl Source<'_> {
         let result = self.render(map.keys(), false, &mut cache);
         if cache.full {
             drop(cache);
-            return self.render(map.queries(), true, out);
+            return self.stream(map, out);
         }
         result.map_err(|(code, at)| {
             let i = map
@@ -160,16 +188,21 @@ impl Host {
         let mut host = Self::access(root, scope, false)?;
         let (guard, _) = host.lock(false)?;
         let mut projected = projection::store(&host.file);
-        let (source, current) = if let Ok((doc, rev)) = projected.read_versioned() {
-            (Source::Projected(doc), rev)
+        let release = |rev: &str| -> R<()> {
+            if &revision(rev)? != map.revision() {
+                return Err((19, 0));
+            }
+            drop(guard);
+            Ok(())
+        };
+        let source = if let Ok((doc, rev)) = projected.read_versioned() {
+            release(&rev)?;
+            Source::projected(doc)
         } else {
             let (doc, rev) = host.store.read_versioned().map_err(|_| (10, 0))?;
-            (Source::Native(doc), rev)
+            release(&rev)?;
+            Source::Native(doc)
         };
-        if &revision(&current)? != map.revision() {
-            return Err((19, 0));
-        }
-        drop(guard);
         source.emit(&map, out)
     }
 }

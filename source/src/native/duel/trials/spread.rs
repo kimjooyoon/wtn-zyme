@@ -3,6 +3,13 @@ use crate::native::duel::{CLOSE_IDS, FLIGHT_IDS};
 use std::cmp::Reverse;
 
 fn pointers(id: &str) -> Result<Value> {
+    if let Some(i) = crate::native::duel::epoch_ids().position(|v| v == id) {
+        return Ok(json!([
+            [format!("/ledger/raw/epochs/2/{i}/1")],
+            "ns_max_B",
+            ["pair", 2, "arm0", ["ns", "worker_B", "WTN_or_103_B"]]
+        ]));
+    }
     if id == GATHER_ID {
         return Ok(json!([
             ["/ledger/raw/gather/rows/2/2", "/ledger/raw/gather/rows/3/2"],

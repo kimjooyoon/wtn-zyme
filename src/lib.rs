@@ -333,6 +333,7 @@ mod fundguard;
 mod gatereview;
 pub mod grants;
 mod isolate;
+pub use isolate::Epochs;
 mod octets;
 mod payers;
 mod proofplan;

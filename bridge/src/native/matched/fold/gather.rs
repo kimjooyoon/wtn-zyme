@@ -71,7 +71,7 @@ fn stream(
     out.flush().map_err(|_| (11, n))
 }
 
-pub(super) fn emit(
+pub(in super::super) fn emit(
     doc: &projection::Projection,
     view: &Held<'_>,
     ids: impl ExactSizeIterator<Item = Query>,

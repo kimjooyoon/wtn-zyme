@@ -229,6 +229,7 @@ pub(super) fn revision(rev: &Value) -> R<[u8; 32]> {
 
 pub(crate) fn dispatch(args: &[Value], bank: &crate::library::Bank) -> R<Value> {
     match args {
+        [mode, roots, steps, cap] if mode == 105 => crate::Epochs::open(roots)?.run(steps, cap),
         [kind, rows] if kind == 3 => super::series::plan(rows),
         [kind, queries] if kind == 77 => super::cycle::infer(queries),
         [kind, count, pattern] if kind == 77 => super::cycle::compile(count, pattern),

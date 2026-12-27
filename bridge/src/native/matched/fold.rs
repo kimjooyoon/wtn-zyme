@@ -3,6 +3,7 @@ use super::*;
 #[cfg(test)]
 mod fold_tests;
 mod gather;
+pub(super) use gather::emit as emit_pages;
 
 pub(super) fn render(
     doc: &projection::Projection,

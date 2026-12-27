@@ -113,6 +113,10 @@ pub(super) fn delta(owner: Host, old: &Value, new: &Value, keys: &Value) -> Opti
     };
     let before = load(old)?;
     let after = load(new)?;
+    changes(&before, &after, keys)
+}
+
+pub(super) fn changes(before: &Root, after: &Root, keys: &Value) -> Option<Value> {
     if after.rev < before.rev || (after.rev == before.rev && before.seal != after.seal) {
         return None;
     }

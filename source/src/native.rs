@@ -52,7 +52,16 @@ pub(crate) fn link(graph: &mut crate::Graph, anchor: &str) {
                         .insert(((*key).clone(), "checked_by".into(), file.clone()));
                 }
             }
-            if file == duel::CLOSE_FILE
+            if file == duel::EPOCH_FILE
+                || file.starts_with("wtn-zyme/source/src/native/duel/epochs/")
+            {
+                for id in duel::epoch_ids() {
+                    graph
+                        .data
+                        .edges
+                        .insert((id.into(), "checked_by".into(), file.clone()));
+                }
+            } else if file == duel::CLOSE_FILE
                 || file.starts_with("wtn-zyme/source/src/native/duel/review/close/")
             {
                 for id in duel::CLOSE_IDS {
@@ -256,6 +265,8 @@ pub(super) fn entry(args: &[String]) -> Result<bool> {
         [op] if op == "67" => octets::capture(&bin, false)?,
         [op, mode] if op == "67" && mode == "1" => octets::capture(&bin, true)?,
         [op, rest @ ..] if op == "68" || op == "69" => duel::entry(op, rest)?,
+        [op, rest @ ..] if op == "70" => duel::probe_epochs(rest)?,
+        [op, rest @ ..] if op == "72" => duel::compare_commits(rest)?,
         [op] if op == "53" => trial::feedback()?,
         [op] if op == "54" => queue::previews()?,
         [op] if op == "57" => trial::matrix()?,

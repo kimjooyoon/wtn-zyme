@@ -133,7 +133,7 @@ impl Case {
         stdout.strip_prefix(self.task.ack.as_slice()) == Some(self.task.answers.as_slice())
     }
 
-    fn bridge(&self, zy: &Path, arm: usize) -> Result<[u64; 2]> {
+    pub(super) fn bridge(&self, zy: &Path, arm: usize) -> Result<[u64; 2]> {
         let dir = launch::fresh(&self.seed)?;
         let child = self.command(zy, &dir.0, arm, &SCOPE);
         let mut cmd = Command::new(path("ZYME_METER")?);
@@ -150,7 +150,7 @@ impl Case {
         Ok(out.costs)
     }
 
-    fn original(&self, wt: &Path) -> Result<[[u64; 2]; 2]> {
+    pub(super) fn original(&self, wt: &Path) -> Result<[[u64; 2]; 2]> {
         let dir = launch::fresh(&self.seed)?;
         let t = &self.task;
         let mut costs = [[0; 2]; 2];

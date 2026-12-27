@@ -31,10 +31,7 @@ impl<'a> Commit<'a> {
         if &post::seal(MODE, pin, bytes) != tag {
             return Err((31, 0));
         }
-        let map = scatter::Map::parse(&bytes[4..cut])?;
-        if map.revision() != pin {
-            return Err((19, 0));
-        }
+        let map = directory(&bytes[4..cut], pin)?;
         let (words, _) = bytes[cut..].as_chunks::<8>();
         Ok(Self { map, words })
     }
@@ -48,6 +45,126 @@ impl<'a> Commit<'a> {
             .iter()
             .enumerate()
             .map(|(i, word)| Word::unpack(*word).ok_or((27, i)))
+    }
+}
+
+fn directory<'a>(bytes: &'a [u8], pin: &[u8; 32]) -> R<scatter::Map<'a>> {
+    let map = scatter::Map::parse(bytes)?;
+    if map.revision() != pin {
+        return Err((19, 0));
+    }
+    Ok(map)
+}
+
+pub struct Pending<'a, T> {
+    src: T,
+    pin: &'a [u8; 32],
+    tag: &'a [u8; 32],
+    header: &'a [u8],
+    digest: post::Binding,
+    left: usize,
+    total: usize,
+    block: [u8; 8192],
+    at: usize,
+    end: usize,
+    error: Option<crate::Fault>,
+}
+
+fn exact(src: &mut impl std::io::Read, bytes: &mut [u8], short: u32) -> R<()> {
+    src.read_exact(bytes).map_err(|e| {
+        if e.kind() == std::io::ErrorKind::UnexpectedEof {
+            (short, 0)
+        } else {
+            (13, 0)
+        }
+    })
+}
+
+impl<'a, T: std::io::Read> Pending<'a, T> {
+    pub fn start(
+        mut src: T,
+        buf: &'a mut Vec<u8>,
+        pin: &'a [u8; 32],
+        tag: &'a [u8; 32],
+    ) -> R<Self> {
+        let mut p = [0; PREFIX];
+        exact(&mut src, &mut p, 4)?;
+        let (cut, n) = parts(p)?;
+        buf.resize(cut, 0);
+        buf[..PREFIX].copy_from_slice(&p);
+        exact(&mut src, &mut buf[PREFIX..], 25)?;
+        let digest = post::Binding::new(MODE, pin, buf);
+        Ok(Self {
+            src,
+            header: &buf[4..],
+            pin,
+            tag,
+            left: n,
+            total: n,
+            digest,
+            block: [0; 8192],
+            at: 0,
+            end: 0,
+            error: None,
+        })
+    }
+
+    pub fn count_words(&self) -> usize {
+        self.total
+    }
+
+    fn refill(&mut self) -> R<()> {
+        let n = (self.left * 8).min(self.block.len());
+        exact(&mut self.src, &mut self.block[..n], 25)?;
+        self.digest.extend(&self.block[..n]);
+        self.at = 0;
+        self.end = n;
+        self.left -= n / 8;
+        Ok(())
+    }
+
+    pub fn verify_directory(mut self) -> R<scatter::Map<'a>> {
+        if let Some(fault) = self.error {
+            return Err(fault);
+        }
+        while self.left > 0 {
+            self.refill()?;
+        }
+        let mut extra = [0; 1];
+        loop {
+            match self.src.read(&mut extra) {
+                Ok(0) => break,
+                Ok(_) => return Err((25, 0)),
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+                Err(_) => return Err((13, 0)),
+            }
+        }
+        if &self.digest.finish() != self.tag {
+            return Err((31, 0));
+        }
+        directory(self.header, self.pin)
+    }
+}
+
+impl<T: std::io::Read> Iterator for Pending<'_, T> {
+    type Item = R<Event>;
+    fn next(&mut self) -> Option<Self::Item> {
+        if self.error.is_some() {
+            return None;
+        }
+        if self.at == self.end {
+            if self.left == 0 {
+                return None;
+            }
+            if let Err(fault) = self.refill() {
+                self.error = Some(fault);
+                return Some(Err(fault));
+            }
+        }
+        let i = self.total - self.left - (self.end - self.at) / 8;
+        let p = self.at;
+        self.at += 8;
+        Some(Word::unpack(*self.block[p..].first_chunk::<8>()?).ok_or((27, i)))
     }
 }
 

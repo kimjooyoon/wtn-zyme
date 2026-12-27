@@ -13,7 +13,7 @@ impl Cohort {
     }
 }
 
-pub(super) fn share(root: Root, readers: &Value) -> Option<Value> {
+pub(super) fn share(root: &Root, readers: &Value) -> Option<Value> {
     let mut cohort = Cohort::default();
     let mut handles = Vec::new();
     for v in list(readers, 1, MAX)? {
@@ -22,7 +22,7 @@ pub(super) fn share(root: Root, readers: &Value) -> Option<Value> {
     Some(json!([root.rev, handles]))
 }
 
-fn images(v: &Value) -> Option<BTreeMap<u64, Root>> {
+pub(super) fn images(v: &Value) -> Option<BTreeMap<u64, Root>> {
     let mut roots = BTreeMap::new();
     let mut view = None;
     for image in list(v, 0, 16)? {
@@ -34,20 +34,23 @@ fn images(v: &Value) -> Option<BTreeMap<u64, Root>> {
     Some(roots)
 }
 
-pub(super) fn after_ack(owner: Host, ack: &Value, available: &Value) -> Option<Value> {
+pub(super) fn after_ack(
+    owner: Host,
+    ack: &Value,
+    roots: &BTreeMap<u64, impl std::borrow::Borrow<Root>>,
+) -> Option<Value> {
     let (view, rev) = pair(ack)?;
     let floor = positive(rev)?;
-    let roots = images(available)?;
-    if positive(view)? != owner[0] || roots.values().any(|root| root.view != owner[0]) {
+    if positive(view)? != owner[0] || roots.values().any(|root| root.borrow().view != owner[0]) {
         return None;
     }
     Some(match roots.range(floor..).next_back() {
-        Some((_, root)) => json!(["ready", root.handle(owner)?]),
+        Some((_, root)) => json!(["ready", root.borrow().handle(owner)?]),
         None => json!(["wait", floor]),
     })
 }
 
-pub(super) fn recover(root: Root, owner: Host, saved: &Value, cursor: &Value) -> Option<Value> {
+pub(super) fn recover(root: &Root, owner: Host, saved: &Value, cursor: &Value) -> Option<Value> {
     let (rev, identity) = pair(saved)?;
     positive(rev)?;
     fingerprint(identity)?;
@@ -66,8 +69,11 @@ pub(super) fn recover(root: Root, owner: Host, saved: &Value, cursor: &Value) ->
     )
 }
 
-pub(super) fn handoff(available: &Value, outgoing: &Value, incoming: &Value) -> Option<Value> {
-    let roots = images(available)?;
+pub(super) fn handoff(
+    roots: &BTreeMap<u64, impl std::borrow::Borrow<Root>>,
+    outgoing: &Value,
+    incoming: &Value,
+) -> Option<Value> {
     let mut cohort = Cohort::default();
     let mut release = BTreeSet::new();
     let mut pinned = Vec::new();
@@ -75,7 +81,7 @@ pub(super) fn handoff(available: &Value, outgoing: &Value, incoming: &Value) -> 
         let [reader, handle, cursor] = pin.as_array()?.as_slice() else {
             return None;
         };
-        let root = roots.get(&positive(pair(handle)?.0)?)?;
+        let root: &Root = roots.get(&positive(pair(handle)?.0)?)?.borrow();
         let owner = cohort.reserve(reader)?;
         if root.handle(owner)? != *handle {
             return None;

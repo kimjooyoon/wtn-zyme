@@ -98,6 +98,10 @@ fn send(
     out.flush().map_err(|_| (11, n))
 }
 
+const ITEM_START: &[u8] = br#"{"amount":null,"bond":null,"by":"","claim":"c"#;
+const ITEM_PAYER: &[u8] = br#"","due_on_day":null,"payer":"a"#;
+const ITEM_REWARD: &[u8] = br#"","phase":"offered","reward":"#;
+const ITEM_END: &[u8] = br#","stake":null}"#;
 fn holdings(
     view: &Held<'_>,
     who: u16,
@@ -109,17 +113,17 @@ fn holdings(
         if i > 0 {
             row.push(b',')
         }
-        row.extend_from_slice(br#"{"amount":null,"bond":null,"by":"","claim":"c"#);
-        write!(
-            row,
-            r#"{claim}","due_on_day":null,"payer":"a{who}","phase":"offered","reward":"#
-        )?;
+        row.extend_from_slice(ITEM_START);
+        write!(row, "{claim}")?;
+        row.extend_from_slice(ITEM_PAYER);
+        write!(row, "{who}")?;
+        row.extend_from_slice(ITEM_REWARD);
         match (free, earned) {
             (0, n) => write!(row, "{n}")?,
             (n, 0) => write!(row, r#"{{"earned":null,"free":{n}}}"#)?,
             (x, y) => write!(row, r#"{{"earned":{y},"free":{x}}}"#)?,
         }
-        row.extend_from_slice(br#","stake":null}"#);
+        row.extend_from_slice(ITEM_END);
     }
     if let Some(id) = more {
         write!(row, r#",{{"more":"balance a{who} c{id}"}}"#)?;

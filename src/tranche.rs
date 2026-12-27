@@ -41,7 +41,7 @@ pub(crate) const FAMILIES: &[Family] = &[
     family!(900, findex, None),
     family!(920, fdelta, None),
     family!(940, dindex, None),
-    family!(960, isolate, None),
+    family!(960, isolate, Some("proof/ledger/epochs.smt2")),
     family!(980, covplan, None),
     family!(1000, settle, None),
     family!(1020, payers, None),

@@ -132,6 +132,10 @@ pub(super) fn issue(binding: &Value, platform: &str, raw: &Value) -> Result<Valu
                         fields += 1;
                         if raw.get("fused").is_some() {
                             fields += 1;
+                            if let Some(r) = raw.get("epochs") {
+                                super::epochs::verify(r)?;
+                                fields += 1;
+                            }
                         }
                     }
                 }

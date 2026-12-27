@@ -59,7 +59,7 @@ fn overflow_restarts_from_zero_without_releasing_a_cached_prefix() {
     for i in 0..120 {
         add(&format!("offer c{i} a0 2"));
     }
-    let source = Source::Projected(&doc);
+    let source = Source::projected(&doc);
     let q = (0..28)
         .map(|i| (0, Some(i * 2)))
         .cycle()
@@ -70,6 +70,7 @@ fn overflow_restarts_from_zero_without_releasing_a_cached_prefix() {
     let mut cache = Cache::default();
     assert!(source.render(map.keys(), false, &mut cache).is_err());
     assert!(cache.full);
+    assert!(source.exceeds(&map));
     assert!(cache.payload.capacity() <= MAX_CACHE && !cache.ends.is_empty());
     let mut actual = Vec::new();
     source.emit(&map, &mut actual).unwrap();

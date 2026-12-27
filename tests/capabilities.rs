@@ -375,6 +375,7 @@ include!("capabilities/findex.rs");
 include!("capabilities/fdelta.rs");
 include!("capabilities/dindex.rs");
 include!("capabilities/isolate.rs");
+include!("capabilities/epochs.rs");
 include!("capabilities/spans.rs");
 include!("capabilities/proofplan.rs");
 include!("capabilities/refine.rs");

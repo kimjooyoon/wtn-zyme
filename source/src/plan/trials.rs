@@ -24,6 +24,9 @@ pub(crate) fn assessed(
     if graph["files"].get(duel::CLOSE_FILE).is_some() {
         ids.extend(duel::CLOSE_IDS);
     }
+    if graph["files"].get(duel::EPOCH_FILE).is_some() {
+        ids.extend(duel::epoch_ids());
+    }
     if graph["files"].get(duel::TRIAL_FILE).is_some() {
         if rows
             .iter()
@@ -110,6 +113,8 @@ pub(crate) fn bind_trials(g: &mut Graph, gate: &Value, node: &str) -> Result<()>
                 duel::FLIGHT_FILE
             } else if duel::CLOSE_IDS.contains(&id.as_str()) {
                 duel::CLOSE_FILE
+            } else if duel::epoch_ids().any(|s| s == id) {
+                duel::EPOCH_FILE
             } else {
                 duel::GATHER_FILE
             },

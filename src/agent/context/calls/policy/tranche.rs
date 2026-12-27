@@ -1,5 +1,6 @@
 use super::*;
 use std::collections::BTreeSet;
+mod epochs;
 mod fused;
 mod period;
 mod retained;
@@ -315,5 +316,6 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
     period::attach(g)?;
     retained::attach(g)?;
     scatter::attach(g)?;
-    fused::attach(g)
+    fused::attach(g)?;
+    epochs::attach(g)
 }
