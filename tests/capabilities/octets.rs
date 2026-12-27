@@ -21,10 +21,8 @@ mod octets {
     }
 
     fn request(agent: &mut Agent, name: &str, args: Value) -> Value {
-        agent
-            .request(&json!([63, ["run", name, args], 4096]))
-            .unwrap()[1]
-            .take()
+        let frame = json!([63, ["run", name, args], 4096]);
+        agent.request(&frame).unwrap()[1].take()
     }
 
     fn run(name: &str, args: Value) -> Value {
@@ -60,13 +58,8 @@ mod octets {
     #[test]
     fn ten_pure_tasks_have_exact_schemas_and_reject_missing_arguments() {
         let mut agent = fresh();
-        for (n, op) in [
-            "mode", "bind", "decode", "compare", "review", "changes", "assemble", "denials",
-            "claims", "route",
-        ]
-        .iter()
-        .enumerate()
-        {
+        let ops = "mode bind decode compare review changes assemble denials claims route";
+        for (n, op) in ops.split_ascii_whitespace().enumerate() {
             let id = 800 + n;
             let name = format!("body_{op}");
             let item = all(&mut agent, json!(["show", id]));
@@ -82,14 +75,11 @@ mod octets {
         for mcp in MCP {
             for method in TOOLS {
                 let r = run("body_mode", json!([[mcp, true], method, "body"]));
-                assert_eq!(
-                    r["arguments"],
-                    if method == "claims" {
-                        json!({"original":true,"include_text":true})
-                    } else {
-                        json!({"original":true})
-                    }
-                );
+                let mut flags = json!({"original":true});
+                if method == "claims" {
+                    flags["include_text"] = true.into();
+                }
+                assert_eq!(r["arguments"], flags);
                 if mcp == MCP[0] {
                     assert_eq!(r["initialize"]["protocolVersion"], mcp);
                     assert!(r.get("_meta").is_none());
@@ -108,23 +98,13 @@ mod octets {
     #[test]
     fn requests_require_the_host_order_revision_and_offset() {
         let pin = "a".repeat(64);
-        let mut q = json!([
-            [MCP[0], true],
-            "reads",
-            pin,
-            [["a", 100], ["b", 9]],
-            [key("a")]
-        ]);
+        let host = json!([["a", 100], ["b", 9]]);
+        let mut q = json!([[MCP[0], true], "reads", pin, host, [key("a")]]);
         let plan = run("body_bind", q.clone());
-        assert_eq!(
-            plan["arguments"],
-            json!({"ids":["a"],"revision":pin,"original":true})
-        );
-        for x in [
-            json!([pin, "a", 9]),
-            json!(["b".repeat(64), "a", 100]),
-            key("other"),
-        ] {
+        let expected = json!({"ids":["a"],"revision":pin,"original":true});
+        assert_eq!(plan["arguments"], expected);
+        let stale = json!(["b".repeat(64), "a", 100]);
+        for x in [json!([pin, "a", 9]), stale, key("other")] {
             q[4] = json!([x]);
             bad("body_bind", q.clone());
         }
@@ -135,39 +115,30 @@ mod octets {
     #[test]
     fn nibble_resume_requires_one_reply_and_contiguous_cuts() {
         let op = "body_decode";
-        let bytes = (0u8..=255).collect::<Vec<_>>();
+        let bytes = (0u8..=255).cycle().take(4096).collect::<Vec<_>>();
         let parts = hex::encode(&bytes)
             .chars()
             .enumerate()
             .map(|(i, d)| json!([8, i, d]))
             .collect::<Vec<_>>();
-        let mut q = json!([key("a"), 8, 256, parts]);
+        let mut q = json!([key("a"), 8, 4096, parts]);
         let got = run(op, q.clone());
-        assert_eq!(
-            got,
-            json!([key("a"), 356, [bytes, 256, false], identity(&bytes)[1]])
-        );
-        for (i, v) in [
-            (0, json!(9)),
-            (1, json!(2)),
-            (1, json!(4)),
-            (2, json!("F")),
-            (2, json!("x")),
-        ] {
+        let body = json!([bytes, 4096, false]);
+        assert_eq!(got, json!([key("a"), 4196, body, identity(&bytes)[1]]));
+        let edits = json!([[0, 9], [1, 2], [1, 4], [2, "F"], [2, "x"]]);
+        for edit in edits.as_array().unwrap() {
+            let i = edit[0].as_u64().unwrap() as usize;
+            let v = edit[1].clone();
             let mut wrong = q.clone();
             wrong[3][3][i] = v;
             bad(op, wrong);
         }
         q[3].as_array_mut().unwrap().pop();
         bad(op, q);
-        bad(
-            op,
-            json!([[key("x")[0], "x", u64::MAX], 1, 1, [[1, 0, "ff"]]]),
-        );
-        assert_eq!(
-            run(op, json!([key("a"), 1, 1, [[1, 0, "f"], [1, 1, "f"]]]))[2],
-            json!([[255], 1, false])
-        );
+        let big = json!([key("x")[0], "x", u64::MAX]);
+        bad(op, json!([big, 1, 1, [[1, 0, "ff"]]]));
+        let good = json!([key("a"), 1, 1, [[1, 0, "f"], [1, 1, "f"]]]);
+        assert_eq!(run(op, good)[2], json!([[255], 1, false]));
     }
 
     #[test]
@@ -181,17 +152,13 @@ mod octets {
             } else {
                 let mut bytes = vec![255u8; n];
                 bytes[n - 1] = 0;
-                assert_eq!(
-                    got,
-                    json!([key("a"), 100 + n, [bytes, n, false], identity(&bytes)[1]])
-                );
+                let want = json!([key("a"), 100 + n, [bytes, n, false], identity(&bytes)[1]]);
+                assert_eq!(got, want);
             }
         }
         for (n, slices) in [(2, json!([[0, "00"]])), (1, json!([[0, "00"], [1, "ff"]]))] {
-            assert_eq!(
-                run(op, json!([key("a"), n, slices])),
-                json!({"hold":"length"})
-            );
+            let got = run(op, json!([key("a"), n, slices]));
+            assert_eq!(got, json!({"hold":"length"}));
         }
         bad(op, json!([key("a"), 2, [[0, "ff"], [0, "ff"]]]));
         bad(op, json!([key("a"), 1, [[0, "f"], [0, "f"]]]));
@@ -204,10 +171,8 @@ mod octets {
         assert_eq!(compare("ff", original(b"ff")), "different");
         assert_eq!(compare("6666", original(b"ff")), "equal");
         assert_eq!(compare("6666", original(&[255])), "different");
-        assert_eq!(
-            compare("ff", json!(["display", "ff"])),
-            "original_read_needed"
-        );
+        let display = json!(["display", "ff"]);
+        assert_eq!(compare("ff", display), "original_read_needed");
         for v in [
             json!("ff"),
             json!(0),
@@ -218,24 +183,17 @@ mod octets {
             bad(op, json!([key("bin"), "ff", v]));
         }
         let review = |bytes: &[u8], kind: &str| {
-            let got = run(
-                "body_assemble",
-                json!([key("a"), bytes.len(), [[0, hex::encode(bytes)]]]),
-            );
+            let q = json!([key("a"), bytes.len(), [[0, hex::encode(bytes)]]]);
+            let got = run("body_assemble", q);
             run("body_review", json!([got[2], kind]))
         };
         let invalid = [0xc0, 0x80, 0];
         let text = "\0\u{fffd}\"\r\n\\";
         assert_eq!(review(&invalid, "text"), json!({"hold":"invalid_utf8"}));
-        assert_eq!(
-            review(&invalid, "auto"),
-            json!(["digest", identity(&invalid)[1]])
-        );
+        let hashed = |b: &[u8]| json!(["digest", identity(b)[1]]);
+        assert_eq!(review(&invalid, "auto"), hashed(&invalid));
         assert_eq!(review(text.as_bytes(), "auto"), json!(["text", text]));
-        assert_eq!(
-            review(text.as_bytes(), "digest"),
-            json!(["digest", identity(text.as_bytes())[1]])
-        );
+        assert_eq!(review(text.as_bytes(), "digest"), hashed(text.as_bytes()));
         bad("body_review", json!([[[255], 1, true], "text"]));
         bad("body_review", json!([[[256], 1, false], "digest"]));
     }
@@ -255,15 +213,11 @@ mod octets {
             (b"\"\\\0x\xff", 104, 105),
             (b"\\\"\0x", 100, 102),
         ] {
-            assert_eq!(
-                check(v),
-                json!({"mismatches":[["b",lo,hi]],"unresolved":["c"]})
-            );
+            let expected = json!({"mismatches":[["b",lo,hi]],"unresolved":["c"]});
+            assert_eq!(check(v), expected);
         }
-        bad(
-            "body_changes",
-            json!([want, [[key("d"), original(&[255])]]]),
-        );
+        let extra = json!([[key("d"), original(&[255])]]);
+        bad("body_changes", json!([want, extra]));
     }
 
     #[test]
@@ -276,17 +230,13 @@ mod octets {
         let want = json!([["a", h], ["b", identity(b"marker42")]]);
         let q = json!([want, [["b", refusal], ["a", hidden]]]);
         let view = run("body_denials", q.clone());
-        assert_eq!(
-            view,
-            json!({"reasons":["missing_scope","mismatch"],"requests":[]})
-        );
+        let redacted = json!({"reasons":["missing_scope","mismatch"],"requests":[]});
+        assert_eq!(view, redacted);
         let mut wrong = q;
         wrong[1][1][1]["index"] = json!(0);
         bad("body_denials", wrong);
-        let deny = run(
-            "body_compare",
-            json!([key("b"), hex::encode(raw), ["original", hidden]]),
-        );
+        let reply = json!(["original", hidden]);
+        let deny = run("body_compare", json!([key("b"), hex::encode(raw), reply]));
         assert_eq!(deny, json!([key("b"), "withheld"]));
     }
 
@@ -298,89 +248,107 @@ mod octets {
         let ok = run("body_compare", json!([a, "ff", bin]));
         let hidden = json!(["original",{"withheld":"not_paid","bytes":1,"sha256":h[1]}]);
         for on in [false, true] {
-            let mut claims = json!([
-                [a, "given", h, true],
-                [b, "paid", h, true],
-                [c, "paid", h, false]
-            ]);
+            let mut claims = [
+                json!([a, "given", h, true]),
+                json!([b, "paid", h, true]),
+                json!([c, "paid", h, false]),
+            ];
             if on {
-                for (i, x) in [bin.clone(), bin.clone(), hidden.clone()]
-                    .into_iter()
-                    .enumerate()
-                {
-                    claims[i].as_array_mut().unwrap().push(x);
+                for (i, x) in [&bin, &bin, &hidden].into_iter().enumerate() {
+                    claims[i].as_array_mut().unwrap().push(x.clone());
                 }
             }
             let got = run("body_claims", json!([[ok], on, claims]));
             assert_eq!(got["reusable"][0], json!(["a", "given", h]));
-            assert_eq!(
-                got["unresolved"],
-                if on { json!(["c"]) } else { json!(["b", "c"]) }
-            );
-            claims.as_array_mut().unwrap().reverse();
+            let unresolved = if on { json!(["c"]) } else { json!(["b", "c"]) };
+            assert_eq!(got["unresolved"], unresolved);
+            claims.reverse();
             let other = run("body_claims", json!([[ok], on, claims]));
-            assert_eq!(
-                other["reusable"].as_array().unwrap().len(),
-                1 + usize::from(on)
-            );
-            assert!(
-                other["unresolved"]
-                    .as_array()
-                    .unwrap()
-                    .contains(&json!("c"))
-            );
+            for field in ["reusable", "unresolved"] {
+                let mut expected = got[field].clone();
+                expected.as_array_mut().unwrap().reverse();
+                assert_eq!(other[field], expected);
+            }
             bad("body_claims", json!([[ok], !on, claims]));
         }
         for x in [hidden, Value::Null, original(b"ff")] {
-            let v = run(
-                "body_claims",
-                json!([[ok], true, [[a, "paid", h, true, x]]]),
-            );
+            let claim = json!([a, "paid", h, true, x]);
+            let v = run("body_claims", json!([[ok], true, [claim]]));
             assert_eq!(v, json!({"reusable":[],"unresolved":["a"]}));
         }
     }
 
     #[test]
+    fn single_byte_originals_and_their_display_lookalikes() {
+        let source = key("one");
+        let op = "body_compare";
+        for byte in 0..=255u8 {
+            let raw = format!("{byte:02x}");
+            let got = run(op, json!([source, raw, original(&[byte])]));
+            assert_eq!(got, json!([source, "equal", identity(&[byte])]));
+            if byte >= 128 {
+                let txt = json!(["original", raw]);
+                assert_eq!(run(op, json!([source, raw, txt]))[1], "different");
+                let display = json!(["display", raw]);
+                let view = run(op, json!([source, raw, display]));
+                assert_eq!(view, json!([source, "original_read_needed"]));
+            }
+        }
+    }
+
+    fn wtn_projection(method: &str, bytes: &[u8], show: bool) -> Value {
+        let h = identity(bytes);
+        let value = if show {
+            original(bytes)[1].take()
+        } else {
+            let k = if method == "read" {
+                "refusal"
+            } else {
+                "withheld"
+            };
+            json!({(k):"not_paid","bytes":h[0],"sha256":h[1]})
+        };
+        let wire = match method {
+            "read" if !show => value.clone(),
+            "read" => json!({"value":value}),
+            "reads" => json!({"items":[value]}),
+            _ => json!({"items":[{"claim":"t","phase":"paid","text":value}]}),
+        };
+        json!([method, wire.to_string().len(), ["original", value]])
+    }
+
+    #[test]
     fn both_protocols_select_only_exact_visible_routes_in_384_cases() {
-        let bodies: &[&[u8]] = &[
-            b"\xff",
-            b"ff",
-            b"6666",
-            b"\0",
-            b"\n",
-            b"\"",
-            b"\\",
-            b"\r\n",
-            b"\x80",
-            b"\xc0\x80",
-            "한".as_bytes(),
-            "�".as_bytes(),
-            b"\t\\\"\0",
-            b"wtn-z1:raw",
-            &[0; 4095],
-            &[255; 4096],
+        #[rustfmt::skip]
+        let bodies: [&[u8]; 16] = [
+            b"\xff", b"ff", b"6666", b"\0", b"\n", b"\"", b"\\", b"\r\n",
+            b"\x80", b"\xc0\x80", "한".as_bytes(), "\u{fffd}".as_bytes(), b"\t\\\"\0",
+            b"wtn-z1:raw", &[0;4095], &[255;4096],
         ];
         let mut cases = 0;
-        for mcp in MCP {
-            for (i, method) in TOOLS.iter().enumerate() {
-                for actor in 0..=3 {
-                    let visible = actor == 1 || actor == 2;
-                    for &bytes in bodies {
-                        let h = identity(bytes);
-                        let reply = if visible {
-                            original(bytes)
-                        } else {
-                            let kind = if i == 0 { "refusal" } else { "withheld" };
-                            json!(["original",{(kind):"not_paid","bytes":h[0],"sha256":h[1]}])
-                        };
-                        let q = json!([key("t"), hex::encode(bytes), reply]);
-                        let result = run("body_compare", q);
-                        let route =
-                            json!([[mcp, true], "body", visible, h, null, [[method, 80, reply]]]);
-                        let choice = run("body_route", route);
-                        if visible {
+        for actor in 0..=3 {
+            let s = [1, 2, actor, 4];
+            let orders = [[1, 1, 1, 2, 100, 0]];
+            let seal = run("reader_seal", json!([s, orders, [], s, [], s, [1]]));
+            let show = seal[1][0].as_bool().unwrap();
+            assert_eq!(show, actor == 1 || actor == 2);
+            for bytes in bodies {
+                let h = identity(bytes);
+                let mut routes = TOOLS.map(|m| wtn_projection(m, bytes, show));
+                routes.reverse();
+                for mcp in MCP {
+                    for (i, method) in TOOLS.iter().enumerate() {
+                        let row = &routes[2 - i];
+                        let need = if i == 2 { "claim_body" } else { "body" };
+                        let pin = (i == 1).then(|| key("t")[0].take());
+                        let check = json!([key("t"), hex::encode(bytes), row[2]]);
+                        let result = run("body_compare", check);
+                        let q = json!([[mcp, true], need, show, h, pin, routes]);
+                        let choice = run("body_route", q);
+                        if show {
                             assert_eq!(result, json!([key("t"), "equal", h]));
                             assert_eq!(choice["method"], *method);
+                            assert_eq!(choice["bytes"], row[1]);
                             assert_eq!(choice["arguments"]["original"], true);
                         } else {
                             assert_eq!(result, json!([key("t"), "withheld"]));
@@ -392,5 +360,34 @@ mod octets {
             }
         }
         assert_eq!(cases, 384);
+    }
+
+    #[test]
+    fn cheaper_display_and_inexact_routes_never_win() {
+        let bin = original(&[255]);
+        let h = identity(&[255]);
+        let routes = json!([
+            ["read", 5, ["display", "ff"]],
+            ["reads", 8, original(b"ff")],
+            ["claims", 24, bin]
+        ]);
+        let mut q = json!([[MCP[1], true], "body", true, h, null, routes]);
+        let pick = |q: &Value| run("body_route", q.clone());
+        assert_eq!(pick(&q)["method"], "claims");
+        q[0][1] = false.into();
+        assert_eq!(pick(&q), json!({"hold":"original_required"}));
+        q[0][1] = true.into();
+        q[5][2][2] = Value::Null;
+        assert_eq!(pick(&q), json!({"hold":"no_exact_route"}));
+        q[5] = json!([["claims", 25, bin], ["reads", 25, bin], ["read", 25, bin]]);
+        assert_eq!(pick(&q)["method"], "read");
+        q[4] = key("t")[0].take();
+        assert_eq!(pick(&q)["method"], "reads");
+        q[5][0][1] = json!(24);
+        assert_eq!(pick(&q)["method"], "claims");
+        q[2] = false.into();
+        assert_eq!(pick(&q), json!({"hold":"missing_scope"}));
+        q[5][0][1] = json!(1_000_000_001);
+        bad("body_route", q);
     }
 }

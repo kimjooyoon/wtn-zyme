@@ -19,8 +19,8 @@ impl Peer {
         })
     }
 
-    fn plan(&self, method: &str, pin: Option<&str>) -> Value {
-        let mut plan = json!({"method":method,"arguments":{"original":true}});
+    fn plan(&self, method: Method, pin: Option<&str>) -> Value {
+        let mut plan = json!({"method":method.name(),"arguments":{"original":true}});
         if self.stateless {
             plan["_meta"] = json!({
                 "io.modelcontextprotocol/protocolVersion":"2026-07-28",
@@ -29,7 +29,7 @@ impl Peer {
         } else {
             plan["initialize"] = json!({"protocolVersion":"2025-11-25"});
         }
-        if method == "claims" {
+        if method == Method::Claims {
             plan["arguments"]["include_text"] = true.into();
         }
         if let Some(pin) = pin {
@@ -39,9 +39,34 @@ impl Peer {
     }
 }
 
-fn method(v: &Value) -> Option<&str> {
-    v.as_str()
-        .filter(|m| matches!(*m, "read" | "reads" | "claims"))
+#[derive(Clone, Copy, Eq, Ord, PartialEq, PartialOrd)]
+enum Method {
+    Read,
+    Reads,
+    Claims,
+}
+
+impl Method {
+    fn parse(v: &Value) -> Option<Self> {
+        match v.as_str()? {
+            "read" => Some(Self::Read),
+            "reads" => Some(Self::Reads),
+            "claims" => Some(Self::Claims),
+            _ => None,
+        }
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::Read => "read",
+            Self::Reads => "reads",
+            Self::Claims => "claims",
+        }
+    }
+
+    fn suitable(self, claim: bool, pinned: bool) -> bool {
+        (!claim || self == Self::Claims) && (!pinned || self != Self::Read)
+    }
 }
 
 fn needs_claim(v: &Value) -> Option<bool> {
@@ -52,17 +77,13 @@ fn needs_claim(v: &Value) -> Option<bool> {
     }
 }
 
-fn suitable(method: &str, claim: bool, pinned: bool) -> bool {
-    (!claim || method == "claims") && (!pinned || method != "read")
-}
-
 pub(super) fn mode(peer: &Value, tool: &Value, need: &Value) -> Option<Value> {
     let peer = Peer::parse(peer)?;
-    let method = method(tool)?;
+    let method = Method::parse(tool)?;
     let claim = needs_claim(need)?;
     Some(if !peer.original {
         hold("original_required")
-    } else if !suitable(method, claim, false) {
+    } else if !method.suitable(claim, false) {
         hold("claim_required")
     } else {
         peer.plan(method, None)
@@ -77,7 +98,7 @@ pub(super) fn bind(
     wanted: &Value,
 ) -> Option<Value> {
     let peer = Peer::parse(peer)?;
-    let method = method(tool).filter(|m| *m != "read")?;
+    let method = Method::parse(tool).filter(|m| *m != Method::Read)?;
     let pin = revision(pin)?;
     let mut approved = BTreeMap::new();
     for item in rows(host, 1, 256)? {
@@ -123,7 +144,7 @@ pub(super) fn choose(
     let mut best = None;
     for item in rows(routes, 0, 3)? {
         let [tool, cost, value] = row(item)?;
-        let method = method(tool)?;
+        let method = Method::parse(tool)?;
         let cost = number(cost).filter(|n| *n > 0)?;
         if !seen.insert(method) {
             return None;
@@ -136,9 +157,9 @@ pub(super) fn choose(
         };
         if visible
             && peer.original
-            && suitable(method, claim, pin.is_some())
+            && method.suitable(claim, pin.is_some())
             && want.matches(&bytes)
-            && best.is_none_or(|(n, _)| cost < n)
+            && best.is_none_or(|prior| (cost, method) < prior)
         {
             best = Some((cost, method));
         }

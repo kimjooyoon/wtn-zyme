@@ -7,10 +7,10 @@ mod orders;
 mod route;
 
 const LIMIT: usize = 4096;
-const PEER: &str = "peer:[mcp,original_bool]";
+const PEER: &str = "peer:[mcp_date,original_bool]";
 const NEED: &str = "need:body|claim_body";
 const SOURCE: &str = "source:[revision,id,offset]";
-const REPLY: &str = "reply:[original|display,value]";
+const REPLY: &str = "reply:[original,utf8|{hex}|denial]|[display,text]";
 const ASSEMBLED: &str = "[source,end,[octets,size,is_utf8],sha256]|hold";
 
 #[rustfmt::skip]
@@ -19,7 +19,7 @@ pub(crate) const STEPS: &[Step] = &[
         id: 800, key: "delivery_octets.reply_mode_negotiation", name: "body_mode",
         fields: &[PEER, "method:read|reads|claims", NEED],
         tags: "body_mode MCP 2025-11-25 2026-07-28 lossless original include_text",
-        out: "mcp method flags|hold", after: None,
+        out: "initialize|_meta method arguments|hold", after: None,
     },
     Step {
         id: 801, key: "delivery_octets.order_request_binding", name: "body_bind",
@@ -29,7 +29,7 @@ pub(crate) const STEPS: &[Step] = &[
     },
     Step {
         id: 802, key: "delivery_octets.fragment_hex_decoder", name: "body_decode",
-        fields: &[SOURCE, "reply_id", "size", "fragments:[reply_id,nibble,lower_hex]*"],
+        fields: &[SOURCE, "reply_id", "size:1..4096", "fragments:[reply_id,nibble,lower_hex]*"],
         tags: "body_decode hex fragment nibble resume original bytes extent",
         out: ASSEMBLED, after: Some(801),
     },
@@ -53,7 +53,7 @@ pub(crate) const STEPS: &[Step] = &[
     },
     Step {
         id: 806, key: "delivery_octets.bounded_body_assembly", name: "body_assemble",
-        fields: &[SOURCE, "size", "slices:[byte,lower_hex]*"],
+        fields: &[SOURCE, "size:1..4096", "slices:[byte,lower_hex]*"],
         tags: "body_assemble ordered slices byte length limit 4096",
         out: ASSEMBLED, after: Some(802),
     },
@@ -61,7 +61,7 @@ pub(crate) const STEPS: &[Step] = &[
         id: 807, key: "delivery_octets.denied_body_diagnostics", name: "body_denials",
         fields: &["expected:[id,[size,sha256]]*", "denied:[id,refusal|withheld]*"],
         tags: "body_denials redacted mismatch withheld access missing scope",
-        out: "reasons in expected order, empty requests", after: Some(801),
+        out: "reasons:[mismatch|missing_scope]* requests:[]", after: Some(801),
     },
     Step {
         id: 808, key: "delivery_octets.claim_body_join", name: "body_claims",
@@ -73,7 +73,7 @@ pub(crate) const STEPS: &[Step] = &[
         id: 809, key: "delivery_octets.least_cost_body_route", name: "body_route",
         fields: &[PEER, NEED, "host_visible:bool", "[size,sha256]", "revision|null", "routes:[method,cost_bytes,reply|null]*"],
         tags: "body_route cheapest lossless read reads claims visible original",
-        out: "mcp method flags bytes|hold", after: Some(808),
+        out: "initialize|_meta method arguments bytes|hold ties:read,reads,claims", after: Some(808),
     },
 ];
 
