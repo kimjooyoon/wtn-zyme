@@ -576,14 +576,14 @@
         },
         {
           "env":{
-            "ZYME_PHASE":"sh proof/induction/choice/check.sh 1 8 >target/evidence/44.json"
+            "ZYME_PHASE":"CARGO_TARGET_DIR=\"$PWD/bridge/target\" ZYME_PROOF_POOL=1 sh proof/induction/choice/check.sh 1 8 >target/evidence/44.json"
           },
           "name":"proof.choice",
           "run":"sh ci/observe.sh 1217 proof.choice"
         },
         {
           "env":{
-            "ZYME_PHASE":"sh proof/induction/approval/check.sh 1 >target/evidence/49.json"
+            "ZYME_PHASE":"CARGO_TARGET_DIR=\"$PWD/bridge/target\" ZYME_PROOF_POOL=1 sh proof/induction/approval/check.sh 1 >target/evidence/49.json"
           },
           "name":"proof.approval",
           "run":"sh ci/observe.sh 1218 proof.approval"
@@ -1287,14 +1287,14 @@
         },
         {
           "env":{
-            "ZYME_PHASE":"sh proof/induction/choice/check.sh 1 8 >target/evidence/44.json"
+            "ZYME_PHASE":"CARGO_TARGET_DIR=\"$PWD/bridge/target\" ZYME_PROOF_POOL=1 sh proof/induction/choice/check.sh 1 8 >target/evidence/44.json"
           },
           "name":"proof.choice",
           "run":"sh ci/observe.sh 1217 proof.choice"
         },
         {
           "env":{
-            "ZYME_PHASE":"sh proof/induction/approval/check.sh 1 >target/evidence/49.json"
+            "ZYME_PHASE":"CARGO_TARGET_DIR=\"$PWD/bridge/target\" ZYME_PROOF_POOL=1 sh proof/induction/approval/check.sh 1 >target/evidence/49.json"
           },
           "name":"proof.approval",
           "run":"sh ci/observe.sh 1218 proof.approval"

@@ -37,7 +37,7 @@ awk '/^pub\(crate\) fn schema\(/ || /^fn (list|n|pin|positive|trace|resolved_pea
     body {print}
     body && /^}$/ {body=0; closed++}
     END {if (found!=8 || closed!=8) exit 1}' src/checks.rs src/checks/choice.rs > "$out/choice/extracted.rs"
-cargo rustc --locked --offline --quiet --manifest-path "$out/Cargo.toml" --target-dir "$target" --bin zyme-choice -- -Dwarnings
+sh ci/proof-build.sh "$out" "$target" choice
 unset CHOICE_TRACE
 if test "$level" = 1; then export CHOICE_TRACE="$out/Live.lean"; fi
 ZYME="$ZYME" TMPDIR="$out" "$target/debug/zyme-choice" "$level" "$pick" > "$out/report"

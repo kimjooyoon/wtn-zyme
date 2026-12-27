@@ -60,7 +60,7 @@ awk '/^pub\(crate\) fn schema\(/ || /^fn (list|n|pin|positive|trace|resolved_pea
 jq -ec '.clock' ecosystem/equivalence/order/received.cases.json > "$out/approval/clock.json"
 jq -ec '[.[]|.batch[4][]|select(.[0]==24)]|select(length==1)|.[0]' src/checks/confirmation.json > "$out/approval/prior.json"
 jq -ec '.program' "$choice/scope.json" > "$out/approval/program.json"
-cargo rustc --offline --locked --quiet --manifest-path "$out/Cargo.toml" --target-dir "$target" --bin zyme-approval -- -Dwarnings
+sh ci/proof-build.sh "$out" "$target" approval
 unset CHOICE_TRACE
 if test "$level" = 1; then export CHOICE_TRACE="$out/Live.lean"; fi
 ZYME="$ZYME" TMPDIR="$out" "$target/debug/zyme-approval" "$level" "$pick" > "$out/report"
