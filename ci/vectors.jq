@@ -10,7 +10,7 @@ def origin($plan; $graph; $gate; $gh; $ph):
     $s.graph==$gh and $gate.graph==$gh and $plan.graph==$gh and $gate.plan==$ph and
     ($s|keys)==["attempt","graph","plan","run"] and ($s.plan|test("^[a-f0-9]{64}$")) and
     ($s.run|natural) and ($s.attempt|natural and .>0) and
-    ($s==($gate|{graph,plan,run,attempt}) or ($gate.run==0 and $s.run>0));
+    $s==($gate|{graph,plan,run,attempt});
     "inconsistent vector source") | $s;
 
 def bound($plan; $graph):

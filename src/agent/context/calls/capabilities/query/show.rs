@@ -96,6 +96,7 @@ impl Graph {
                 "head":[533,"eligible_or_0","winner","stable","met"],"costs":565,"append":572,
                 "gate":[5,4,">3%","no_regression","WTN+split"],"dispatch":false,"retry":false}),
             Contract if n.key=="view_costs"=>json!({
+                "paired":crate::checks::schema()["paired"][0][4],
                 "edge":["work|split","metric",["base","new","wins","stable","met"]],
                 "plans":[6,"perf/protocol.json#/commit_view/plan"],"peaks":567,"bin":575,
                 "mask":[[1,"ns",1],[4,"rss_B",2]],"scope":"matched.witness","dispatch":false}),

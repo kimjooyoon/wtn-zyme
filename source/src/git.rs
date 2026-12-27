@@ -52,7 +52,7 @@ pub fn tracked(key: &str) -> bool {
     code(key)
         || matches!(
             key.rsplit('.').next(),
-            Some("toml" | "lock" | "json" | "yaml" | "yml" | "md" | "txt")
+            Some("toml" | "lock" | "json" | "jsonl" | "yaml" | "yml" | "md" | "txt")
         )
 }
 

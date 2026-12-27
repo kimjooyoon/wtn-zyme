@@ -36,3 +36,6 @@ jq -ce --slurpfile pins ci/source.json --arg head "$(git rev-parse HEAD)" '
        $r["wtn-zyme"][0]==$head and all($pins[0][]; $r[.[0]][0]==.[2])) |
     [.epoch,.repo,(.edges|length),(.copies|length),(.review|length),(.unresolved|length)]' "$out"
 sh ci/plan.sh "$out"
+if [ "${2-}" = original ]; then
+    sh ci/original.sh "$stage" >"$(dirname "$out")/original.json"
+fi

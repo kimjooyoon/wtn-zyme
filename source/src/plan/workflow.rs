@@ -133,6 +133,11 @@ impl Graph {
             "wtn-zyme/source/src/plan/decision.smt2",
             "wtn-zyme/source/src/plan/batch.smt2",
             "wtn-zyme/ci/checkpoint.sh",
+            "wtn-zyme/ci/bulk.sh",
+            "wtn-zyme/ci/bulk.json",
+            "wtn-zyme/ci/vectors.sh",
+            "wtn-zyme/ci/vectors.jq",
+            "wtn-zyme/ci/vectors.jsonl",
             "wtn-zyme/ci/record-checkpoint.sh",
             "wtn-zyme/ci/batch.jq",
             "wtn-zyme/ci/cadence.jq",
@@ -141,6 +146,7 @@ impl Graph {
         ] {
             self.data.link(&c.anchor, "checked_by", file);
         }
+        self.execution_edges();
         for w in list() {
             let node = format!("outcome/{}", w.id);
             self.data.nodes.insert(node.clone());
@@ -165,6 +171,47 @@ impl Graph {
             let batch = format!("checkpoint/{}", tranche(i, c.order.len()));
             self.data.nodes.insert(batch.clone());
             self.data.link(&batch, "includes", id);
+        }
+    }
+
+    fn execution_edges(&mut self) {
+        for path in [
+            "ci/pairs.sh",
+            "proof/ledger/paired.smt2",
+            "src/checks/view/paired.rs",
+            "examples/evidence/disk/paired.rs",
+        ] {
+            let name = format!("wtn-zyme/{path}");
+            if self.files.contains_key(&name) {
+                self.data.link("wtn-zyme#view_costs", "checked_by", &name);
+            }
+        }
+        let path = "wtn-zyme/ci/vectors.jsonl";
+        let Some(file) = self.files.get(path) else {
+            return;
+        };
+        let c = catalog();
+        for row in file.text.lines() {
+            let Ok(value) = serde_json::from_str::<Value>(row) else {
+                continue;
+            };
+            let Some(id) = value[1].as_str() else {
+                continue;
+            };
+            let Some(entry) = c.items.get(id) else {
+                continue;
+            };
+            self.data.link(id, "checked_by", path);
+            let files: &[&str] = match entry.family {
+                "wtn-zyme#delivery_octets" => &["ci/original.sh", "ci/octets.sh", "ci/octets.jq"],
+                "wtn-zyme#crash_replay" => {
+                    &["ci/crash.sh", "ci/crash.jq", "proof/ledger/crash.smt2"]
+                }
+                _ => &[],
+            };
+            for key in files {
+                self.data.link(id, "checked_by", &format!("wtn-zyme/{key}"));
+            }
         }
     }
 

@@ -14,6 +14,10 @@ capture() (
           (.head_sha|test("^[0-9a-f]{40}$")))|[.head_sha,.id,.run_attempt]' >"$d/run"
     rev=$(jq -er '.[0]' "$d/run")
     git --no-replace-objects show "$rev:.github/workflows/0.yml" >"$d/plan"
+    queue='[[160,"test"]]'
+    if git --no-replace-objects cat-file -e "$rev:ci/bulk.sh" 2>/dev/null; then
+        queue='[[161,"graph.original"],[162,"graph.execution"],[160,"test"]]'
+    fi
     gh api "$api/runs/$1/artifacts?per_page=100" | jq -ce --slurpfile run "$d/run" '
         $run[0] as [$rev,$id,$n] |
         [.artifacts[]|select((.name|test("^z5-[zl][0-3]-\($n)$")) and .expired==false and
@@ -26,12 +30,12 @@ capture() (
         (ulimit -f 4096; gh api "$api/artifacts/$id/zip" >"$d/out.zip")
         test "sha256:$(shasum -a 256 <"$d/out.zip"|cut -d' ' -f1)" = "$(jq -er ".[$i][1]" "$d/art")"
         (ulimit -f 4096; for f in 21.json 22.jsonl 23.json; do unzip -p "$d/out.zip" "$f" >"$d/$f"; done)
-        jq -cse --slurpfile raw "$d/22.jsonl" --slurpfile ref "$d/run" --slurpfile host "$d/21.json" \
+        jq -cse --argjson queue "$queue" --slurpfile raw "$d/22.jsonl" --slurpfile ref "$d/run" --slurpfile host "$d/21.json" \
             --slurpfile art "$d/art" --slurpfile plan "$d/plan" --argjson i "$i" '
             select(length==1)|.[0] as [$now,$prior,$answer]|
             $art[0][$i] as $a | $a[2][3:5] as $job |
             [$plan[0].jobs[$job].steps[]|
-                if .run=="sh ci/queue.sh" and .name=="test" then [160,"test"]
+                if .run=="sh ci/queue.sh" and .name=="test" then $queue[]
                 elif (.run//""|startswith("sh ci/observe.sh ")) then
                     .name as $name | (.run|split(" ")) as $parts |
                     if ($parts|length)==4 and $parts[3]==$name then [($parts[2]|tonumber),$name] else error("plan") end
