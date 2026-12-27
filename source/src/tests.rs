@@ -186,6 +186,33 @@ fn a_moved_probe_names_its_old_target_and_its_candidate_separately() {
 }
 
 #[test]
+fn routing_is_reachable_from_workflows_and_a_missing_driver_blocks_the_graph() {
+    let mut g = Graph::default();
+    for (file, body) in [
+        (
+            "p/src/checks/graph.json",
+            json!({"classes":[[1,"cargo_test",[]]]}),
+        ),
+        ("p/ci/reads.json", json!([])),
+        ("p/ci/peers.json", json!([])),
+        (
+            "p/ci/cost.json",
+            json!({"routing":{"auto":{"selector":["ci/route.sh","ci/route/main.rs"]}}}),
+        ),
+    ] {
+        add(&mut g, file, &body.to_string());
+    }
+    add(&mut g, "p/ci/route/main.rs", "fn main() {}");
+    add(&mut g, "p/ci/route_test.sh", "");
+    let flow = "p/.github/workflows/2.yml";
+    add(&mut g, flow, "sh ci/route.sh");
+    g.connect().unwrap();
+    let edge = (flow.into(), "host_selector".into(), "p/ci/route.sh".into());
+    assert!(g.data.edges.contains(&edge));
+    assert!(g.data.faults.contains(&edge));
+}
+
+#[test]
 fn the_queue_has_no_silent_suite() {
     let mut g = Graph::default();
     add(

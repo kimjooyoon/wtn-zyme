@@ -137,6 +137,38 @@ impl Graph {
             self.data
                 .link(&reads, "compiles", &format!("{repo}/{item}"));
         }
+        self.host_policy(repo)?;
+        Ok(())
+    }
+
+    fn host_policy(&mut self, repo: &str) -> Result<()> {
+        let policy = format!("{repo}/ci/cost.json");
+        let entry = format!("{repo}/ci/route/main.rs");
+        if !self.files.contains_key(&entry) {
+            return Ok(());
+        }
+        let data: Value =
+            serde_json::from_str(&self.files.get(&policy).ok_or("host_policy")?.text)?;
+        let selector = list(&data["routing"]["auto"]["selector"])?.collect::<Vec<_>>();
+        if selector != ["ci/route.sh", "ci/route/main.rs"] {
+            self.data.fault(&policy, "selector", &entry);
+        }
+        let start = format!("{repo}/ci/route.sh");
+        self.data
+            .link(&format!("{repo}#actions"), "host_policy", &policy);
+        self.data.link(&policy, "executes", &start);
+        self.data.link(&start, "executes", &entry);
+        self.data
+            .link(&entry, "checked_by", &format!("{repo}/ci/route_test.sh"));
+        for (file, body) in self
+            .files
+            .range(format!("{repo}/.github/workflows/")..)
+            .take_while(|(k, _)| k.starts_with(&format!("{repo}/.github/workflows/")))
+        {
+            if body.text.contains("sh ci/route.sh") {
+                self.data.link(file, "host_selector", &start);
+            }
+        }
         Ok(())
     }
 

@@ -1,0 +1,196 @@
+mod clock;
+#[cfg(test)]
+mod decision_tests;
+mod history;
+#[cfg(test)]
+mod history_tests;
+mod jobs;
+#[cfg(test)]
+mod jobs_tests;
+
+use serde_json::Value;
+use std::{
+    env,
+    fs::OpenOptions,
+    io::{self, Read, Write},
+    process::{Command, ExitCode, Stdio},
+    sync::OnceLock,
+    time::{SystemTime, UNIX_EPOCH},
+};
+
+const LINUX: &str = "ubuntu-24.04-arm";
+const MAC: &str = "macos-15";
+const MAX: u64 = 4 << 20;
+type Decision = (Option<String>, String, String);
+
+fn policy_number(name: &str) -> u64 {
+    static COST: OnceLock<Value> = OnceLock::new();
+    let policy =
+        COST.get_or_init(|| serde_json::from_slice(include_bytes!("../cost.json")).expect("cost"));
+    policy["routing"]["auto"][name]
+        .as_u64()
+        .expect("route_limit")
+}
+
+fn choose(host: &str, reason: &str) -> Decision {
+    (None, host.to_owned(), reason.to_owned())
+}
+
+fn decide(
+    branch: &str,
+    own: u64,
+    now: u64,
+    history: &Value,
+    mut get: impl FnMut(u64) -> Option<Value>,
+) -> Decision {
+    let Some((pin, ids)) = history::select(history, branch, own, now) else {
+        return choose(LINUX, "history_invalid");
+    };
+    for id in ids {
+        let Some(payload) = get(id) else {
+            return (pin, LINUX.into(), "jobs_unavailable".into());
+        };
+        let Some((reason, observed)) = jobs::observe(&payload, now) else {
+            return (pin, LINUX.into(), "jobs_invalid".into());
+        };
+        if let Some((job, seconds)) = observed {
+            println!(
+                "{}",
+                serde_json::json!([
+                    "zyme.route.1",
+                    own,
+                    id,
+                    job,
+                    reason,
+                    seconds,
+                    "s",
+                    policy_number("queue_s")
+                ])
+            );
+        }
+        match reason {
+            "empty" => continue,
+            "acquired" => return (pin, MAC.into(), format!("acquired.{id}")),
+            "queue" | "capacity" => {
+                return (pin, LINUX.into(), format!("{reason}.{id}"));
+            }
+            _ => return (pin, LINUX.into(), "jobs_invalid".into()),
+        }
+    }
+    (pin, MAC.into(), "preferred".into())
+}
+
+fn api(path: &str) -> Option<Value> {
+    let mut child = Command::new("gh")
+        .args(["api", path])
+        .env("GH_PROMPT_DISABLED", "1")
+        .env("GH_NO_UPDATE_NOTIFIER", "1")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    let mut bytes = Vec::new();
+    let ok = child.stdout.take().is_some_and(|pipe| {
+        pipe.take(MAX + 1).read_to_end(&mut bytes).is_ok() && bytes.len() as u64 <= MAX
+    });
+    if !ok {
+        let _ = child.kill();
+    }
+    let status = child.wait().ok()?;
+    if !ok || !status.success() {
+        return None;
+    }
+    serde_json::from_slice(&bytes).ok()
+}
+
+fn segment(s: &str) -> bool {
+    !s.is_empty()
+        && s.len() <= 100
+        && s != "."
+        && s != ".."
+        && s.bytes()
+            .all(|c| c.is_ascii_alphanumeric() || b"_.-".contains(&c))
+}
+
+fn auto() -> Option<Decision> {
+    let repo = env::var("GITHUB_REPOSITORY").ok()?;
+    let (owner, name) = repo.split_once('/')?;
+    if !segment(owner) || !segment(name) {
+        return None;
+    }
+    let reference = env::var("GITHUB_REF").ok()?;
+    let (branch, tail) = match reference.strip_prefix("refs/heads/") {
+        Some(b @ ("native/check" | "native/arm64")) => (b, "runs?event=push&per_page=30"),
+        _ => (
+            "main",
+            "workflows/0.yml/runs?branch=main&event=push&per_page=10",
+        ),
+    };
+    let own = env::var("GITHUB_RUN_ID")
+        .ok()?
+        .parse::<u64>()
+        .ok()
+        .filter(|x| *x > 0)?;
+    let base = format!("repos/{repo}/actions");
+    let history = api(&format!("{base}/{tail}"))?;
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_secs();
+    Some(decide(branch, own, now, &history, |id| {
+        api(&format!("{base}/runs/{id}/jobs?per_page=30"))
+    }))
+}
+
+fn policy(s: &str, f: impl FnOnce() -> Option<Decision>) -> Option<Decision> {
+    match s {
+        MAC | LINUX => Some(choose(s, "explicit")),
+        "" | "auto" => Some(f().unwrap_or_else(|| choose(LINUX, "history_unavailable"))),
+        _ => None,
+    }
+}
+
+fn emit((verified, host, reason): Decision) -> io::Result<()> {
+    let output = env::var_os("GITHUB_OUTPUT").ok_or(io::ErrorKind::InvalidInput)?;
+    let mut w = OpenOptions::new().create(true).append(true).open(output)?;
+    if let Some(v) = verified {
+        writeln!(w, "verified={v}")?;
+    }
+    writeln!(w, "host={host}\nreason={reason}")
+}
+
+fn main() -> ExitCode {
+    let choice = env::var("ZYME_HOST").unwrap_or_default();
+    let Some(answer) = policy(&choice, auto) else {
+        return ExitCode::from(2);
+    };
+    match emit(answer) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(_) => ExitCode::FAILURE,
+    }
+}
+
+#[test]
+fn explicit_hosts_skip_all_remote_work_and_invalid_repositories_are_rejected() {
+    for host in [LINUX, MAC] {
+        assert_eq!(policy(host, || panic!()), Some(choose(host, "explicit")));
+    }
+    assert_eq!(policy("unknown", || panic!()), None);
+    assert_eq!(
+        policy("auto", || None),
+        Some(choose(LINUX, "history_unavailable"))
+    );
+    for s in ["..", ".", "a/b", "", "\n", "x?y"] {
+        assert!(!segment(s));
+    }
+}
+
+#[test]
+fn decision_uses_the_registered_limits() {
+    assert_eq!(
+        [
+            policy_number("queue_s"),
+            policy_number("window_s"),
+            policy_number("take")
+        ],
+        [120, 3600, 6]
+    );
+}
