@@ -10,6 +10,7 @@ pub mod cache;
 pub(crate) mod choice;
 pub(crate) mod delivery;
 pub use choice::purchase;
+mod footprint;
 pub mod queue;
 pub mod stream;
 pub(crate) mod supply;
@@ -257,6 +258,7 @@ pub(crate) fn run(args: &[Value]) -> R<Value> {
         [op, profile] if op == 12 => Ok(json!([62, view::probe(profile)?])),
         [op, samples] if op == 13 => Ok(json!([62, bundle::score(samples)?])),
         [op, samples] if op == 15 => Ok(json!([62, stream::score(samples)?])),
+        [op, report] if op == 16 => footprint::rank(report).ok_or((27, 0)),
         [op, report] if op == 14 => {
             let [[21, 3600, auto], debug, release]: [[u64; 3]; 3] =
                 serde_json::from_value(report.clone()).map_err(|_| (27, 0))?

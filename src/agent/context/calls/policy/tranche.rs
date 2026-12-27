@@ -250,5 +250,26 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         g.add(id, file, Check, "external listed refinement")?;
         g.link(external, CheckedBy, file)?;
     }
+    let usage = "cargo_footprint";
+    g.add(
+        1341,
+        usage,
+        Wire(62),
+        "disk footprint allocated capacity cache largest build busy bytes",
+    )?;
+    g.link(cache, Offers, usage)?;
+    g.link(usage, Requires, cache)?;
+    g.link(usage, Requires, "host_authority")?;
+    g.link(usage, Excludes, "implicit_write")?;
+    g.link(usage, CheckedBy, "src/checks/cache.rs")?;
+    for (id, file) in [
+        (1342, "src/checks/footprint.rs"),
+        (1343, "src/checks/cache/scan.rs"),
+        (1344, "src/checks/cache/report_tests.rs"),
+        (1345, "tests/checks/footprint.rs"),
+    ] {
+        g.add(id, file, Check, "bounded disk usage analysis")?;
+        g.link(usage, CheckedBy, file)?;
+    }
     Ok(())
 }

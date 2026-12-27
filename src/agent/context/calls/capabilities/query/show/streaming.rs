@@ -1,7 +1,18 @@
 use super::*;
 
-pub(super) fn external() -> [Value; 2] {
-    [
+pub(super) fn more(key: &str) -> Vec<Value> {
+    if key == "cargo_footprint" {
+        return vec![json!({
+            "row":["state","files","allocated_B"],"offset":["total","eligible","root_other"],
+            "pairs":[".fingerprint","build","incremental","deps","examples"],
+            "layout":["generated","other"],"base":[1,14],"ttl_s":3600,
+            "authority":[],"sweep":false
+        })];
+    }
+    if key != "external_listed" {
+        return Vec::new();
+    }
+    vec![
         json!({"first":["need","listed0","listed1","external0","external1"],
             "out":[65,6,"digest","summary|null","flags","same_cap","plan|null",false,false],
             "summary":[["up","down","equal"],"net_saved","unknown","omitted"],
@@ -14,6 +25,12 @@ pub(super) fn external() -> [Value; 2] {
 
 pub(super) fn details(n: &Node) -> Option<Value> {
     Some(match n.kind {
+        Wire(62) if n.key == "cargo_footprint" => json!({
+            "argv":[21,4],"wire":[62,16,"rows27"],"profiles":[1,14],
+            "out":[62,16,"enrolled","debug","release",false],
+            "profile":["state","[files,allocated_B,idle_files,idle_B,[top_row,B]?]?"],
+            "state":["missing","recent","busy","idle",null,"unsafe","unknown"],
+            "basis":"unshared_blocks","dispatch":false}),
         Wire(65) if n.key == "external_listed" => json!({
             "wire":[65,6,["needs64hex","deals64hex"],"cap","diff.external_listed|null"],
             "source":["needs","diff","external_listed"],"scope":"listed_less_owned",

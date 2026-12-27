@@ -15,9 +15,7 @@ impl Graph {
         }
         if let Some(value) = claims::details(n).or_else(|| streaming::details(n)) {
             result.push(value);
-            if n.key == "external_listed" {
-                result.extend(streaming::external());
-            }
+            result.extend(streaming::more(n.key));
             return result;
         }
         result.push(match n.kind {
@@ -30,7 +28,7 @@ impl Graph {
                 "lookup":["batch","bundle",2048],"arms":[52,71],"pairs":31,"limit_bp":300,"dispatch":false}),
             Wire(62) if n.key=="cargo_cache"=>json!({
                 "wire":[62,14,"inspect_result"],"decision":"host_only_recheck_locked",
-                "host_argv":[21,"mode"],"mode":["inspect","expire_idle","enroll","disable"],
+                "host_argv":[21,"mode"],"mode":["inspect","expire_idle","enroll","disable","footprint"],
                 "ttl_s":3600,"touch":"queue.native.cargo","scope":"cwd/target","retain":"executables_and_evidence",
                 "dispatch":false}),
             Check if n.key=="src/agent/context/page.rs"=>json!({"probe":["target/release/examples/evidence",52,"base","new"],
