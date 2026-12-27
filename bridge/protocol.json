@@ -51,7 +51,9 @@
     [98,"dir"],
     [98,"dir","actor_min","actor_max"],
     [99,"offset","take","limit_B"],
-    [100,"offset","budget_B"]
+    [100,"offset","budget_B"],
+    [103,"dir","seal"],
+    [103,"dir","seal","actor_min","actor_max"]
   ],
   "balances":{
     "argv":[5,"dir"],
@@ -341,6 +343,27 @@
       "uncertain":[21,"reconcile"]
     },
     "rows":[1,65536],
+    "scatter":{
+      "cache_payload_B":65536,
+      "compile":[64,103,"rev_hex","[actor,cursor?]*","frame_hex_budget_B"],
+      "dispatch":false,
+      "frame":[
+        "103",
+        "1",
+        "rows_minus_one:u16le",
+        "keys_minus_one:u8",
+        "rev32",
+        "[actor:u16le,present:u8,from:u16le]*",
+        "slot:u8*"
+      ],
+      "max":[65536,256],
+      "order":"distinct_first_use",
+      "out":"balance_jsonl",
+      "retry":false,
+      "scope":"read",
+      "seal":"sha256(zyme.balance.103+nul+frame)",
+      "stale":19
+    },
     "snapshot":{
       "cache":[64,512,"snapshot"],
       "cache_key":["actor","from?"],

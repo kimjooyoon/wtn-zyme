@@ -63,6 +63,13 @@ fn main() -> io::Result<()> {
                 [op, dir] if dir == root.as_os_str() => {
                     op.to_str().is_some_and(|s| meter::SNAPSHOTS.contains(&s))
                 }
+                [op, dir, tag] if op == "103" && dir == root.as_os_str() => {
+                    tag.to_str().is_some_and(|s| {
+                        s.len() == 64
+                            && s.bytes()
+                                .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+                    })
+                }
                 [op, dir, _, scope @ ..] if dir == root.as_os_str() => {
                     (op == "70" || op == "72") && scope.len() == 10
                 }

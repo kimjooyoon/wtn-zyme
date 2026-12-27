@@ -350,6 +350,7 @@ fn contracts_check_exact_keys_and_return_only_the_first_obstacle() {
 include!("capabilities/wire.rs");
 include!("capabilities/program.rs");
 include!("capabilities/cycle.rs");
+include!("capabilities/scatter.rs");
 include!("capabilities/period.rs");
 include!("capabilities/retained.rs");
 include!("capabilities/trial.rs");

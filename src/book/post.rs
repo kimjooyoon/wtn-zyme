@@ -232,6 +232,7 @@ pub(crate) fn dispatch(args: &[Value], bank: &crate::library::Bank) -> R<Value> 
         [kind, queries] if kind == 77 => super::cycle::infer(queries),
         [kind, count, pattern] if kind == 77 => super::cycle::compile(count, pattern),
         [kind, count, pattern] if kind == 98 => super::cycle::route(count, pattern),
+        [mode, rev, queries, limit] if mode == 103 => super::scatter::compile(rev, queries, limit),
         [kind, queries] => plan_reads(kind, queries),
         [mode, rev, who, pairs] if mode == 82 => super::draft::plan(rev, who, pairs),
         [mode, draft, tag, grant] if mode == 83 => super::draft::review(draft, tag, grant),

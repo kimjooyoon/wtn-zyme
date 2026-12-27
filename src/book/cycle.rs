@@ -3,10 +3,27 @@ use super::{MAX_EVENTS, R, Value, held, json, post};
 const TAG: u8 = 77;
 const VERSION: u8 = 1;
 const HEADER: usize = 5;
-const WIDTH: usize = 5;
+pub(super) const WIDTH: usize = 5;
 const MAX_PERIOD: usize = u8::MAX as usize + 1;
 const _: () = assert!(MAX_EVENTS == u16::MAX as usize + 1);
 pub const MAX_BYTES: usize = HEADER + WIDTH * MAX_PERIOD;
+
+pub(super) fn encode_key((actor, cursor): (u16, Option<u16>)) -> [u8; WIDTH] {
+    let [a, b] = actor.to_le_bytes();
+    let [c, d] = cursor.unwrap_or_default().to_le_bytes();
+    [a, b, u8::from(cursor.is_some()), c, d]
+}
+
+pub(super) fn decode_key([a, b, present, c, d]: [u8; WIDTH]) -> (u16, Option<u16>) {
+    (
+        u16::from_le_bytes([a, b]),
+        (present == 1).then_some(u16::from_le_bytes([c, d])),
+    )
+}
+
+pub(super) fn valid_key(row: &[u8; WIDTH]) -> bool {
+    matches!(row, [_, _, 0, 0, 0] | [_, _, 1, _, _])
+}
 
 #[derive(Clone, Copy, Debug)]
 pub struct Cycle<'a> {
@@ -29,7 +46,7 @@ impl<'a> Cycle<'a> {
             return Err((25, pattern.len()));
         }
         for (i, row) in pattern.iter().enumerate() {
-            if !matches!(row, [_, _, 0, 0, 0] | [_, _, 1, _, _]) {
+            if !valid_key(row) {
                 return Err((27, i));
             }
         }
@@ -41,11 +58,7 @@ impl<'a> Cycle<'a> {
     }
 
     pub fn queries(self) -> impl ExactSizeIterator<Item = (u16, Option<u16>)> + Clone + 'a {
-        (0..self.count).map(move |i| {
-            let [a, b, present, c, d] = self.pattern[i % self.period()];
-            let actor = u16::from_le_bytes([a, b]);
-            (actor, (present == 1).then_some(u16::from_le_bytes([c, d])))
-        })
+        (0..self.count).map(move |i| decode_key(self.pattern[i % self.period()]))
     }
 }
 
@@ -78,10 +91,7 @@ fn encode(count: &Value, pattern: &Value) -> R<(usize, usize, Vec<u8>)> {
     let mut frame = Vec::with_capacity(HEADER + WIDTH * p);
     frame.extend([TAG, VERSION, lo, hi, (p - 1) as u8]);
     for (i, row) in rows.iter().enumerate() {
-        let (actor, cursor) = held::query(row, i)?;
-        frame.extend(actor.to_le_bytes());
-        frame.push(u8::from(cursor.is_some()));
-        frame.extend(cursor.unwrap_or_default().to_le_bytes());
+        frame.extend(encode_key(held::query(row, i)?));
     }
     Ok((n as usize, p, frame))
 }

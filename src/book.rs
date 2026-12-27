@@ -7,6 +7,7 @@ pub mod market;
 pub mod period;
 pub mod post;
 pub mod program;
+pub mod scatter;
 pub mod selection;
 pub(crate) mod series;
 pub mod tape;

@@ -63,6 +63,7 @@ impl Graph {
                 json!(["work","advance","CI GitHub Actions native verify merge","read_only"]),
                 json!(["work","ledger","paired WTN add snapshot latency peak RSS thresholds read-only"]),
                 json!(["work","scale","WTN add snapshot adaptive paired 18432 24576 cargo peak RSS phases no dispatch"]),
+                json!(["work","scatter","compiled irregular snapshot 103 ordered balance revision paired WTN 73 75"]),
                 json!(["work","gather","snapshot cursor reuse WTN 73 75 shared reference active canceled read-only"]),
                 json!(["work","trials","paired task admission","id hold pairs spread_bp worth"]),
                 json!(["work",["spread","id"],"paired elapsed_ns peak_bytes extrema original sample index raw paths"]),

@@ -39,6 +39,20 @@ pub(super) fn more(key: &str) -> Vec<Value> {
 
 pub(super) fn details(n: &Node) -> Option<Value> {
     Some(match n.kind {
+        Contract if n.key == "scatter_costs" => json!({
+            "query":["work","scatter"],"boundary":"prepared_frame","compile":"separate",
+            "arms":["wtn.snapshot","text","103"],"pairs":31,"limit_bp":300,"dispatch":false}),
+        Wire(64) if n.key == "scatter_reads" => json!({
+            "wire":[64,103,"ledger_sha256","[actor,cursor?]*","frame_hex_budget_B"],
+            "example":[64,103,"a".repeat(64),[[1],[65,0],[1],[1],[65,0],[65535,65535]],128],
+            "task":[1,3,[[64,103,{"1":[0]},{"1":[1]},{"1":[2]}]],[{"0":[0]}]],
+            "out":[64,103,"rows","unique","frame_B","seal","frame_hex|null",false],
+            "max":[65536,256],"host":1433,"dispatch":false,"retry":false}),
+        Bridge(103, 0) => json!({
+            "bridge":103,"argv":[103,"dir","seal"],"optional":["actor_min","actor_max"],
+            "compile":1432,"stdin":"unhex(frame_hex)","out":"balance_jsonl",
+            "scope":"read_only_exact_revision","stale":19,"schema":"bridge/protocol.json#/matched/scatter",
+            "evidence":["work","scatter"],"dispatch":false,"retry":false}),
         Tool if n.key == "parallel_work" => {
             json!({"entry":["api","parallel"],"checks":["work",["affected","repo/path"]],"costs":["work","costs"],"authority":[],"dispatch":false,"promote":false})
         }

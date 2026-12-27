@@ -2,6 +2,7 @@ mod claims;
 mod cycle;
 mod fold;
 mod retained;
+mod scatter;
 use super::*;
 use std::io::{Read, Write};
 use wtn_zyme::book::{

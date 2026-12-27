@@ -2,6 +2,7 @@ use super::*;
 use std::collections::BTreeSet;
 mod period;
 mod retained;
+mod scatter;
 mod tools;
 
 pub(super) fn attach(g: &mut Graph) -> R<()> {
@@ -311,5 +312,6 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
     }
     tools::attach(g)?;
     period::attach(g)?;
-    retained::attach(g)
+    retained::attach(g)?;
+    scatter::attach(g)
 }

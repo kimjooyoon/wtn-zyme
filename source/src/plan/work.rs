@@ -126,7 +126,10 @@ impl Graph {
         if key == "trials" {
             return Some(self.trial_index());
         }
-        if matches!(key.as_str(), Some("ledger" | "gather" | "scale")) {
+        if matches!(
+            key.as_str(),
+            Some("ledger" | "gather" | "scale" | "scatter")
+        ) {
             return request::ledger(self, key);
         }
         if key == "advance" {

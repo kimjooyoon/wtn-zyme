@@ -41,7 +41,7 @@ phase() {
     fi
 }
 bridge=$base/wtn-zyme/bridge/Cargo.toml
-phase 1 bridge.test cargo test -q --locked --manifest-path "$bridge" --target-dir "$target" --bin wtn-zyme-bridge native::matched::fold >&2
+phase 1 bridge.test cargo test -q --locked --manifest-path "$bridge" --target-dir "$target" --bin wtn-zyme-bridge native::matched >&2
 set -- cargo build -q --locked --release --manifest-path "$bridge" --target-dir "$target" --bin wtn-zyme-bridge
 if [ -n "$graph" ]; then set -- "$@" --example zyme-meter --message-format=json-render-diagnostics; fi
 phase 2 bridge.meter "$@" >"$base/artifacts"

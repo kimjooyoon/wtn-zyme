@@ -160,6 +160,20 @@ fn run() -> R<()> {
     {
         return Err((27, 0));
     }
+    if mode == "103" {
+        let [tag, words @ ..] = rest else {
+            return Err((27, 2));
+        };
+        let mut digest = [0; 32];
+        hex::decode_to_slice(tag, &mut digest).map_err(|_| (27, 2))?;
+        return Host::scatter(
+            Path::new(dir),
+            Scope::read_range(words)?,
+            digest,
+            io::stdin().lock(),
+            io::BufWriter::new(io::stdout().lock()),
+        );
+    }
     if matches!(mode.as_str(), "77" | "98") {
         return Host::cycle_read(
             Path::new(dir),

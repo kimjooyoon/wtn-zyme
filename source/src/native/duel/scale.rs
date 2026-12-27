@@ -10,7 +10,7 @@ pub(crate) const PROOF: (&str, &[u8]) = (
     include_bytes!("../../../../proof/ledger/scale.smt2"),
 );
 
-const SUBJECTS: [(usize, u16); 2] = [(3072, 421), (4096, 1147)];
+pub(super) const SUBJECTS: [(usize, u16); 2] = [(3072, 421), (4096, 1147)];
 const KINDS: [&str; 2] = ["add", "snapshot"];
 const PHASES: [&str; 5] = ["controls", "screen", "scale", "recovery", "gather"];
 
@@ -55,12 +55,14 @@ fn screen(measures: &[Value], kind: usize) -> Result<Screen> {
     Ok(Screen { candidate, spend })
 }
 
-pub(super) fn collect(wt: &Path, zy: &Path, input: &[Vec<Row>]) -> Result<Value> {
+pub(super) fn collect(wt: &Path, zy: &Path, input: &[Vec<Row>]) -> Result<(Value, Value)> {
     let measures = input
         .iter()
         .map(|v| choice::assess(v).ok_or("scale_pairs"))
         .collect::<std::result::Result<Vec<_>, _>>()?;
     let mut output = [Value::Null, Value::Null];
+    let controls = super::scatter::controls(Some((wt, zy)))?;
+    let mut extras = Vec::new();
     for (kind, slot) in output.iter_mut().enumerate() {
         let plan = screen(&measures, kind)?;
         if let Some(i) = plan.candidate.filter(|_| plan.spend) {
@@ -68,12 +70,19 @@ pub(super) fn collect(wt: &Path, zy: &Path, input: &[Vec<Row>]) -> Result<Value>
             let mut series = Vec::new();
             for subject in SUBJECTS {
                 let task = Task::new(subject)?;
-                series.push((receipt::identity(&task, mode), task.pair(wt, zy, mode)?));
+                let pairs = if kind == 1 {
+                    let (pairs, extra) = super::scatter::triad(&task, wt, zy, mode)?;
+                    extras.push(extra);
+                    pairs
+                } else {
+                    task.pair(wt, zy, mode)?
+                };
+                series.push((receipt::identity(&task, mode), pairs));
             }
             *slot = json!(series);
         }
     }
-    Ok(json!(output))
+    Ok((json!(output), json!([controls, extras])))
 }
 
 fn list(v: &Value, n: usize) -> Result<&[Value]> {

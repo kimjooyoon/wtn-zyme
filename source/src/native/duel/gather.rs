@@ -14,7 +14,7 @@ const ORDER: [[u8; 3]; 4] = [[1, 73, 75], [75, 73, 1], [1, 75, 73], [73, 75, 1]]
 const GROUPS: [&str; 2] = ["canceled", "active"];
 type Triple = [u64; 8];
 
-fn tasks(group: usize) -> Result<[Task; 2]> {
+pub(super) fn tasks(group: usize) -> Result<[Task; 2]> {
     if group == 1 {
         return live_pages::make();
     }

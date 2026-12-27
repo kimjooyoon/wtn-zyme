@@ -128,6 +128,9 @@ pub(super) fn issue(binding: &Value, platform: &str, raw: &Value) -> Result<Valu
                 fields += 1;
                 if raw.get("scale").is_some() {
                     fields += 1;
+                    if raw.get("scatter").is_some() {
+                        fields += 1;
+                    }
                 }
             }
         }
@@ -176,6 +179,9 @@ pub(super) fn issue(binding: &Value, platform: &str, raw: &Value) -> Result<Valu
     if let Some(scale) = raw.get("scale") {
         let run = binding["source"][1].as_u64().ok_or("scale_run")?;
         result["scale"] = super::scale::replay(scale, &measures, run)?.into();
+        if raw.get("scatter").is_some() {
+            result["scatter"] = super::scatter::replay(raw, &result["scale"])?.into();
+        }
     }
     Ok(result)
 }
@@ -252,6 +258,9 @@ pub(super) fn page(v: &Value, sha: &str) -> Result<Value> {
     }
     if let Some(pages) = v.get("scale") {
         rows.extend(pages.as_array().ok_or("scale_pages")?.iter().cloned());
+    }
+    if let Some(pages) = v.get("scatter") {
+        rows.extend(pages.as_array().ok_or("scatter_pages")?.iter().cloned());
     }
     Ok(rows.into())
 }

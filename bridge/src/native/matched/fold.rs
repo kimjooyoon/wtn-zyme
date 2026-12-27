@@ -4,7 +4,7 @@ use super::*;
 mod fold_tests;
 mod gather;
 
-fn render(
+pub(super) fn render(
     doc: &projection::Projection,
     view: &Held<'_>,
     (id, from): Query,

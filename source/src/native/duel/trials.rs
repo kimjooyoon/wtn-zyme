@@ -6,6 +6,10 @@ mod spread;
 
 pub(super) fn seal(binding: &Value, platform: &str, raw: &Value) -> Result<String> {
     check(
+        raw.get("scatter").is_none() || raw.get("scale").is_some(),
+        "scatter_parent",
+    )?;
+    check(
         raw.get("scale").is_none() || raw.get("close").is_some(),
         "scale_parent",
     )?;
@@ -31,9 +35,13 @@ pub(super) fn seal(binding: &Value, platform: &str, raw: &Value) -> Result<Strin
         return Ok(v2);
     };
     let v3 = hash(&serde_json::to_vec(&("zyme.trial.3", v2, c))?);
-    match raw.get("scale") {
-        Some(s) => Ok(hash(&serde_json::to_vec(&("zyme.trial.4", v3, s))?)),
-        None => Ok(v3),
+    let Some(s) = raw.get("scale") else {
+        return Ok(v3);
+    };
+    let v4 = hash(&serde_json::to_vec(&("zyme.trial.4", v3, s))?);
+    match raw.get("scatter") {
+        Some(p) => Ok(hash(&serde_json::to_vec(&("zyme.trial.5", v4, p))?)),
+        None => Ok(v4),
     }
 }
 

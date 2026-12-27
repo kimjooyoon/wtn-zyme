@@ -74,5 +74,7 @@
 ["wtn_retained","reads","wtn#snapshot"],
 ["wtn_retained","compares","deals#batch"],
 ["retained_costs","compares","wtn#snapshot"],
-["retained_costs","compares","deals#batch"]
+["retained_costs","compares","deals#batch"],
+["scatter_reads","reads","wtn#snapshot"],
+["wtn_snapshot_scatter","reads","wtn#snapshot"]
 ]

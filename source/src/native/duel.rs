@@ -20,6 +20,7 @@ mod receipt;
 mod review;
 mod rules;
 mod scale;
+mod scatter;
 mod trials;
 
 pub(crate) const GATHER_ID: &str = "wtn-zyme#ledger_refinement.snapshot_field_projection";
@@ -33,12 +34,14 @@ pub(crate) const TRIAL_FILE: &str = review::paired::FILE;
 pub(crate) use review::close::{FILE as CLOSE_FILE, IDS as CLOSE_IDS, PROOF as CLOSE_PROOF};
 pub(crate) use review::flights::{FILE as FLIGHT_FILE, IDS as FLIGHT_IDS, PROOF as FLIGHT_PROOF};
 pub(crate) use scale::FILE as SCALE_FILE;
-pub(crate) const OPTIONAL_PROOFS: [(&str, (&str, &[u8])); 5] = [
+pub(crate) use scatter::FILE as SCATTER_FILE;
+pub(crate) const OPTIONAL_PROOFS: [(&str, (&str, &[u8])); 6] = [
     (REVIEW_FILE, REVIEW_PROOF),
     (GATHER_FILE, GATHER_PROOF),
     (FLIGHT_FILE, FLIGHT_PROOF),
     (CLOSE_FILE, CLOSE_PROOF),
     (SCALE_FILE, scale::PROOF),
+    (SCATTER_FILE, scatter::PROOF),
 ];
 pub(crate) const REVIEW_FILE: &str = review::PATH;
 pub(crate) const REVIEW_PROOF: (&str, &[u8]) = review::PROOF;
@@ -202,7 +205,7 @@ fn tools(binding: &Value, platform: &str, base: Option<&str>) -> Result<Value> {
         }
     }
     let small_ns = elapsed();
-    let scaled = scale::collect(&wt, &zy, &rows)?;
+    let (scaled, scatter) = scale::collect(&wt, &zy, &rows)?;
     let scale_ns = elapsed();
     let recovery = review::collect(Some(&wt))?;
     let paired = review::paired::collect(&meter, &wt)?;
@@ -215,7 +218,7 @@ fn tools(binding: &Value, platform: &str, base: Option<&str>) -> Result<Value> {
     check(monitor == digests(&meter)?, "pair_meter_changed")?;
     let mut raw = json!({"bins":bins,"rejected":rejected,"winners":winners,"samples":rows,"review":recovery,"gather":gather,
         "meter":["wait4_child_ns_B",monitor,probe],"paired":paired,"flights":flights,"close":close,
-        "scale":[build,clocks,scaled]});
+        "scale":[build,clocks,scaled],"scatter":scatter});
     raw["seal"] = trials::seal(binding, platform, &raw)?.into();
     Ok(raw)
 }
@@ -314,6 +317,10 @@ pub(crate) fn replay(
     check(
         g["files"].get(SCALE_FILE).is_some() == v["raw"].get("scale").is_some(),
         "scale_version",
+    )?;
+    check(
+        g["files"].get(SCATTER_FILE).is_some() == v["raw"].get("scatter").is_some(),
+        "scatter_version",
     )?;
     receipt::verify(&b, v)?;
     for row in receipt::samples(&b)[1].as_array().ok_or("pair_rows")? {
