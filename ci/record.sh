@@ -90,6 +90,9 @@ id=$(jq -er '.[0]|numbers' "$d/art")
             unzip -p "$d/a.zip" paired.json >"$d/paired.json"
             if git --no-replace-objects cat-file -e "$(jq -er '.[0]' "$d/run"):ci/fold.sh" 2>/dev/null; then
                 unzip -p "$d/a.zip" fold.json >"$d/fold.json"
+                if git --no-replace-objects cat-file -e "$(jq -er '.[0]' "$d/run"):ci/cycle-check.sh" 2>/dev/null; then
+                    unzip -p "$d/a.zip" cycle.json >"$d/cycle.json"
+                fi
             fi
         fi
         exit 0

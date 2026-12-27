@@ -8,4 +8,8 @@ select($verify.source==$view.source and $c.execution!=null and $c.promote==false
  paired:$view.paired,authority:[],promote:false} +
 (if $c.execution.v>=3 then
   select($view.fold.pairs==31 and $view.fold.retry==false and $view.fold.dispatch==false) | {fold:$view.fold}
+ else {} end) +
+(if $view|has("cycle") then
+   select($view.cycle.pairs==31 and $view.cycle.retry==false and $view.cycle.dispatch==false and
+      $view.cycle.proof.safety=="unsat" and $view.cycle.matrix.source==$view.peer[2]) | {cycle:$view.cycle}
  else {} end)

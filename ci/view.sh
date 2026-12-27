@@ -15,10 +15,24 @@ else
     jq -e 'has("paired")|not' "$d/8.json" >/dev/null
     printf 'null\n' >"$d/paired"
 fi
-if git --no-replace-objects cat-file -e "$rev:ci/fold.sh" 2>/dev/null; then
-    for path in proof/ledger/fold.smt2 src/checks/graph.json ci/fold.sh; do
+if git --no-replace-objects cat-file -e "$rev:ci/cycle-check.sh" 2>/dev/null; then
+    for path in proof/ledger/cycle.smt2 src/checks/graph.json ci/fold.sh ci/cycle-check.sh ci/cycle-check.jq ci/cycle-proof.sh; do
         git --no-replace-objects show "$rev:$path" |cmp - "$path"
     done
+    ZYME="$z" sh ci/fold.sh "$d" replay cycle >"$d/cycle"
+    cmp "$d/cycle.json" "$d/cycle"
+else
+    jq -e 'has("cycle")|not' "$d/8.json" >/dev/null
+    printf 'null\n' >"$d/cycle"
+fi
+if git --no-replace-objects cat-file -e "$rev:ci/fold.sh" 2>/dev/null; then
+    git --no-replace-objects show "$rev:proof/ledger/fold.smt2" |cmp - proof/ledger/fold.smt2
+    if ! test -s "$d/cycle.json"; then
+        test "$(git --no-replace-objects show "$rev:ci/fold.sh"|shasum -a 256|cut -d' ' -f1)" = 027bd7467e7fd49bad6795715e1c7aefb34c9170545fec571d6ccb953a4cb8fc
+        git --no-replace-objects show "$rev:src/checks/graph.json" >"$d/prior"
+        test "$(shasum -a 256 "$d/prior"|cut -d' ' -f1)" = 88c89af4eb9a59fba3f456da597e9105f98adf45688181baf0912b1f202e8013
+        jq -e --slurpfile old "$d/prior" 'del(.cycle)==$old[0]' src/checks/graph.json >/dev/null
+    fi
     ZYME="$z" sh ci/fold.sh "$d" replay >"$d/fold"
     cmp "$d/fold.json" "$d/fold"
 else
@@ -41,7 +55,7 @@ jq -nce --argjson extra "$extra" --argjson kind "$kind" --slurpfile guards "$d/7
     select(($guards|length)==1 and ($raw|length)==1) | [62,10,$guards[0],$raw[0]] | ., (range(1;2+$extra) as $k | .+[if $k==5 then $kind else $k end])' >"$d/query"
 "$z" 0 <"$d/query" >"$d/replayed"
 jq -nce --argjson extra "$extra" --argjson kind "$kind" --slurpfile checked "$d/7.json" --slurpfile run "$d/run" --slurpfile art "$d/art" --slurpfile cpu "$d/21.json" --slurpfile paired "$d/paired" --slurpfile fold "$d/fold" \
-    --slurpfile verify "$d/31.json" --slurpfile answer "$d/replayed" --slurpfile score "$d/12.json" --slurpfile disk "$d/8.json" \
+    --slurpfile cycle "$d/cycle" --slurpfile verify "$d/31.json" --slurpfile answer "$d/replayed" --slurpfile score "$d/12.json" --slurpfile disk "$d/8.json" \
     --arg guards "$(sha "$d/7.json")" --arg raw "$(sha "$d/8.json")" --slurpfile peers ci/peers.json '
     ($answer[0][1]) as $v | $answer[1][1] as $peaks | $answer[2][1] as $prior | $answer[3][1] as $bin |
     $answer[4][1] as $series | $answer[5][1] as $program | $score[0] as $s |
@@ -92,5 +106,6 @@ jq -nce --argjson extra "$extra" --argjson kind "$kind" --slurpfile checked "$d/
         peaks:$peaks,peaks_recorded:(($s|length)>=10),append:$prior,view_bin:$bin,series:$series,evidence:[$guards,$raw],scope:"matched.witness",dispatch:false,retry:false} +
         (if $paired==[null] then {} else {paired:$paired[0]} end) +
         (if $fold==[null] then {} else {fold:$fold[0]} end) +
+        (if $cycle==[null] then {} else {cycle:$cycle[0]} end) +
         (if $extra==4 then {program:$program} else {} end) +
         (if $kind==6 then {program_prior:$disk[0].program_prior,program_scope:$checked[0].scope} else {} end)'

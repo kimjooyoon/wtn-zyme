@@ -106,11 +106,13 @@ pub fn attach(g: &mut Graph, gate: &Value, bytes: &[u8], pin: &str) -> Result<()
     )?;
     decision(&report["paired"])?;
     let mut measured = vec!["wtn-zyme#view_costs".to_owned()];
-    if g.data.nodes.contains(fold::NAME) {
-        fold::verify(&report["fold"])?;
-        measured.push(fold::NAME.to_owned());
-    } else {
-        require(report.get("fold").is_none())?;
+    for (name, key) in [(fold::NAME, "fold"), (fold::CYCLE, "cycle")] {
+        if g.data.nodes.contains(name) {
+            fold::verify(key, &report[key])?;
+            measured.push(name.to_owned());
+        } else {
+            require(report.get(key).is_none())?;
+        }
     }
     let ids: Vec<_> = g
         .data
