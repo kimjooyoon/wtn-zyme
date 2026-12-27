@@ -67,6 +67,7 @@ run_cmd do
       ``Supply.retains, ``Supply.contains, ``Supply.fixed, ``Supply.bounded, ``Supply.least,
       ``Supply.unique, ``Supply.redundant, ``Supply.limits,
       ``Supply.outputs, ``Supply.only_outputs, ``Supply.filter_ready, ``Supply.selected, ``Supply.savings,
+      ``Supply.prior_singleton, ``Supply.coverage_without_evidence,
       ``Delivery.reference, ``Delivery.earlier, ``Delivery.reset, ``Delivery.withheld, ``Delivery.indirect,
       ``Delivery.aligned, ``Delivery.distinct, ``Delivery.gains, ``Delivery.overhead,
       ``Delivery.literals, ``Delivery.advances, ``Delivery.ordered, ``Delivery.bounded,

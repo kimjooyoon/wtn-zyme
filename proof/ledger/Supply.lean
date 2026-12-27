@@ -184,4 +184,48 @@ theorem savings (rs : List Rule) (source drop : Rule → Bool) (price : Rule →
     unfold charge at *
     cases hs : source r <;> cases hd : drop r <;> simp [hs,hd] <;> omega
 
+def backed (bound : Items) (a : Items) : List Rule → Prop
+  | [] => True
+  | r :: rs => (∀ t ∈ r.takes, bound t → a t) ∧
+      backed bound (fun t => a t ∨ r.gives = [t]) rs
+
+def witnesses (bound a : Items) (rs : List Rule) : Prop :=
+  ∀ pre r post, rs = pre ++ r :: post → ∀ t ∈ r.takes, bound t →
+    a t ∨ ∃ s ∈ pre, s.gives = [t]
+
+theorem prior_singleton (bound a : Items) (rs : List Rule) :
+    backed bound a rs ↔ witnesses bound a rs := by
+  induction rs generalizing a with
+  | nil =>
+    exact ⟨fun _ pre r post h => by cases pre <;> simp at h, fun _ => trivial⟩
+  | cons r rs ih =>
+    constructor
+    · intro safe pre s post eq t ht hbound
+      cases pre with
+      | nil =>
+        obtain ⟨rfl, rfl⟩ := List.cons.inj eq
+        exact .inl (safe.1 t ht hbound)
+      | cons x xs =>
+        obtain ⟨rfl, tail⟩ := List.cons.inj eq
+        rcases (ih _).mp safe.2 xs s post tail t ht hbound with (ha | hr) | ⟨u, hu, out⟩
+        · exact .inl ha
+        · exact .inr ⟨_, by simp, hr⟩
+        · exact .inr ⟨u, List.mem_cons_of_mem _ hu, out⟩
+    · intro evidence
+      constructor
+      · intro t ht hb
+        simpa using evidence [] r rs rfl t ht hb
+      · apply (ih _).mpr
+        intro pre s post eq t ht hb
+        rcases evidence (r :: pre) s post (congrArg (r :: ·) eq) t ht hb with ha | ⟨u, hu, out⟩
+        · exact .inl (.inl ha)
+        · rcases List.mem_cons.mp hu with rfl | h
+          · exact .inl (.inr out)
+          · exact .inr ⟨u, h, out⟩
+
+theorem coverage_without_evidence :
+    let rs : List Rule := [⟨[],[0,1]⟩, ⟨[0],[2]⟩]
+    ordered (fun _ => False) rs ∧ ¬backed (· = 0) (fun _ => False) rs := by
+  simp [ordered, advance, backed]
+
 end Supply

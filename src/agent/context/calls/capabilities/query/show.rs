@@ -201,6 +201,7 @@ impl Graph {
                 "consumed":false,"dispatch":false,"retry":false,"evidence":"56.json"}),
             Wire(65) if n.key=="selected_supply"=>json!({
                 "wire":[65,2],"task":"selected_supply","schema":541,"host":"current_payer_need_plain_paid_only",
+                "bound_input_output_or_unknown":{"scope":[0,0],"stop":64},
                 "in":["rev64","terms","active","[fungible_items,unbound_rows]","[rev,quote|null,lines]","null|[seal,[rev,fresh,lines]]"],
                 "out":638,"dispatch":false,"retry":false}),
             Wire(65) => json!({"op":65,"job":[65],"task":"supply_review","host":"verified_current_payer_need",

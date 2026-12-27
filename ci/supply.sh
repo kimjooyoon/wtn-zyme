@@ -4,7 +4,7 @@ z=${ZYME:-target/release/wtn-zyme}
 if [ "${1-}" = replay ]; then
     d=$2
     if jq -e 'has("selected")' "$d/binding" >/dev/null; then
-        jq -ce '.selected' "$d/55.json" >"$d/selected"
+        jq -ce --slurpfile pin "$d/binding" '.selected|select(.v==($pin[0].selected.v//1))' "$d/55.json" >"$d/selected"
         ZYME="$z" sh ci/selected.sh replay "$d" >"$d/projection"
     else
         jq -e 'has("selected")|not' "$d/55.json" >/dev/null

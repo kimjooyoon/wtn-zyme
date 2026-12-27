@@ -53,6 +53,53 @@ fn measurements(exe: &[impl AsRef<Path>; 2], roots: &[impl AsRef<Path>; 2], exac
     json!({"ns":series.map(stats),"rss_B":peaks.map(stats)})
 }
 
+fn bound(c: &mut Channel, exe: &[impl AsRef<Path>; 2]) -> Value {
+    let x = format!("sha256-{}", sha(b"x"));
+    let needs = format!(
+        "product pair by bob gives {x} y cost=4\nproduct convert by cy takes {x} gives z cost=2\nproduct solo by sam gives {x} cost=3\nneed n by ann wants y z cost<=9\n"
+    );
+    let deals = "deposit ann 18\ndeposit bob 40\ndeposit cy 40\ndeposit sam 40\njudge judy\n";
+    let rev = sha(&host::line(&json!([needs, deals])));
+    let stage = host::Stage::new();
+    let raw = [0, 1].map(|i| {
+        let p = stage.dir(["a", "b"][i]);
+        fs::write(p.join("market.needs"), &needs).unwrap();
+        fs::write(p.join("market.deals"), deals).unwrap();
+        let out = host::run(&mut command(exe[i].as_ref(), &p), &[]);
+        assert_eq!(host::history(&p), deals.as_bytes());
+        assert_eq!(fs::read(p.join("market.needs")).unwrap(), needs.as_bytes());
+        out
+    });
+    host::check_bytes(&raw[0], &raw[1]);
+    let q = host::decode(&raw[0]);
+    assert_eq!(
+        q["offers"],
+        json!([
+            format!("offer n.solo ann 3 sam {x}"),
+            "offer n.convert ann 2 cy",
+            "offer n.pair ann 4 bob"
+        ])
+    );
+    assert_eq!(q["cost"], 9);
+    assert_eq!(q["stake"], 6);
+    assert_eq!(q["balance"], 18);
+    assert!(q["quote_id"].is_string() && q["refused"].is_null());
+    let lines = [[1, 0, 3, 0, 0, 1], [2, 1, 2, 2, 1, 4], [3, 2, 4, 4, 0, 3]];
+    let frame = json!([
+        65,
+        2,
+        rev,
+        [0, 6, 9, 18, 0, 9, 9, 7],
+        [],
+        [0, 0],
+        [rev, q["quote_id"], lines],
+        null
+    ]);
+    let answer = c.call(&frame);
+    assert_eq!(answer, json!([65, 2, [0, 64, false, false], [], [], null]));
+    json!({"input":rev,"out":host::digest(&[&raw[0],&raw[1]]),"cost":q["cost"],"stake":q["stake"],"step":[frame,answer]})
+}
+
 pub(super) fn run(c: &mut Channel) -> Value {
     let exe =
         ["WTN_BASE", "WTN_NEW"].map(|k| Path::new(&env::var(k).unwrap()).canonicalize().unwrap());
@@ -142,6 +189,6 @@ pub(super) fn run(c: &mut Channel) -> Value {
             "cost":cost,"orders":count,"steps":steps,"pair":metrics}),
         );
     }
-    json!({"v":1,"graph":[637,638,641],"binary":binary,"rows":rows,"samples":[20,5],"units":["p50","p95","max"],
+    json!({"v":2,"graph":[637,638,641],"binary":binary,"rows":rows,"bound":bound(c,&exe),"samples":[20,5],"units":["p50","p95","max"],
            "scope":"wtn_quote_process_warm_fs","compare":"same_bytes_only","dispatch":false,"retry":false})
 }

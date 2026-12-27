@@ -172,6 +172,7 @@ fn selected_supply_is_bounded_and_links_to_the_ordered_proof() {
     assert_eq!(spec[0][0], 637);
     assert_eq!(spec[1]["wire"], json!([65, 2]));
     assert_eq!(spec[1]["schema"], 541);
+    assert_eq!(spec[1]["bound_input_output_or_unknown"], json!({"scope":[0,0],"stop":64}));
     let output = all(&mut a, json!(["show", spec[1]["out"]]));
     assert_eq!(output[0][0], 638);
     for result in [&spec[1], &output[1]] {
