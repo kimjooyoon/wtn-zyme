@@ -234,7 +234,7 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         (602,"bridge/src/native/matched.rs",Check,"program grant verified targets"),
         (603,"program_limits",Rule,"program scope grant columns mask range actor claim recipient debit writes missing bits"),
         (604,"proof/ledger/ProgramScope.lean",Check,"program scope interval fold exact permission refusal"),
-        (605,"source_graph",Rule,"source file locate change impact dependency split size context duplicate owner repo symbol"),
+        (605,"source_graph",Rule,"source file locate change impact dependency split size context duplicate owner repo symbol features counts inventory plan stage milestone roadmap"),
         (606,"source/src/main.rs",Check,"source snapshot context partition"),
         (607,"ci/source.sh",Check,"source limits graph check"),
         (608,"source/src/partition.rs",Check,"syntax preserving partition"),

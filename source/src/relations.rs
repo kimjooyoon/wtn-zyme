@@ -100,6 +100,12 @@ impl Graph {
             }
             self.data.link(&start, r, &end);
         }
+        for (key, kind) in Agent::source_features().map_err(|_| "inventory")? {
+            let id = resource(key);
+            self.data.nodes.insert(id.clone());
+            self.data
+                .link(&resource("zyme"), &format!("feature.{kind}"), &id);
+        }
         let file = format!("{repo}/src/checks/graph.json");
         let spec: Value = serde_json::from_str(&self.files.get(&file).ok_or("queue")?.text)?;
         let suites: BTreeSet<_> = list(&spec["classes"][0][2])?
@@ -189,6 +195,7 @@ impl Graph {
                 self.peers(&repo)?;
             }
         }
+        self.index_features()?;
         self.crates()?;
         for (src, r, dst) in &self.data.edges {
             if self.data.nodes.contains(dst) || self.data.files.contains(dst) || r == "pins" {

@@ -1,0 +1,133 @@
+use super::*;
+
+fn sample() -> (Vec<u8>, V) {
+    let mut pins = json!({});
+    let mut repos = json!({});
+    for i in 0..9 {
+        let id = format!("r{i}");
+        let sha = format!("{i:040x}");
+        pins[&id] = json!(sha);
+        repos[&id] = json!([sha, 1, 0, 1]);
+    }
+    let source = json!({"v":1,"repo":repos,"ok":true,"hold":[],"nodes":["r1#x"]})
+        .to_string()
+        .into_bytes();
+    let mut plan = json!({"v":1,"graph":hash(&source),"repo":pins,"counts":{"planned":1,"remaining":0,"total":1,"current":1},"current":["r1#x"],"planned":["r1#x"],"stages":[],"observed":{}});
+    let mut first = Vec::new();
+    for (name, op, n) in super::first() {
+        first.push(json!([name, op, n, "u"]));
+        plan["observed"][name] = n.into();
+    }
+    for id in 1..=10 {
+        let checks = if id == 1 {
+            first.clone()
+        } else {
+            (0..10)
+                .map(|i| json!([format!("m{i}"), "le", 100, "us"]))
+                .collect()
+        };
+        plan["stages"].as_array_mut().unwrap().push(json!({"id":id*10,"feature":"r1#x","features":["r1#x"],"requires":["r1#x"],"checks":checks}));
+    }
+    (source, plan)
+}
+fn rows(g: &[u8], p: &V) -> V {
+    let (_, b) = bind(g, p.to_string().as_bytes(), 44, 2).unwrap();
+    let rows: Vec<_> = (2..=10)
+        .flat_map(|n| (0..10).map(move |i| json!([10 * n, format!("m{i}"), 100, "us"])))
+        .collect();
+    json!({"binding":b,"rows":rows})
+}
+fn run(g: &[u8], p: &V, e: Option<&V>) -> Result<V> {
+    evaluate(
+        g,
+        p.to_string().as_bytes(),
+        44,
+        2,
+        e.map(|v| v.to_string().into_bytes()).as_deref(),
+    )
+}
+#[test]
+fn exact_first_gate() {
+    let (g, mut p) = sample();
+    let out = run(&g, &p, None).unwrap();
+    assert_eq!(out["run_stages"], json!([10]));
+    assert_eq!(out["next"], 20);
+    for (name, op, n) in super::first() {
+        if name == "repos" {
+            continue;
+        }
+        p["observed"][name] = (if op == "ge" { n - 1 } else { n + 1 }).into();
+        let out = run(&g, &p, None).unwrap();
+        assert_eq!(out["progress"], 0);
+        assert_eq!(out["ready"], false);
+        p["observed"][name] = n.into();
+    }
+}
+#[test]
+fn contiguous_frontier_and_regression() {
+    let (g, p) = sample();
+    let mut e = rows(&g, &p);
+    let ok = run(&g, &p, Some(&e)).unwrap();
+    assert_eq!(ok["progress"], 100);
+    assert_eq!(ok["next"], V::Null);
+    for i in 0..90 {
+        e["rows"][i][2] = 101.into();
+        let out = run(&g, &p, Some(&e)).unwrap();
+        assert_eq!(out["progress"], 10 * (i / 10 + 1));
+        assert_eq!(out["passed"], 99);
+        e["rows"][i][2] = 100.into();
+    }
+    e["rows"].as_array_mut().unwrap().remove(0);
+    assert_eq!(run(&g, &p, Some(&e)).unwrap()["progress"], 10);
+}
+#[test]
+fn subject_coverage() {
+    let (g, mut p) = sample();
+    p["stages"][0]["requires"] = json!(["r1#other"]);
+    assert_eq!(run(&g, &p, None).unwrap()["ready"], false);
+    p["stages"][0]["features"] = json!([]);
+    assert!(run(&g, &p, None).is_err());
+}
+#[test]
+fn no_replayed_or_malformed_input() {
+    let (g, p) = sample();
+    for (key, x) in [
+        ("graph", json!("x")),
+        ("plan", json!("x")),
+        ("attempt", json!(1)),
+        ("run", json!(45)),
+        ("repo", json!({})),
+    ] {
+        let mut e = rows(&g, &p);
+        e["binding"][key] = x;
+        assert!(run(&g, &p, Some(&e)).is_err());
+    }
+    for bad in [
+        json!([10, "m0", 0, "us"]),
+        json!([20, "m0", 1, "s"]),
+        json!([20, "m0", null, "us"]),
+        json!([20, "other", 1, "us"]),
+        json!([20, "m1", 1, "us"]),
+        json!([20, "m0", -10, "us"]),
+    ] {
+        let mut e = rows(&g, &p);
+        e["rows"][0] = bad;
+        assert!(run(&g, &p, Some(&e)).is_err());
+    }
+    for key in [
+        "repo", "current", "planned", "stages", "graph", "observed", "counts",
+    ] {
+        let mut bad = p.clone();
+        bad[key] = V::Null;
+        assert!(run(&g, &bad, None).is_err());
+    }
+    let mut bad = p.clone();
+    bad["stages"][0]["checks"][0][2] = 1.into();
+    assert!(run(&g, &bad, None).is_err());
+    let mut bad = p.clone();
+    bad["stages"][1]["id"] = 10.into();
+    assert!(run(&g, &bad, None).is_err());
+    let mut bad = p.clone();
+    bad["stages"][1]["checks"][1][0] = "m0".into();
+    assert!(run(&g, &bad, None).is_err());
+}

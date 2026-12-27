@@ -1,10 +1,14 @@
 mod adapters;
+mod gate;
 mod git;
+mod inventory;
 mod obligations;
 mod order;
 mod partition;
+mod plan;
 mod probes;
 mod query;
+mod registry;
 mod relations;
 mod replay;
 mod syntax;
@@ -38,6 +42,7 @@ struct Data {
     unresolved: BTreeSet<Edge>,
     defs: Hits,
     dupes: Hits,
+    registry: registry::Tools,
 }
 
 #[derive(Default)]
@@ -48,6 +53,7 @@ struct Graph {
     changed: BTreeSet<String>,
     baseline: BTreeMap<String, usize>,
     epoch: String,
+    inventory: inventory::Inventory,
 }
 
 impl Graph {
@@ -127,6 +133,13 @@ impl Graph {
 fn run() -> Result<bool> {
     let mut args = env::args().skip(1);
     let mode = args.next().ok_or("mode")?;
+    if mode == "7" || mode == "9" {
+        return plan::run(&mode, args);
+    }
+    if mode == "8" {
+        gate::entry(&args.collect::<Vec<_>>())?;
+        return Ok(true);
+    }
     if mode == "6" {
         if args.next().is_some() {
             return Err("args".into());

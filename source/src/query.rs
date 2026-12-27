@@ -68,6 +68,19 @@ impl Graph {
                 ]),
                 json!(["copies", "repo/path?", "review"]),
                 json!(["repos|hold|open|changed|large|file"]),
+                json!([
+                    "counts",
+                    ["current", "planned", "remaining", "total", "historical"]
+                ]),
+                json!(["features", "repo#id prefix?", ["id", "kind", "stage?"]]),
+                json!(["plan", "step", 10, "stage", ["id", "feature", "present"]]),
+                json!(["stage", "10..100", ["metric", "op", "limit", "unit"]]),
+                json!([
+                    "emit",
+                    [7, "62.json", "sha256"],
+                    "diff",
+                    [9, "old", "sha256", "new", "sha256"]
+                ]),
                 json!(["worktree", "graph=>common owner", "duplicate=>hold"]),
                 json!(["index", [6], "stdout", [20, "emit", "ci/order.json"]]),
                 json!([
@@ -257,6 +270,7 @@ impl Graph {
             0
         };
         let rows = match op {
+            "features" | "counts" | "plan" | "stage" => self.inventory.query(op, key)?,
             "cases" => self.cases(key)?,
             "route" => self.route(key)?,
             "slice" => self.slice(key)?,

@@ -3,6 +3,7 @@ umask 077
 case "$1" in ''|*[!0-9]*) exit 2 ;; esac
 mode=${2-}
 if [ "$mode" = claim-profile ]; then test "$#" = 2; set -- "$1" supply; fi
+if [ "$mode" = plan ]; then test "$#" = 2; set -- "$1" sources; fi
 case "${2-}" in ''|author|approved|builds|view|reuse|supply|delivery|trial|sources|references) ;; *) exit 2 ;; esac
 test "$#" -le 2
 api=repos/kimjooyoon/wtn-zyme/actions
@@ -42,6 +43,9 @@ id=$(jq -er '.[0]|numbers' "$d/art")
     if [ "${2-}" = sources ]; then
         test "$(jq -r '.[3]' "$d/run")" = main
         unzip -p "$d/a.zip" 62.json >"$d/62.json"
+        if [ "$mode" = plan ]; then
+            for name in plan.json gate.json; do unzip -p "$d/a.zip" "$name" >"$d/$name"; done
+        fi
         exit 0
     fi
     if [ "${2-}" = trial ]; then
@@ -166,6 +170,15 @@ if [ "${2-}" = sources ]; then
         length==1 and (.[0] | .repo as $r | .ok==true and .v==1 and .limit==400 and .hold==[] and
           ($r|length)==(1+($pins[0]|length)) and $r["wtn-zyme"][0]==$head and
           all($pins[0][]; $r[.[0]][0]==.[2]))' "$d/62.json" >/dev/null
+    if [ "$mode" = plan ]; then
+        src=${ZYME_SOURCE:-target/debug/wtn-zyme-source}
+        "$src" 8 "$d/62.json" "$d/plan.json" "$1" "$(jq -er '.[2]' "$d/run")" >"$d/replay"
+        cmp "$d/gate.json" "$d/replay"
+        jq -ce --slurpfile run "$d/run" --slurpfile art "$d/art" --slurpfile gate "$d/gate.json" '
+            select($gate[0].ready and $gate[0].progress>=10) |
+            {source:$run[0][:3],artifact:$art[0],plan:.,gate:$gate[0]}' "$d/plan.json"
+        exit 0
+    fi
     cat "$d/62.json"
     exit 0
 fi

@@ -58,6 +58,11 @@ impl Scan<'_> {
 }
 
 impl<'ast> Visit<'ast> for Scan<'_> {
+    fn visit_item_const(&mut self, item: &'ast syn::ItemConst) {
+        self.data.registry.read(self.file, item);
+        visit::visit_item_const(self, item);
+    }
+
     fn visit_item_fn(&mut self, item: &'ast syn::ItemFn) {
         self.symbol(&item.sig.ident, item.span(), &item.block);
         visit::visit_item_fn(self, item);

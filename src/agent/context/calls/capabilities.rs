@@ -147,6 +147,19 @@ pub(super) struct Graph {
 
 include!("capabilities/registry.rs");
 impl Agent {
+    pub fn source_features() -> R<Vec<(&'static str, &'static str)>> {
+        Ok(Graph::get()?
+            .nodes
+            .values()
+            .filter_map(|n| match n.kind {
+                Call | Managed | Certified | Wire(_) | Bridge(_, _) | Op | Event => {
+                    Some((n.key, n.kind.key()))
+                }
+                _ => None,
+            })
+            .collect())
+    }
+
     pub fn source_relations() -> R<Vec<(&'static str, &'static str, &'static str)>> {
         let g = Graph::get()?;
         Ok(g.nodes

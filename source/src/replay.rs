@@ -62,6 +62,7 @@ fn decode(bytes: &[u8], pin: &str) -> Result<Graph> {
     g.data.dupes = serde_json::from_value(v["copies"].clone())?;
     g.data.unresolved = serde_json::from_value(v["unresolved"].clone())?;
     g.baseline = serde_json::from_value(v["before"].clone())?;
+    g.inventory = crate::inventory::Inventory::collect(&g);
     g.changed = g.baseline.keys().cloned().collect();
     if g.report() != v {
         return Err("format".into());

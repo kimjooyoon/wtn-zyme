@@ -1,0 +1,216 @@
+use crate::{Result, hash};
+use serde_json::{Value as V, json};
+use std::{collections::BTreeSet, fs, io::Read};
+
+#[cfg(test)]
+#[path = "gate_tests.rs"]
+mod tests;
+
+fn first() -> [(&'static str, &'static str, u64); 10] {
+    crate::plan::STAGES[0]
+        .checks
+        .map(|(key, op, n, _)| (key, op, n))
+}
+
+fn check(ok: bool) -> Result<()> {
+    if !ok {
+        return Err("gate".into());
+    }
+    Ok(())
+}
+fn read(path: &str, max: u64) -> Result<Vec<u8>> {
+    let meta = fs::symlink_metadata(path)?;
+    check(meta.is_file() && meta.len() <= max)?;
+    let mut bytes = Vec::new();
+    fs::File::open(path)?
+        .take(max + 1)
+        .read_to_end(&mut bytes)?;
+    check(bytes.len() as u64 == meta.len())?;
+    Ok(bytes)
+}
+fn text(v: &V) -> Result<&str> {
+    let s = v.as_str().ok_or("text")?;
+    check(!s.is_empty() && s.len() <= 192 && s.bytes().all(|b| b.is_ascii_graphic()))?;
+    Ok(s)
+}
+fn number(v: &V) -> Result<u64> {
+    v.as_u64().ok_or_else(|| "integer".into())
+}
+fn array(v: &V) -> Result<&[V]> {
+    v.as_array()
+        .map(Vec::as_slice)
+        .ok_or_else(|| "array".into())
+}
+fn set(v: &V) -> Result<BTreeSet<&str>> {
+    let mut ids = BTreeSet::new();
+    for name in array(v)? {
+        check(ids.insert(text(name)?))?;
+    }
+    Ok(ids)
+}
+fn meet(n: u64, op: &str, limit: u64) -> Result<bool> {
+    Ok(match op {
+        "eq" => n == limit,
+        "le" => n <= limit,
+        "ge" => n >= limit,
+        _ => return Err("op".into()),
+    })
+}
+
+fn bind(source: &[u8], plan: &[u8], run: u64, attempt: u64) -> Result<(V, V)> {
+    let g: V = serde_json::from_slice(source)?;
+    let p: V = serde_json::from_slice(plan)?;
+    check(
+        attempt > 0
+            && g["v"] == 1
+            && g["ok"] == true
+            && g["hold"] == json!([])
+            && p["v"] == 1
+            && p["graph"] == hash(source),
+    )?;
+    let repo = g["repo"].as_object().ok_or("repo")?;
+    check(!repo.is_empty() && repo.len() == p["repo"].as_object().ok_or("pins")?.len())?;
+    for (k, row) in repo {
+        let rev = text(&row[0])?;
+        check(
+            p["repo"][k] == rev
+                && matches!(rev.len(), 40 | 64)
+                && rev.bytes().all(|b| b.is_ascii_hexdigit()),
+        )?;
+    }
+    let current = set(&p["current"])?;
+    let planned = set(&p["planned"])?;
+    check(!current.is_empty() && !planned.is_empty())?;
+    let mut union = BTreeSet::new();
+    for s in array(&p["stages"])? {
+        let ids = set(&s["features"])?;
+        check(ids.contains(text(&s["feature"])?))?;
+        union.extend(ids);
+    }
+    check(union == planned)?;
+    let counts = &p["counts"];
+    check(
+        counts["current"] == current.len()
+            && counts["planned"] == planned.len()
+            && counts["total"] == current.union(&planned).count()
+            && counts["remaining"] == planned.difference(&current).count(),
+    )?;
+    let observed = p["observed"].as_object().ok_or("observed")?;
+    check(observed.len() == first().len() && observed.get("repos") == Some(&json!(repo.len())))?;
+    for (name, _, _) in first() {
+        let _ = number(observed.get(name).ok_or("sample")?)?;
+    }
+    let out = json!({"v":1,"policy":hash(&serde_json::to_vec(&p["stages"])?),"graph":p["graph"],"plan":hash(plan),"repo":p["repo"],"run":run,"attempt":attempt});
+    Ok((p, out))
+}
+
+fn evaluate(
+    source: &[u8],
+    plan: &[u8],
+    run: u64,
+    attempt: u64,
+    evidence: Option<&[u8]>,
+) -> Result<V> {
+    let (p, mut out) = bind(source, plan, run, attempt)?;
+    let mut values = std::collections::BTreeMap::new();
+    if let Some(raw) = evidence {
+        let e: V = serde_json::from_slice(raw)?;
+        check(e["binding"] == out && e.as_object().is_some_and(|m| m.len() == 2))?;
+        let rows = array(&e["rows"])?;
+        check(!rows.is_empty() && rows.len() <= 90)?;
+        for row in rows {
+            check(array(row)?.len() == 4)?;
+            let id = number(&row[0])?;
+            let key = text(&row[1])?.to_owned();
+            let unit = text(&row[3])?.to_owned();
+            check(id > 10 && values.insert((id, key), (number(&row[2])?, unit)).is_none())?;
+        }
+        out["observations"] = hash(raw).into();
+    }
+    let current = set(&p["current"])?;
+    let stages = array(&p["stages"])?;
+    check(stages.len() == 10)?;
+    let mut results = Vec::new();
+    let mut progress = 0u64;
+    let mut passed = 0usize;
+    let mut scheduled = Vec::new();
+    for (i, stage) in stages.iter().enumerate() {
+        let id = 10 * (i as u64 + 1);
+        let rows = array(&stage["checks"])?;
+        check(stage["id"] == id && rows.len() == 10)?;
+        let mut names = BTreeSet::new();
+        let mut missing = Vec::new();
+        let mut failed = Vec::new();
+        for row in rows {
+            check(array(row)?.len() == 4)?;
+            let (metric, op, limit, unit) = (
+                text(&row[0])?,
+                text(&row[1])?,
+                number(&row[2])?,
+                text(&row[3])?,
+            );
+            check(names.insert(metric) && matches!(op, "eq" | "ge" | "le"))?;
+            let observed = if id == 10 {
+                check(first().contains(&(metric, op, limit)))?;
+                Some(number(&p["observed"][metric])?)
+            } else if let Some((v, u)) = values.remove(&(id, metric.to_owned())) {
+                check(unit == u)?;
+                Some(v)
+            } else {
+                None
+            };
+            match observed {
+                Some(value) if !meet(value, op, limit)? => {
+                    failed.push(json!([metric, value, op, limit, unit]))
+                }
+                None => missing.push(metric),
+                _ => {}
+            }
+        }
+        let features = set(&stage["features"])?;
+        let requires = set(&stage["requires"])?;
+        let blocked: Vec<_> = features
+            .union(&requires)
+            .filter(|name| !current.contains(**name))
+            .collect();
+        let ok = blocked.is_empty() && missing.is_empty() && failed.is_empty();
+        let n = rows.len() - missing.len() - failed.len();
+        if ok && progress + 10 == id {
+            progress = id;
+            scheduled.push(id)
+        }
+        passed += n;
+        results.push(
+            json!({"id":id,"ok":ok,"passed":n,"blocked":blocked,"missing":missing,"failed":failed}),
+        );
+    }
+    check(values.is_empty())?;
+    out["stages"] = results.into();
+    out["passed"] = passed.into();
+    out["progress"] = progress.into();
+    out["ready"] = (progress >= 10).into();
+    out["run_stages"] = scheduled.into();
+    out["next"] = (progress < 100).then_some(progress + 10).into();
+    Ok(out)
+}
+
+pub fn entry(args: &[String]) -> Result<()> {
+    check(matches!(args.len(), 4 | 5))?;
+    let source = read(&args[0], 8 << 20)?;
+    let plan = read(&args[1], 2 << 20)?;
+    crate::plan::validate()?;
+    let g = crate::replay::load(std::path::Path::new(&args[0]), &hash(&source))?;
+    let policy = crate::plan::policy();
+    let supplied: V = serde_json::from_slice(&plan)?;
+    check(
+        supplied["stages"] == json!(policy)
+            && supplied["policy"] == hash(&serde_json::to_vec(&policy)?)
+            && supplied["current"] == json!(g.inventory.live.keys().collect::<Vec<_>>()),
+    )?;
+    let run = args[2].parse::<u64>()?;
+    let attempt = args[3].parse::<u64>()?;
+    let extra = args.get(4).map(|s| read(s, 1 << 16)).transpose()?;
+    let answer = evaluate(&source, &plan, run, attempt, extra.as_deref())?;
+    println!("{answer}");
+    Ok(())
+}
