@@ -7,13 +7,8 @@ mod recheck {
     }
 
     fn text_rule(id: u64, text: &str) -> Value {
-        json!([
-            id,
-            format!("check-{}", sha(text.as_bytes())),
-            5,
-            "tested",
-            text
-        ])
+        let token = format!("check-{}", sha(text.as_bytes()));
+        json!([id, token, 5, "tested", text])
     }
 
     fn sample(raw: &[u8]) -> Value {
@@ -61,11 +56,10 @@ mod recheck {
                 next["tokens"] = json!(4096);
                 next["remaining"] = json!(16384);
                 result = agent.tool(&next);
-                encoded.push_str(
-                    result["part"]
-                        .as_str()
-                        .unwrap_or_else(|| panic!("{result}")),
-                );
+                let part = result["part"]
+                    .as_str()
+                    .unwrap_or_else(|| panic!("{result}"));
+                encoded.push_str(part);
             }
             serde_json::from_str(&encoded).unwrap()
         };
@@ -158,6 +152,7 @@ mod recheck {
         a[5][0][2] = json!("tested");
         a[4][3][1][2] = json!(1);
         assert_eq!(invoke(823, &a)[1][2], "matched");
+        assert_eq!(invoke(826, &a)[1][2], "pending");
         for i in 1..4 {
             let mut b = a.clone();
             b[4][3][0][i] = json!(0);
@@ -197,6 +192,13 @@ mod recheck {
             json!([[11, 1, "matched"], [11, 4, "mismatch"], [11, 2, "pending"]])
         );
         assert_eq!(invoke(827, &a)[2], json!([11, 2, "pending", 0]));
+        let mut cached = a.clone();
+        cached[5] = json!([[invoke(822, &a)[0][3], 1, "tested"]]);
+        assert_eq!(invoke(826, &cached)[0][2], "matched");
+        assert_eq!(invoke(827, &cached)[0][2], "pending");
+        let mut paid = sample(b"x");
+        paid[3][0][5] = json!(1);
+        assert_eq!(invoke(827, &paid)[0][2], "pending");
         for replacement in ["6666", "78", ""] {
             a[7][0][1] = json!(replacement);
             assert_eq!(invoke(826, &a)[0][2], "pending");
