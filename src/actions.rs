@@ -8,6 +8,7 @@ use std::sync::OnceLock;
 pub(crate) mod cost;
 pub(crate) mod phases;
 pub(crate) mod place;
+pub(crate) mod references;
 
 pub(super) fn ops() -> &'static Value {
     static TABLE: OnceLock<Value> = OnceLock::new();
@@ -71,6 +72,9 @@ pub(super) fn emit(src: &Value, params: &Value, checks: bool) -> R<Value> {
             }
             if let Some(phases) = spec[3].get("phases") {
                 let phases = array(phases, i)?;
+                if id == 40 {
+                    steps.extend(references::steps());
+                }
                 if !(1..=32).contains(&phases.len()) {
                     return Err((35, i));
                 }

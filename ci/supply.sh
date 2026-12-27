@@ -3,6 +3,12 @@ umask 077
 z=${ZYME:-target/release/wtn-zyme}
 if [ "${1-}" = replay ]; then
     d=$2
+    if jq -e '.references==1' "$d/binding" >/dev/null; then
+        ZYME="$z" sh ci/references.sh replay "$d" >"$d/checked-refs"
+    else
+        jq -e 'has("references")|not' "$d/55.json" >/dev/null
+        jq -n 'null' >"$d/checked-refs"
+    fi
     if jq -e '.selected.inputs.v==1' "$d/binding" >/dev/null; then
         jq -ce 'select(.inputs.binary==.selected.binary[1])|.inputs' "$d/55.json" >"$d/inputs"
         sh ci/inputs.sh "$d" "$z" >"$d/checked-inputs"
@@ -34,7 +40,7 @@ if [ "${1-}" = replay ]; then
     jq -ce '.rows[]|.frame|select(length==5 and .[0]==65)' "$d/55.json" >"$d/review"
     "$z" 0 <"$d/review" >"$d/answers"
     jq -nce --slurpfile quotes "$d/checked-quotes" --slurpfile inputs "$d/checked-inputs" --slurpfile run "$d/run" --slurpfile art "$d/art" --slurpfile cpu "$d/21.json" \
-        --slurpfile claims "$d/checked-claims" --slurpfile expected "$d/binding" --slurpfile src "$d/55.json" --slurpfile reply "$d/answers" --slurpfile selected "$d/projection" '
+        --slurpfile refs "$d/checked-refs" --slurpfile claims "$d/checked-claims" --slurpfile expected "$d/binding" --slurpfile src "$d/55.json" --slurpfile reply "$d/answers" --slurpfile selected "$d/projection" '
         $src[0] as $s | $s.rows as $r |
         select(([$run,$art,$cpu,$expected,$src]|all(length==1)) and
             ($cpu[0][1]=="aarch64-apple-darwin" or $cpu[0][1]=="aarch64-unknown-linux-gnu") and
@@ -53,7 +59,8 @@ if [ "${1-}" = replay ]; then
          (if $selected==[null] then {} else {selected:$selected[0]} end)+
          (if $inputs==[null] then {} else {inputs:$inputs[0]} end)+
          (if $quotes==[null] then {} else {quotes:$quotes[0]} end)+
-         (if $claims==[null] then {} else {claims:$claims[0]} end)'
+         (if $claims==[null] then {} else {claims:$claims[0]} end)+
+         (if $refs==[null] then {} else {references:$refs[0]} end)'
     exit
 fi
 test "$#" = 0
@@ -79,21 +86,24 @@ for i in 0 1 2; do
     tar -xf "$d/src.tar" -C "$d/$i"
     test "$(shasum -a 256 <"$d/$i/Cargo.lock" | cut -d' ' -f1)" = "$(jq -er .lock "$spec")"
 done
-cargo fetch --locked --manifest-path "$d/0/Cargo.toml" --target "$(sh ci/arm.sh target)"
-for i in 0 1 2; do
-    cargo build --release --locked --offline --manifest-path "$d/$i/Cargo.toml" --target-dir "$d/build" --bin wtn
-    cp "$d/build/release/wtn" "$d/wtn-$i"
-    sh ci/arm.sh bin "$d/wtn-$i"
-    if [ "$i" != 2 ]; then
-        cargo clean --offline --locked --manifest-path "$d/$i/Cargo.toml" --target-dir "$d/build" --release -p wtn
-    fi
-done
+cp "$spec" "$d/binding"
+sh ci/arm.sh >"$d/21.json"
+ZYME="$z" sh ci/references.sh prepare "$d"
+if [ ! -f "$d/reused" ]; then
+    cargo fetch --locked --manifest-path "$d/0/Cargo.toml" --target "$(sh ci/arm.sh target)"
+    for i in 0 1 2; do
+        cargo build --release --locked --offline --manifest-path "$d/$i/Cargo.toml" --target-dir "$d/build" --bin wtn
+        cp "$d/build/release/wtn" "$d/wtn-$i"
+        sh ci/arm.sh bin "$d/wtn-$i"
+        if [ "$i" != 2 ]; then
+            cargo clean --offline --locked --manifest-path "$d/$i/Cargo.toml" --target-dir "$d/build" --release -p wtn
+        fi
+    done
+fi
 WTN_BASE="$d/wtn-0" WTN_NEW="$d/wtn-1" ZYME="$z" "${ZYME_EVIDENCE:-target/release/examples/evidence}" 65 >"$d/raw"
 WTN_BASE="$d/wtn-1" WTN_NEW="$d/wtn-2" ZYME="$z" "${ZYME_EVIDENCE:-target/release/examples/evidence}" 66 >"$d/reads"
 out=${ZYME_EVIDENCE_DIR:-target/evidence}
 mkdir -p "$out"
-cp "$spec" "$d/binding"
-sh ci/arm.sh >"$d/21.json"
 jq -ce --slurpfile peer "$spec" --slurpfile pair "$d/raw" '
     select(.v==2 and .binary[0]==$pair[0].binary[1] and (.rows|length)==20)|.peer=$peer[0].delivery' "$d/reads" >"$d/56.json"
 ZYME="$z" sh ci/delivery.sh "$d" >"$out/57.json"
@@ -125,6 +135,10 @@ for mutate in '.gate[2][2][1][0][4][1][0][1]=true' '.rows[2].trace[0][3][5]="00"
     jq -ce "$mutate" "$d/inputs" >"$d/fault/inputs"
     if sh ci/inputs.sh "$d/fault" "$z" >"$d/reject"; then exit 1; fi
 done
-jq -ce --slurpfile peer "$spec" --slurpfile selected "$d/selected" --slurpfile latest "$d/reads" --slurpfile inputs "$d/inputs" --slurpfile quotes "$d/quotes" --slurpfile claims "$d/claims" '
+cp "$out/56.json" "$d/56.json"
+ZYME="$z" sh ci/references.sh finish "$d"
+jq -ce --slurpfile refs "$d/references" --slurpfile peer "$spec" --slurpfile selected "$d/selected" --slurpfile latest "$d/reads" --slurpfile inputs "$d/inputs" --slurpfile quotes "$d/quotes" --slurpfile claims "$d/claims" '
     select((.rows|length)==9 and $selected[0].binary[0]==$latest[0].binary[1] and $selected[0].binary[1]==$inputs[0].binary)|
-    .peer=$peer[0]|.selected=$selected[0]|.inputs=$inputs[0]|.quotes=$quotes[0]|.claims=$claims[0]' "$d/raw"
+    .peer=$peer[0]|.selected=$selected[0]|.inputs=$inputs[0]|.quotes=$quotes[0]|.claims=$claims[0]|.references=$refs[0]' "$d/raw" >"$d/55.json"
+ZYME="$z" sh ci/references.sh replay "$d" >"$d/checked-refs"
+cat "$d/55.json"

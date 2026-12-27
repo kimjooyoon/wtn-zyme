@@ -173,6 +173,22 @@
           "run":"sh ci/observe.sh 1057 cost.test"
         },
         {
+          "id":"reference",
+          "if":"github.event_name == 'push' && github.ref == 'refs/heads/main'",
+          "name":"reference.key",
+          "run":"sh ci/references.sh key"
+        },
+        {
+          "if":"steps.reference.outputs.key != ''",
+          "name":"reference.store",
+          "uses":"actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+          "with":{
+            "key":"zyme-wtn-v1-${{ steps.reference.outputs.key }}-${{ steps.reference.outputs.slot }}",
+            "path":"target/wtn-refs",
+            "restore-keys":"zyme-wtn-v1-${{ steps.reference.outputs.key }}-"
+          }
+        },
+        {
           "env":{
             "ZYME_PHASE":"sh ci/supply.sh >target/evidence/55.json"
           },
@@ -873,6 +889,22 @@
           },
           "name":"cost.test",
           "run":"sh ci/observe.sh 1057 cost.test"
+        },
+        {
+          "id":"reference",
+          "if":"github.event_name == 'push' && github.ref == 'refs/heads/main'",
+          "name":"reference.key",
+          "run":"sh ci/references.sh key"
+        },
+        {
+          "if":"steps.reference.outputs.key != ''",
+          "name":"reference.store",
+          "uses":"actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
+          "with":{
+            "key":"zyme-wtn-v1-${{ steps.reference.outputs.key }}-${{ steps.reference.outputs.slot }}",
+            "path":"target/wtn-refs",
+            "restore-keys":"zyme-wtn-v1-${{ steps.reference.outputs.key }}-"
+          }
         },
         {
           "env":{

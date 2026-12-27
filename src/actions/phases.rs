@@ -17,11 +17,11 @@ struct Window<'a> {
     phases: BTreeMap<Key<'a>, Point<'a>>,
 }
 
-fn num(v: &Value) -> R<u64> {
+pub(super) fn num(v: &Value) -> R<u64> {
     v.as_u64().filter(|&n| n < (1 << 53)).ok_or((27, 0))
 }
 
-fn pin(v: &Value, n: usize) -> bool {
+pub(super) fn pin(v: &Value, n: usize) -> bool {
     v.as_str().is_some_and(|s| {
         s.len() == n
             && s.bytes()
@@ -40,7 +40,7 @@ fn label(v: &Value) -> R<&str> {
         .ok_or((27, 0))
 }
 
-fn profile(v: &Value) -> R<()> {
+pub(super) fn profile(v: &Value) -> R<()> {
     let [schema, target, cpu, os, rust, line, page] = array(v, 0)? else {
         return Err((27, 0));
     };

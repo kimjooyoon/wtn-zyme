@@ -1,7 +1,7 @@
 set -eu
 umask 077
 case "$1" in ''|*[!0-9]*) exit 2 ;; esac
-case "${2-}" in ''|author|approved|builds|view|reuse|supply|delivery|trial|sources) ;; *) exit 2 ;; esac
+case "${2-}" in ''|author|approved|builds|view|reuse|supply|delivery|trial|sources|references) ;; *) exit 2 ;; esac
 test "$#" -le 2
 api=repos/kimjooyoon/wtn-zyme/actions
 d=$(mktemp -d "${TMPDIR:-/tmp}/zyme-receipt.XXXXXXXX")
@@ -14,7 +14,7 @@ gh api "$api/runs/$1" | jq -ce --arg run "$1" '
     (.head_branch=="native/held" and .path==".github/workflows/4.yml")) and .conclusion=="success" and (.head_sha|test("^[a-f0-9]{40}$"))) |
   [.head_sha,.id,.run_attempt,.head_branch]' >"$d/run"
 pair=1
-case "${2-}" in supply|delivery)
+case "${2-}" in supply|delivery|references)
     rev=$(jq -er '.[0]' "$d/run")
     git --no-replace-objects show "$rev:.github/workflows/0.yml" >"$d/flow"
     pair=$(jq -er '[.jobs|to_entries[]|select(.key=="z0" or .key=="z1") |
@@ -25,7 +25,7 @@ esac
 gh api "$api/runs/$1/artifacts" | jq -ce --arg mode "${2-}" --arg pair "$pair" --slurpfile run "$d/run" '
   [.artifacts[]|select(.expired==false and .size_in_bytes<1048576 and
       (if $mode=="approved" or $mode=="builds" then $run[0][3]=="main" and (.name=="z5-z3-\($run[0][2])" or .name=="z5-l3-\($run[0][2])")
-       elif $mode=="supply" or $mode=="delivery" then $run[0][3]=="main" and (.name=="z5-z\($pair)-\($run[0][2])" or .name=="z5-l\($pair)-\($run[0][2])")
+       elif $mode=="supply" or $mode=="delivery" or $mode=="references" then $run[0][3]=="main" and (.name=="z5-z\($pair)-\($run[0][2])" or .name=="z5-l\($pair)-\($run[0][2])")
        elif $mode=="view" or $mode=="reuse" then $run[0][3]=="main" and (.name=="z5-z2-\($run[0][2])" or .name=="z5-l2-\($run[0][2])")
        elif $run[0][3]=="native/held" then .name=="z5-held-\($run[0][2])"
        elif $run[0][3]=="native/confirm" then .name=="z5-confirm-\($run[0][2])"
@@ -51,8 +51,13 @@ id=$(jq -er '.[0]|numbers' "$d/art")
         for name in 56.json 57.json 21.json 22.jsonl; do unzip -p "$d/a.zip" "$name" >"$d/$name"; done
         exit 0
     fi
+    if [ "${2-}" = references ]; then
+        for name in 55.json 56.json 57.json 21.json 22.jsonl; do unzip -p "$d/a.zip" "$name" >"$d/$name"; done
+        exit 0
+    fi
     if [ "${2-}" = supply ]; then
         for name in 55.json 21.json 22.jsonl; do unzip -p "$d/a.zip" "$name" >"$d/$name"; done
+        if jq -e 'has("references")' "$d/55.json" >/dev/null; then unzip -p "$d/a.zip" 56.json >"$d/56.json"; fi
         exit 0
     fi
     if [ "${2-}" = reuse ]; then
@@ -186,6 +191,23 @@ if [ "${2-}" = trial ]; then
            else ($g|has("live")|not) end) and
           $g.schema_B>0 and $g.list_B>$g.schema_B) |
         {v:1,source:$run[0][:3],artifact:$art[0],phase:$test[0],read_set:$reads[0].digest,record:$grid[0]}'
+    exit
+fi
+if [ "${2-}" = references ]; then
+    rev=$(jq -er '.[0]' "$d/run")
+    git --no-replace-objects show "$rev:ci/supply.json" >"$d/binding"
+    jq -se 'map(select(.[:3]==[1095,"recovery.pair",0]))|length==1' "$d/22.jsonl" >/dev/null
+    sh ci/delivery.sh "$d" >"$d/replay"
+    cmp -s "$d/57.json" "$d/replay"
+    sh ci/supply.sh replay "$d" >"$d/receipt"
+    jq -nce --slurpfile r "$d/receipt" --slurpfile a "$d/55.json" --slurpfile b "$d/56.json" '
+        $r[0] as $r|$r.peer as $p|$a[0].binary as $x|$b[0].binary as $y|$r.selected.binary as $z|
+        select(($r.references==null or $r.references.compiled==4) and
+          $r.source[0] and $r.artifact[0] and $p.delivery==$b[0].peer and
+          $p.source[1]==$p.delivery.source[0] and $p.delivery.source[1]==$p.selected.source[0] and
+          ($x|length)==2 and ($y|length)==2 and ($z|length)==2 and $x[1]==$y[0] and $y[1]==$z[0] and
+          $z[1]==$r.inputs.binary and $r.quotes.binary[0][1]==$z[1])|
+        [$r.source,$r.artifact,$r.host,[$p.repo,($p.source+$p.delivery.source[1:]+$p.selected.source[1:]),$p.lock,$p.selected.lock],($x+$z)]'
     exit
 fi
 if [ "${2-}" = delivery ]; then

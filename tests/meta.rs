@@ -3,6 +3,7 @@ use wtn_zyme::Agent;
 
 include!("meta/place.rs");
 include!("meta/phases.rs");
+include!("meta/references.rs");
 
 #[test]
 fn workflows_are_compiled() {
