@@ -4,6 +4,7 @@ use program::Case;
 use std::process::Command;
 mod access;
 mod program;
+pub(crate) mod resident;
 pub(crate) const ACCESS_FILE: &str = "wtn-zyme/source/src/native/duel/columns/access.rs";
 pub(super) const ACCESS_PROOF: (&str, &[u8]) = (
     "proof/ledger/retained_page.smt2",
@@ -49,6 +50,19 @@ pub(super) fn points(entry: &Value) -> Result<Vec<Row>> {
     Ok(serde_json::from_value(entry[1].clone())?)
 }
 
+pub(super) fn version(g: &Value, v: &Value) -> Result<()> {
+    for (file, pos, key) in [
+        (ACCESS_FILE, 3, "retained_version"),
+        (resident::FILE, 4, "resident_version"),
+    ] {
+        check(
+            g["files"].get(file).is_some() == v["raw"]["columns"].get(pos).is_some(),
+            key,
+        )?;
+    }
+    Ok(())
+}
+
 pub(super) fn verify(v: &Value, binding: &Value) -> Result<()> {
     let [proof, original, entries, extra @ ..] = v.as_array().ok_or("column_receipt")?.as_slice()
     else {
@@ -59,6 +73,10 @@ pub(super) fn verify(v: &Value, binding: &Value) -> Result<()> {
     let valid = match extra {
         [] => base == DESIGN,
         [ext] => access_design(&base, ext)? == ACCESS_DESIGN,
+        [ext, hot] => {
+            resident::pages(hot, entries)?;
+            access_design(&base, ext)? == ACCESS_DESIGN
+        }
         _ => false,
     };
     check(
@@ -116,6 +134,12 @@ pub(super) fn pages(v: &Value) -> Result<Vec<Value>> {
         "next":["work",["columns","id"]],"spec":["id","op","step","counts","pages","bytes","sha256","observation"]}]);
     if let Some(ext) = v.get(3) {
         out[0][2]["access"] = ext.clone();
+    }
+    if let Some(hot) = v.get(4) {
+        out.extend(resident::pages(
+            hot,
+            v[2].as_array().ok_or("resident_base")?,
+        )?);
     }
     Ok(out)
 }
@@ -180,7 +204,9 @@ pub(super) fn collect(meter: &Path) -> Result<Value> {
         "column_design",
     )?;
     let mut v = execute(&original, &cases, meter, PAIRS)?;
-    v.as_array_mut().ok_or("access_shape")?.push(extension);
+    let rows = v.as_array_mut().ok_or("access_shape")?;
+    rows.push(extension);
+    rows.push(resident::collect(&cases, meter)?);
     Ok(v)
 }
 

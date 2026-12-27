@@ -8,6 +8,7 @@ use serde::{
 use serde_json::json;
 use std::{fmt, io};
 
+mod indexed;
 const FIELDS: usize = 16;
 
 struct Kernel {
@@ -73,7 +74,7 @@ impl io::Write for Capacity {
     }
 }
 
-fn length(v: &Value, limit: usize) -> Option<usize> {
+fn length<T: serde::Serialize + ?Sized>(v: &T, limit: usize) -> Option<usize> {
     let mut remaining = Capacity(limit);
     serde_json::to_writer(&mut remaining, v).ok()?;
     Some(limit - remaining.0)
@@ -300,6 +301,9 @@ fn select(source: &Value, limit: usize) -> Option<Value> {
 
 impl Agent {
     pub fn stream_columns(wire: &[u8]) -> Option<Vec<u8>> {
+        if wire.starts_with(b"[64,109,") {
+            return indexed::stream(wire);
+        }
         if !wire.starts_with(b"[64,106,") || wire.len() > BYTES + 64 {
             return None;
         }
@@ -322,6 +326,7 @@ impl Agent {
 
     pub(crate) fn column_request(args: &[Value]) -> R<Value> {
         match args {
+            [op, ..] if op == 109 || op == 110 => indexed::request(args),
             [op, rows, cap] if op == 107 => Self::pack_columns(
                 rows,
                 usize::try_from(cap.as_u64().ok_or((27, 3))?).map_err(|_| (27, 3))?,

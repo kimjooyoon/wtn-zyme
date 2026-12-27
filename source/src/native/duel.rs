@@ -43,7 +43,7 @@ pub(crate) use review::tickets::FILE as TABLE_FILE;
 pub(crate) use scale::FILE as SCALE_FILE;
 pub(crate) use scatter::FILE as SCATTER_FILE;
 pub(crate) use scatter::short::FILE as SHORT_FILE;
-pub(crate) const OPTIONAL_PROOFS: [(&str, (&str, &[u8])); 11] = [
+pub(crate) const OPTIONAL_PROOFS: [(&str, (&str, &[u8])); 12] = [
     (REVIEW_FILE, REVIEW_PROOF),
     (GATHER_FILE, GATHER_PROOF),
     (FLIGHT_FILE, FLIGHT_PROOF),
@@ -55,6 +55,7 @@ pub(crate) const OPTIONAL_PROOFS: [(&str, (&str, &[u8])); 11] = [
     (EPOCH_FILE, epochs::PROOF),
     (columns::FILE, columns::PROOF),
     (columns::ACCESS_FILE, columns::ACCESS_PROOF),
+    (columns::resident::FILE, columns::resident::PROOF),
 ];
 pub(crate) const REVIEW_FILE: &str = review::PATH;
 pub(crate) const REVIEW_PROOF: (&str, &[u8]) = review::PROOF;
@@ -267,6 +268,7 @@ pub(super) fn entry(op: &str, args: &[String]) -> Result<Value> {
         ("67" | "69", [file, previous @ ..]) if previous.len() <= usize::from(op == "69") => {
             let r = crate::record::record(&crate::gate::read(file, columns::LIMIT)?)?;
             check(r["binding"] == binding, "pair_binding")?;
+            columns::version(&data, &r)?;
             receipt::verify(&binding, &r)?;
             if op == "67" {
                 return r["raw"]["columns"]
@@ -339,10 +341,7 @@ pub(crate) fn replay(
         g["files"].get(TABLE_FILE).is_some() == v["raw"]["paired"].get(3).is_some(),
         "review_table_version",
     )?;
-    check(
-        g["files"].get(columns::ACCESS_FILE).is_some() == v["raw"]["columns"].get(3).is_some(),
-        "retained_version",
-    )?;
+    columns::version(&g, v)?;
     receipt::verify(&b, v)?;
     for row in receipt::samples(&b)[1].as_array().ok_or("pair_rows")? {
         check(

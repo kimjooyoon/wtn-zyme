@@ -230,7 +230,9 @@ pub(super) fn revision(rev: &Value) -> R<[u8; 32]> {
 pub(crate) fn dispatch(args: &[Value], bank: &crate::library::Bank) -> R<Value> {
     match args {
         [mode, rest @ ..] if mode == 108 => crate::grants::retained(rest).ok_or((27, 1)),
-        [mode, ..] if mode == 106 || mode == 107 => crate::Agent::column_request(args),
+        [mode, ..] if mode == 106 || mode == 107 || mode == 109 || mode == 110 => {
+            crate::Agent::column_request(args)
+        }
         [mode, roots, steps, cap] if mode == 105 => crate::Epochs::open(roots)?.run(steps, cap),
         [kind, rows] if kind == 3 => super::series::plan(rows),
         [kind, queries] if kind == 77 => super::cycle::infer(queries),

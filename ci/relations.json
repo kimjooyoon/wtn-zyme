@@ -95,5 +95,9 @@
 ["retained_page","reads","wtn#read"],
 ["retained_page","reads","wtn#reads"],
 ["retained_page","reads","wtn#claims"],
-["retained_page","reads","deals#input_evidence"]
+["retained_page","reads","deals#input_evidence"],
+["resident_costs","compares","wtn#read"],
+["resident_costs","compares","wtn#reads"],
+["resident_costs","compares","wtn#claims"],
+["resident_costs","compares","deals#input_evidence"]
 ]

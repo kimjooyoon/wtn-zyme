@@ -46,12 +46,7 @@ impl Batch {
         }
     }
 
-    fn push(
-        &mut self,
-        row: &Value,
-        extra: usize,
-        make: impl FnOnce() -> Option<Value>,
-    ) -> Option<()> {
+    fn charge(&mut self, extra: usize) -> Option<()> {
         if self.rows == 512 {
             return None;
         }
@@ -61,6 +56,16 @@ impl Batch {
             self.output.push(b',');
         }
         self.rows += 1;
+        Some(())
+    }
+
+    fn push(
+        &mut self,
+        row: &Value,
+        extra: usize,
+        make: impl FnOnce() -> Option<Value>,
+    ) -> Option<()> {
+        self.charge(extra)?;
         self.key.clear();
         let key = Capped {
             bytes: &mut self.key,
@@ -68,6 +73,10 @@ impl Batch {
         };
         serde_json::to_writer(key, row).ok()?;
         self.remaining -= self.key.len();
+        self.emit(make)
+    }
+
+    fn emit(&mut self, make: impl FnOnce() -> Option<Value>) -> Option<()> {
         let start = self.output.len();
         if let Some(range) = self.memo.get(self.key.as_slice()) {
             if start + range.len() > self.limit - 2 {

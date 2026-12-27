@@ -89,5 +89,56 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         g.link(key, CheckedBy, file)?;
         g.link(costs, CheckedBy, file)?;
     }
+    let indexed = "indexed_batch";
+    let select = "indexed_plan";
+    let warm = "resident_costs";
+    g.add(
+        1480,
+        indexed,
+        Wire(64),
+        "shared argument dictionary row references indexed task preview",
+    )?;
+    g.add(
+        1481,
+        select,
+        Wire(64),
+        "select shortest bytes dictionary column task input budget",
+    )?;
+    g.add(
+        1482,
+        warm,
+        Contract,
+        "warm indexed task preview cost elapsed peak memory identity",
+    )?;
+    for key in [indexed, select] {
+        g.link("task_graph", Offers, key)?;
+        g.link(key, Requires, "pure_runtime")?;
+        g.link(key, Requires, "bounded_context")?;
+        g.link(key, Excludes, "implicit_write")?;
+        g.link(key, MeasuredBy, warm)?;
+    }
+    g.link(select, Uses, indexed)?;
+    g.link(select, Uses, plan)?;
+    g.link(indexed, Uses, "task_bundle")?;
+    for (i, file) in [
+        "src/agent/context/tasks/bundle/stream/columns/indexed.rs",
+        "tests/capabilities/indexed.rs",
+        "proof/ledger/indexed.smt2",
+        "source/src/native/duel/columns/resident.rs",
+        "source/examples/zyme-meter.rs",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        g.add(
+            1483 + i as u16,
+            file,
+            Check,
+            "indexed task identity budget warm pair",
+        )?;
+        for k in [select, indexed, warm] {
+            g.link(k, CheckedBy, file)?;
+        }
+    }
     Ok(())
 }

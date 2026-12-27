@@ -80,6 +80,7 @@
   "src/agent/context/tasks/bundle.rs",
   "src/agent/context/tasks/bundle/stream.rs",
   "src/agent/context/tasks/bundle/stream/columns.rs",
+  "src/agent/context/tasks/bundle/stream/columns/indexed.rs",
   "src/agent/context/tasks/catalog.json",
   "src/agent/context/tasks/execution.rs",
   "src/agent/context/tasks/index.rs",

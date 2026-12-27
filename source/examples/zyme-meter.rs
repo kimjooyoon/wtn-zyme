@@ -34,6 +34,19 @@ fn digest(value: &std::ffi::OsStr) -> bool {
 fn main() -> io::Result<()> {
     let args: Vec<_> = env::args_os().skip(1).collect();
     let mut cmd = match args.as_slice() {
+        [op, repeats] if !cfg!(debug_assertions) && (op == "5" || op == "6") => {
+            let n = repeats
+                .to_str()
+                .and_then(|s| s.parse::<usize>().ok())
+                .filter(|n| (1..=256).contains(n))
+                .ok_or(io::ErrorKind::InvalidInput)?;
+            if op == "6" {
+                return resident(n);
+            }
+            let mut c = Command::new(env::current_exe()?);
+            c.arg("6").arg(repeats).stderr(std::process::Stdio::piped());
+            c
+        }
         [op] if !cfg!(debug_assertions) && op == "3" => {
             let mut c = Command::new(env::current_exe()?);
             c.arg("4");
@@ -99,13 +112,69 @@ fn main() -> io::Result<()> {
     };
     let start = Instant::now();
     let mut child = cmd.spawn()?;
+    let inside = child
+        .stderr
+        .take()
+        .map(|r| pipe::receive(r, 8).map_err(|_| io::ErrorKind::InvalidData));
     let (status, peak) = meter::wait(&mut child)?;
     let elapsed =
         u64::try_from(start.elapsed().as_nanos()).map_err(|_| io::ErrorKind::InvalidData)?;
     if !status.success() || elapsed == 0 {
         return Err(io::ErrorKind::InvalidData.into());
     }
-    io::stderr().write_all(&[elapsed.to_le_bytes(), peak.to_le_bytes()].concat())
+    let time = if let Some(frame) = inside {
+        let inner = u64::from_le_bytes(frame?.try_into().map_err(|_| io::ErrorKind::InvalidData)?);
+        if inner == 0 || inner > elapsed {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+        inner
+    } else {
+        elapsed
+    };
+    io::stderr().write_all(&[time.to_le_bytes(), peak.to_le_bytes()].concat())
+}
+
+fn resident(repeats: usize) -> io::Result<()> {
+    use wtn_zyme::Agent;
+    let bytes =
+        pipe::receive(io::stdin().lock(), 8 << 20).map_err(|_| io::ErrorKind::InvalidData)?;
+    let data = bytes
+        .strip_suffix(b"\n")
+        .ok_or(io::ErrorKind::InvalidInput)?;
+    let run = |row: &[u8]| {
+        Agent::stream_bundle(row)
+            .or_else(|| Agent::stream_columns(row))
+            .ok_or(io::ErrorKind::InvalidData)
+    };
+    let mut pages = Vec::new();
+    let mut left = 8 << 20;
+    for row in data.split(|b| *b == 10) {
+        if pages.len() == 512 {
+            return Err(io::ErrorKind::InvalidInput.into());
+        }
+        let answer = run(row)?;
+        left = usize::checked_sub(left, answer.len() + 1).ok_or(io::ErrorKind::InvalidData)?;
+        pages.push((row, answer));
+    }
+    if bytes.len().saturating_mul(repeats) > 32 << 20 || ((8 << 20) - left) * repeats > 32 << 20 {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+    let start = Instant::now();
+    for _ in 0..repeats {
+        for (row, want) in &pages {
+            if run(std::hint::black_box(row))? != *want {
+                return Err(io::ErrorKind::InvalidData.into());
+            }
+        }
+    }
+    let ns = u64::try_from(start.elapsed().as_nanos()).map_err(|_| io::ErrorKind::InvalidData)?;
+    io::stderr().write_all(&ns.to_le_bytes())?;
+    let mut out = io::BufWriter::new(io::stdout().lock());
+    for (_, answer) in pages {
+        out.write_all(&answer)?;
+        out.write_all(b"\n")?;
+    }
+    out.flush()
 }
 
 fn columns() -> io::Result<()> {

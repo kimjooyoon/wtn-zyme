@@ -18,6 +18,9 @@ pub(crate) fn link_ledger(g: &mut crate::Graph, node: &str) {
         ("wtn-zyme#column_batch", columns::FILE),
         ("wtn-zyme#column_costs", columns::FILE),
         ("wtn-zyme#retained_page", columns::ACCESS_FILE),
+        ("wtn-zyme#indexed_plan", columns::resident::FILE),
+        ("wtn-zyme#indexed_batch", columns::resident::FILE),
+        ("wtn-zyme#resident_costs", columns::resident::FILE),
     ] {
         if g.data.files.contains(file) {
             g.data.link(id, "observed_on", node);
@@ -27,14 +30,22 @@ pub(crate) fn link_ledger(g: &mut crate::Graph, node: &str) {
     if let Some(rows) = g.ledger.as_ref().and_then(Value::as_array) {
         for r in rows
             .iter()
-            .filter(|r| r[0] == "columns" && r[1] != "summary")
+            .filter(|r| (r[0] == "columns" || r[0] == "resident") && r[1] != "summary")
         {
             if let (Some(id), Some(subject)) = (r[1].as_str(), r[5].as_str()) {
                 g.data.nodes.insert(subject.to_owned());
                 g.data.link(id, "compiled_as", subject);
                 g.data.link(subject, "observed_on", node);
-                g.data.link(subject, "measured_by", columns::FILE);
-                g.data.link(subject, "uses", "wtn-zyme#column_batch");
+                if r[0] == "resident" {
+                    g.data.link(subject, "uses", "wtn-zyme#indexed_plan");
+                    if !r[3].is_null() {
+                        g.data.link(subject, "measured_by", columns::resident::FILE);
+                        g.data.link(subject, "uses", "wtn-zyme#indexed_batch");
+                    }
+                } else {
+                    g.data.link(subject, "measured_by", columns::FILE);
+                    g.data.link(subject, "uses", "wtn-zyme#column_batch");
+                }
             }
         }
     }
@@ -44,6 +55,9 @@ pub(crate) fn link_ledger(g: &mut crate::Graph, node: &str) {
         "source/src/native/duel/columns/access/pages.rs",
         "source/src/native/octets/retained.rs",
         "proof/ledger/retained_page.smt2",
+        "proof/ledger/indexed.smt2",
+        "src/agent/context/tasks/bundle/stream/columns/indexed.rs",
+        "source/examples/zyme-meter.rs",
         "src/agent/context/tasks/bundle/stream/columns.rs",
         "proof/ledger/columns.smt2",
         "source/src/native/duel/scale.rs",

@@ -378,6 +378,8 @@ include!("capabilities/isolate.rs");
 include!("capabilities/epochs.rs");
 #[path = "capabilities/columns.rs"]
 mod columns;
+#[path = "capabilities/indexed.rs"]
+mod indexed;
 #[path = "capabilities/retained_page.rs"]
 mod retained_page;
 include!("capabilities/spans.rs");

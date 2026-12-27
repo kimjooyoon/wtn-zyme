@@ -6,6 +6,17 @@ pub(super) fn more(key: &str) -> Vec<Value> {
         return vec![json!({"example":[64,107,[row,row],512],"next":[3],
             "if_null":"increase_cap_or_partition","implicit_execution":false})];
     }
+    if matches!(key, "indexed_plan" | "indexed_batch") {
+        let a = [1, 2, 1, 1];
+        let b = [1, 2, 1, 2];
+        let rows = (0..3)
+            .map(|i| json!(["reader_reset", if i % 2 == 0 { [a, b] } else { [b, a] }]))
+            .collect::<Vec<_>>();
+        return vec![
+            json!({"example":[64,110,rows,128],"next":[3],"if_null":"partition",
+            "wire":"lower_hex","cells":"row_major_first_use","width_B":"1_if_bank_le_256_else_2_LE","expand_limit_B":262144}),
+        ];
+    }
     if key == "retained_page" {
         return vec![
             json!({"example":[64,108,[[1,2,1,1],[[1,0,1,3,1,0]],[],[1,2,1,2],[],[1,2,1,2]],[[1,"ff"]],16],
@@ -70,6 +81,15 @@ pub(super) fn more(key: &str) -> Vec<Value> {
 
 pub(super) fn details(n: &Node) -> Option<Value> {
     Some(match n.kind {
+        Wire(64) if n.key == "indexed_batch" => json!({
+            "wire":[64,109,"step_id","unique_count","row_refs","unique_args","max_reply_B"],"out":[71,"distinct","ordered_results"],
+            "max":[16,512,8192,262144],"dispatch":false,"authority":[],"plan":1481,"costs":1482}),
+        Wire(64) if n.key == "indexed_plan" => json!({
+            "wire":[64,110,"[name,args]*","max_wire_B"],"out":[64,110,["id","count","71_B","106_B","109_B|null"],"71|106|109|null",false],
+            "choose":"min_wire_B_ties_71_106_109","batch":1480,"costs":1482,"dispatch":false}),
+        Contract if n.key == "resident_costs" => json!({
+            "query":["work","resident"],"step_query":["work",["resident","id"]],"native":[13,75,"1|step?"],
+            "method":"block_decode_eval_encode_compare","pairs":31,"limit_bp":300,"WTN_timed":false,"dispatch":false}),
         Wire(64) if n.key == "retained_page" => {
             json!({"wire":[64,108,"scope","[order,visible_hex]*","max_items_B"],
             "out":[64,108,"{items,bytes,count,next_index}|{hold}",false],"authority":[],"dispatch":false,"retry":false,

@@ -10,6 +10,7 @@ pub(super) struct Case {
     pub spec: Value,
     pub input: [Vec<u8>; 2],
     pub answer: Vec<u8>,
+    pub prepared: super::resident::Prepared,
     mismatches: usize,
 }
 
@@ -49,6 +50,7 @@ impl Page {
         .filter(|out| out.as_deref() != Some(want.as_slice()))
         .count();
         check(case.mismatches == 0, "column_reference")?;
+        case.prepared.push(&rows, &reference, &candidate, &want)?;
         for (buf, data) in case.input.iter_mut().zip([reference, candidate]) {
             buf.extend(data);
             buf.push(10);
@@ -67,6 +69,7 @@ impl Source {
             spec: Value::Null,
             input: Default::default(),
             answer: Vec::new(),
+            prepared: Default::default(),
             mismatches: 0,
         };
         let mut page = Page::default();
@@ -181,6 +184,11 @@ pub(super) fn build(bin: &Path) -> Result<(Value, Vec<Case>, Value)> {
         if j["want"].is_null() && j["valid"] != true {
             let rows = json!([row]);
             let f = Agent::column_frame(&rows).map_err(|_| "column_negative_layout")?;
+            let alt = Agent::indexed_frame(&rows).map_err(|_| "indexed_negative_layout")?;
+            check(
+                Agent::stream_columns(&serde_json::to_vec(&alt)?).is_none(),
+                "indexed_negative",
+            )?;
             check(
                 Agent::stream_columns(&serde_json::to_vec(&f)?).is_none()
                     && Agent::stream_bundle(&serde_json::to_vec(&(71, &rows))?).is_none(),
