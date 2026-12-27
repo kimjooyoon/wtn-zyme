@@ -5,8 +5,8 @@ mod close;
 pub(super) use close::schema as close_schema;
 pub use close::{reconcile, replay_images};
 
-const CALLS: usize = 4096;
-const BYTES: usize = 1 << 18;
+pub(super) const CALLS: usize = 4096;
+pub(super) const BYTES: usize = 1 << 18;
 
 struct Budget(usize);
 
@@ -23,7 +23,7 @@ impl io::Write for Budget {
     }
 }
 
-fn bounded(v: &impl serde::Serialize) -> R<()> {
+pub(super) fn bounded(v: &impl serde::Serialize) -> R<()> {
     serde_json::to_writer(Budget(BYTES), v).map_err(|_| (4, 0))
 }
 
@@ -88,14 +88,19 @@ pub struct ReadPlan<'a> {
     owners: Vec<usize>,
 }
 
+pub(super) fn principal(binding: &Value) -> R<&Value> {
+    let [host, revision] = binding.as_array().ok_or((27, 1))?.as_slice() else {
+        return Err((27, 1));
+    };
+    if scope(host).is_none() || !revision.as_str().is_some_and(pin) {
+        return Err((27, 1));
+    }
+    Ok(host)
+}
+
 impl<'a> ReadPlan<'a> {
     pub fn compile(binding: &'a Value, reviews: &Value, events: &Value) -> R<Self> {
-        let [host, revision] = binding.as_array().ok_or((27, 1))?.as_slice() else {
-            return Err((27, 1));
-        };
-        if scope(host).is_none() || !revision.as_str().is_some_and(pin) {
-            return Err((27, 1));
-        }
+        let host = principal(binding)?;
         let reviews = reviews
             .as_array()
             .filter(|v| (1..=MAX).contains(&v.len()))

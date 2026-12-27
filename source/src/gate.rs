@@ -315,36 +315,7 @@ pub(crate) fn bind_review(g: &mut crate::Graph, gate: &V, digest: &str) -> Resul
         crate::plan::bind_trials(g, gate, &node)?;
         g.ledger = Some(series.clone());
         g.data.link("plan/50", "observed_on", &node);
-        for (id, file) in [
-            (duel::REVIEW_ID, duel::REVIEW_FILE),
-            (duel::GATHER_ID, duel::GATHER_FILE),
-            ("wtn-zyme#scatter_reads", duel::SCATTER_FILE),
-            ("wtn-zyme#wtn_snapshot_scatter", duel::SCATTER_FILE),
-            ("wtn-zyme#scatter_costs", duel::SHORT_FILE),
-        ] {
-            if g.data.files.contains(file) {
-                g.data.link(id, "observed_on", &node);
-                g.data.link(&node, "measured_by", file);
-            }
-        }
-        for path in [
-            "ci/ledger-pairs.sh",
-            "source/src/native/duel/scale.rs",
-            "source/src/native/duel/scale/build.rs",
-            "proof/ledger/scale.smt2",
-            "proof/ledger/scatter.smt2",
-            "bridge/src/native/matched/scatter.rs",
-            "src/book/scatter.rs",
-            "bridge/src/native/matched.rs",
-            "bridge/src/native/matched/fold/gather.rs",
-            "src/book/held.rs",
-            "source/src/native/duel.rs",
-        ] {
-            let file = format!("wtn-zyme/{path}");
-            if g.data.files.contains(&file) {
-                g.data.link(&node, "measured_by", &file);
-            }
-        }
+        duel::link_ledger(g, &node);
     }
     for id in set(&gate["verified"])? {
         check(

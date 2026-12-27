@@ -10,16 +10,20 @@ struct Episode {
     input: Vec<u8>,
     oracle: Value,
     description: Value,
+    table: Option<Value>,
 }
 
-fn episode() -> Result<Episode> {
+fn episode(compiled: bool) -> Result<Episode> {
     let seed = cases::cases(32, 139)?;
     let mut rows = Vec::new();
     for stride in [0, 16, 4, 1] {
         rows.extend(mixtures::mix(&seed, stride, 139)?);
     }
     rows.extend(seed);
-    let description = observe(None, &rows)?;
+    let mut description = observe(None, &rows)?;
+    let table = compiled
+        .then(|| super::tickets::profile(&rows, &mut description))
+        .transpose()?;
     let input = serde_json::to_vec(
         &rows
             .iter()
@@ -35,6 +39,7 @@ fn episode() -> Result<Episode> {
         input,
         oracle,
         description,
+        table,
     })
 }
 
@@ -91,20 +96,21 @@ pub(super) fn measure(
 }
 
 pub(in super::super) fn collect(meter: &Path, wt: &Path) -> Result<Value> {
-    let e = episode()?;
+    let e = episode(true)?;
     let samples = measure(meter, wt, market::IMAGE, &e.input, |v, arm, cost| {
         e.cost(v, arm, cost)
     })?;
-    Ok(json!([e.description, e.input.len(), samples]))
+    Ok(json!([e.description, e.input.len(), samples, e.table]))
 }
 
 pub(in super::super) fn replay(v: &Value) -> Result<Vec<Row>> {
-    let e = episode()?;
-    let [description, bytes, rows] = v.as_array().ok_or("review_pairs")?.as_slice() else {
+    let [description, bytes, rows, rest @ ..] = v.as_array().ok_or("review_pairs")?.as_slice()
+    else {
         return Err("review_pairs".into());
     };
+    let e = episode(!rest.is_empty())?;
     check(
-        *description == e.description && *bytes == e.input.len(),
+        *description == e.description && *bytes == e.input.len() && rest == e.table.as_slice(),
         "review_identity",
     )?;
     reduce(rows)
@@ -140,9 +146,10 @@ mod tests {
 
     #[test]
     fn both_arms_require_exact_tickets_requests_and_peak() -> Result<()> {
-        let e = episode()?;
+        let e = episode(true)?;
         assert_eq!(e.description[0][0], 224);
-        assert_eq!(e.description[0][1], 118);
+        assert_eq!(e.description[0][1], 32);
+        assert_eq!(e.table.as_ref().unwrap()[3], json!([224, 118, 32]));
         for arm in 0..2 {
             let v = json!([
                 e.oracle,
@@ -164,7 +171,7 @@ mod tests {
 
     #[test]
     fn timing_trace_preserves_order_and_both_process_peaks() -> Result<()> {
-        let e = episode()?;
+        let e = episode(false)?;
         let costs = (0..PAIRS)
             .map(|i| (i, i % 2, [[1, 2, 3], [4, 5, 2]]))
             .collect::<Vec<_>>();
@@ -175,6 +182,27 @@ mod tests {
             *bad.pointer_mut(p).unwrap() = json!(0);
             assert!(replay(&bad).is_err());
         }
+        Ok(())
+    }
+
+    #[test]
+    fn ticket_counts_and_input_identity_cannot_be_rewritten() -> Result<()> {
+        let e = episode(true)?;
+        let costs = (0..PAIRS)
+            .map(|i| (i, i % 2, [[1, 2, 3], [4, 5, 6]]))
+            .collect::<Vec<_>>();
+        let original = json!([e.description, e.input.len(), costs, e.table]);
+        replay(&original)?;
+        for field in [
+            "/0/0/1", "/0/4", "/3/0", "/3/1", "/3/2", "/3/3/1", "/3/4/2", "/3/5/0",
+        ] {
+            let mut bad = original.clone();
+            *bad.pointer_mut(field).unwrap() = Value::Null;
+            assert!(replay(&bad).is_err(), "{field}");
+        }
+        let mut dropped = original;
+        dropped.as_array_mut().unwrap().pop();
+        assert!(replay(&dropped).is_err());
         Ok(())
     }
 }

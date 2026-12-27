@@ -220,6 +220,7 @@
   "src/recovery/flights/close.rs",
   "src/recovery/receipts.rs",
   "src/recovery/schema.rs",
+  "src/recovery/tickets.rs",
   "src/refine.rs",
   "src/refine/read.rs",
   "src/refine/replay.rs",

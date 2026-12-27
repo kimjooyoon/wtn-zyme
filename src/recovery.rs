@@ -6,13 +6,23 @@ mod fence;
 mod flights;
 mod receipts;
 mod schema;
+mod tickets;
 pub use fence::divergence;
-pub(crate) use flights::batch;
 pub use flights::{ReadPlan, reconcile, replay_images};
 pub(crate) use schema::{STEPS, describe, templates};
+pub use tickets::{TicketRows, TicketTable};
 
 const MAX: usize = 256;
 const MAX_COST: u64 = 32_768_000_000_000;
+
+pub(crate) fn wire(frame: &Value) -> crate::R<Value> {
+    match frame[0].as_u64() {
+        Some(72) => flights::batch(frame),
+        Some(73) => reconcile(frame),
+        Some(74) => tickets::batch(frame),
+        _ => Err((27, 0)),
+    }
+}
 
 fn word(s: &str, limit: usize) -> bool {
     (1..=limit).contains(&s.len())

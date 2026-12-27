@@ -116,6 +116,24 @@ fn recovery(raw: &Value) -> Result<Episode> {
     let trace = &raw["paired"];
     let pairs = review::paired::replay(trace)?;
     let descriptor = &trace[0];
+    let scope = if let Some(table) = trace.get(3) {
+        json!([
+            "receipts",
+            "all_vs_table",
+            "cold_process",
+            "max_process_rss",
+            raw["review"]["ledger"],
+            table
+        ])
+    } else {
+        json!([
+            "receipts",
+            "all_vs_screened",
+            "cold_process",
+            "max_process_rss",
+            raw["review"]["ledger"]
+        ])
+    };
     check(
         raw["review"]["retry_payment"] == false && raw["review"]["dispatch"] == false,
         "trial_payment",
@@ -125,17 +143,7 @@ fn recovery(raw: &Value) -> Result<Episode> {
         test: "wtn-zyme/tests/capabilities/reconnect.rs",
         references: ["wtn#reconcile", "wtn#purchase_receipts"],
         measurement: ("repeated_payment", 0, "writes"),
-        work: [
-            descriptor[1].clone(),
-            descriptor[2].clone(),
-            json!([
-                "receipts",
-                "all_vs_screened",
-                "cold_process",
-                "max_process_rss",
-                raw["review"]["ledger"]
-            ]),
-        ],
+        work: [descriptor[1].clone(), descriptor[2].clone(), scope],
         calls: [u(&descriptor[0][0])?, u(&descriptor[0][1])?],
         bytes: u(&trace[1])?,
         pairs,

@@ -15,6 +15,7 @@ mod market;
 mod mixtures;
 pub(super) mod paired;
 mod scope;
+pub(super) mod tickets;
 
 pub(super) const ID: &str = "wtn-zyme#recovery_step.review_recovery_capsule";
 pub(super) const PATH: &str = "wtn-zyme/source/src/native/duel/review.rs";

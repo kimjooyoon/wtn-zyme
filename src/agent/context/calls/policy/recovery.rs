@@ -148,5 +148,39 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
     for s in steps.iter().filter(|s| s.id >= 761) {
         g.link(close, Uses, s.key)?;
     }
+    let table = "review_table";
+    g.add(1805,table,Wire(74),"compile approved buy or maker reviews scoped ticket dictionary duplicate approvals pinned receipt restart no retry")?;
+    g.add(
+        1810,
+        "review_table_costs",
+        Contract,
+        "WTN approved ticket table measured reads input bytes elapsed peak rss",
+    )?;
+    g.link("task_graph", Offers, table)?;
+    g.link(table, Uses, steps[0].key)?;
+    g.link(steps[0].key, Alternative, table)?;
+    g.link(table, MeasuredBy, "review_table_costs")?;
+    for rule in ["host_authority", "bounded_context", "reconcile"] {
+        g.link(table, Requires, rule)?;
+    }
+    for deny in ["implicit_write", "retry_uncertain_write"] {
+        g.link(table, Excludes, deny)?;
+    }
+    for (id, path) in [
+        (1806, "src/recovery/tickets.rs"),
+        (1807, "tests/capabilities/tickets.rs"),
+        (1808, "proof/ledger/Tickets.smt2"),
+        (1809, "source/src/native/duel/review/tickets.rs"),
+    ] {
+        g.add(
+            id,
+            path,
+            Check,
+            "first approved owner exact ticket equality and bounded restoration",
+        )?;
+        for name in [table, steps[0].key, "review_table_costs"] {
+            g.link(name, CheckedBy, path)?;
+        }
+    }
     Ok(())
 }

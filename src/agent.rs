@@ -1,7 +1,5 @@
-use crate::{
-    R, Session,
-    library::{Bank, hash},
-};
+use crate::library::{Bank, hash};
+use crate::{R, Session};
 use serde_json::{Value, json};
 use std::{
     fs::{self, File},
@@ -253,8 +251,7 @@ impl Agent {
             }
             [op, current, baseline] if op == 55 => crate::actions::cost::rank(current, baseline),
             [op, rows] if op == 71 => context::bundle(rows),
-            [op, ..] if op == 72 => crate::recovery::batch(frame),
-            [op, ..] if op == 73 => crate::recovery::reconcile(frame),
+            [op, ..] if matches!(op.as_u64(), Some(72..=74)) => crate::recovery::wire(frame),
             [op, scope] if op == 70 => crate::checks::delivery::lookup(scope),
             [op, args @ ..] if op == 69 => {
                 crate::checks::delivery::Stream::step(&mut self.delivery, args)

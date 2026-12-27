@@ -80,6 +80,15 @@ pub(crate) fn templates() -> impl Iterator<Item = Value> {
 }
 
 pub(crate) fn describe(key: &str) -> Option<[Value; 2]> {
+    if key == "review_table_costs" {
+        return Some([
+            json!({"query":["worth","wtn-zyme#recovery_step.review_recovery_capsule"],"samples":["work",["spread","wtn-zyme#recovery_step.review_recovery_capsule"]]}),
+            json!({"authority":[],"dispatch":false,"retry":false}),
+        ]);
+    }
+    if key == "review_table" {
+        return Some(super::tickets::schema());
+    }
     if key == "recover_batch" {
         return Some(super::flights::schema());
     }

@@ -33,16 +33,18 @@ pub(crate) const REVIEW_ID: &str = review::ID;
 pub(crate) const TRIAL_FILE: &str = review::paired::FILE;
 pub(crate) use review::close::{FILE as CLOSE_FILE, IDS as CLOSE_IDS, PROOF as CLOSE_PROOF};
 pub(crate) use review::flights::{FILE as FLIGHT_FILE, IDS as FLIGHT_IDS, PROOF as FLIGHT_PROOF};
+pub(crate) use review::tickets::FILE as TABLE_FILE;
 pub(crate) use scale::FILE as SCALE_FILE;
 pub(crate) use scatter::FILE as SCATTER_FILE;
 pub(crate) use scatter::short::FILE as SHORT_FILE;
-pub(crate) const OPTIONAL_PROOFS: [(&str, (&str, &[u8])); 6] = [
+pub(crate) const OPTIONAL_PROOFS: [(&str, (&str, &[u8])); 7] = [
     (REVIEW_FILE, REVIEW_PROOF),
     (GATHER_FILE, GATHER_PROOF),
     (FLIGHT_FILE, FLIGHT_PROOF),
     (CLOSE_FILE, CLOSE_PROOF),
     (SCALE_FILE, scale::PROOF),
     (SCATTER_FILE, scatter::PROOF),
+    (TABLE_FILE, review::tickets::PROOF),
 ];
 pub(crate) const REVIEW_FILE: &str = review::PATH;
 pub(crate) const REVIEW_PROOF: (&str, &[u8]) = review::PROOF;
@@ -272,6 +274,43 @@ pub(super) fn entry(op: &str, args: &[String]) -> Result<Value> {
     }
 }
 
+pub(crate) fn link_ledger(g: &mut crate::Graph, node: &str) {
+    for (id, file) in [
+        (REVIEW_ID, REVIEW_FILE),
+        (GATHER_ID, GATHER_FILE),
+        ("wtn-zyme#scatter_reads", SCATTER_FILE),
+        ("wtn-zyme#wtn_snapshot_scatter", SCATTER_FILE),
+        ("wtn-zyme#scatter_costs", SHORT_FILE),
+        ("wtn-zyme#review_table", TABLE_FILE),
+        ("wtn-zyme#review_table_costs", TABLE_FILE),
+    ] {
+        if g.data.files.contains(file) {
+            g.data.link(id, "observed_on", node);
+            g.data.link(node, "measured_by", file);
+        }
+    }
+    for path in [
+        "ci/ledger-pairs.sh",
+        "source/src/native/duel/scale.rs",
+        "source/src/native/duel/scale/build.rs",
+        "proof/ledger/scale.smt2",
+        "proof/ledger/scatter.smt2",
+        "proof/ledger/Tickets.smt2",
+        "src/recovery/tickets.rs",
+        "bridge/src/native/matched/scatter.rs",
+        "src/book/scatter.rs",
+        "bridge/src/native/matched.rs",
+        "bridge/src/native/matched/fold/gather.rs",
+        "src/book/held.rs",
+        "source/src/native/duel.rs",
+    ] {
+        let file = format!("wtn-zyme/{path}");
+        if g.data.files.contains(&file) {
+            g.data.link(node, "measured_by", &file);
+        }
+    }
+}
+
 pub(crate) fn proof_files() -> impl Iterator<Item = (&'static str, &'static [u8])> {
     rules::MODELS.into_iter()
 }
@@ -320,6 +359,10 @@ pub(crate) fn replay(
     check(
         g["files"].get(SHORT_FILE).is_some() == v["raw"]["scatter"].get(2).is_some(),
         "scatter_short_version",
+    )?;
+    check(
+        g["files"].get(TABLE_FILE).is_some() == v["raw"]["paired"].get(3).is_some(),
+        "review_table_version",
     )?;
     receipt::verify(&b, v)?;
     for row in receipt::samples(&b)[1].as_array().ok_or("pair_rows")? {
