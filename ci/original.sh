@@ -1,7 +1,8 @@
 set -eu
 umask 077
 d=$1
-ref=$(jq -er -f ci/original-pin.jq ci/source.json)
+tool=${ZYME_SOURCE:-target/debug/wtn-zyme-source}
+ref=$("$tool" 13 62 wtn)
 test "$(git -C "$d/wtn" --no-replace-objects rev-parse HEAD)" = "$ref"
 src="$d/subject"
 mkdir "$src"
@@ -20,4 +21,4 @@ sh ci/arm.sh bin "$target/debug/wtn-trial"
 WTN_TRIAL="$target/debug/wtn-trial" sh ci/resale.sh >"$d/resale"
 WTN="$target/debug/wtn" sh ci/octets.sh >"$d/octets"
 WTN="$target/debug/wtn" sh ci/append-oracle.sh >"$d/append"
-jq -cse 'select(length==2 and .[0].source==.[1].source and .[1].retry==false and .[1].dispatch==false and .[1].promote==false) | .[0]+{append:.[1]}' "$d/octets" "$d/append"
+"$tool" 13 66 "$d/octets" "$d/append"

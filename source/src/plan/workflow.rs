@@ -234,7 +234,11 @@ impl Graph {
                 }
             }
             let files: &[&str] = match entry.family {
-                "wtn-zyme#delivery_octets" => &["ci/original.sh", "ci/octets.sh", "ci/octets.jq"],
+                "wtn-zyme#delivery_octets" => &[
+                    "ci/original.sh",
+                    "ci/octets.sh",
+                    "source/src/native/octets.rs",
+                ],
                 "wtn-zyme#byte_conservation" => &[
                     "ci/spans.sh",
                     "proof/ledger/spans.smt2",

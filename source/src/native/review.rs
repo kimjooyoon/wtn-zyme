@@ -21,6 +21,16 @@ fn table() -> Result<Value> {
     record::record(&raw)
 }
 
+pub(super) fn wtn_pin() -> Result<String> {
+    let pins = table()?;
+    let value = pins::wtn(&pins)?;
+    let spec: Value = serde_json::from_str(include_str!("../../../ci/bulk.json"))?;
+    if spec["original"]["source"] != value || spec["original"]["append"]["source"] != value {
+        return Err("wtn_pin".into());
+    }
+    Ok(value.into())
+}
+
 fn verify_queries(graph: &Graph, plan: &Value, gate: &Value, attached: bool) -> Result<()> {
     let queries = probes::queries(gate, attached)?;
     let replies: Vec<Value> = queries
@@ -185,6 +195,10 @@ pub(super) fn entry(bin: &Path, op: &str, args: &[String]) -> Result<bool> {
             print!("{}", pins::list(&table()?)?);
             return Ok(true);
         }
+        ("62", [slug]) if slug == "wtn" => {
+            println!("{}", wtn_pin()?);
+            return Ok(true);
+        }
         ("62", [path, head]) => {
             let graph = json_file(Path::new(path), EIGHT)?;
             pins::check(&table()?, &graph, head)?
@@ -197,8 +211,21 @@ pub(super) fn entry(bin: &Path, op: &str, args: &[String]) -> Result<bool> {
         ("65", [mode, dir]) if matches!(mode.as_str(), "run" | "emit") => {
             fixtures(bin, mode, Path::new(dir))?
         }
-        ("66", [path]) => {
-            let result = json_file(Path::new(path), TWO)?;
+        ("66", [path, extra @ ..]) if extra.len() <= 1 => {
+            let mut result = json_file(Path::new(path), TWO)?;
+            if let [other] = extra {
+                let append = json_file(Path::new(other), TWO)?;
+                if !result.is_object()
+                    || result.get("append").is_some()
+                    || result["source"] != append["source"]
+                    || ["retry", "dispatch", "promote"]
+                        .iter()
+                        .any(|field| append[*field] != false)
+                {
+                    return Err("original_append".into());
+                }
+                result["append"] = append;
+            }
             let spec = json_file(Path::new("ci/bulk.json"), TWO)?;
             if result.is_null() || result != spec["original"] {
                 return Err("original".into());

@@ -106,7 +106,7 @@ pub(super) fn map(original: &Value) -> Result<Value> {
     let links = edges(original)?;
     Ok(json!({
         "v":1,"source":WTN,"sha256":original["sha256"],
-        "scope":"wtn_mcp_requests_and_replies","preview_oracle":"ci/octets.jq",
+        "scope":"wtn_mcp_requests_and_replies","preview_oracle":"source/src/native/octets.rs",
         "protocols":original["protocols"],"actors":["p","maker","anonymous"],
         "sessions":original["sessions"],"cases":original["cases"],
         "visible":original["visible"],"withheld":original["withheld"],

@@ -2,6 +2,7 @@ mod bundle;
 mod deciles;
 mod enrollment;
 mod manifest;
+mod octets;
 mod pins;
 mod probes;
 mod queue;
@@ -23,6 +24,11 @@ use std::{
 
 pub(crate) fn link(graph: &mut crate::Graph, anchor: &str) {
     const ROOT: &str = "wtn-zyme/source/src/native";
+    let keys: Vec<_> = crate::plan::catalog()
+        .items
+        .iter()
+        .filter_map(|(id, item)| (item.family == "wtn-zyme#delivery_octets").then_some(id))
+        .collect();
     for file in graph
         .data
         .files
@@ -36,6 +42,14 @@ pub(crate) fn link(graph: &mut crate::Graph, anchor: &str) {
                 .data
                 .edges
                 .insert((anchor.into(), "checked_by".into(), file.clone()));
+            if file.starts_with("wtn-zyme/source/src/native/octets/") {
+                for key in &keys {
+                    graph
+                        .data
+                        .edges
+                        .insert(((*key).clone(), "checked_by".into(), file.clone()));
+                }
+            }
         }
     }
 }
@@ -201,6 +215,8 @@ pub(super) fn entry(args: &[String]) -> Result<bool> {
             return review::entry(&bin, op, rest);
         }
         [op, repeats] if op == "18" => enrollment::compare(&bin, repeats.parse()?)?,
+        [op] if op == "67" => octets::capture(&bin, false)?,
+        [op, mode] if op == "67" && mode == "1" => octets::capture(&bin, true)?,
         [op] if op == "53" => trial::feedback()?,
         [op] if op == "54" => queue::previews()?,
         [op] if op == "57" => trial::matrix()?,

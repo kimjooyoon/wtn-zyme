@@ -38,6 +38,14 @@ fn parse(pins: &Value) -> Result<Vec<[&str; 3]>> {
     Ok(parsed)
 }
 
+pub(super) fn wtn(pins: &Value) -> Result<&str> {
+    parse(pins)?
+        .into_iter()
+        .find(|row| row[0] == "wtn")
+        .map(|row| row[2])
+        .ok_or_else(|| "wtn_pin".into())
+}
+
 pub(super) fn list(pins: &Value) -> Result<String> {
     let mut out = String::new();
     for [slug, repo, rev] in parse(pins)? {
