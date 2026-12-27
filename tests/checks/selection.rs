@@ -1,7 +1,7 @@
 #[test]
 fn selected_claims_require_an_exact_approved_order_and_grant() {
     let mut a = Agent::open(None).unwrap();
-    for id in 704..=707 {
+    for id in (704..=707).chain([711, 712]) {
         let page = a.tool(&json!({"call":"find","args":["show",id],"remaining":8192}));
         assert_eq!(page["data"][0][0], id, "{page}");
         assert_eq!(page["data"][1]["dispatch"], false, "{page}");
@@ -46,6 +46,32 @@ fn selected_claims_require_an_exact_approved_order_and_grant() {
         [[costs(100), costs(95)], [costs(110), costs(98)]]
     ]);
     assert_eq!(drive(&mut a, route.clone())[2], 1);
+    let mut direct = route.clone();
+    let columns = |t: u64| {
+        let mut rows = vec![[10, t]; 20];
+        rows.extend([[90, 70]; 5]);
+        rows
+    };
+    direct[2]
+        .as_array_mut()
+        .unwrap()
+        .push(json!([88, [columns(85), columns(88)]]));
+    let choice = drive(&mut a, direct.clone());
+    assert_eq!(choice[2], 1);
+    assert_eq!(choice[5][0][1][3], 97);
+    assert_ne!(choice[4], drive(&mut a, route.clone())[4]);
+    for bad in [
+        json!([30, 30, 35]),
+        json!([0, 95]),
+        json!([11, 85]),
+        json!([u64::MAX, 2]),
+    ] {
+        let mut row = direct.clone();
+        row[2][6][1][0][0] = bad;
+        assert!(a.request(&row).is_err());
+    }
+    direct[2][6][0] = json!(84);
+    assert!(a.request(&direct).is_err());
     let mut pipeline = route.clone();
     let parts = |last: u64| {
         let mut rows = vec![[10, 10, last]; 20];
@@ -144,6 +170,15 @@ fn selected_claims_replay_all_positions_and_reject_overflow_and_repeat() {
             .unwrap()
             .try_into()
             .unwrap();
+        let encoded = serde_json::to_vec(&draft).unwrap();
+        let verify = wtn_zyme::book::selection::approved_frame;
+        assert_eq!(
+            verify(&encoded, &rev, &tag, &scope).unwrap(),
+            frame.as_bytes()
+        );
+        assert_eq!(verify(&encoded, &[0; 32], &tag, &scope), Err((19, 0)));
+        assert!(verify(&encoded, &rev, &[0; 32], &scope).is_err());
+        assert!(verify(&encoded, &rev, &tag, &[0; 10]).is_err());
         compile(rev, 2, &pairs)
             .unwrap()
             .authorize(frame.as_bytes(), &tag, &scope)

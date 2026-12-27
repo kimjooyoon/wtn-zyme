@@ -51,18 +51,27 @@ fn pipeline(exe: &Value, stages: &Value, rows: &Value) -> R<Value> {
     let [wtn, adapter] = list(exe)? else {
         return Err((27, 3));
     };
+    if let [mode, parts] = list(stages)?
+        && *mode == 88
+    {
+        check_samples::<2>(parts, rows)?;
+        return Ok(exe.clone());
+    }
     let [mode, compiler, parts] = list(stages)? else {
         return Err((27, 6));
     };
     let bytes = artifact(adapter)?
         .checked_add(artifact(compiler)?)
         .ok_or((4, 6))?;
-    if *mode != 84
-        || wtn[1] == adapter[1]
-        || compiler[1] == adapter[1]
-        || compiler[1] == wtn[1]
-        || list(parts)?.len() != 2
-    {
+    if *mode != 84 || wtn[1] == adapter[1] || compiler[1] == adapter[1] || compiler[1] == wtn[1] {
+        return Err((31, 6));
+    }
+    check_samples::<3>(parts, rows)?;
+    Ok(json!([wtn, [bytes, hash(&json!([84, adapter, compiler]))]]))
+}
+
+fn check_samples<const N: usize>(parts: &Value, rows: &Value) -> R<()> {
+    if list(parts)?.len() != 2 {
         return Err((31, 6));
     }
     for (i, window) in list(parts)?.iter().enumerate() {
@@ -70,7 +79,7 @@ fn pipeline(exe: &Value, stages: &Value, rows: &Value) -> R<Value> {
             return Err((27, 6));
         }
         for (j, record) in list(window)?.iter().enumerate() {
-            let sample = super::numbers::<3>(record)?;
+            let sample = super::numbers::<N>(record)?;
             if sample.contains(&0) {
                 return Err((27, 6));
             }
@@ -91,5 +100,5 @@ fn pipeline(exe: &Value, stages: &Value, rows: &Value) -> R<Value> {
             }
         }
     }
-    Ok(json!([wtn, [bytes, hash(&json!([84, adapter, compiler]))]]))
+    Ok(())
 }

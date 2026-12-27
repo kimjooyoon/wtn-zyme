@@ -42,5 +42,7 @@
   ["claim_scan","reads","wtn#balance"],
   ["claim_scan","reads","lines#document"],
   ["claim_apply","models","deals#claim"],
-  ["claim_apply","models","lines#append"]
+  ["claim_apply","models","lines#append"],
+  ["claim_direct","models","deals#claim"],
+  ["claim_direct","models","lines#append"]
 ]

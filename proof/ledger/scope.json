@@ -88,7 +88,7 @@
       ]
     },
     "claims":{
-      "actions":[676,677,678,679,693,694,695,704,705,706,707],
+      "actions":[676,677,678,679,693,694,695,704,705,706,707,712],
       "assumes":[
         "unsigned_existing_ledger",
         "authorized_exact_actor_and_id",
@@ -135,7 +135,9 @@
         "Claims.same_program",
         "Claims.same_order",
         "Claims.changed",
-        "Claims.selected_balance"
+        "Claims.selected_balance",
+        "Claims.direct_eq",
+        "Claims.direct_approved"
       ]
     },
     "commit":{

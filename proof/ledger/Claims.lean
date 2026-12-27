@@ -261,4 +261,47 @@ theorem selected_balance (h : selected p before expected next actor ids xs = (af
     observe p before expected next xs read save [actor] = some [read after.ledger actor] :=
   ordered (same_order h).2 read save [actor]
 
+def direct (p : Policy) (before : Store) (expected next actor : Nat)
+    (approval : Option (Nat × List Row)) (xs : List Row) :=
+  if approval = some (expected,xs)
+  then selected p before expected next actor (xs.map Row.id) xs
+  else (before,false)
+
+variable {approval : Option (Nat × List Row)}
+
+theorem direct_eq (who : ∀ x ∈ xs, x.actor = actor) :
+    direct p before expected next actor approval xs =
+      if approval = some (expected,xs) then commit p before expected next xs else (before,false) := by
+  unfold direct
+  split
+  · unfold selected
+    split
+    · rfl
+    · rename_i mismatch
+      symm
+      apply rejected
+      cases hr : run p before.ledger xs with
+      | none => rfl
+      | some t =>
+        exfalso
+        apply mismatch
+        unfold expand
+        rw [List.map_map]
+        conv => rhs; rw [← List.map_id xs]
+        apply List.map_congr_left
+        intro x hx
+        obtain ⟨_,_,price,_⟩ := covered hr hx
+        simp [← who x hx, ← price]
+  · rfl
+
+theorem direct_approved (h : direct p before expected next actor approval xs = (after,true)) :
+    approval = some (expected,xs) ∧ before.rev = expected ∧
+    commit p before expected next xs = (after,true) := by
+  unfold direct at h
+  split at h
+  · rename_i granted
+    have ok := (same_order h).2
+    exact ⟨granted,(committed ok).1,ok⟩
+  · simp at h
+
 end Claims

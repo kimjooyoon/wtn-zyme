@@ -6,12 +6,21 @@ use super::{
 const N: u32 = 3500;
 const READ: &[u8] = b"balance a65535\n";
 
-pub(super) fn pipeline(root: &Path, p: &Plan, rss: bool) -> (Vec<u8>, u64, Option<[u64; 3]>) {
+pub(super) fn pipeline(
+    root: &Path,
+    p: &Plan,
+    rss: bool,
+    direct: bool,
+) -> (Vec<u8>, u64, Option<Vec<u64>>) {
     let mut limits = p.grant;
     limits[0] = 3;
     let (result, x) = observe(&mut probe(84, root, &p.rev, limits), &p.frame, rss);
     let draft = decode(&result);
     assert_eq!(draft, p.request[2]);
+    if direct {
+        let (out, y) = observe(&mut p.command(root, 88, p.grant, &p.tag), &result, rss);
+        return (out, if rss { x.max(y) } else { x + y }, Some(vec![x, y]));
+    }
     let approved = json!([64, 85, draft, p.tag, p.grant]);
     let (prepared, y) = observe(
         zyme()
@@ -30,7 +39,7 @@ pub(super) fn pipeline(root: &Path, p: &Plan, rss: bool) -> (Vec<u8>, u64, Optio
     (
         out,
         if rss { x.max(y).max(z) } else { x + y + z },
-        Some([x, y, z]),
+        Some(vec![x, y, z]),
     )
 }
 
@@ -160,4 +169,44 @@ pub(super) fn check(c: &mut Channel) -> (Vec<u8>, Plan, Value) {
         "wire":[explicit.len(),p.frame.len(),bytes(&plan).len()],"terms":terms,
         "dispatch":false,"retry":false});
     (initial, p, proof)
+}
+
+pub(super) fn direct(initial: &[u8], p: &Plan) -> Value {
+    let stage = Stage::new();
+    let root = stage.dir("direct");
+    let input = bytes(&p.request[2]);
+    let cmd = || p.command(&root, 88, p.grant, &p.tag);
+    let bad_tag = || p.command(&root, 88, p.grant, &p.rev);
+    reject(&root, bad_tag(), &input, 31);
+    install(&root, initial);
+    let mut narrow = p.grant;
+    narrow[7] -= 1;
+    reject(&root, p.command(&root, 88, narrow, &p.tag), &input, 18);
+    reject(&root, bad_tag(), &input, 31);
+    let mut changed = p.request[2].clone();
+    changed[4] = json!("00".repeat(32));
+    reject(&root, cmd(), &bytes(&changed), 31);
+    reject(&root, cmd(), &[input.as_slice(), b"\n"].concat(), 27);
+    reject(
+        &root,
+        cmd(),
+        &vec![b' '; wtn_zyme::book::selection::MAX_DRAFT + 1],
+        4,
+    );
+    let (one, two) = std::thread::scope(|workers| {
+        let other = workers.spawn(|| pipe(&mut cmd(), &input));
+        (pipe(&mut cmd(), &input), other.join().unwrap())
+    });
+    let (won, lost) = if one.status.success() {
+        (one, two)
+    } else {
+        (two, one)
+    };
+    assert!(won.status.success() && won.stderr.is_empty());
+    assert!(!lost.status.success() && lost.stdout.is_empty());
+    assert_eq!(decode(&lost.stderr), json!([-1, 19, 0]));
+    reject(&root, cmd(), &input, 19);
+    let ledger = history(&root);
+    check_bytes(&ledger, &[initial, &p.writes].concat());
+    json!({"graph":[706,712,711],"winner":1,"refused":[31,18,31,31,27,4,19,19],"applied":digest(&[&ledger,&won.stdout])})
 }

@@ -46,6 +46,14 @@ if jq -e '.selected.claims|has("selection")' "$d/binding" >/dev/null; then
 else
     jq -e '.tests|has("selection")|not' "$d/claims" >/dev/null
 fi
+if jq -e '.selected.claims|has("direct")' "$d/binding" >/dev/null; then
+    jq -e '.selected.claims|.direct==1 and .selection==1' "$d/binding" >/dev/null
+    jq -e '.rows[4].decision[0] as $q | $q[2][:6]==.rows[2].decision[0][2] and
+        ([.rows[2:][]|.decision[0][3]]|unique|length)==3 and
+        .tests.direct=={graph:[706,712,711],winner:1,refused:[31,18,31,31,27,4,19,19],applied:$q[2][5][0]}' "$d/claims" >/dev/null
+else
+    jq -e '.tests|has("direct")|not' "$d/claims" >/dev/null
+fi
 jq -ce '.rows[]|.decision[0][2] as $s | $s[0],
     (if $s[0][1]==85 then [63,["run","claim_verify",$s[0][2:]]] else [64,81]+$s[0][2:]+[$s[1]] end),.decision[0]' "$d/claims" >"$d/claim-requests"
 "$2" 0 <"$d/claim-requests" >"$d/claim-replies"
@@ -67,9 +75,11 @@ jq -ce --slurpfile frames "$d/claim-replies" --slurpfile ref "$d/selected" --arg
         $grant==[257,1,2,0,$n-1,0,0,40*$n,40,$n] and $raw[1]==[80,3,$initial[1],$tag] and
         $review==($raw[:3]+[$grant,0]) and $raw[2][:3]==[$n,40*$n,3] end) and
         $raw[2][3]+$initial[0]==$results[0][0][0] and
-        (if $k==3 then
-            ($q[2]|length)==7 and $t[0]==84 and .wire==[$raw[2][4],(2*$len+1+($request|tojson|utf8bytelength))] and
-            all(range(2);. as $p| $q[3][$p][1]==[($t[2][$p][:20]|map(add)),($t[2][$p][20:]|map(max))])
+        (if $k>=3 then
+            ($q[2]|length)==7 and
+            (if $k==3 then $t[0]==84 and .wire==[$raw[2][4],(2*$len+1+($request|tojson|utf8bytelength))]
+             else $t[0]==88 and .wire==[$raw[2][4],($len+($request[2]|tojson|utf8bytelength))] end) and
+            all(range(2);. as $p| $q[3][$p][1]==[($t[-1][$p][:20]|map(add)),($t[-1][$p][20:]|map(max))])
         else ($q[2]|length)==6 and .wire==[$raw[2][4],$len] end) and
         $exe==$bin and $results[0]==$results[1] and $r==$frames[3*$k+2] and $r[:2]==[67,4] and
         $r[6]==false and .applied==[$r[2],$results[0]] and
@@ -78,7 +88,7 @@ jq -ce --slurpfile frames "$d/claim-replies" --slurpfile ref "$d/selected" --arg
             $r[3][$p]==(if pass($pairs[$p][0];$pairs[$p][1]) then 0 else 1 end)) and
         $r[2]==(if $r[3]==[0,0] then 1 else 0 end);
     .rows as $rows|.binary as $bin|
-    (if .tests.selection then [1,4096,3500,3500] else [1,4096] end) as $counts |
+    (if .tests.direct then [1,4096,3500,3500,3500] elif .tests.selection then [1,4096,3500,3500] else [1,4096] end) as $counts |
     select(.v==1 and .graph==[676,677,678,679] and .scope=="WTN_add_snapshot_fresh_ledger_warm_fs" and
         .processes==[2,1] and .samples==[2,20,5] and .fields==["p50_ns","p95_ns","peak_rss_B","exe_B"] and
         .dispatch==false and .retry==false and .tests.winner==1 and .tests.uncertain==21 and
@@ -91,7 +101,8 @@ jq -ce --slurpfile frames "$d/claim-replies" --slurpfile ref "$d/selected" --arg
         stdin_1000x:(.wire[0]>=1000*.wire[1]),
         met_1000x:[range(4) as $i|all($r[5][];.[0][$i]>=1000*.[1][$i])]}+
         (if .decision[0][2][6] then .decision[0][2][6] as $t |
-            {graph:[711,706,705,707,678],processes:[2,3],scope:"scan_verify_apply_external_approval",verifier:$t[1],
-             stages:[$t[2][] as $w | [range(3) as $i | [($w[:20]|map(.[$i])),($w[20:]|map(.[$i]))]|readback]]}
+            (if $t[0]==88 then {graph:[711,706,712,678],processes:[2,2],scope:"scan_direct_external_approval"}
+             else {graph:[711,706,705,707,678],processes:[2,3],scope:"scan_verify_apply_external_approval",verifier:$t[1]} end) |
+            .stages=[$t[-1][] as $w | [range($t|length) as $i | [($w[:20]|map(.[$i])),($w[20:]|map(.[$i]))]|readback]]
          elif .decision[0][2][0][1]==85 then {graph:[705,707,678],processes:[2,1],scope:"preverified_apply"}
          else {} end)]}' "$d/claims"

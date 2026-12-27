@@ -109,6 +109,7 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         (709,"tests/checks/selection.rs",Check,"selection grant digest modular controls"),
         (710,"examples/evidence/claims/selection.rs",Check,"irregular WTN claim parity live recheck synthetic ledger"),
         (711,"claim_pipeline",Contract,"fresh scan verification commit full cost latency peak rss baseline holdout"),
+        (712,"claim_direct",Bridge(88,3),"apply scanned draft verify ordered terms external approval integrated single binary"),
         (56,"capabilities",Wire(56),"why features identity graph design search direction reasons"),
         (57,"build_cache",Rule,"cache idle expire ttl 3600 hour one"),
         (58,"apple_silicon",Rule,"prefer apple silicon macos mac m4"),

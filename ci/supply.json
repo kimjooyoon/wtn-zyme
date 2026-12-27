@@ -12,9 +12,10 @@
   "repo":"kimjooyoon/wtn",
   "selected":{
     "claims":{
+      "direct":1,
       "draft":1,
       "lock":"0cefc9b859b603fe88223b9db8271736c0fd17b60a6080e8a078d4222f2e0f39",
-      "oracle":"ee098bcea6502794fe30878a822b567b5e425511f1dc12dd280382d9517d137f",
+      "oracle":"0813b005504e9ca9d86493dffa98ceda0bc8a40ab22e967d4a262eba2887a5db",
       "selection":1,
       "v":1
     },

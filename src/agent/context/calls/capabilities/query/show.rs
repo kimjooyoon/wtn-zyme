@@ -60,8 +60,8 @@ impl Graph {
                 "stop":"null|fault","error":"drop","trust":"pinned_host_ordered_reply","channel":"initialized_read_only",
                 "budget":"0|batch.items.B","dispatch":false,"retry":false,"consumed":false}),
             Contract if n.key=="claim_pipeline"=>json!({
-                "extend":678,"scope_last":[84,"verifier[B,sha]","[ns20+rss5][3]x2"],"order":[706,705,707],
-                "ns":"sum","rss_B":"max","exe_B":"adapter+verifier","approval":"external","dispatch":false,"retry":false}),
+                "extend":678,"scope_last":[[84,"exe","2x25x3"],[88,"2x25x2"]],"order":[[706,705,707],[706,712]],
+                "ns":"sum","rss_B":"max","exe_B":"unique_sum","approval":"external","dispatch":false,"retry":false}),
             Contract if n.key=="claim_pair"=>json!({
                 "evidence":"55.json#/claims","processes":[["add","snapshot"],[679,707]],"equal":["initial","ledger","stdout"],
                 "ns":"sum","rss_B":"max","gate":[97,103,103,97],"windows":2,"next":678,"dispatch":false,"retry":false}),
@@ -238,7 +238,7 @@ impl Graph {
                 "out":[68,"pin","route","masks",false],"record":["sh","ci/record.sh","run_id","delivery"],"path":"profiles","lookup":556,"stream":554,"dispatch":false}),
             Wire(67) if n.key=="claim_route"=>json!({
                 "task":"claim_route","wire":[67,4],"in":[["64.80|85","grant","tag","exe[B,sha]x2","before[B,sha]","[after,stdout]x2","711?"],"[[[ns20,rss5]x2]x2]"],
-                "pick":[0,[679,707]],"ci":687,"job":[67],"dispatch":false,"retry":false}),
+                "pick":[0,[679,707,712]],"ci":687,"job":[67],"dispatch":false,"retry":false}),
             Wire(67) if n.key=="quote_route"=>json!({
                 "wire":[67,3],"task":"quote_route","job":[67],
                 "in":[["req650|666","seal","[B,sha256]x2_exe","[B,sha256]x2_out","receipt_if666"],"[[[ns20,rss5]x2]x2]"],
@@ -362,6 +362,9 @@ impl Graph {
             Bridge(84,mode)=>json!({"bridge":84,"mode":mode,"bin":"wtn-zyme-claim",
                 "argv":[84,"dir","rev64","limits603"],"mask":3,"in":["actor","ids|start,step,[mod,]n"],
                 "only":"unassigned_plain","out":704,"dispatch":false,"retry":false}),
+            Bridge(88,mode)=>json!({"bridge":88,"mode":mode,"bin":"wtn-zyme-claim",
+                "argv":[88,"dir","rev64","approved_tag","grant603"],"mask":259,"in":"canonical_draft706",
+                "out":["added","balance"],"fault21":"uncertain","dispatch":false,"retry":false}),
             Bridge(86,mode)=>json!({"bridge":86,"mode":mode,"bin":"wtn-zyme-claim",
                 "argv":[86,"dir","rev64","approved_tag","grant603"],"mask":259,"in":"frame705",
                 "out":["added","balance"],"fault21":"uncertain","dispatch":false,"retry":false}),

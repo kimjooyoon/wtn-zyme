@@ -208,7 +208,35 @@ pub(super) fn plan(rev: &Value, who: &Value, pairs: &Value) -> R<Value> {
     .draft()
 }
 
+pub const MAX_DRAFT: usize = MAX_FRAME + 512;
+
+pub fn approved_frame(
+    bytes: &[u8],
+    expected: &[u8; 32],
+    tag: &[u8; 32],
+    grant: &Grant,
+) -> R<Vec<u8>> {
+    if bytes.len() > MAX_DRAFT {
+        return Err((4, 0));
+    }
+    let draft: Value = serde_json::from_slice(bytes).map_err(|_| (13, 0))?;
+    if serde_json::to_vec(&draft).map_err(|_| (13, 0))? != bytes {
+        return Err((27, 0));
+    }
+    if post::revision(&draft[2][2])? != *expected {
+        return Err((19, 0));
+    }
+    Ok(verify(&draft, &Value::String(hex::encode(tag)), grant)?.0)
+}
+
 pub(crate) fn prepare(draft: &Value, approved: &Value, grant: &Value) -> R<Value> {
+    let grant = Grant::deserialize(grant).map_err(|_| (27, 4))?;
+    let (frame, cost) = verify(draft, approved, &grant)?;
+    let body = String::from_utf8(frame).map_err(|_| (13, 0))?;
+    Ok(json!([64, draft[2], cost, body]))
+}
+
+fn verify(draft: &Value, approved: &Value, grant: &Grant) -> R<(Vec<u8>, [u64; 5])> {
     let Some([op, mode, header, selector, digest, scope]) = draft.as_array().map(Vec::as_slice)
     else {
         return Err((27, 2));
@@ -217,7 +245,6 @@ pub(crate) fn prepare(draft: &Value, approved: &Value, grant: &Value) -> R<Value
         return Err((31, 2));
     }
     let need = Grant::deserialize(scope).map_err(|_| (27, 5))?;
-    let grant = Grant::deserialize(grant).map_err(|_| (27, 4))?;
     let pin = post::revision(&header[2])?;
     let terms = post::revision(digest)?;
     let frame = serde_json::to_vec(selector).map_err(|_| (13, 0))?;
@@ -229,17 +256,11 @@ pub(crate) fn prepare(draft: &Value, approved: &Value, grant: &Value) -> R<Value
     if *header != json!([86, 3, header[2], hex::encode(tag)]) {
         return Err((31, 2));
     }
-    if !program::covers_claims(need, &grant) {
+    if !program::covers_claims(need, grant) {
         return Err((18, 4));
     }
     let digits = |x: u16| u64::from(x.max(1).ilog10() + 1);
     let width = 10 + digits(actor);
     let len = ids.iter().map(|&id| width + digits(id)).sum::<u64>();
-    let body = String::from_utf8(frame).map_err(|_| (13, 0))?;
-    Ok(json!([
-        64,
-        header,
-        [need[9], need[7], 1, len, len + width],
-        body
-    ]))
+    Ok((frame, [need[9], need[7], 1, len, len + width]))
 }

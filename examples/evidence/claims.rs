@@ -219,16 +219,16 @@ fn controls(c: &mut Channel) -> Value {
 fn compare(c: &mut Channel, n: usize, binary: &Value) -> Value {
     let initial = seed(n);
     let p = Plan::new(c, &initial, n, 40);
-    measure(c, &initial, &p, binary, None)
+    measure(c, &initial, &p, binary, Flow::Prepared)
 }
 
-fn measure(
-    c: &mut Channel,
-    initial: &[u8],
-    p: &Plan,
-    binary: &Value,
-    verifier: Option<Value>,
-) -> Value {
+enum Flow {
+    Prepared,
+    Separate(Value),
+    Direct,
+}
+
+fn measure(c: &mut Channel, initial: &[u8], p: &Plan, binary: &Value, flow: Flow) -> Value {
     let n = p.grant[9] as usize;
     let questions = p.questions;
     let stage = Stage::new();
@@ -255,8 +255,8 @@ fn measure(
             let (a, x) = observe(&mut wtn(&root, "add"), &p.writes, rss);
             let (b, y) = observe(&mut wtn(&root, "snapshot"), questions, rss);
             ([a, b].concat(), if rss { x.max(y) } else { x + y }, None)
-        } else if verifier.is_some() {
-            selection::pipeline(&root, p, rss)
+        } else if !matches!(flow, Flow::Prepared) {
+            selection::pipeline(&root, p, rss, matches!(flow, Flow::Direct))
         } else {
             let (data, t) = observe(&mut p.submit(&root), &p.frame, rss);
             (data, t, None)
@@ -294,12 +294,19 @@ fn measure(
         results
     ]);
     let mut stdin = p.frame.len();
-    if let Some(compiler) = &verifier {
-        stdin += p.frame.len() + line(&p.request).len();
-        scope
-            .as_array_mut()
-            .unwrap()
-            .push(json!([84, compiler, phases]));
+    match &flow {
+        Flow::Prepared => (),
+        Flow::Separate(compiler) => {
+            stdin += p.frame.len() + line(&p.request).len();
+            scope
+                .as_array_mut()
+                .unwrap()
+                .push(json!([84, compiler, phases]));
+        }
+        Flow::Direct => {
+            stdin += serde_json::to_vec(&p.request[2]).unwrap().len();
+            scope.as_array_mut().unwrap().push(json!([88, phases]));
+        }
     }
     let decision = json!([67, 4, scope, windows]);
     let result = c.call(&decision);
@@ -322,15 +329,17 @@ pub(super) fn run(c: &mut Channel) -> Value {
     let mut rows = [1, 4096].map(|n| compare(c, n, &json!(binary))).to_vec();
     let (initial, p, proof) = selection::check(c);
     tests["selection"] = proof;
+    tests["direct"] = selection::direct(&initial, &p);
     let verifier = fs::read(zyme().get_program()).unwrap();
-    rows.push(measure(c, &initial, &p, &json!(binary), None));
+    rows.push(measure(c, &initial, &p, &json!(binary), Flow::Prepared));
     rows.push(measure(
         c,
         &initial,
         &p,
         &json!(binary),
-        Some(json!([verifier.len(), sha(&verifier)])),
+        Flow::Separate(json!([verifier.len(), sha(&verifier)])),
     ));
+    rows.push(measure(c, &initial, &p, &json!(binary), Flow::Direct));
     json!({"v":1,"graph":[676,677,678,679],"binary":binary,"tests":tests,"rows":rows,
         "scope":"WTN_add_snapshot_fresh_ledger_warm_fs","samples":[2,20,5],"processes":[2,1],
         "fields":["p50_ns","p95_ns","peak_rss_B","exe_B"],"dispatch":false,"retry":false})
