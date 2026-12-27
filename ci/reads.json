@@ -121,6 +121,7 @@
   "src/checks/queue/worker.rs",
   "src/checks/reads.json",
   "src/checks/reference.json",
+  "src/checks/resale.rs",
   "src/checks/stream.rs",
   "src/checks/supply.rs",
   "src/checks/supply/claims.rs",

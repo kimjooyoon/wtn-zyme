@@ -3,8 +3,7 @@ umask 077
 unset CDPATH
 export LC_ALL=C
 ci=$(cd "$(dirname "$0")" && pwd)
-source=$(jq -er '[.[]|select(.[:2]==["wtn","wtn"])|.[2]] |
-    select(.==["d173af7cc451512a17f542ff5711a9ef209dc2e1"])|.[0]' "$ci/source.json")
+source=$(jq -er -f "$ci/original-pin.jq" "$ci/source.json")
 case "$WTN" in /*) ;; *) WTN="$PWD/$WTN" ;; esac
 case "$ZYME" in /*) ;; *) ZYME="$PWD/$ZYME" ;; esac
 test -x "$WTN"

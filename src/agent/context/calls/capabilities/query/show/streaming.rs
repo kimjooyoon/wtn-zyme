@@ -1,6 +1,13 @@
 use super::*;
 
 pub(super) fn more(key: &str) -> Vec<Value> {
+    if key == "resale_totals" {
+        return vec![json!({
+            "host":["WTN_RESALE_EVIDENCE=1","wtn-trial","sum","resale"],
+            "field":"resale_evidence","scope":"single_operator","v":1,
+            "drop":["model","operator"],"authority":[],"consumption":false
+        })];
+    }
     if key == "cargo_footprint" {
         return vec![json!({
             "row":["state","files","allocated_B"],"offset":["total","eligible","root_other"],
@@ -25,6 +32,10 @@ pub(super) fn more(key: &str) -> Vec<Value> {
 
 pub(super) fn details(n: &Node) -> Option<Value> {
     Some(match n.kind {
+        Wire(62) if n.key == "resale_totals" => json!({
+            "wire":[62,17,["model_totals"],"operator_total"],"groups":[0,512],
+            "out":[62,17,"groups",["both","first_only","second_only","neither","unknown"],
+                ["failed","invalid","void"],"unverified",false],"dispatch":false}),
         Wire(62) if n.key == "cargo_footprint" => json!({
             "argv":[21,4],"wire":[62,16,"rows27"],"profiles":[1,14],
             "out":[62,16,"enrolled","debug","release",false],

@@ -281,5 +281,29 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         g.link("source_graph", CheckedBy, file)?;
     }
     g.link("source_graph", CheckedBy, "ci/record.sh")?;
+    let totals = "resale_totals";
+    g.add(
+        1348,
+        totals,
+        Wire(62),
+        "trial sum resale prior receipt counts by sale read evidence unverified",
+    )?;
+    g.link("source_graph", Offers, totals)?;
+    g.link(totals, Requires, "host_authority")?;
+    g.link(totals, Excludes, "implicit_write")?;
+    for (id, file) in [
+        (1349, "src/checks/resale.rs"),
+        (1350, "tests/checks/resale.rs"),
+        (1351, "ci/resale.sh"),
+        (1352, "ci/resale-proof.sh"),
+        (1353, "proof/ledger/Resale.smt2"),
+        (1354, "ci/original.sh"),
+        (1355, "ci/original-pin.jq"),
+        (1356, "ci/resale-record.sh"),
+        (1357, "ci/resale.json"),
+    ] {
+        g.add(id, file, Check, "prior receipt partition and aggregate")?;
+        g.link(totals, CheckedBy, file)?;
+    }
     Ok(())
 }

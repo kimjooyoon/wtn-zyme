@@ -37,6 +37,8 @@ jq -c --slurpfile m models --slurpfile b ci/bulk.json '
      models:$m[1:],linked:0,checks:[],tasks:[],restart:{model:$m[0][1],dispatch:false,promote:false,
      scopes:32,retained:1,cuts:[0,1,1,2,0,0,3]}}' gate >payload/checkpoint.json
 for name in bundle stream; do jq -ce .gate "ci/$name.json" >"payload/$name-gate.json"; done
+jq -ce .observed ci/resale.json >payload/resale.json
+jq -ce .proof ci/resale.json >payload/resale-proof.json
 cat >"$ZYME_SOURCE" <<'SH'
 set -eu
 test "$#" = 5
@@ -105,7 +107,8 @@ test "$(unzip -Z1 archive.zip | grep -Fxc extra0.json)" = 2
 bind_archive
 reject
 rm payload/extra0.json payload/extra1.json
-for edit in '62 .repo.wtn[0]="0"*40' 'gate .ready=false' 'checkpoint .source.run+=1' 'stream-gate .proof.safety="sat"'; do
+for edit in '62 .repo.wtn[0]="0"*40' 'gate .ready=false' 'checkpoint .source.run+=1' 'stream-gate .proof.safety="sat"' \
+    'resale .[3][0]+=1' 'resale .[5]="verified"' 'resale-proof .model="0"*64' 'resale-proof .dispatch=true'; do
     file=payload/${edit%% *}.json
     mv "$file" saved
     jq -c "${edit#* }" saved >"$file"

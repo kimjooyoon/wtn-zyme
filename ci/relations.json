@@ -62,5 +62,6 @@
   ["claim_cause","compares","wtn#claim"],
   ["external_listed","reads","needs#diff"],
   ["external_listed","models","needs#plan"],
-  ["external_listed","reads","wtn#quotes"]
+  ["external_listed","reads","wtn#quotes"],
+  ["resale_totals","reads","wtn#outside"]
 ]

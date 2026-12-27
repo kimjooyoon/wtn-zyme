@@ -39,6 +39,13 @@ emit_record_sources() {
           all($pins[0][]; $r[.[0]][0]==.[2]))' "$d/62.json" >/dev/null
     if [ "$mode" = sources ]; then cat "$d/62.json"; return; fi
     if [ "$mode" = external ]; then sh ci/external.sh replay "$d" "$rev"; return; fi
+    if [ "$mode" = set ] && git --no-replace-objects cat-file -e "$rev:ci/resale-proof.sh" 2>/dev/null; then
+        (
+            ulimit -f 128
+            for name in resale.json resale-proof.json; do unzip -p "$d/a.zip" "$name" >"$d/$name"; done
+        )
+        sh ci/resale-record.sh "$d" "$rev"
+    fi
     src=${ZYME_SOURCE:-target/debug/wtn-zyme-source}
     set -- "$d/62.json" "$d/plan.json" "$1" "$(jq -er '.[2]' "$d/run")"
     if [ -f "$d/plan-observations.json" ]; then set -- "$@" "$d/plan-observations.json"; fi

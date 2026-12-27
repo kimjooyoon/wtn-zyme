@@ -1,0 +1,28 @@
+{
+  "observed":[
+    62,
+    17,
+    2,
+    [2,1,3,4,5],
+    [1,2,3],
+    "unverified",
+    false
+  ],
+  "proof":{
+    "authority":[],
+    "counterexamples":"sat",
+    "dispatch":false,
+    "groups":[0,512],
+    "lemmas":22,
+    "model":"dfb7667311247a53bdb3868b34303d4e8d3d80bb7eac1452e29cba4455441e90",
+    "mutants":17,
+    "op":[62,17],
+    "promote":false,
+    "retry":false,
+    "safety":"unsat",
+    "scope":"resale_evidence",
+    "use":"unverified",
+    "v":1
+  },
+  "source":["wtn","wtn","4e875cb4ef1741f14185996226fefd904d8a6b41"]
+}

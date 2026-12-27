@@ -40,6 +40,9 @@ jq -ce --slurpfile pins ci/source.json --arg head "$(git rev-parse HEAD)" '
 sh ci/plan.sh "$out"
 if [ "$mode" = original ]; then
     sh ci/original.sh "$stage" >"$stage/original"
+    cp "$stage/resale" "$(dirname "$out")/resale.json"
+    sh ci/resale-proof.sh >"$(dirname "$out")/resale-proof.json"
+    sh ci/resale-record.sh "$(dirname "$out")" "$(git rev-parse HEAD)"
     jq -cse --slurpfile spec ci/bulk.json 'select(.==[$spec[0].original])|.[0]' "$stage/original" >"$(dirname "$out")/original.json"
     sh ci/external.sh "$stage" >"$(dirname "$out")/external.json"
 fi

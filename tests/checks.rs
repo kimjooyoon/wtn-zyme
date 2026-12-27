@@ -279,5 +279,6 @@ include!("checks/inputs.rs");
 include!("checks/quotes.rs");
 include!("checks/external.rs");
 include!("checks/footprint.rs");
+include!("checks/resale.rs");
 include!("checks/reads.rs");
 include!("checks/reward.rs");

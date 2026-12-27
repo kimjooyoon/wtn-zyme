@@ -12,6 +12,7 @@ pub(crate) mod delivery;
 pub use choice::purchase;
 mod footprint;
 pub mod queue;
+mod resale;
 pub mod stream;
 pub(crate) mod supply;
 mod view;
@@ -259,6 +260,7 @@ pub(crate) fn run(args: &[Value]) -> R<Value> {
         [op, samples] if op == 13 => Ok(json!([62, bundle::score(samples)?])),
         [op, samples] if op == 15 => Ok(json!([62, stream::score(samples)?])),
         [op, report] if op == 16 => footprint::rank(report).ok_or((27, 0)),
+        [op, groups, total] if op == 17 => resale::verify(groups, total).ok_or((27, 0)),
         [op, report] if op == 14 => {
             let [[21, 3600, auto], debug, release]: [[u64; 3]; 3] =
                 serde_json::from_value(report.clone()).map_err(|_| (27, 0))?
