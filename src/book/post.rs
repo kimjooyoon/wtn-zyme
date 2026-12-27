@@ -70,12 +70,25 @@ impl Reads {
     }
 
     pub fn replay(self) -> impl ExactSizeIterator<Item = (u16, Option<u16>)> {
-        let mut cursors = self.cursors.into_iter().peekable();
-        (0..self.count).map(move |i| {
-            let from = cursors.next_if(|p| usize::from(p.0) == i).map(|p| p.1);
-            (self.actors[i % self.actors.len()], from)
-        })
+        replay(self.count, self.actors, self.cursors.into_iter())
     }
+
+    pub fn queries(&self) -> impl ExactSizeIterator<Item = (u16, Option<u16>)> {
+        replay(self.count, &self.actors, self.cursors.iter().copied())
+    }
+}
+
+fn replay(
+    n: usize,
+    actors: impl AsRef<[u16]>,
+    cursors: impl Iterator<Item = (u16, u16)>,
+) -> impl ExactSizeIterator<Item = (u16, Option<u16>)> {
+    let mut cursors = cursors.peekable();
+    (0..n).map(move |i| {
+        let from = cursors.next_if(|p| usize::from(p.0) == i).map(|p| p.1);
+        let actors = actors.as_ref();
+        (actors[i % actors.len()], from)
+    })
 }
 
 fn extend(rows: &[Value], links: &[u16], mut len: usize, row: &Value) -> usize {

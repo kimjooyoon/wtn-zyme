@@ -193,3 +193,44 @@ fn repeated_prefix_is_bound_to_every_query_and_last_divergence() {
     rows[n - 1] = json!([9, 65536]);
     assert!(agent.request(&json!([64, 1, rows])).is_err());
 }
+
+#[test]
+fn projected_period_keeps_actor_and_page_even_across_suffix_changes() {
+    use wtn_zyme::book::{Book,post::Reads};
+    let mut book=Book::<64,true>::default();
+    for a in [1,65,129,193,257,321,385,449,513] {
+        assert_eq!(book.apply([2,a,0,10000]).unwrap()[0],1);
+    }
+    for id in 0..107 {
+        assert_eq!(book.apply([5,1,10000+id,10]).unwrap()[0],1);
+    }
+    let h=book.holdings();
+    let row=|who,from| {
+        let (items,more)=h.page(who,from);
+        (who,book.balance(who),items.collect::<Vec<_>>(),more)
+    };
+    for period in 1..=9{
+        for len in [15,16,17,79,257,1025]{
+            let mut q=Reads::default();
+            for i in 0..len {
+                let who=1+64*(i%period);
+                q.push(who as u16,if i%2==0{Some(0)}else{None}).unwrap();
+            }
+            assert_eq!(h.period(q.queries()),(len>=16&&period<=8).then_some(period));
+            let tape=q.queries().take(period).map(|(w,c)|row(w,c.unwrap_or(0))).collect::<Vec<_>>();
+            for (i,(who,from)) in q.queries().enumerate(){
+                assert_eq!(tape[i%period],row(who,from.unwrap_or(0)));
+            }
+            q.push(65535,None).unwrap();
+            assert_eq!(h.period(q.replay()),None);
+        }
+    }
+    let mut q=Reads::default();
+    for i in 0..65_535 {
+        q.push(1,Some(if i%2==0 {1}else{10000})).unwrap();
+    }
+    assert_eq!(h.period(q.queries()),Some(1));
+    q.push(1,Some(10050)).unwrap();
+    assert_eq!(h.period(q.queries()),None);
+    assert_eq!(q.queries().collect::<Vec<_>>(),q.replay().collect::<Vec<_>>());
+}

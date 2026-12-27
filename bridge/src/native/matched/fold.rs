@@ -1,0 +1,55 @@
+use super::*;
+
+fn render(
+    doc: &projection::Projection,
+    view: &Held<'_>,
+    (id, from): Query,
+    row: &mut Vec<u8>,
+) -> R<()> {
+    let [free, earned] = doc.book.balance(id);
+    row.extend_from_slice(br#"{"can_withdraw":"#);
+    if free == 0 {
+        row.extend_from_slice(b"null");
+    } else {
+        write!(row, "{earned}").map_err(|_| (11, 0))?;
+    }
+    write!(row, r#","has":{},"held":["#, free + earned).map_err(|_| (11, 0))?;
+    holdings(view, id, from, row).map_err(|_| (11, 0))?;
+    write!(row, r#"],"today":0,"who":"a{id}"}}"#).map_err(|_| (11, 0))
+}
+
+pub(super) fn direct(
+    doc: &projection::Projection,
+    view: &Held<'_>,
+    ids: impl ExactSizeIterator<Item = Query>,
+    out: impl Write,
+) -> R<()> {
+    send(ids, true, out, |query, row| render(doc, view, query, row))
+}
+
+pub(super) fn project(
+    doc: &projection::Projection,
+    view: &Held<'_>,
+    ids: Reads,
+    fold: bool,
+    mut out: impl Write,
+) -> R<()> {
+    let Some(period) = fold.then(|| view.period(ids.queries())).flatten() else {
+        return direct(doc, view, ids.replay(), out);
+    };
+    let mut tape = Vec::with_capacity(period);
+    let n = ids.queries().len();
+    for (i, query) in ids.queries().take(period).enumerate() {
+        let mut row = Vec::with_capacity(96);
+        render(doc, view, query, &mut row).map_err(|(c, _)| (c, i))?;
+        row.push(b'\n');
+        if row.len() > 8192 {
+            return direct(doc, view, ids.queries(), out);
+        }
+        tape.push(row.into_boxed_slice());
+    }
+    for (i, row) in tape.iter().cycle().take(n).enumerate() {
+        out.write_all(row).map_err(|_| (11, i))?;
+    }
+    out.flush().map_err(|_| (11, n))
+}

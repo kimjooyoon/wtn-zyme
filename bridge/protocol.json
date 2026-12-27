@@ -43,6 +43,7 @@
     [72,"dir","rev_hex","scope3..."],
     [73,"dir"],
     [74,"dir","rev_hex","seal","scope3..."],
+    [75,"dir"],
     [76,"dir","rev_hex","seal","scope3..."],
     [78,"dir","rev_hex","seal","scope3..."]
   ],
@@ -169,6 +170,20 @@
     "comments":false,
     "delimiter":10,
     "encoding":"decimal_canonical",
+    "fold":{
+      "authority":"read_only",
+      "cap":65536,
+      "dispatch":false,
+      "fallback":73,
+      "key":["actor","page_start"],
+      "min":16,
+      "period":[1,8],
+      "proof":"proof/ledger/fold.smt2",
+      "retry":false,
+      "scope":"projection",
+      "snapshot":"one",
+      "unit":"byte"
+    },
     "lf_required":true,
     "modes":{
       "70":[3,"native"],
@@ -176,6 +191,7 @@
       "72":[3,"projection"],
       "73":[0,"projection_or_native"],
       "74":[3,"native_retained"],
+      "75":[0,"verified_page_period_or_73"],
       "76":[3,"projection_retained"]
     },
     "program":{

@@ -223,15 +223,16 @@ fn run() -> R<()> {
             "69" if rest.is_empty() => "0",
             "69" => "3",
             "4" | "6" | "10" => "3",
-            "5" | "7" | "71" | "73" => "0",
+            "5" | "7" | "71" | "73" | "75" => "0",
             s => s,
         },
         rest,
     )?;
     let mut host = Host::open(Path::new(dir), scope)?;
-    if matches!(mode.as_str(), "71" | "73") {
+    if matches!(mode.as_str(), "71" | "73" | "75") {
         return host.matched_read(
-            mode == "73",
+            mode != "71",
+            mode == "75",
             io::stdin().lock(),
             io::BufWriter::new(io::stdout().lock()),
         );

@@ -45,13 +45,41 @@ impl Book<64, true> {
 }
 
 impl Held<'_> {
+    fn start(&self, actor: u16, from: u16) -> usize {
+        let start = key(actor, from);
+        self.keys.partition_point(|k| *k < start)
+    }
+
+    pub fn period(&self, ids: impl ExactSizeIterator<Item = (u16, Option<u16>)>) -> Option<usize> {
+        const MAX: usize = 8;
+        if !(2 * MAX..=MAX_EVENTS).contains(&ids.len()) {
+            return None;
+        }
+        let mut words = ids.map(|(who, from)| (who, self.start(who, from.unwrap_or(0))));
+        let mut probe = [(0, 0); 2 * MAX];
+        for x in &mut probe {
+            *x = words.next()?;
+        }
+        let p = (1..=MAX).find(|&p| probe[p..] == probe[..probe.len() - p])?;
+        let mut phase = probe.len() % p;
+        for x in words {
+            if x != probe[phase] {
+                return None;
+            }
+            phase += 1;
+            if phase == p {
+                phase = 0;
+            }
+        }
+        Some(p)
+    }
+
     pub fn page(
         &self,
         actor: u16,
         from: u16,
     ) -> (impl ExactSizeIterator<Item = [u32; 3]> + '_, Option<u16>) {
-        let start = key(actor, from);
-        let at = self.keys.partition_point(|k| *k < start);
+        let at = self.start(actor, from);
         let slice = &self.keys[at..self.keys.len().min(at + PAGE + 1)];
         let n = slice.partition_point(|k| (*k >> 48) == u64::from(actor));
         let more = (n > PAGE).then(|| slice[PAGE] as u16);

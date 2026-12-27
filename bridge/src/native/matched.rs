@@ -1,4 +1,5 @@
 mod claims;
+mod fold;
 use super::*;
 use std::io::{Read, Write};
 use wtn_zyme::book::{
@@ -14,7 +15,7 @@ fn requests<T: BufRead>(
     mut input: T,
     scope: &Scope,
     mut binding: Option<&mut Binding>,
-) -> R<impl ExactSizeIterator<Item = Query> + use<T>> {
+) -> R<Reads> {
     let mut ids = Reads::default();
     let mut row = String::with_capacity(23);
     loop {
@@ -51,7 +52,7 @@ fn requests<T: BufRead>(
         scope.permit([0, who, 0, 0], 0, i)?;
         ids.push(who as u16, from)?;
     }
-    Ok(ids.replay())
+    Ok(ids)
 }
 
 fn send(
@@ -123,25 +124,6 @@ fn holdings(
     Ok(())
 }
 
-fn projected(
-    doc: &projection::Projection,
-    ids: impl ExactSizeIterator<Item = Query>,
-    out: impl Write,
-) -> R<()> {
-    let view = doc.book.holdings();
-    send(ids, true, out, |(id, from), row| {
-        let [free, earned] = doc.book.balance(id);
-        row.extend_from_slice(br#"{"can_withdraw":"#);
-        if free == 0 {
-            row.extend_from_slice(b"null");
-        } else {
-            write!(row, "{earned}").map_err(|_| (11, 0))?;
-        }
-        write!(row, r#","has":{},"held":["#, free + earned).map_err(|_| (11, 0))?;
-        holdings(&view, id, from, row).map_err(|_| (11, 0))?;
-        write!(row, r#"],"today":0,"who":"a{id}"}}"#).map_err(|_| (11, 0))
-    })
-}
 fn native(
     doc: &Ledger,
     ids: impl ExactSizeIterator<Item = Query>,
@@ -212,17 +194,23 @@ fn funded(book: &wtn_zyme::book::Book<64, true>, names: &[u64]) -> bool {
 }
 
 impl Host {
-    pub fn matched_read(&mut self, project: bool, input: impl BufRead, out: impl Write) -> R<()> {
+    pub fn matched_read(
+        &mut self,
+        project: bool,
+        fold: bool,
+        input: impl BufRead,
+        out: impl Write,
+    ) -> R<()> {
         let ids = requests(input, &self.scope, None)?;
         let (guard, _) = self.lock(false)?;
         if project && let Ok((doc, _)) = projection::store(&self.file).read_versioned() {
             drop(guard);
 
-            return projected(doc, ids, out);
+            return fold::project(doc, &doc.book.holdings(), ids, fold, out);
         }
         let (doc, _) = self.store.read_versioned().map_err(|_| (10, 0))?;
         drop(guard);
-        native(doc, ids, project, out)
+        native(doc, ids.replay(), project, out)
     }
     pub fn matched_add(
         &mut self,
@@ -320,7 +308,7 @@ impl Host {
             return Err((31, 0));
         }
         let batch = validate(rows, &scope)?;
-        Self::commit_read(dir, scope, mode, expected, batch, ids, out)
+        Self::commit_read(dir, scope, mode, expected, batch, ids.replay(), out)
     }
     pub fn commit_program(
         dir: &Path,
@@ -372,7 +360,7 @@ impl Host {
         if mode == 76 {
             let doc = store.retained(&rev).map_err(|_| (21, 0))?.ok_or((21, 0))?;
             ack()?;
-            projected(doc, ids, out)
+            fold::direct(doc, &doc.book.holdings(), ids, out)
         } else {
             let doc = host
                 .store
