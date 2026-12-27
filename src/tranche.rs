@@ -32,7 +32,12 @@ macro_rules! family {
     };
 }
 
-pub(crate) const FAMILIES: &[Family] = &[family!(860, resume, Some("proof/ledger/resume.smt2"))];
+pub(crate) const FAMILIES: &[Family] = &[
+    family!(800, octets, None),
+    family!(820, recheck, None),
+    family!(840, usage, Some("proof/ledger/usage.smt2")),
+    family!(860, resume, Some("proof/ledger/resume.smt2")),
+];
 
 fn steps() -> impl Iterator<Item = &'static Step> {
     FAMILIES.iter().flat_map(|f| f.steps)

@@ -351,6 +351,9 @@ include!("capabilities/recovery.rs");
 include!("capabilities/reconnect.rs");
 include!("capabilities/grants.rs");
 include!("capabilities/resume.rs");
+include!("capabilities/octets.rs");
+include!("capabilities/recheck.rs");
+include!("capabilities/usage.rs");
 include!("capabilities/payouts.rs");
 #[path = "capabilities/bind.rs"]
 mod bind;

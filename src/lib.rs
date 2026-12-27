@@ -322,9 +322,12 @@ pub mod author;
 pub mod checks;
 mod equivalence;
 pub mod grants;
+mod octets;
+mod recheck;
 pub mod recovery;
 mod resume;
 mod tranche;
+mod usage;
 
 pub mod book;
 mod extension;
