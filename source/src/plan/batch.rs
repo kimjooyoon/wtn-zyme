@@ -71,6 +71,8 @@ impl Graph {
         let mut out = vec![];
         match key.as_str()? {
             "" => out.push(batch.summary),
+            "evidence" => return Some(crate::report::rows(self, false)),
+            "costs" => return Some(crate::report::rows(self, true)),
             "schedule" => {
                 let mut accepted = self.inventory.verified.clone();
                 let mut wave = batch;

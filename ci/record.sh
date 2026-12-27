@@ -2,6 +2,15 @@ set -eu
 umask 077
 case "$1" in ''|*[!0-9]*) exit 2 ;; esac
 mode=${2-}
+if [ "$mode" = report ]; then
+    test "$#" = 2
+    tmp=$(mktemp -d "${TMPDIR:-/tmp}/zyme-report.XXXXXXXX")
+    trap 'rm -r "$tmp"' EXIT
+    sh ci/record.sh "$1" checkpoint >"$tmp/verify"
+    sh ci/record.sh "$1" view >"$tmp/view"
+    jq -cse -f ci/report.jq "$tmp/verify" "$tmp/view"
+    exit 0
+fi
 if [ "$mode" = claim-profile ] || [ "$mode" = reconnect ]; then test "$#" = 2; set -- "$1" supply; fi
 case "$mode" in plan|checkpoint) test "$#" = 2; set -- "$1" sources ;; esac
 case "${2-}" in ''|author|approved|builds|view|reuse|supply|delivery|trial|sources|references) ;; *) exit 2 ;; esac

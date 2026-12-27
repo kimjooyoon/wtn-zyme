@@ -11,6 +11,7 @@ mod query;
 mod registry;
 mod relations;
 mod replay;
+mod report;
 #[path = "../../src/rpc.rs"]
 mod rpc;
 mod syntax;
@@ -57,6 +58,7 @@ struct Graph {
     baseline: BTreeMap<String, usize>,
     epoch: String,
     inventory: inventory::Inventory,
+    report: Option<Value>,
 }
 
 impl Graph {
@@ -165,10 +167,11 @@ fn run() -> Result<bool> {
         }
         if let Some(dir) = args.next() {
             let digest = args.next().ok_or("gate_digest")?;
+            let report = args.next();
             if args.next().is_some() {
                 return Err("args".into());
             }
-            gate::attach(&mut graph, &path, &dir, &digest)?;
+            gate::attach(&mut graph, &path, &dir, &digest, report.as_deref())?;
         }
         return if mode == "17" {
             tool::serve(graph)

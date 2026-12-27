@@ -248,7 +248,13 @@ fn exact(g: &crate::Graph, plan: &[u8]) -> Result<()> {
     check(expected == supplied)
 }
 
-pub fn attach(g: &mut crate::Graph, source_path: &str, dir: &str, digest: &str) -> Result<()> {
+pub fn attach(
+    g: &mut crate::Graph,
+    source_path: &str,
+    dir: &str,
+    digest: &str,
+    report: Option<&str>,
+) -> Result<()> {
     let load = |file: &str, max| {
         read(
             std::path::Path::new(dir)
@@ -304,6 +310,9 @@ pub fn attach(g: &mut crate::Graph, source_path: &str, dir: &str, digest: &str) 
         g.data.link(id, "verified_by", &node);
     }
     g.epoch = hash(format!("{}:{}", g.epoch, digest).as_bytes());
+    if let Some(pin) = report {
+        crate::report::attach(g, &gate, &load("report.json", 65536)?, pin)?;
+    }
     Ok(())
 }
 

@@ -204,6 +204,7 @@ impl Graph {
             self.data.link(id, "checked_by", path);
             let files: &[&str] = match entry.family {
                 "wtn-zyme#delivery_octets" => &["ci/original.sh", "ci/octets.sh", "ci/octets.jq"],
+                "wtn-zyme#byte_conservation" => &["ci/spans.sh", "proof/ledger/spans.smt2"],
                 "wtn-zyme#crash_replay" => {
                     &["ci/crash.sh", "ci/crash.jq", "proof/ledger/crash.smt2"]
                 }
