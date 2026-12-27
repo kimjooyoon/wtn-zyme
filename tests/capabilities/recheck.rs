@@ -83,6 +83,14 @@ mod recheck {
             assert_eq!(all(&mut agent, json!(["search", name]))[0][0], id);
             assert_eq!(schema[1]["authority"], "none");
             assert_eq!(schema[1]["dispatch"], false);
+            let edges = all(&mut agent, json!(["edges", id, "requires"]));
+            let prior = edges
+                .iter()
+                .filter_map(|e| e[2].as_u64())
+                .filter(|v| (820..830).contains(v))
+                .collect::<Vec<_>>();
+            let dependency = if id == 827 { 825 } else { id - 1 };
+            assert_eq!(prior, (id > 820).then_some(dependency).as_slice());
         }
         let mut a = sample(b"x");
         a[3] = json!([
@@ -112,6 +120,25 @@ mod recheck {
         );
         assert_eq!(invoke(824, &a), json!([[], []]));
         assert_eq!(invoke(828, &a)[0][0], json!([11, 1, "paid", 0]));
+    }
+
+    #[test]
+    fn proof_kind_and_version_changes_invalidate_shortcuts_and_tickets() {
+        let mut a = sample(b"x");
+        a[2][4][1] = a[2][1][1].clone();
+        a[3][0][4] = json!([1, 5]);
+        assert_eq!(invoke(821, &a)[0], json!([]));
+        a[6] = json!([0, 0]);
+        a[9] = invoke(825, &a)[1].take();
+        a[6] = json!([1, 1]);
+        assert_eq!(invoke(829, &a)[0][0][2], "matched");
+        a[2][4][4] = json!("has x");
+        assert_eq!(invoke(829, &a)[0][0][2], "pending");
+        a[2][4][4] = Value::Null;
+        a[1][0][0] = json!(2);
+        a[3][0][3] = json!(2);
+        a[3][0][4][0] = json!(2);
+        assert_eq!(invoke(829, &a)[0][0][2], "pending");
     }
 
     #[test]
@@ -179,6 +206,14 @@ mod recheck {
         b[3][0][5] = json!(5);
         assert_eq!(invoke(827, &b)[0], json!([11, 5, "pending", 0]));
         assert_eq!(invoke(824, &b), json!([[], []]));
+        let mut c = sample(b"x\nx");
+        c[2][1] = text_rule(2, "starts x; each ends x; words=2; bytes>=3; lines=2");
+        c[8] = json!([2, 16]);
+        let short = invoke(828, &c);
+        assert_eq!(short[0][0][2], "pending");
+        assert_eq!(short[2], 1);
+        c[8][1] = json!(17);
+        assert_eq!(invoke(828, &c)[0][0], json!([11, 2, "matched", 15]));
     }
 
     #[test]

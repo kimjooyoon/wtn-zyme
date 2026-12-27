@@ -52,8 +52,13 @@ impl<'a> Rule<'a> {
         })
     }
 
-    fn terms(self) -> Value {
-        json!([self.token, self.env, self.policy])
+    fn terms(self) -> (&'static str, &'a str, u64, &'a str) {
+        let kind = match self.check {
+            Check::Digest(_) => "digest",
+            Check::Text(..) => "text",
+            Check::Program => "program",
+        };
+        (kind, self.token, self.env, self.policy)
     }
 }
 
