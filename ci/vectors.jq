@@ -14,7 +14,9 @@ def origin($plan; $graph; $gate; $gh; $ph):
     "inconsistent vector source") | $s;
 
 def bound($plan; $graph):
-  ensure(length==110 and map(.[0])==[range(1;111)] and
+  [$graph.edges[] | select(.[1]=="task_name")] as $actual |
+  ($actual|length) as $n |
+  ensure($n>=110 and $n<=2047 and length==$n and map(.[0])==[range(1;$n+1)] and
     all(.[]; type=="array" and length==5 and
       (.[1]|test("^wtn-zyme#[a-z0-9_]+[.][a-z0-9_]+$")) and
       (.[2]|test("^[a-z][a-z0-9_]{0,15}$")) and
@@ -24,12 +26,10 @@ def bound($plan; $graph):
         .[0].authority=="none" and .[0].dispatch==false)));
     "invalid ranked vectors") |
   map(.[1]) as $ids | map("task/"+.[2]) as $tasks |
-  ensure(($ids|unique|length)==110 and ($tasks|unique|length)==110 and
-    $ids==$plan.sequence[:110] and ($ids-$plan.current)==[] and
+  ensure(($ids|unique|length)==$n and ($tasks|unique|length)==$n and
+    $ids==$plan.sequence[:$n] and ($ids-$plan.current)==[] and
     (($ids+$tasks)-$graph.nodes)==[]; "unbound vector ranks") |
   map([.[1],"task_name","task/"+.[2]]) as $expected |
-  [$graph.edges[] | select(.[1]=="task_name") | . as [$id,$relation,$task] |
-    select(($ids|index($id))!=null or ($tasks|index($task))!=null)] as $actual |
   ensure(($actual|sort)==($expected|sort); "ambiguous or missing task mapping");
 
 def allowance($i): 8192+4096*$i;
@@ -51,7 +51,7 @@ def matches($i; $expected):
      end));
 
 def checked($cases):
-  ensure(length==220 and ($cases|length)==110; "wrong frame count") |
+  ensure(length==2*($cases|length) and ($cases|length)>=110; "wrong frame count") |
   [to_entries[] | .key as $i | $cases[$i/2|floor] as $case |
     .value | ensure(matches($i; $case[4]); "unexpected vector reply \($i+1) for \($case[2])") |
     .[1] | del(.left,.ref)];

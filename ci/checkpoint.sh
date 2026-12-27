@@ -10,7 +10,7 @@ for name in octets recheck usage; do
     test "$(z3 -T:8 -smt2 "$model")" = unsat
     shasum -a 256 "$model" | awk '{ print $1, $2 }'
 done >"$tmp/models"
-shasum -a 256 proof/ledger/crash.smt2 | awk '{ print $1, $2 }' >>"$tmp/models"
+shasum -a 256 proof/ledger/crash.smt2 proof/ledger/spans.smt2 | awk '{ print $1, $2 }' >>"$tmp/models"
 jq -L ci -ce --slurpfile graph "$d/62.json" --slurpfile gate "$d/gate.json" '
   include "batch";
   . as $plan | $graph[0] as $g | checkpoint_ids($plan;$gate[0]) as $ids | ($ids|length) as $n |
@@ -46,4 +46,5 @@ jq -c '
    tasks:.,restart:$resume[0],models:($models|split("\n")|map(select(length>0)|split(" ")|reverse)),
    promote:false,authority:[]}' >"$tmp/checkpoint.json"
 for name in 62 plan gate; do cp "$d/$name.json" "$tmp/"; done
-ZYME="$z" sh ci/bulk.sh "$tmp" "$d" "${2-}"
+shift
+ZYME="$z" sh ci/bulk.sh "$tmp" "$d" "$@"

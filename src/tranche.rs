@@ -42,6 +42,16 @@ pub(crate) const FAMILIES: &[Family] = &[
     family!(920, fdelta, None),
     family!(940, dindex, None),
     family!(960, isolate, None),
+    family!(980, covplan, None),
+    family!(1000, settle, None),
+    family!(1020, payers, None),
+    family!(1040, fundguard, None),
+    family!(1060, coalesce, None),
+    family!(1080, casplan, None),
+    family!(1100, fair, None),
+    family!(1120, gatereview, None),
+    family!(1140, refine, None),
+    family!(1160, proofplan, None),
     family!(1180, spans, Some("proof/ledger/spans.smt2")),
 ];
 

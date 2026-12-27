@@ -7,7 +7,7 @@ z=target/debug/wtn-zyme
 sh ci/author.sh "$z" "$out/45.json"
 ZYME="$z" ZYME_PHASE='sh ci/source.sh target/evidence/62.json original' sh ci/observe.sh 161 graph.original
 ZYME="$z" ZYME_PHASE='sh ci/checkpoint.sh target/evidence >target/evidence/checkpoint.json' sh ci/observe.sh 162 graph.execution
-jq -ce '.execution | [.vectors.accepted,.vectors.rejected,.crash.comparisons,.crash.equalities,.original.cases,.original.wtn_calls,.original.zyme_calls]' "$out/checkpoint.json"
+jq -ce '.execution | [.vectors.accepted,.vectors.rejected,.crash.comparisons,.crash.equalities,.spans.cuts,.spans.replies,.original.cases,.original.wtn_calls,.original.zyme_calls]' "$out/checkpoint.json"
 jq -ce '[.step,.linked,.restart.cuts,.promote,.batch,(.checks|length)]' "$out/checkpoint.json"
 "$z" 20 audit trial >"$out/54.json" || { cat "$out/54.json"; exit 1; }
 sh ci/trial.sh target/debug/examples/wtn-zyme-trial >"$out/53.json"
