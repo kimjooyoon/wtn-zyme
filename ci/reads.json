@@ -139,6 +139,7 @@
   "src/link/cases.rs",
   "src/main.rs",
   "src/recovery.rs",
+  "src/recovery/receipts.rs",
   "src/recovery/schema.rs",
   "src/refinement.rs",
   "src/rpc.rs",

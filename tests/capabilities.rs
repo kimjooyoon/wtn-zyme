@@ -309,6 +309,7 @@ include!("capabilities/program.rs");
 include!("capabilities/trial.rs");
 include!("capabilities/recovery.rs");
 include!("capabilities/reconnect.rs");
+include!("capabilities/payouts.rs");
 #[path = "capabilities/bind.rs"]
 mod bind;
 #[path = "capabilities/program_scope.rs"]

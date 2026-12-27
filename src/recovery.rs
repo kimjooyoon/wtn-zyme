@@ -2,6 +2,7 @@ use crate::{Value, json};
 use sha2::{Digest, Sha256};
 use std::collections::HashSet;
 
+mod receipts;
 mod schema;
 pub(crate) use schema::{STEPS, describe, templates};
 
@@ -28,7 +29,7 @@ fn scope(scope: &Value) -> Option<&str> {
     (pin(market.as_str()?) && word(who, 100)).then_some(who)
 }
 
-fn read_quote(actor: &str, q: &Value) -> Option<Value> {
+fn read_quote(actor: &str, q: &Value) -> Option<(Value, Vec<u32>)> {
     if q["payer"] != actor || !q.get("refused")?.is_null() || q["shortfall"] != 0 {
         return None;
     }
@@ -40,6 +41,7 @@ fn read_quote(actor: &str, q: &Value) -> Option<Value> {
     let mut sum = 0u64;
     let mut seen = HashSet::new();
     let mut ids = Vec::new();
+    let mut amounts = Vec::new();
     let mut terms = Sha256::new()
         .chain_update(b"wtn quote v2\n")
         .chain_update(free.to_string());
@@ -75,6 +77,7 @@ fn read_quote(actor: &str, q: &Value) -> Option<Value> {
         }
         sum = sum.checked_add(amount)?;
         ids.push(id);
+        amounts.push(amount as u32);
     }
     if ids.is_empty()
         || q["cost"].as_u64()? != sum
@@ -101,7 +104,7 @@ fn read_quote(actor: &str, q: &Value) -> Option<Value> {
     purchase["offers"] = q["offers"].clone();
     let mut args = json!({"ids":ids});
     args["purchase"] = purchase;
-    Some(args)
+    Some((args, amounts))
 }
 
 fn earnings(actor: &str, group: bool, ids: &Value, cost: &Value) -> Option<Value> {
@@ -155,6 +158,7 @@ pub struct Review<'a> {
     kind: Kind,
     seal: String,
     arguments: Value,
+    amounts: Vec<u32>,
 }
 
 impl<'a> Review<'a> {
@@ -162,11 +166,14 @@ impl<'a> Review<'a> {
         let actor = scope(host)?;
         let (op, tail) = approved.as_array()?.split_first()?;
         let operation = op.as_str()?;
-        let (kind, arguments) = match (operation, tail) {
+        let (kind, (arguments, amounts)) = match (operation, tail) {
             ("buy", [q]) => (Kind::Purchase, read_quote(actor, q)?),
             ("commit_exact" | "reuse_exact" | "commit_group", [ids, cost]) => (
                 Kind::Earnings,
-                earnings(actor, operation == "commit_group", ids, cost)?,
+                (
+                    earnings(actor, operation == "commit_group", ids, cost)?,
+                    Vec::new(),
+                ),
             ),
             _ => return None,
         };
@@ -180,6 +187,7 @@ impl<'a> Review<'a> {
             kind,
             seal,
             arguments,
+            amounts,
         })
     }
 
@@ -236,11 +244,17 @@ fn decision(read: Option<Value>) -> Value {
 }
 
 pub(crate) fn run(op: &str, fields: &[&Value]) -> crate::R<Value> {
+    if let ("receipt_rows", [table]) = (op, fields) {
+        return receipts::expand(table).ok_or((27, 0));
+    }
     let [host, approved, rest @ ..] = fields else {
         return Err((27, 0));
     };
     let review = Review::compile(host, approved);
     match (op, rest) {
+        ("receipt_join", [ticket, anchor, page]) => {
+            Ok(receipts::project(review, ticket, anchor, page))
+        }
         ("save_review", []) => Ok(review.map(|r| r.ticket()).unwrap_or(Value::Null)),
         ("review_bound", [ticket]) => Ok(json!(review.is_some_and(|r| r.bound(ticket)))),
         ("recover_read", [ticket, obs]) => Ok(decision(review.and_then(|r| r.resume(ticket, obs)))),

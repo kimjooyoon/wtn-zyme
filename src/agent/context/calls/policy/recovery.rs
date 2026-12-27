@@ -39,12 +39,41 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         for deny in ["implicit_write", "retry_uncertain_write"] {
             g.link(s.key, Excludes, deny)?;
         }
-        for (_, path, _) in files {
-            g.link(s.key, CheckedBy, path)?;
+        for (id, path, _) in files {
+            if matches!(id, 754 | 756 | 758) || s.id <= 753 {
+                g.link(s.key, CheckedBy, path)?;
+            }
         }
     }
-    for pair in steps.windows(2) {
-        g.link(pair[1].key, Requires, pair[0].key)?;
+    for (src, dst) in [
+        (751, 750),
+        (752, 750),
+        (753, 752),
+        (761, 751),
+        (762, 761),
+        (763, 762),
+    ] {
+        let key = |id| steps.iter().find(|s| s.id == id).unwrap().key;
+        g.link(key(src), Requires, key(dst))?;
+    }
+    for (id, path, tags) in [
+        (764, "src/recovery/receipts.rs", "bound position and sum"),
+        (
+            765,
+            "tests/capabilities/payouts.rs",
+            "corrupt position and payout",
+        ),
+        (
+            766,
+            "proof/ledger/Payout.smt2",
+            "split conservation and aggregate",
+        ),
+        (767, "ci/payout.sh", "payout projection parity"),
+    ] {
+        g.add(id, path, Check, tags)?;
+        for s in &steps[4..] {
+            g.link(s.key, CheckedBy, path)?;
+        }
     }
     Ok(())
 }

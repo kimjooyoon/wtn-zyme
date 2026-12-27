@@ -109,7 +109,7 @@ fn read(c: &mut Channel, h: &Value, q: &Value, t: &Value) -> Value {
     read.clone()
 }
 
-fn fixture(c: &mut Channel, bin: &Path, version: u64) -> Value {
+fn fixture(c: &mut Channel, bin: &Path, version: u64) -> (Value, Value) {
     let stage = host::Stage::new();
     let path = stage.dir("fixture");
     let products = ["p00", "p01"];
@@ -146,12 +146,28 @@ fn fixture(c: &mut Channel, bin: &Path, version: u64) -> Value {
     let host = json!([sha(needs.as_bytes()), "mina"]);
     let approved = json!(["buy", q]);
     let ticket = task(c, "save_review", json!([host, approved]));
+    let compiled = wtn_zyme::recovery::Review::compile(&host, &approved).unwrap();
+    assert_eq!(compiled.ticket(), ticket);
     let mut restarted = Channel::new(host::zyme().arg("0"));
     let request = read(&mut restarted, &host, &approved, &ticket);
     assert_eq!(request, json!({"name":"receipts","arguments":expected}));
     assert_eq!(ticket[3], 2);
     let before = m.read(true, &request);
     assert_eq!(before["purchase"]["payment"], "unknown");
+    let unconfirmed = compiled
+        .witness(
+            &ticket,
+            &request,
+            before["revision"].as_str().unwrap(),
+            &before,
+        )
+        .unwrap();
+    let unknown = task(
+        &mut restarted,
+        "receipt_status",
+        json!([host, approved, ticket, unconfirmed, before]),
+    );
+    assert_eq!(unknown["reported"], "unknown");
     quotes::unchanged(&path, &needs, deals);
     let approved_buy = &links["review"];
     assert_eq!(approved_buy["requires_review"], true);
@@ -159,6 +175,8 @@ fn fixture(c: &mut Channel, bin: &Path, version: u64) -> Value {
     Market::call(&mut buyer, 2, "buy", &approved_buy["params"]["arguments"]);
     buyer.finish();
     let mut states = vec![];
+    let mut views = vec![];
+    let mut stale = unconfirmed;
     for n in 0..=2 {
         if n != 0 {
             let id = &expected["ids"][n - 1];
@@ -186,6 +204,56 @@ fn fixture(c: &mut Channel, bin: &Path, version: u64) -> Value {
         assert_eq!(first["revision"], net["revision"]);
         assert_eq!(net["count"], 2);
         assert_eq!(net["counts"]["paid"].as_u64().unwrap_or(0), n as u64);
+        let witness = compiled
+            .witness(&ticket, &request, net["revision"].as_str().unwrap(), &first)
+            .unwrap();
+        assert_eq!(
+            task(
+                &mut restarted,
+                "receipt_status",
+                json!([host, approved, ticket, stale, first])
+            ),
+            unknown
+        );
+        let input = json!([host, approved, ticket, witness, first]);
+        let joined = task(&mut restarted, "receipt_join", input.clone());
+        assert_eq!(joined, json!([net["revision"], 2, usize::from(n != 0)]));
+        let report = task(&mut restarted, "receipt_status", input.clone());
+        assert_eq!(report["reported"], first["purchase"]["payment"]);
+        assert_eq!(report["orders"], 2);
+        assert_eq!(report["paid"], n);
+        assert_eq!(
+            report["sum"],
+            json!([
+                net["gross"],
+                net["fee"],
+                net["net"],
+                net["free"],
+                net["earned"]
+            ])
+        );
+        for key in ["authority", "retry", "dispatch"] {
+            assert_eq!(report[key], false);
+        }
+        let page = restarted.call(
+            &json!([52,{"call":"task","args":["run","receipt_rows",input],
+            "tokens":1024,"remaining":4096}]),
+        );
+        assert_eq!(page[1]["n"], 3);
+        assert_eq!(page[1]["data"][0], report);
+        for i in 0..2 {
+            let pos = &first["positions"][i];
+            let payout = pos.as_u64().map_or(pos, |j| &first["rows"][j as usize]);
+            assert_eq!(page[1]["data"][i + 1], json!([expected["ids"][i], payout]));
+        }
+        views.push(json!([
+            n,
+            joined[2],
+            report["sum"],
+            host::line(&first).len(),
+            host::line(&report).len()
+        ]));
+        stale = witness;
         states.push(json!([
             first["purchase"]["payment"],
             n,
@@ -194,18 +262,21 @@ fn fixture(c: &mut Channel, bin: &Path, version: u64) -> Value {
         ]));
     }
     restarted.finish();
-    json!([
-        version,
-        sha(&host::line(&request)),
-        host::line(&ticket).len(),
-        states
-    ])
+    (
+        json!([
+            version,
+            sha(&host::line(&request)),
+            host::line(&ticket).len(),
+            states
+        ]),
+        json!(views),
+    )
 }
 
 pub(super) fn run(c: &mut Channel) -> Value {
     let bin = PathBuf::from(env::var_os("WTN_NEW").unwrap())
         .canonicalize()
         .unwrap();
-    let cases = [1, 2].map(|v| fixture(c, &bin, v));
-    json!({"v":1,"wtn":sha(&fs::read(bin).unwrap()),"cases":cases,"synthetic":true,"dispatch":false,"retry":false,"decisions":decisions::check(c)})
+    let (cases, views): (Vec<_>, Vec<_>) = [1, 2].into_iter().map(|v| fixture(c, &bin, v)).unzip();
+    json!({"v":1,"wtn":sha(&fs::read(bin).unwrap()),"cases":cases,"views":views,"synthetic":true,"dispatch":false,"retry":false,"decisions":decisions::check(c)})
 }

@@ -12,6 +12,9 @@ use crate::R;
 use serde_json::{Value, json};
 
 pub const MAX_EVENTS: usize = 65536;
+pub(crate) fn fee(amount: u64) -> u64 {
+    amount.div_ceil(20)
+}
 pub type Event = [u64; 4];
 pub type Receipt = [u64; 11];
 type Purse = [u64; 2];
@@ -343,7 +346,7 @@ impl<const N: usize, const COMPACT: bool> Book<N, COMPACT> {
             }
             7 if n >= 2 && who != arg => {
                 let mut paid = take(&mut p, n)?;
-                let fee = take(&mut paid, n.div_ceil(20))?;
+                let fee = take(&mut paid, fee(n))?;
                 q = self.balance(arg as u16);
                 add(&mut q, paid);
                 add(&mut fees, fee);

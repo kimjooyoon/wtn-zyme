@@ -249,8 +249,15 @@ if [ "${2-}" = supply ]; then
         cmp "$d/model" proof/ledger/Recovery.smt2
         binary=$(jq -er --slurpfile b "$d/binding" 'select(.peer==$b[0] and .selected.binary[1]==.inputs.binary)|.selected.binary[1]' "$d/55.json")
         sh ci/reconnect.sh "$d/reconnect.json" "$binary" >"$d/checked"
-        jq -ce --slurpfile r "$d/run" --slurpfile a "$d/art" --slurpfile b "$d/binding" --slurpfile cpu "$d/21.json" '
-            .+{source:$r[0][:3],artifact:$a[0],reference:$b[0].selected.source[1],host:$cpu[0]}' "$d/checked"
+        if git --no-replace-objects cat-file -e "$rev:proof/ledger/Payout.smt2" 2>/dev/null; then
+            git --no-replace-objects show "$rev:proof/ledger/Payout.smt2" >"$d/payout-model"
+            cmp "$d/payout-model" proof/ledger/Payout.smt2
+            sh ci/payout.sh "$d/reconnect.json" >"$d/views"
+        else
+            jq -n 'null' >"$d/views"
+        fi
+        jq -ce --slurpfile r "$d/run" --slurpfile a "$d/art" --slurpfile b "$d/binding" --slurpfile cpu "$d/21.json" --slurpfile views "$d/views" '
+            .+{source:$r[0][:3],artifact:$a[0],reference:$b[0].selected.source[1],host:$cpu[0],payout:$views[0]}' "$d/checked"
     elif [ "$mode" = claim-profile ]; then
         sh ci/supply.sh replay "$d" >"$d/receipt"
         sh ci/claim-profile.sh emit "$d"
