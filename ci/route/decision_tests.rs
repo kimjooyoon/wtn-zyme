@@ -135,3 +135,85 @@ fn waiting_time_includes_the_job_lookup() {
     );
     assert_eq!(result, (None, ARM.into(), "queue.7".into()));
 }
+
+#[test]
+fn main_uses_shared_mac_wait_without_importing_a_revision_or_a_success() {
+    let mut history = json!({"workflow_runs":[run(13,"main",0,"success"),
+        run(12,"native/check",0,"failure"),run(11,"native/check",2,"success"),
+        run(10,"native/check",2,"success"),run(9,"native/arm64",1,"cancelled"),
+        run(8,"main",0,"success")]});
+    history["workflow_runs"][2]["event"] = json!("pull_request");
+    let mut calls = vec![];
+    let result = decide(
+        "main",
+        13,
+        || NOW,
+        &history,
+        |id| {
+            calls.push(id);
+            Some(match id {
+                10 => {
+                    json!({"jobs":[{"name":"z0","labels":[MAC],"runner_name":"m","status":"completed",
+                "created_at":"2024-01-01T00:02:30Z","started_at":"2024-01-01T00:02:31Z"}]})
+                }
+                9 => json!({"jobs":[{"name":"z0","labels":[MAC],"status":"completed",
+                "runner_name":null,"steps":[],"conclusion":"cancelled","created_at":"2024-01-01T00:02:30Z",
+                "completed_at":"2024-01-01T00:04:30Z"}]}),
+                8 => json!({"jobs":[]}),
+                _ => panic!("unexpected lookup {id}"),
+            })
+        },
+    );
+    assert_eq!(result, (None, ARM.into(), "capacity.9".into()));
+    assert_eq!(calls, [10, 9]);
+}
+
+#[test]
+fn mixed_queue_bounds_lookups_and_keeps_main_evidence() {
+    let rows: Vec<_> = (1..=12)
+        .rev()
+        .map(|id| {
+            if id % 2 == 0 {
+                run(id, "main", 0, "success")
+            } else {
+                run(id, "native/check", 2, "success")
+            }
+        })
+        .collect();
+    let mut history = json!({"workflow_runs":rows});
+    history["workflow_runs"][1]["created_at"] = json!("2023-12-31T23:05:00Z");
+    for limit in [false, true] {
+        let mut calls = vec![];
+        let result = decide(
+            "main",
+            12,
+            || NOW,
+            &history,
+            |id| {
+                calls.push(id);
+                if id == 10 && !limit {
+                    return Some(json!({"jobs":[{"name":"z1","labels":[MAC],
+                "runner_name":"m","status":"completed","created_at":"2024-01-01T00:00:00Z",
+                "started_at":"2024-01-01T00:00:02Z"}]}));
+                }
+                Some(json!({"jobs":[]}))
+            },
+        );
+        assert_eq!(
+            result,
+            (
+                None,
+                MAC.into(),
+                if limit { "preferred" } else { "acquired.10" }.into()
+            )
+        );
+        assert_eq!(
+            calls,
+            if limit {
+                vec![10, 9, 8, 7, 6, 5]
+            } else {
+                vec![10]
+            }
+        );
+    }
+}

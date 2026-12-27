@@ -43,10 +43,14 @@ fn decide(
     history: &Value,
     mut get: impl FnMut(u64) -> Option<Value>,
 ) -> Decision {
-    let Some((pin, ids)) = history::select(history, branch, own, now()) else {
+    let at = now();
+    let Some((pin, ids)) = history::select(history, branch, own, at) else {
         return choose(LINUX, "history_invalid");
     };
-    for id in ids {
+    let Some(observations) = history::observations(history, branch, own, at, &ids) else {
+        return (pin, LINUX.into(), "history_invalid".into());
+    };
+    for history::Observation { id, pressure_only } in observations {
         let Some(payload) = get(id) else {
             return (pin, LINUX.into(), "jobs_unavailable".into());
         };
@@ -70,6 +74,7 @@ fn decide(
         }
         match reason {
             "empty" => continue,
+            "acquired" if pressure_only => continue,
             "acquired" => return (pin, MAC.into(), format!("acquired.{id}")),
             "queue" | "capacity" => {
                 return (pin, LINUX.into(), format!("{reason}.{id}"));
@@ -158,13 +163,11 @@ fn auto() -> Option<Decision> {
         return None;
     }
     let reference = env::var("GITHUB_REF").ok()?;
-    let (branch, tail) = match reference.strip_prefix("refs/heads/") {
-        Some(b @ ("native/check" | "native/arm64")) => (b, "runs?event=push&per_page=30"),
-        _ => (
-            "main",
-            "workflows/0.yml/runs?branch=main&event=push&per_page=10",
-        ),
-    };
+    let branch = reference
+        .strip_prefix("refs/heads/")
+        .filter(|b| matches!(*b, "native/check" | "native/arm64"))
+        .unwrap_or("main");
+    let tail = "runs?event=push&per_page=30";
     let own = env::var("GITHUB_RUN_ID")
         .ok()?
         .parse::<u64>()

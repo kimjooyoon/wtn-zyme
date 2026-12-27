@@ -52,3 +52,40 @@ pub(super) fn select(
     }
     Some((prior, recent))
 }
+
+pub(super) struct Observation {
+    pub(super) id: u64,
+    pub(super) pressure_only: bool,
+}
+
+pub(super) fn observations(
+    payload: &Value,
+    branch: &str,
+    own: u64,
+    now: u64,
+    local: &[u64],
+) -> Option<Vec<Observation>> {
+    let shared = if branch == "main" {
+        select(payload, "native/arm64", own, now)?.1
+    } else {
+        Vec::new()
+    };
+    let mut observed = Vec::new();
+    let limit = super::policy_number("take") as usize;
+    for row in payload["workflow_runs"].as_array()? {
+        let Some(id) = row["id"].as_u64() else {
+            continue;
+        };
+        let pressure_only = !local.contains(&id);
+        if (pressure_only && !shared.contains(&id))
+            || observed.iter().any(|r: &Observation| r.id == id)
+        {
+            continue;
+        }
+        observed.push(Observation { id, pressure_only });
+        if observed.len() == limit {
+            break;
+        }
+    }
+    Some(observed)
+}
