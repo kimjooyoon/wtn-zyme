@@ -125,5 +125,28 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
     for deny in ["implicit_write", "retry_uncertain_write"] {
         g.link(key, Excludes, deny)?;
     }
+    let close = "reconcile_batch";
+    g.add(1801, close, Wire(73), "recover reconcile verify pinned ordered receipt rows after interruption diagnostics replay conflict no retry")?;
+    g.link("task_graph", Offers, close)?;
+    for rule in [key, "host_authority", "bounded_context", "reconcile"] {
+        g.link(close, Requires, rule)?;
+    }
+    for deny in ["implicit_write", "retry_uncertain_write"] {
+        g.link(close, Excludes, deny)?;
+    }
+    for (id, path) in [
+        (1802, "src/recovery/flights/close.rs"),
+        (1803, "tests/capabilities/reconcile.rs"),
+        (1804, "proof/ledger/Close.smt2"),
+    ] {
+        g.add(id, path, Check, "receipt replay same revision no retry")?;
+        g.link(close, CheckedBy, path)?;
+        for s in steps.iter().filter(|s| s.id >= 761) {
+            g.link(s.key, CheckedBy, path)?;
+        }
+    }
+    for s in steps.iter().filter(|s| s.id >= 761) {
+        g.link(close, Uses, s.key)?;
+    }
     Ok(())
 }

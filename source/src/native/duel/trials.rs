@@ -2,6 +2,7 @@ use super::{
     GATHER_ID, PAIRS, REVIEW_ID, Result, Row, Value, check, choice, gather, hash, json, review,
 };
 use crate::plan::Trial;
+mod spread;
 
 pub(super) fn seal(binding: &Value, platform: &str, raw: &Value) -> Result<String> {
     let prior = hash(&serde_json::to_vec(&(
@@ -17,9 +18,14 @@ pub(super) fn seal(binding: &Value, platform: &str, raw: &Value) -> Result<Strin
         &raw["winners"],
         &raw["rejected"],
     ))?);
-    match raw.get("flights") {
-        Some(f) => Ok(hash(&serde_json::to_vec(&("zyme.trial.2", prior, f))?)),
-        None => Ok(prior),
+    let Some(f) = raw.get("flights") else {
+        check(raw.get("close").is_none(), "close_parent")?;
+        return Ok(prior);
+    };
+    let v2 = hash(&serde_json::to_vec(&("zyme.trial.2", prior, f))?);
+    match raw.get("close") {
+        Some(c) => Ok(hash(&serde_json::to_vec(&("zyme.trial.3", v2, c))?)),
+        None => Ok(v2),
     }
 }
 
@@ -36,7 +42,7 @@ struct Episode {
 }
 
 impl Episode {
-    fn trial(self, platform: &Value) -> Result<Trial> {
+    fn trial(self, platform: &Value, locate: bool) -> Result<Trial> {
         let [fixture, oracle, scope] = self.work;
         let task = json!([
             fixture,
@@ -47,6 +53,9 @@ impl Episode {
         ]);
         let (metric, measured, unit) = self.measurement;
         let summary = choice::assess(&self.pairs).ok_or("trial_summary")?;
+        let range = locate
+            .then(|| spread::locate(self.id, &self.pairs, &summary))
+            .transpose()?;
         let mut rows = Vec::with_capacity(PAIRS);
         for [i, order, a, b, c, d] in self.pairs {
             rows.push(json!([
@@ -69,12 +78,16 @@ impl Episode {
         ]);
         let profile =
             |arm: &str| json!([summary[arm][0][1], summary[arm][0][2], summary[arm][1][4]]);
+        let mut detail = json!({"scope":scope,"p50_ns_p95_ns_max_B":[profile("baseline"),profile("candidate")],
+                "ratio_floor_milli":summary["ratio_milli"],
+                "1000x":[summary["speed_1000x"],summary["memory_1000x"]]});
+        if let Some(range) = range {
+            detail["spread"] = range;
+        }
         Ok(Trial {
             batch,
             blocked: self.blocked,
-            detail: json!({"scope":scope,"p50_ns_p95_ns_max_B":[profile("baseline"),profile("candidate")],
-                "ratio_floor_milli":summary["ratio_milli"],
-                "1000x":[summary["speed_1000x"],summary["memory_1000x"]]}),
+            detail,
         })
     }
 }
@@ -217,9 +230,48 @@ pub(super) fn extract(receipt: &Value) -> Result<Vec<Trial>> {
             });
         }
     }
+    if let Some(f) = raw.get("close") {
+        for (i, pairs) in review::close::verify(f)?.into_iter().enumerate() {
+            let s = &f[1][i][0];
+            episodes.push(Episode {
+                id: super::CLOSE_IDS[i],
+                test: "wtn-zyme/tests/capabilities/reconcile.rs",
+                references: ["wtn#reconcile", "wtn#purchase_receipts"],
+                measurement: match i {
+                    1 | 2 => ("wrong_amount", 0, "units"),
+                    5 => ("replay_ledger_diff", 0, "B"),
+                    _ => ("repeated_payment", 0, "writes"),
+                },
+                work: [
+                    s[3].clone(),
+                    s[4].clone(),
+                    json!([
+                        73,
+                        "scalar_vs_grouped",
+                        "WTN.receipts",
+                        s[1],
+                        "max_process_rss",
+                        s[6],
+                        "page_digest",
+                        s[7],
+                        "held",
+                        s[8],
+                        "passes",
+                        s[9],
+                        "rejected_offsets",
+                        s[10]
+                    ]),
+                ],
+                calls: [u(&s[5][0][0])?, u(&s[5][1][0])?],
+                bytes: u(&s[2])?,
+                pairs,
+                blocked: Vec::new(),
+            });
+        }
+    }
     episodes
         .into_iter()
-        .map(|e| e.trial(&receipt["platform"]))
+        .map(|e| e.trial(&receipt["platform"], raw.get("close").is_some()))
         .collect()
 }
 
@@ -241,6 +293,17 @@ fn execution_identity_covers_both_series_and_binaries() -> Result<()> {
     let raw = json!({"bins":[1,2],"meter":3,"paired":4,"gather":5,"review":6,"samples":7});
     let binding = json!([[8, 9, 10, 11]]);
     let expected = seal(&binding, "arm64_apple", &raw)?;
+    let mut joined = raw.clone();
+    joined["close"] = json!([12]);
+    assert!(seal(&binding, "arm64_apple", &joined).is_err());
+    joined["flights"] = json!([14]);
+    let current = seal(&binding, "arm64_apple", &joined)?;
+    assert_ne!(current, expected);
+    for field in ["close", "flights", "gather", "paired"] {
+        let mut changed = joined.clone();
+        changed[field] = json!([]);
+        assert_ne!(seal(&binding, "arm64_apple", &changed)?, current);
+    }
     assert_ne!(expected, seal(&binding, "arm64_linux", &raw)?);
     assert_ne!(expected, seal(&json!([]), "arm64_apple", &raw)?);
     for path in [

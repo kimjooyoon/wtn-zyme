@@ -52,7 +52,16 @@ pub(crate) fn link(graph: &mut crate::Graph, anchor: &str) {
                         .insert(((*key).clone(), "checked_by".into(), file.clone()));
                 }
             }
-            if file == duel::FLIGHT_FILE
+            if file == duel::CLOSE_FILE
+                || file.starts_with("wtn-zyme/source/src/native/duel/review/close/")
+            {
+                for id in duel::CLOSE_IDS {
+                    graph
+                        .data
+                        .edges
+                        .insert((id.into(), "checked_by".into(), file.clone()));
+                }
+            } else if file == duel::FLIGHT_FILE
                 || file.starts_with("wtn-zyme/source/src/native/duel/review/flights/")
             {
                 for id in duel::FLIGHT_IDS {

@@ -43,11 +43,10 @@ fn verify(path: &str, result: &[u8]) -> Result<()> {
 }
 
 pub(super) fn prove() -> Result<()> {
-    for (path, model) in MODELS.into_iter().chain([
-        super::REVIEW_PROOF,
-        super::GATHER_PROOF,
-        super::FLIGHT_PROOF,
-    ]) {
+    for (path, model) in MODELS
+        .into_iter()
+        .chain(super::OPTIONAL_PROOFS.map(|(_, p)| p))
+    {
         let result = pipe::exchange(
             Command::new("z3").args(["-T:8", "-in", "-smt2"]),
             model,

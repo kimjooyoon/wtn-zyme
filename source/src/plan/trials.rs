@@ -21,6 +21,9 @@ pub(crate) fn assessed(
     if graph["files"].get(duel::FLIGHT_FILE).is_some() {
         ids.extend(duel::FLIGHT_IDS);
     }
+    if graph["files"].get(duel::CLOSE_FILE).is_some() {
+        ids.extend(duel::CLOSE_IDS);
+    }
     if graph["files"].get(duel::TRIAL_FILE).is_some() {
         if rows
             .iter()
@@ -105,6 +108,8 @@ pub(crate) fn bind_trials(g: &mut Graph, gate: &Value, node: &str) -> Result<()>
                 duel::TRIAL_FILE
             } else if duel::FLIGHT_IDS.contains(&id.as_str()) {
                 duel::FLIGHT_FILE
+            } else if duel::CLOSE_IDS.contains(&id.as_str()) {
+                duel::CLOSE_FILE
             } else {
                 duel::GATHER_FILE
             },
@@ -121,6 +126,28 @@ pub(crate) fn bind_trials(g: &mut Graph, gate: &Value, node: &str) -> Result<()>
 }
 
 impl Graph {
+    pub(super) fn spread(&self, args: &[Value]) -> Option<Vec<Value>> {
+        let [id] = args else { return None };
+        let trial = self.trials.get(id.as_str()?)?;
+        let Some(range) = trial["profile"].get("spread") else {
+            return Some(vec![json!(["hold", "missing_series", id])]);
+        };
+        let mut out = vec![
+            json!(["trial", trial["subject"], "limit_bp", range[0]]),
+            json!([
+                "fields",
+                "arm",
+                "metric",
+                "spread_bp",
+                "min[index0,value]",
+                "max[index0,value]"
+            ]),
+        ];
+        out.extend(range[2].as_array()?.iter().cloned());
+        out.push(json!(["plan-observations.json", range[1]]));
+        Some(out)
+    }
+
     pub(super) fn trial_index(&self) -> Vec<Value> {
         if self.trials.is_empty() {
             return vec![json!([

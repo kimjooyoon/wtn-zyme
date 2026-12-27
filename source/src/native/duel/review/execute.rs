@@ -7,6 +7,8 @@ mod answer;
 #[cfg(test)]
 #[path = "cases.rs"]
 mod cases;
+#[path = "close/worker.rs"]
+mod close;
 #[path = "decide.rs"]
 mod decide;
 #[path = "framing.rs"]
@@ -45,6 +47,9 @@ pub(super) fn run(bin: &Path, candidate: bool) -> Result<()> {
     let payload = record::record(&input)?;
     if payload[0] == 72 {
         return worker::run(bin, candidate, &payload);
+    }
+    if payload[0] == 73 {
+        return close::run(bin, candidate, &payload);
     }
     let rows = payload
         .as_array()

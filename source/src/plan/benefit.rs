@@ -87,6 +87,9 @@ impl Graph {
         }
         if let Some(trial) = self.trials.get(id) {
             rows.extend(super::trials::detail(trial));
+            if trial["profile"].get("spread").is_some() {
+                rows.push(json!(["work", ["spread", id]]));
+            }
         }
         Some(rows)
     }

@@ -6,6 +6,7 @@ mod adversary;
 mod answer;
 mod cases;
 mod certificate;
+pub(super) mod close;
 mod decide;
 pub(super) mod flights;
 mod framing;

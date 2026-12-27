@@ -18,7 +18,7 @@ offer middle buyer 40 peer
 offer right buyer 21 maker
 ";
 
-fn pinned(path: &Path, expected: &[u8]) -> crate::Result<File> {
+pub(super) fn pinned(path: &Path, expected: &[u8]) -> crate::Result<File> {
     let entry = path.symlink_metadata()?;
     if !entry.is_file() || entry.nlink() != 1 || entry.len() != expected.len() as u64 {
         return Err("receipt_market_file".into());
@@ -45,6 +45,11 @@ pub(super) fn open(root: &Path, bin: &Path) -> crate::Result<Command> {
 
 pub(super) fn mixed() -> Vec<u8> {
     [IMAGE, b"deposit source 100\noffer j0 source 12 buyer\noffer j1 source 23 buyer\noffer j2 source 34 buyer\n"].concat()
+}
+
+pub(super) fn paid() -> Vec<u8> {
+    let proof = crate::hash(b"x");
+    format!("deposit buyer 200\ndeposit maker 100\noffer left buyer 21 maker sha256-{proof}\noffer middle buyer 40 maker sha256-{proof}\noffer right buyer 21 maker sha256-{proof}\noffer wait buyer 40 maker sha256-{proof}\nprove left maker 78\nreuse middle maker left\nreuse right maker left\n").into_bytes()
 }
 
 pub(super) fn checked(root: &Path, bin: &Path, image: &[u8]) -> crate::Result<Command> {

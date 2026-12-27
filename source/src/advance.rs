@@ -91,11 +91,7 @@ fn replay_files(run: &Run, artifact: Value, files: &Bytes, repo: &Bytes) -> Resu
             require(get(repo, key)? == bytes, "pair_proof_source")?;
         }
         use crate::native::duel;
-        for (marker, (file, model)) in [
-            (duel::REVIEW_FILE, duel::REVIEW_PROOF),
-            (duel::GATHER_FILE, duel::GATHER_PROOF),
-            (duel::FLIGHT_FILE, duel::FLIGHT_PROOF),
-        ] {
+        for (marker, (file, model)) in duel::OPTIONAL_PROOFS {
             if graph.data.files.contains(marker) {
                 require(get(repo, file)? == model, "review_proof_source")?;
             } else {

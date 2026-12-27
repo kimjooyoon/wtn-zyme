@@ -123,6 +123,10 @@ pub(super) fn issue(binding: &Value, platform: &str, raw: &Value) -> Result<Valu
         if let Some(r) = raw.get("flights") {
             super::review::flights::verify(r)?;
             fields += 1;
+            if let Some(close) = raw.get("close") {
+                super::review::close::verify(close)?;
+                fields += 1;
+            }
         }
     }
     check(

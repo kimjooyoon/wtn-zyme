@@ -13,6 +13,15 @@ pub fn divergence(committed: &[u8], replay: &[u8]) -> Option<usize> {
     )
 }
 
+pub(super) fn earliest(base: &[u8], a: &[u8], b: &[u8]) -> Option<[usize; 2]> {
+    [a, b]
+        .into_iter()
+        .enumerate()
+        .filter_map(|(i, entry)| divergence(base, entry).map(|at| (at, i)))
+        .min()
+        .map(|(at, i)| [i, at])
+}
+
 fn images(v: &Value) -> Option<Value> {
     let [expected, a, b] = v.as_array()?.as_slice() else {
         return None;
@@ -24,14 +33,11 @@ fn images(v: &Value) -> Option<Value> {
         }
         hex::decode(text).ok()
     };
-    let base = decode(expected)?;
-    let mut hit = None;
-    for (i, entry) in [a, b].into_iter().enumerate() {
-        if let Some(at) = divergence(&base, &decode(entry)?) {
-            hit = Some(hit.map_or((at, i), |p| std::cmp::min(p, (at, i))));
-        }
-    }
-    Some(json!(hit.map(|(at, i)| [i, at])))
+    Some(json!(earliest(
+        &decode(expected)?,
+        &decode(a)?,
+        &decode(b)?
+    )))
 }
 
 pub(super) fn fence(
@@ -52,7 +58,7 @@ pub(super) fn fence(
     result
 }
 
-pub(super) fn split(status: &Value, response: &Value) -> Value {
+pub(super) fn diagnostics(response: &Value) -> Vec<&'static str> {
     let mut diagnostics = Vec::new();
     if !response.is_object() {
         diagnostics.push("invalid");
@@ -63,7 +69,11 @@ pub(super) fn split(status: &Value, response: &Value) -> Value {
             }
         }
     }
-    json!({"payment":status,"diagnostics":diagnostics,"dispatch":false,"retry":false})
+    diagnostics
+}
+
+pub(super) fn split(status: &Value, response: &Value) -> Value {
+    json!({"payment":status,"diagnostics":diagnostics(response),"dispatch":false,"retry":false})
 }
 
 pub(super) fn replay(status: &Value, ticket: &Value, anchor: &Value, prior: &Value) -> Value {

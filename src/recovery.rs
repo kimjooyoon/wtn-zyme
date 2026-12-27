@@ -7,8 +7,8 @@ mod flights;
 mod receipts;
 mod schema;
 pub use fence::divergence;
-pub use flights::ReadPlan;
 pub(crate) use flights::batch;
+pub use flights::{ReadPlan, reconcile, replay_images};
 pub(crate) use schema::{STEPS, describe, templates};
 
 const MAX: usize = 256;

@@ -1,6 +1,9 @@
 use super::{MAX, Review, Value, json, pin, scope};
 use crate::R;
 use std::{collections::HashMap, io};
+mod close;
+pub(super) use close::schema as close_schema;
+pub use close::{reconcile, replay_images};
 
 const CALLS: usize = 4096;
 const BYTES: usize = 1 << 18;
@@ -82,6 +85,7 @@ pub struct ReadPlan<'a> {
     binding: &'a Value,
     reads: Vec<Value>,
     slots: Vec<Option<usize>>,
+    owners: Vec<usize>,
 }
 
 impl<'a> ReadPlan<'a> {
@@ -110,16 +114,17 @@ impl<'a> ReadPlan<'a> {
         }
         let mut known = HashMap::new();
         let mut reads = Vec::new();
+        let mut owners = Vec::new();
         let mut slots = Vec::with_capacity(events.len());
         for (i, event) in events.iter().enumerate() {
             let [slot, obs, rest @ ..] = event.as_array().ok_or((27, i))?.as_slice() else {
                 return Err((27, i));
             };
-            let src = slot
+            let owner = slot
                 .as_u64()
                 .and_then(|v| usize::try_from(v).ok())
-                .and_then(|n| sources.get_mut(n))
                 .ok_or((27, i))?;
+            let src = sources.get_mut(owner).ok_or((27, i))?;
             let allowed = match rest {
                 [] => None,
                 [v] => Some(
@@ -134,11 +139,15 @@ impl<'a> ReadPlan<'a> {
                 Some(s) => s.select(obs, allowed, &mut known, &mut reads)?,
                 None => None,
             });
+            if reads.len() > owners.len() {
+                owners.push(owner);
+            }
         }
         let plan = Self {
             binding,
             reads,
             slots,
+            owners,
         };
         bounded(&plan.output())?;
         Ok(plan)

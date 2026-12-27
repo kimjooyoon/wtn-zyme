@@ -83,6 +83,9 @@ pub(crate) fn describe(key: &str) -> Option<[Value; 2]> {
     if key == "recover_batch" {
         return Some(super::flights::schema());
     }
+    if key == "reconcile_batch" {
+        return Some(super::flights::close_schema());
+    }
     let step = STEPS.iter().find(|s| s.key == key)?;
     let mut info = json!({
         "call":"task","args":["run",step.name,step.fields()],

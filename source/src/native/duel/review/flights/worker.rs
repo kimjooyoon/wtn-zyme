@@ -1,7 +1,7 @@
 use super::{Path, Result, Value, answer, exchange, framing, hash, json, market, peak, record};
 use wtn_zyme::recovery::{ReadPlan, Review};
 
-fn individual(
+pub(super) fn individual(
     host: &Value,
     reviews: &[Value],
     events: &[Value],
@@ -36,7 +36,12 @@ fn individual(
     Ok((queries, slots))
 }
 
-fn call(bin: &Path, queries: &[Value], image: &[u8], revision: &Value) -> Result<Vec<Value>> {
+pub(super) fn call(
+    bin: &Path,
+    queries: &[Value],
+    image: &[u8],
+    revision: &Value,
+) -> Result<Vec<Value>> {
     if queries.is_empty() || queries.len() > 4096 {
         return Err("flight_count".into());
     }
