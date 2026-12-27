@@ -16,7 +16,7 @@ pub(super) const MODELS: [(&str, &[u8]); 3] = [
     ),
 ];
 
-const TRACE: &[u8] = b"unsat\nunsat\nsat\nsat\nsat\n";
+pub(super) const TRACE: &[u8] = b"unsat\nunsat\nsat\nsat\nsat\n";
 
 fn verify(path: &str, result: &[u8]) -> Result<()> {
     if result == TRACE {

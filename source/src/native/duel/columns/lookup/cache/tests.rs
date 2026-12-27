@@ -158,3 +158,12 @@ fn build_replay_requires_warm_equality_and_retains_historical_holds() -> Result<
     assert!(build::verify(&mismatch, 1).is_err());
     Ok(())
 }
+
+#[test]
+fn proof_appends_implementation_equivalence_to_the_shared_trace() -> Result<()> {
+    let scope = identity();
+    let result = proof::run(&scope, true)?;
+    assert_eq!(result, proof::run(&scope, false)?);
+    assert_eq!(result[1], 28);
+    Ok(())
+}

@@ -42,7 +42,7 @@ pub(super) fn run(scope: &Value, solve: bool) -> Result<Value> {
         }
     }
     script.push_str("))\n(check-sat)\n");
-    let trace = b"unsat\nunsat\nunsat\nsat\nsat\nsat\nunsat\n";
+    let trace = [crate::native::duel::rules::TRACE, b"unsat\n"].concat();
     if solve {
         let actual = pipe::exchange(
             Command::new("z3").args(["-T:8", "-in", "-smt2"]),
@@ -56,6 +56,6 @@ pub(super) fn run(scope: &Value, solve: bool) -> Result<Value> {
         hash(MODEL.1),
         count,
         hash(script.as_bytes()),
-        hash(trace)
+        hash(&trace)
     ]))
 }
