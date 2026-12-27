@@ -15,6 +15,19 @@ mod framing;
 mod market;
 #[path = "scope.rs"]
 mod scope;
+#[path = "flights/worker.rs"]
+mod worker;
+
+fn exchange(mut cmd: std::process::Command, packet: &[u8]) -> Result<Vec<u8>> {
+    cmd.env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .env("LC_ALL", "C")
+        .env("HOME", ".")
+        .env("TMPDIR", ".")
+        .env("LINES_KEYS", "keys")
+        .env("LINES_CACHE", "cache");
+    pipe::exchange(&mut cmd, packet, 8 << 20, "review_host")
+}
 
 fn peak() -> Result<u64> {
     let mut usage = std::mem::MaybeUninit::<libc::rusage>::uninit();
@@ -30,6 +43,9 @@ fn peak() -> Result<u64> {
 pub(super) fn run(bin: &Path, candidate: bool) -> Result<()> {
     let input = pipe::receive(io::stdin().lock(), 1 << 20)?;
     let payload = record::record(&input)?;
+    if payload[0] == 72 {
+        return worker::run(bin, candidate, &payload);
+    }
     let rows = payload
         .as_array()
         .filter(|r| (1..=512).contains(&r.len()))
@@ -47,15 +63,7 @@ pub(super) fn run(bin: &Path, candidate: bool) -> Result<()> {
         queries.push((i, &row[2]));
     }
     let packet = framing::frames(&queries)?;
-    let mut cmd = market::open(&std::env::current_dir()?, bin)?;
-    cmd.env_clear()
-        .env("PATH", "/usr/bin:/bin")
-        .env("LC_ALL", "C")
-        .env("HOME", ".")
-        .env("TMPDIR", ".")
-        .env("LINES_KEYS", "keys")
-        .env("LINES_CACHE", "cache");
-    let out = pipe::exchange(&mut cmd, &packet, 8 << 20, "review_host")?;
+    let out = exchange(market::open(&std::env::current_dir()?, bin)?, &packet)?;
     let child = peak()?;
     let answers = answer::outcomes(&out, &queries)?;
     if answers.len() != queries.len() {

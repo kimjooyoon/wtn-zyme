@@ -7,6 +7,7 @@ mod answer;
 mod cases;
 mod certificate;
 mod decide;
+pub(super) mod flights;
 mod framing;
 mod join;
 mod market;

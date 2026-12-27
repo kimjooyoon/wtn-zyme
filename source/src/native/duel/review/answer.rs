@@ -6,7 +6,7 @@ const LINKS: &str = "io.github.kimjooyoon/links";
 const REMAINING: &str = "io.github.kimjooyoon/buyerRemaining";
 const COLUMNS: [&str; 6] = ["gross", "fee", "net", "free", "earned", "day"];
 
-fn initialization() -> Value {
+pub(super) fn initialization() -> Value {
     let names = [
         "balance",
         "activity",

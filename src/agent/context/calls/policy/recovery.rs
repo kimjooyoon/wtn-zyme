@@ -96,5 +96,34 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
             g.link(s.key, CheckedBy, path)?;
         }
     }
+    let key = "recover_batch";
+    g.add(776,key,Wire(72),"coalesce reconnect reads compiled review receipts earnings pinned revision holds ordered batch no retry")?;
+    for (id, file) in [
+        (777, "src/recovery/flights.rs"),
+        (778, "tests/capabilities/flights.rs"),
+        (779, "proof/ledger/Flights.smt2"),
+    ] {
+        g.add(id, file, Check, "recovery coalescing scoped order")?;
+        g.link(key, CheckedBy, file)?;
+    }
+    g.link("task_graph", Offers, key)?;
+    for rule in ["host_authority", "bounded_context", "reconcile"] {
+        g.link(key, Requires, rule)?;
+    }
+    for step in steps.iter().filter(|s| s.id <= 753) {
+        g.link(key, Uses, step.key)?;
+        if step.id != 750 {
+            for file in [
+                "src/recovery/flights.rs",
+                "tests/capabilities/flights.rs",
+                "proof/ledger/Flights.smt2",
+            ] {
+                g.link(step.key, CheckedBy, file)?;
+            }
+        }
+    }
+    for deny in ["implicit_write", "retry_uncertain_write"] {
+        g.link(key, Excludes, deny)?;
+    }
     Ok(())
 }

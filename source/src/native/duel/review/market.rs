@@ -40,12 +40,20 @@ fn pinned(path: &Path, expected: &[u8]) -> crate::Result<File> {
 }
 
 pub(super) fn open(root: &Path, bin: &Path) -> crate::Result<Command> {
+    checked(root, bin, IMAGE)
+}
+
+pub(super) fn mixed() -> Vec<u8> {
+    [IMAGE, b"deposit source 100\noffer j0 source 12 buyer\noffer j1 source 23 buyer\noffer j2 source 34 buyer\n"].concat()
+}
+
+pub(super) fn checked(root: &Path, bin: &Path, image: &[u8]) -> crate::Result<Command> {
     if !bin.is_absolute() || !root.symlink_metadata()?.is_dir() {
         return Err("receipt_market_root".into());
     }
     let files = [
         pinned(&root.join("market.needs"), b"")?,
-        pinned(&root.join("market.deals"), IMAGE)?,
+        pinned(&root.join("market.deals"), image)?,
     ];
     let mut entries = fs::read_dir(root)?;
     for _ in 0..2 {

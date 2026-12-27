@@ -59,30 +59,42 @@ impl Episode {
             .ok_or("review_child_peak")?;
         Ok([elapsed, peak, child])
     }
-
-    fn measure(&self, meter: &Path, wt: &Path, arm: usize) -> Result<Cost> {
-        let dir = launch::fresh(market::IMAGE)?;
-        let mut cmd = Command::new(meter);
-        cmd.arg("1").arg(wt).arg(arm.to_string());
-        let out = launch::isolated(cmd, &dir.0, &self.input, 1 << 20)?;
-        launch::image(&dir.0, market::IMAGE)?;
-        self.cost(&crate::record::record(&out.stdout)?, arm, out.costs)
-    }
 }
 
-pub(in super::super) fn collect(meter: &Path, wt: &Path) -> Result<Value> {
-    let e = episode()?;
+pub(super) fn measure(
+    meter: &Path,
+    wt: &Path,
+    image: &[u8],
+    input: &[u8],
+    verify: impl Fn(&Value, usize, [u64; 2]) -> Result<Cost>,
+) -> Result<Value> {
+    let sample = |arm: usize| -> Result<Cost> {
+        let dir = launch::fresh(image)?;
+        let mut cmd = Command::new(meter);
+        cmd.arg("1").arg(wt).arg(arm.to_string());
+        let out = launch::isolated(cmd, &dir.0, input, 1 << 20)?;
+        launch::image(&dir.0, image)?;
+        verify(&crate::record::record(&out.stdout)?, arm, out.costs)
+    };
     let mut samples = Vec::with_capacity(PAIRS);
     for n in 0..WARM + PAIRS {
         let order = (n + WARM) % 2;
         let mut costs = [[0; 3]; 2];
         for arm in [order, 1 - order] {
-            costs[arm] = e.measure(meter, wt, arm)?;
+            costs[arm] = sample(arm)?;
         }
         if n >= WARM {
             samples.push((n - WARM, order, costs));
         }
     }
+    Ok(json!(samples))
+}
+
+pub(in super::super) fn collect(meter: &Path, wt: &Path) -> Result<Value> {
+    let e = episode()?;
+    let samples = measure(meter, wt, market::IMAGE, &e.input, |v, arm, cost| {
+        e.cost(v, arm, cost)
+    })?;
     Ok(json!([e.description, e.input.len(), samples]))
 }
 
@@ -95,6 +107,10 @@ pub(in super::super) fn replay(v: &Value) -> Result<Vec<Row>> {
         *description == e.description && *bytes == e.input.len(),
         "review_identity",
     )?;
+    reduce(rows)
+}
+
+pub(super) fn reduce(rows: &Value) -> Result<Vec<Row>> {
     let rows = rows
         .as_array()
         .filter(|s| s.len() == PAIRS)

@@ -17,7 +17,10 @@ pub(crate) fn assessed(
         Some(m) => m.as_array().ok_or("trial_manual")?.clone(),
         None => Vec::new(),
     };
-    let ids = [duel::REVIEW_ID, duel::GATHER_ID];
+    let mut ids = vec![duel::REVIEW_ID, duel::GATHER_ID];
+    if graph["files"].get(duel::FLIGHT_FILE).is_some() {
+        ids.extend(duel::FLIGHT_IDS);
+    }
     if graph["files"].get(duel::TRIAL_FILE).is_some() {
         if rows
             .iter()
@@ -31,11 +34,16 @@ pub(crate) fn assessed(
     if trials.is_empty() {
         return assess(p, graph, manual);
     }
-    if !trials.iter().map(|t| t.batch[0].as_str()).eq(ids.map(Some)) {
+    if !trials
+        .iter()
+        .map(|t| t.batch[0].as_str())
+        .eq(ids.iter().copied().map(Some))
+    {
         return Err("trial_set".into());
     }
     let held: BTreeSet<_> = ids
-        .into_iter()
+        .iter()
+        .copied()
         .zip(&trials)
         .filter_map(|(id, t)| (!t.blocked.is_empty()).then_some(id))
         .collect();
@@ -95,6 +103,8 @@ pub(crate) fn bind_trials(g: &mut Graph, gate: &Value, node: &str) -> Result<()>
         for file in [
             if id == duel::REVIEW_ID {
                 duel::TRIAL_FILE
+            } else if duel::FLIGHT_IDS.contains(&id.as_str()) {
+                duel::FLIGHT_FILE
             } else {
                 duel::GATHER_FILE
             },

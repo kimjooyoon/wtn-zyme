@@ -355,6 +355,7 @@ include!("capabilities/retained.rs");
 include!("capabilities/trial.rs");
 include!("capabilities/recovery.rs");
 include!("capabilities/reconnect.rs");
+include!("capabilities/flights.rs");
 include!("capabilities/grants.rs");
 include!("capabilities/resume.rs");
 include!("capabilities/octets.rs");

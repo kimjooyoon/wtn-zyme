@@ -136,6 +136,7 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
     g.link(batch, Requires, "bounded_context")?;
     g.link(batch, Excludes, "implicit_write")?;
     g.link(batch, Alternative, "task")?;
+    g.link("recover_batch", Alternative, batch)?;
     g.link(mode, Uses, batch)?;
     g.link("checks", Offers, mode)?;
     g.link(mode, MeasuredBy, "view_costs")?;

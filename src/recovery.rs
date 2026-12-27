@@ -3,9 +3,12 @@ use sha2::{Digest, Sha256};
 use std::collections::HashSet;
 
 mod fence;
+mod flights;
 mod receipts;
 mod schema;
 pub use fence::divergence;
+pub use flights::ReadPlan;
+pub(crate) use flights::batch;
 pub(crate) use schema::{STEPS, describe, templates};
 
 const MAX: usize = 256;
@@ -206,11 +209,11 @@ impl<'a> Review<'a> {
         saved == &self.ticket()
     }
 
-    fn uncertain(&self, observation: &Value) -> bool {
+    fn uncertain(operation: &str, observation: &Value) -> bool {
         let Some([op, cut, reply]) = observation.as_array().map(Vec::as_slice) else {
             return false;
         };
-        if op != self.operation
+        if op != operation
             || !matches!(
                 cut.as_str(),
                 Some("before_append" | "after_append" | "after_commit" | "unknown")
@@ -228,12 +231,16 @@ impl<'a> Review<'a> {
     }
 
     pub fn resume(self, saved: &Value, observation: &Value) -> Option<Value> {
-        if !self.bound(saved) || !self.uncertain(observation) {
+        if !self.bound(saved) || !Self::uncertain(self.operation, observation) {
             return None;
         }
+        Some(self.request())
+    }
+
+    fn request(self) -> Value {
         let mut read = json!({"name": self.kind.read()});
         read["arguments"] = self.arguments;
-        Some(read)
+        read
     }
 }
 

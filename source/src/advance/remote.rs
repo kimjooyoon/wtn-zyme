@@ -99,6 +99,7 @@ pub(super) fn files(sha: &str) -> Result<Bytes> {
         "ci/ledger-pairs.sh",
         crate::native::duel::REVIEW_PROOF.0,
         crate::native::duel::GATHER_PROOF.0,
+        crate::native::duel::FLIGHT_PROOF.0,
     ];
     paths.extend(crate::native::duel::proof_files().map(|(key, _)| key));
     let request = paths
@@ -119,6 +120,7 @@ pub(super) fn files(sha: &str) -> Result<Bytes> {
         if (matches!(path, "ci/fixtures.json" | "ci/ledger-pairs.sh")
             || path == crate::native::duel::REVIEW_PROOF.0
             || path == crate::native::duel::GATHER_PROOF.0
+            || path == crate::native::duel::FLIGHT_PROOF.0
             || crate::native::duel::proof_files().any(|(k, _)| k == path))
             && header == format!("{sha}:{path} missing")
         {

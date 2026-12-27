@@ -120,6 +120,10 @@ pub(super) fn issue(binding: &Value, platform: &str, raw: &Value) -> Result<Valu
         )?;
         super::review::paired::replay(series)?;
         fields += 2;
+        if let Some(r) = raw.get("flights") {
+            super::review::flights::verify(r)?;
+            fields += 1;
+        }
     }
     check(
         raw.as_object().is_some_and(|v| v.len() == fields)

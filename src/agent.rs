@@ -253,6 +253,7 @@ impl Agent {
             }
             [op, current, baseline] if op == 55 => crate::actions::cost::rank(current, baseline),
             [op, rows] if op == 71 => context::bundle(rows),
+            [op, ..] if op == 72 => crate::recovery::batch(frame),
             [op, scope] if op == 70 => crate::checks::delivery::lookup(scope),
             [op, args @ ..] if op == 69 => {
                 crate::checks::delivery::Stream::step(&mut self.delivery, args)

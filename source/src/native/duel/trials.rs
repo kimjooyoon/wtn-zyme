@@ -4,7 +4,7 @@ use super::{
 use crate::plan::Trial;
 
 pub(super) fn seal(binding: &Value, platform: &str, raw: &Value) -> Result<String> {
-    Ok(hash(&serde_json::to_vec(&(
+    let prior = hash(&serde_json::to_vec(&(
         "zyme.trial.1",
         binding,
         platform,
@@ -16,7 +16,11 @@ pub(super) fn seal(binding: &Value, platform: &str, raw: &Value) -> Result<Strin
         &raw["samples"],
         &raw["winners"],
         &raw["rejected"],
-    ))?))
+    ))?);
+    match raw.get("flights") {
+        Some(f) => Ok(hash(&serde_json::to_vec(&("zyme.trial.2", prior, f))?)),
+        None => Ok(prior),
+    }
 }
 
 struct Episode {
@@ -185,7 +189,35 @@ pub(super) fn extract(receipt: &Value) -> Result<Vec<Trial>> {
     if raw.get("paired").is_none() {
         return Ok(Vec::new());
     }
-    [recovery(raw)?, projection(raw)?]
+    let mut episodes = vec![recovery(raw)?, projection(raw)?];
+    if let Some(f) = raw.get("flights") {
+        for (i, pairs) in review::flights::verify(f)?.into_iter().enumerate() {
+            let s = &f[1][i][0];
+            episodes.push(Episode {
+                id: super::FLIGHT_IDS[i],
+                test: "wtn-zyme/tests/capabilities/flights.rs",
+                references: ["wtn#reconcile", "wtn#purchase_receipts"],
+                measurement: ("uncertain_retry", 0, "actions"),
+                work: [
+                    s[3].clone(),
+                    s[4].clone(),
+                    json!([
+                        72,
+                        "scalar_vs_grouped",
+                        "WTN.receipts+earnings",
+                        s[1],
+                        "max_process_rss",
+                        s[6]
+                    ]),
+                ],
+                calls: [u(&s[5][0][0])?, u(&s[5][1][0])?],
+                bytes: u(&s[2])?,
+                pairs,
+                blocked: Vec::new(),
+            });
+        }
+    }
+    episodes
         .into_iter()
         .map(|e| e.trial(&receipt["platform"]))
         .collect()

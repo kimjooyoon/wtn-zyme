@@ -73,10 +73,7 @@ fn valid(args: &Value) -> bool {
     true
 }
 
-pub(super) fn frames(entries: &[(usize, &Value)]) -> crate::Result<Vec<u8>> {
-    if !(1..=CALLS).contains(&entries.len()) {
-        return Err("receipts_count".into());
-    }
+pub(super) fn start() -> crate::Result<Vec<u8>> {
     let mut bytes = Vec::new();
     for message in [
         json!({"jsonrpc":"2.0","id":0,"method":"initialize","params":{
@@ -87,6 +84,14 @@ pub(super) fn frames(entries: &[(usize, &Value)]) -> crate::Result<Vec<u8>> {
         serde_json::to_writer(&mut bytes, &message)?;
         bytes.push(b'\n');
     }
+    Ok(bytes)
+}
+
+pub(super) fn frames(entries: &[(usize, &Value)]) -> crate::Result<Vec<u8>> {
+    if !(1..=CALLS).contains(&entries.len()) {
+        return Err("receipts_count".into());
+    }
+    let mut bytes = start()?;
     let mut previous = 0;
     for &(ordinal, args) in entries {
         let id = ordinal

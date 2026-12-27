@@ -80,6 +80,9 @@ pub(crate) fn templates() -> impl Iterator<Item = Value> {
 }
 
 pub(crate) fn describe(key: &str) -> Option<[Value; 2]> {
+    if key == "recover_batch" {
+        return Some(super::flights::schema());
+    }
     let step = STEPS.iter().find(|s| s.key == key)?;
     let mut info = json!({
         "call":"task","args":["run",step.name,step.fields()],
