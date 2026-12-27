@@ -278,4 +278,92 @@ mod usage {
             invalid(&mut a, "use_resume", args);
         }
     }
+
+    #[test]
+    fn wtn_receipt_rows_and_local_events_agree_with_independent_masks_at_each_cut() {
+        use sha2::{Digest, Sha256};
+        use wtn_zyme::recovery::Review;
+
+        let host = json!(["c".repeat(64), "buyer"]);
+        let offers = [A, B, C].map(|b| format!("offer {} buyer 20 maker", b[0]));
+        let quote = hex::encode(Sha256::digest(format!(
+            "wtn quote v2\n0\n{}",
+            offers.join("\n")
+        )));
+        let input = json!(["buy",{"payer":"buyer","offers":offers,"cost":60,"quote_id":quote,
+            "refused":null,"shortfall":0,"spend":{"free":0,"earned":60}}]);
+        let page = json!({"revision":"d".repeat(64),"day":6,"positions":[0,0,0],
+            "columns":["gross","fee","net","free","earned","day"],"rows":[[20,1,19,0,19,6]],
+            "purchase":{"payment":"paid","v":1,"quote_id":quote,"orders":3,"content":"unchecked",
+                "submission":"unproven","funding":"unverified","retry_payment":false}});
+        let review = || Review::compile(&host, &input).unwrap();
+        let ticket = review().ticket();
+        let query = review()
+            .resume(&ticket, &json!(["buy", "after_commit", null]))
+            .unwrap();
+        let pin = review()
+            .witness(&ticket, &query, page["revision"].as_str().unwrap(), &page)
+            .unwrap();
+        let mut a = fresh();
+        let res = a
+            .request(&json!([
+                63,
+                ["run", "receipt_rows", [host, input, ticket, pin, page]],
+                2048
+            ]))
+            .unwrap();
+        let rows = &res[1]["data"];
+        assert_eq!(rows[0]["paid"], 3);
+        assert_eq!(rows[0]["content"], "unchecked");
+        let mut slots = vec![];
+        for (i, binding) in [A, B, C].into_iter().enumerate() {
+            let order = rows[i + 1][0].as_str().unwrap().parse::<u64>().unwrap();
+            assert_eq!(rows[i + 1][1], page["rows"][0]);
+            let fact = run(
+                &mut a,
+                "use_payment",
+                json!([order, [[rows[0]["reported"], binding]]]),
+            );
+            assert_eq!(fact["use"], "unknown");
+            slots.push(fact["paid"].clone());
+        }
+        assert_eq!(slots, [json!(A), json!(B), json!(C)]);
+
+        for mask in 0..8 {
+            let mut a = fresh();
+            let expected: Vec<_> = (0..3).filter(|i| mask & (1 << i) == 0).collect();
+            let trace: Vec<_> = slots
+                .iter()
+                .enumerate()
+                .map(|(i, b)| {
+                    let op = if mask & (1 << i) != 0 { "use" } else { "read" };
+                    json!([i + 1, op, b])
+                })
+                .collect();
+            let events = run(&mut a, "use_host", json!([trace, [[4, "use", A]]]));
+            for cut in 0..=3 {
+                let start = run(&mut a, "use_host", json!([&trace[..cut], []]));
+                let partial = run(&mut a, "use_resume", json!([slots, start, null, []]));
+                let mut resumed = fresh();
+                let args = json!([slots, events, partial["checkpoint"], []]);
+                let next = run(&mut resumed, "use_resume", args.clone());
+                assert_eq!(next["pending"], json!(expected));
+                assert_eq!(next["cursor"], json!(expected.first()));
+                let missing: Vec<_> = expected.iter().map(|&i| &slots[i]).collect();
+                assert_eq!(run(&mut resumed, "use_missing", args), json!(missing));
+            }
+        }
+    }
+
+    #[test]
+    fn a_full_dependency_chain_accepts_the_limit_and_never_evicts_seen_events() {
+        let mut a = fresh();
+        let slots: Vec<_> = (1..=256).map(|i| [i, 1_000_000_000, 2, 3]).collect();
+        let events: Vec<_> = slots.iter().map(|&b| (b[0], b)).collect();
+        let edges: Vec<_> = (1..256).map(|i| [i, i - 1]).collect();
+        let args = json!([slots, events, null, edges]);
+        assert_eq!(run(&mut a, "use_missing", args), json!([]));
+        invalid(&mut a, "use_dedup", json!([events, [[257, A]]]));
+        invalid(&mut a, "use_dedup", json!([events, [[256, A]]]));
+    }
 }
