@@ -8,7 +8,8 @@ pub(in crate::native::duel) const PROOF: (&str, &[u8]) = (
     "proof/ledger/indexed.smt2",
     include_bytes!("../../../../../proof/ledger/indexed.smt2"),
 );
-const POSITIONS: &str = "ab1dc0a1213b497962ba714a13a95db79e5b6178f21c1cba991ea2463b477600";
+pub(super) const POSITIONS: &str =
+    "ab1dc0a1213b497962ba714a13a95db79e5b6178f21c1cba991ea2463b477600";
 const DESIGN: &str = "3402baa9d9ee19ca581b6f85a227a3b8746243e9afdfc6ea08ef1100617e8af7";
 
 #[derive(Default)]

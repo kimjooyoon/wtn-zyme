@@ -50,8 +50,33 @@ pub(crate) fn link_ledger(g: &mut crate::Graph, node: &str) {
                         g.data.link(subject, "uses", "wtn-zyme#indexed_batch");
                     }
                 } else {
-                    g.data.link(subject, "measured_by", columns::FILE);
-                    g.data.link(subject, "uses", "wtn-zyme#column_batch");
+                    if r.get(8).is_some() {
+                        g.data.link(subject, "checked_by", columns::schedule::FILE);
+                        g.data
+                            .link(subject, "checked_by", crate::plan::screen::FILE);
+                        g.data
+                            .link(subject, "checked_by", "wtn-zyme/proof/ledger/screen.smt2");
+                        if r[6] == "wtn_replay"
+                            && crate::plan::catalog()
+                                .items
+                                .get(id)
+                                .is_some_and(|item| columns::uses_positions(item.family))
+                        {
+                            g.data.link(subject, "uses", "wtn-zyme#payout_positions");
+                        }
+                    }
+                    if !r[3].is_null() {
+                        g.data.link(subject, "measured_by", columns::FILE);
+                    }
+                    g.data.link(
+                        subject,
+                        "uses",
+                        if r[8][0] == 110 {
+                            "wtn-zyme#indexed_plan"
+                        } else {
+                            "wtn-zyme#column_batch"
+                        },
+                    );
                 }
             }
         }

@@ -21,7 +21,7 @@ pub fn contract() -> Value {
         "discrete":["fewer_calls","eliminate_errors","fewer_pages"],
         "page_bytes":super::benefit::PAGE,
         "benefit":"strict_gain_in_declared_outcome_axis_without_other_loss",
-        "bounds":{"pairs_min":31,"error_bp_max":300,"decision_errors_after":0},
+        "bounds":{"pairs_min":super::MIN_PAIRS,"error_bp_max":super::MAX_SPREAD_BP,"decision_errors_after":0},
         "authority":"verified_ci_artifact_only",
         "examples":"never_progress"
     })
@@ -105,7 +105,9 @@ fn comparison(row: &Value, check: super::Check) -> Result<Option<&'static str>> 
     let a = cost(&row[6])?;
     let b = cost(&row[7])?;
     Ok(
-        if row[4].as_u64().ok_or("pairs")? < 31 || row[5].as_u64().ok_or("error")? > 300 {
+        if row[4].as_u64().ok_or("pairs")? < super::MIN_PAIRS as u64
+            || row[5].as_u64().ok_or("error")? > super::MAX_SPREAD_BP
+        {
             Some("inconclusive")
         } else if !(match op {
             "eq" => n == threshold,

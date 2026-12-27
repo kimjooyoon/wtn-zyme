@@ -12,6 +12,7 @@ pub(crate) fn assessed(
     graph: &Value,
     manual: Option<&Value>,
     trials: Vec<Trial>,
+    ledger: Option<&Value>,
 ) -> Result<Value> {
     let mut rows = match manual {
         Some(m) => m.as_array().ok_or("trial_manual")?.clone(),
@@ -45,6 +46,34 @@ pub(crate) fn assessed(
     }
     if trials.is_empty() {
         return assess(p, graph, manual);
+    }
+    if graph["files"].get(duel::columns::schedule::FILE).is_some() {
+        let ledger = ledger.and_then(Value::as_array).ok_or("trial_schedule")?;
+        let scheduled = ledger
+            .iter()
+            .filter(|r| r[0] == "columns" && r[6] == "wtn_replay");
+        let mut expected = duel::columns::ids(true, true);
+        let mut skipped = BTreeSet::new();
+        for r in scheduled {
+            let id = expected.next().ok_or("trial_schedule_extra")?;
+            if r[1] != id {
+                return Err("trial_schedule_order".into());
+            }
+            let (a, b) = super::screen::prepared(r).ok_or("trial_schedule_cost")?;
+            if r[8][5] != id
+                || r[8][1] != json!(super::screen::reject(id, a, b))
+                || r[3].is_null() != super::screen::skipped(r)
+            {
+                return Err("trial_schedule_hold".into());
+            }
+            if super::screen::skipped(r) {
+                skipped.insert(id);
+            }
+        }
+        if expected.next().is_some() {
+            return Err("trial_schedule_missing".into());
+        }
+        ids.retain(|id| !skipped.contains(id));
     }
     if !trials
         .iter()
@@ -137,6 +166,11 @@ pub(crate) fn bind_trials(g: &mut Graph, gate: &Value, node: &str) -> Result<()>
             g.data.link(&subject, "uses", "wtn-zyme#payout_positions");
             g.data
                 .link(&subject, "measured_by", duel::columns::bindings::FILE);
+        }
+        if v["profile"]["scope"][0] == 110 {
+            g.data.link(&subject, "uses", "wtn-zyme#indexed_plan");
+            g.data
+                .link(&subject, "checked_by", duel::columns::schedule::FILE);
         }
         g.trials.insert(id.clone(), v.clone());
     }

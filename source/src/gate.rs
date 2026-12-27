@@ -147,7 +147,7 @@ pub(crate) fn evaluate(
         out["observations"] = hash(raw).into();
     }
     let graph: V = serde_json::from_slice(source)?;
-    let result = crate::plan::assessed(&p, &graph, targets.as_ref(), trials)?;
+    let result = crate::plan::assessed(&p, &graph, targets.as_ref(), trials, out.get("ledger"))?;
     let mut current = set(&p["current"])?;
     let done = set(&result["verified"])?;
     if !done.is_empty() {

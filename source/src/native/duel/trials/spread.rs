@@ -5,10 +5,18 @@ use std::cmp::Reverse;
 fn pointers(id: &str, series: &Value) -> Result<Value> {
     if super::super::columns::ids(true, true).any(|s| s == id) {
         let i = super::super::columns::index(series, id).ok_or("delivery_step")?;
+        let mode = super::super::columns::schedule::mode(series, i);
         return Ok(json!([
             [format!("/ledger/raw/columns/2/{i}/1")],
             "ns_B",
-            ["pair", "candidate_first", "ns71", "B71", "ns106", "B106"]
+            [
+                "pair",
+                "candidate_first",
+                "ns71",
+                "B71",
+                format!("ns{mode}"),
+                format!("B{mode}")
+            ]
         ]));
     }
     if let Some(i) = crate::native::duel::epoch_ids().position(|v| v == id) {

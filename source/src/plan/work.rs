@@ -124,6 +124,9 @@ impl Graph {
         if key == "costs" {
             return request::costs(self);
         }
+        if key == "screen" {
+            return self.screen_index();
+        }
         if key == "trials" {
             return Some(self.trial_index());
         }

@@ -213,6 +213,19 @@ fn compare(a: &Proof, b: &Proof) -> Result<Value> {
                 .filter(|id| b.graph.trials.contains_key(*id))
                 .count()
         );
+        if let Some(steps) = b.graph.ledger.as_ref().and_then(Value::as_array)
+            && let Some(meta) = steps
+                .iter()
+                .find(|r| r[0] == "columns" && r[1] == "summary")
+                .and_then(|r| r[2].get("screen"))
+        {
+            evidence["screen"] = json!([
+                meta["paired"],
+                meta["fixed_hold"],
+                meta["compiler_only"],
+                ["work", "screen"]
+            ]);
+        }
         evidence["trace"] = json!("plan-observations.json#/ledger/raw");
     }
     Ok(

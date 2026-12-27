@@ -83,6 +83,7 @@ pub(super) fn query(g: &Graph, op: &str, args: &[Value]) -> Option<Vec<Value>> {
             }
             columns(g, op, Some(id))
         }
+        "screen" => g.screen(args),
         "spread" => g.spread(args),
         "gaps" => super::gaps::rows(g, args),
         "frontier" => {

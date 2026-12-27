@@ -4,7 +4,11 @@ pub(super) fn extend(episodes: &mut Vec<Episode>, v: &Value) -> Result<()> {
     for id in columns::ids(v.get(3).is_some(), v.get(6).is_some()) {
         let i = columns::index(v, id).ok_or("delivery_step")?;
         let entry = &v[2][i];
-        let s = &entry[0];
+        if v.get(7).is_some() && !v[7][1][i][1].is_null() {
+            continue;
+        }
+        let mode = columns::schedule::mode(v, i);
+        let s = &columns::schedule::spec(v, i);
         check(s[0] == id && u(&s[3][1])? > 0, "delivery_wtn")?;
         let item = &crate::plan::catalog().items[id];
         let (metric, _, _, unit) = item.check;
@@ -31,10 +35,7 @@ pub(super) fn extend(episodes: &mut Vec<Episode>, v: &Value) -> Result<()> {
             ),
             _ => return Err("delivery_family".into()),
         };
-        let evidence = if matches!(
-            item.family,
-            "wtn-zyme#evidence_recheck" | "wtn-zyme#consumption_check"
-        ) {
+        let evidence = if columns::uses_positions(item.family) {
             json!([
                 "payout_positions",
                 v[6]["source"]["digest"],
@@ -61,9 +62,13 @@ pub(super) fn extend(episodes: &mut Vec<Episode>, v: &Value) -> Result<()> {
                 s[6][0].clone(),
                 s[6][2].clone(),
                 json!([
-                    106,
+                    mode,
                     s[2],
-                    "prepared_71_vs_106",
+                    if mode == 110 {
+                        "prepared_71_vs_110"
+                    } else {
+                        "prepared_71_vs_106"
+                    },
                     "WTN.MCP.replay_outside_timer",
                     s[3],
                     s[6][1],

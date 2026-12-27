@@ -1,4 +1,5 @@
 use super::{BTreeMap, Graph, Value, catalog, json};
+use crate::plan::screen;
 
 pub(super) fn rows(g: &Graph, args: &[Value]) -> Option<Vec<Value>> {
     let filter = match args {
@@ -10,8 +11,12 @@ pub(super) fn rows(g: &Graph, args: &[Value]) -> Option<Vec<Value>> {
     let group = g.pending_batch();
     let mut out = Vec::new();
     let mut families = BTreeMap::new();
-    let mut totals = [0usize; 4];
-    let labels = ["implementation", "test", "measurement", "held"];
+    let cols = screen::columns(g);
+    let mut labels = vec!["implementation", "test", "measurement", "held"];
+    if cols.values().any(|r| screen::skipped(r)) {
+        labels.push("fixed_hold");
+    }
+    let mut totals = vec![0usize; labels.len()];
     for i in group.ranks {
         let id = &c.order[i];
         let family = c.items[id].family;
@@ -23,6 +28,8 @@ pub(super) fn rows(g: &Graph, args: &[Value]) -> Option<Vec<Value>> {
             0
         } else if g.tests_for(id).next().is_none() {
             1
+        } else if trial.is_none() && cols.get(id.as_str()).is_some_and(|r| screen::skipped(r)) {
+            4
         } else if trial.is_none() {
             2
         } else {
@@ -33,20 +40,19 @@ pub(super) fn rows(g: &Graph, args: &[Value]) -> Option<Vec<Value>> {
             let (why, next) = match (reason, trial) {
                 (3, Some(t)) => (
                     t["hold"].clone(),
-                    if t["hold"] == "inconclusive" && t["profile"].get("spread").is_some() {
+                    if screen::held(t, id).is_some() {
+                        json!(["work", ["screen", id]])
+                    } else if t["hold"] == "inconclusive" && t["profile"].get("spread").is_some() {
                         json!(["work", ["spread", id]])
                     } else {
                         json!(["worth", id])
                     },
                 ),
-                (2, _)
-                    if g.ledger
-                        .as_ref()
-                        .and_then(Value::as_array)
-                        .is_some_and(|rows| {
-                            rows.iter().any(|r| r[0] == "columns" && r[1] == *id)
-                        }) =>
-                {
+                (4, _) => (
+                    cols[id.as_str()][8][1].clone(),
+                    json!(["work", ["screen", id]]),
+                ),
+                (2, _) if cols.contains_key(id.as_str()) => {
                     (json!("compiler_only"), json!(["work", ["columns", id]]))
                 }
                 (2, _) => (Value::Null, json!(["worth", id])),
@@ -54,7 +60,9 @@ pub(super) fn rows(g: &Graph, args: &[Value]) -> Option<Vec<Value>> {
             };
             out.push(json!([i + 1, id, labels[reason], why, next]));
         } else {
-            let (_, counts) = families.entry(family).or_insert((i + 1, [0usize; 4]));
+            let (_, counts) = families
+                .entry(family)
+                .or_insert_with(|| (i + 1, vec![0usize; labels.len()]));
             counts[reason] += 1;
         }
     }

@@ -24,7 +24,7 @@ pub const FLOOR: u64 = 300;
 pub const PAGE: u64 = 4096;
 
 impl Measure {
-    fn improves(self, a: &[u64; 5], b: &[u64; 5]) -> bool {
+    pub(super) fn improves(self, a: &[u64; 5], b: &[u64; 5]) -> bool {
         let (before, after) = (a[self as usize], b[self as usize]);
         if after >= before {
             return false;
@@ -35,7 +35,7 @@ impl Measure {
             _ => u128::from(before - after) * 10000 > u128::from(before) * u128::from(FLOOR),
         }
     }
-    fn field(self) -> Key {
+    pub(super) fn field(self) -> Key {
         FIELDS[self as usize]
     }
 }
@@ -127,6 +127,9 @@ pub fn forecast(key: &Value) -> Option<Vec<Value>> {
     let id = id.as_str()?;
     let leaf = catalog().items.get(id)?;
     let w = workflow(leaf.family);
+    if left.as_array()?.len() == 3 && right.as_array()?.len() == 3 {
+        return super::screen::forecast(id, left, right);
+    }
     let a = super::status::cost(left).ok()?;
     let b = super::status::cost(right).ok()?;
     let higher: Vec<_> = FIELDS
