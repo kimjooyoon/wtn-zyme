@@ -12,19 +12,32 @@ if [ "$mode" = report ]; then
     exit 0
 fi
 if [ "$mode" = claim-profile ] || [ "$mode" = reconnect ]; then test "$#" = 2; set -- "$1" supply; fi
-case "$mode" in plan|checkpoint|external) test "$#" = 2; set -- "$1" sources ;; esac
+case "$mode" in plan|checkpoint|set|external) test "$#" = 2; set -- "$1" sources ;; esac
 case "${2-}" in ''|author|approved|builds|view|reuse|supply|delivery|trial|sources|references) ;; *) exit 2 ;; esac
 test "$#" -le 2
-api=repos/kimjooyoon/wtn-zyme/actions
+if [ "$mode" = set ]; then
+    export PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin
+    export GH_HOST=github.com GH_PROMPT_DISABLED=1 GH_NO_UPDATE_NOTIFIER=1
+    unset GH_DEBUG GH_HTTP_UNIX_SOCKET UNZIP UNZIPOPT ZIPINFO ZIPINFOOPT
+    ZYME_SOURCE=$PWD/target/debug/wtn-zyme-source
+fi
+repo=kimjooyoon/wtn-zyme
+api=repos/$repo/actions
 d=$(mktemp -d "${TMPDIR:-/tmp}/zyme-receipt.XXXXXXXX")
-trap 'rm -r "$d"' EXIT
-gh api "$api/runs/$1" | jq -ce --arg run "$1" '
+trap 'rm -r -- "$d"' EXIT
+trap 'exit 1' HUP INT TERM
+(ulimit -f 4096; gh api "$api/runs/$1" >"$d/meta")
+jq -cse --arg run "$1" --arg mode "$mode" --arg repo "$repo" '
+  select(length==1)|.[0] |
+  select($mode!="set" or (.head_branch=="main" and .status=="completed" and
+    .repository.full_name==$repo and .head_repository.full_name==$repo and .repository.id==.head_repository.id and
+    ([.id,.run_attempt,.repository.id]|all(type=="number" and .>0 and floor==. and .<=9007199254740991)))) |
   select((.id|tostring)==$run and .event=="push" and ((.head_branch=="native/check" and .path==".github/workflows/2.yml") or
     (.head_branch=="main" and .path==".github/workflows/0.yml") or
     (.head_branch=="native/codec" and .path==".github/workflows/6.yml") or
     (.head_branch=="native/confirm" and .path==".github/workflows/5.yml") or
-    (.head_branch=="native/held" and .path==".github/workflows/4.yml")) and .conclusion=="success" and (.head_sha|test("^[a-f0-9]{40}$"))) |
-  [.head_sha,.id,.run_attempt,.head_branch]' >"$d/run"
+    (.head_branch=="native/held" and .path==".github/workflows/4.yml")) and .conclusion=="success" and (.head_sha|test("^[a-f0-9]{40}\\z"))) |
+  [.head_sha,.id,.run_attempt,.head_branch]' "$d/meta" >"$d/run"
 pair=1
 case "${2-}" in supply|delivery|references)
     rev=$(jq -er '.[0]' "$d/run")
@@ -34,8 +47,18 @@ case "${2-}" in supply|delivery|references)
         $i] | select(length==1) | .[0]' "$d/flow")
     ;;
 esac
-gh api "$api/runs/$1/artifacts" | jq -ce --arg mode "${2-}" --arg pair "$pair" --slurpfile run "$d/run" '
-  [.artifacts[]|select(.expired==false and .size_in_bytes<(if $mode=="sources" then 8388608 else 1048576 end) and
+if [ "${2-}" = sources ]; then
+    . ci/record-set.sh
+    if [ "$mode" = set ]; then
+        rev=$(jq -er '.[0]' "$d/run")
+        test "$(git --no-replace-objects cat-file -t "$rev")" = commit
+    fi
+fi
+(ulimit -f 4096; gh api "$api/runs/$1/artifacts" >"$d/list")
+jq -cse --arg mode "${2-}" --arg request "$mode" --arg pair "$pair" --slurpfile run "$d/run" '
+  def live: .expired==false and .size_in_bytes<(if $mode=="sources" then 8388608 else 1048576 end);
+  select(length==1)|.[0] |
+  [.artifacts[]|select(($request=="set" or live) and
       (if $mode=="approved" or $mode=="builds" then $run[0][3]=="main" and (.name=="z5-z3-\($run[0][2])" or .name=="z5-l3-\($run[0][2])")
        elif $mode=="supply" or $mode=="delivery" or $mode=="references" then $run[0][3]=="main" and (.name=="z5-z\($pair)-\($run[0][2])" or .name=="z5-l\($pair)-\($run[0][2])")
        elif $mode=="view" or $mode=="reuse" then $run[0][3]=="main" and (.name=="z5-z2-\($run[0][2])" or .name=="z5-l2-\($run[0][2])")
@@ -43,24 +66,15 @@ gh api "$api/runs/$1/artifacts" | jq -ce --arg mode "${2-}" --arg pair "$pair" -
        elif $run[0][3]=="native/confirm" then .name=="z5-confirm-\($run[0][2])"
        elif $run[0][3]=="native/codec" then .name=="z5-codec-\($run[0][2])"
        else (.name=="z5-z0-\($run[0][2])" or .name=="z5-l0-\($run[0][2])") end))] |
-  select(length==1)|.[0]|[.id,.digest,.name]' >"$d/art"
+  select(length==1)|.[0]|select(live)|[.id,.digest,.name]' "$d/list" >"$d/art"
 id=$(jq -er '.[0]|numbers' "$d/art")
+if [ "$mode" = set ]; then size=$(record_set_size "$id"); fi
 (
     if [ "${2-}" = sources ]; then ulimit -f 16384; else ulimit -f 4096; fi
     gh api "$api/artifacts/$id/zip" > "$d/a.zip"
-    test "sha256:$(shasum -a 256 "$d/a.zip"|cut -d' ' -f1)" = "$(jq -er '.[1]' "$d/art")"
-    if [ "${2-}" = sources ]; then
-        test "$(jq -r '.[3]' "$d/run")" = main
-        unzip -p "$d/a.zip" 62.json >"$d/62.json"
-        if [ "$mode" = plan ] || [ "$mode" = checkpoint ]; then
-            for name in plan.json gate.json; do unzip -p "$d/a.zip" "$name" >"$d/$name"; done
-            if [ "$mode" = checkpoint ]; then unzip -p "$d/a.zip" checkpoint.json >"$d/checkpoint.json"; fi
-            if jq -e 'has("observations")' "$d/gate.json" >/dev/null; then
-                unzip -p "$d/a.zip" plan-observations.json >"$d/plan-observations.json"
-            fi
-        fi
-        exit 0
-    fi
+    sum=$(shasum -a 256 <"$d/a.zip")
+    test "sha256:${sum%% *}" = "$(jq -er '.[1]' "$d/art")"
+    if [ "${2-}" = sources ]; then extract_record_sources; exit 0; fi
     if [ "${2-}" = trial ]; then
         test "$(jq -r '.[3]' "$d/run")" = main
         for name in 53.json 54.json 58.json 22.jsonl; do unzip -p "$d/a.zip" "$name" >"$d/$name"; done
@@ -186,32 +200,7 @@ if [ "${2-}" = reuse ]; then
         {source:$run[0][:3],artifact:$art[0],phase:$phase[0],observed:$o}'
     exit
 fi
-if [ "${2-}" = sources ]; then
-    rev=$(jq -er '.[0]' "$d/run")
-    git --no-replace-objects show "$rev:ci/source.json" >"$d/pins"
-    jq -se --slurpfile pins "$d/pins" --arg head "$rev" '
-        length==1 and (.[0] | .repo as $r | .ok==true and .v==1 and .limit==400 and .hold==[] and
-          ($r|length)==(1+($pins[0]|length)) and $r["wtn-zyme"][0]==$head and
-          all($pins[0][]; $r[.[0]][0]==.[2]))' "$d/62.json" >/dev/null
-    if [ "$mode" = external ]; then sh ci/external.sh replay "$d" "$rev"; exit; fi
-    if [ "$mode" = plan ] || [ "$mode" = checkpoint ]; then
-        src=${ZYME_SOURCE:-target/debug/wtn-zyme-source}
-        set -- "$d/62.json" "$d/plan.json" "$1" "$(jq -er '.[2]' "$d/run")"
-        if [ -f "$d/plan-observations.json" ]; then set -- "$@" "$d/plan-observations.json"; fi
-        "$src" 8 "$@" >"$d/replay"
-        cmp "$d/gate.json" "$d/replay"
-        if [ "$mode" = checkpoint ]; then
-            sh ci/record-checkpoint.sh "$d" "$rev"
-            exit 0
-        fi
-        jq -ce --slurpfile run "$d/run" --slurpfile art "$d/art" --slurpfile gate "$d/gate.json" '
-            select($gate[0].ready and ($gate[0].readiness//$gate[0].progress)>=10) |
-            {source:$run[0][:3],artifact:$art[0],plan:.,gate:$gate[0]}' "$d/plan.json"
-        exit 0
-    fi
-    cat "$d/62.json"
-    exit 0
-fi
+if [ "${2-}" = sources ]; then emit_record_sources "$1"; exit; fi
 if [ "${2-}" = trial ]; then
     rev=$(jq -er '.[0]' "$d/run")
     git --no-replace-objects show "$rev:src/agent/context/tasks/catalog.json" >"$d/catalog"
