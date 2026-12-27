@@ -5,6 +5,7 @@ use std::{
     sync::OnceLock,
 };
 
+pub mod cache;
 pub(crate) mod choice;
 pub(crate) mod delivery;
 pub use choice::purchase;

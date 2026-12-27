@@ -61,6 +61,7 @@ pub fn native(priority: u8, program: &str, args: &[String]) -> R<i32> {
             }
             std::thread::sleep(std::time::Duration::from_millis(120));
         };
+        super::cache::queued(&cwd, program, args);
         let outcome = Command::new(program)
             .args(args)
             .stdin(Stdio::from(slot.try_clone().map_err(io)?))

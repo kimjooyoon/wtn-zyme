@@ -127,6 +127,12 @@ fn run() -> Result<(), Fault> {
             return serve_agent(stdin, out, Some((digest, file)));
         }
         [mode, rest @ ..] if mode == "20" => wtn_zyme::author::run(rest, stdin, &mut out)?,
+        [mode, action] if mode == "21" => {
+            let mode = action.parse::<u64>().map_err(|_| (27, 0))?;
+            let report = wtn_zyme::checks::cache::run(mode).map_err(ioerr)?;
+            serde_json::to_writer(&mut out, &report).map_err(|_| (11, 0))?;
+            writeln!(out).map_err(ioerr)?;
+        }
         [mode, priority, program, arguments @ ..] if mode == "19" => {
             let p = priority.parse::<u8>().map_err(|_| (27, 0))?;
             let code = wtn_zyme::checks::queue::native(p, program, arguments)?;
