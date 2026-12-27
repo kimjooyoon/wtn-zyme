@@ -2,10 +2,13 @@ use super::*;
 
 pub(super) fn more(key: &str) -> Vec<Value> {
     if key == "commit_scatter" {
-        return vec![json!({
-            "example":[64,104,"a".repeat(64),[[2,9,0,6],[5,9,20,3]],[[9],[9,20],[9],[65535]],200],
-            "task":[1,4,[[64,104,{"1":[0]},{"1":[1]},{"1":[2]},{"1":[3]}]],[{"0":[0]}]]
-        })];
+        return vec![
+            json!({
+                "example":[64,104,"a".repeat(64),[[2,9,0,6],[5,9,20,3]],[[9],[9,20],[9],[65535]],200],
+                "task":[1,4,[[64,104,{"1":[0]},{"1":[1]},{"1":[2]},{"1":[3]}]],[{"0":[0]}]]
+            }),
+            json!({"emit":{"argv":[64,104,"expected_seal","max_B"],"stdin":"wire_with_hex_budget_0","stdout":"frame","api":"Agent.prepare_commit.header+release","dispatch":false}}),
+        ];
     }
     if key == "retained_commit" {
         return vec![json!({

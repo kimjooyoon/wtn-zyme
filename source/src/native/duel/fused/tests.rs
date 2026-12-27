@@ -52,7 +52,7 @@ fn exact_replay_pins_both_arms_and_the_advanced_head() -> Result<()> {
     let mut all = vec![];
     for (seed, task) in run::cases()? {
         let c = run::Case::new(seed, task)?;
-        all.push(json!([c.identity, [19, 22], samples()]));
+        all.push(json!([c.identity, [19, 22, 12], samples()]));
     }
     let mut raw = json!([hash(PROOF.1), controls::atomic(None)?, all]);
     let report = replay(&raw)?;

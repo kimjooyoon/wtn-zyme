@@ -41,6 +41,9 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
     }
     for (id, file) in [
         (1445, "src/book/fused.rs"),
+        (1452, "src/agent/commit.rs"),
+        (1453, "source/src/native/duel/fused/run.rs"),
+        (1454, "src/book/post/input.rs"),
         (1446, "bridge/src/native/matched/scatter/commit.rs"),
         (1447, "tests/capabilities/fused.rs"),
         (1448, "proof/ledger/fused.smt2"),

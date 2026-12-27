@@ -44,6 +44,7 @@
   "src/actions/references.rs",
   "src/agent.rs",
   "src/agent/catalog.rs",
+  "src/agent/commit.rs",
   "src/agent/context.rs",
   "src/agent/context/calls.rs",
   "src/agent/context/calls/capabilities.rs",

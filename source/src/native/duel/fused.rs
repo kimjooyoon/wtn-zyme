@@ -93,7 +93,7 @@ pub(super) fn replay(v: &Value) -> Result<Vec<Value>> {
             "elapsed_sum_ns",
             "peak_process_max_B",
             "compile_separate",
-            "request_to_stdin_debug_ns",
+            ["request_to_stdin_debug_ns", "76", "104_hex", "104_direct"],
             "equal_ack_rows_files",
             "pairs",
             PAIRS,
@@ -136,7 +136,7 @@ pub(super) fn replay(v: &Value) -> Result<Vec<Value>> {
             return Err("fused_stage".into());
         };
         let case = run::Case::new(seed, task)?;
-        let prepare: [u64; 2] = serde_json::from_value(prep.clone())?;
+        let prepare: [u64; 3] = serde_json::from_value(prep.clone())?;
         check(
             case.identity == *id
                 && !prepare.contains(&0)

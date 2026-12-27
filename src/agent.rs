@@ -28,6 +28,7 @@ impl serde::Serialize for Reply {
 }
 
 include!("agent/store.rs");
+mod commit;
 mod context;
 mod work;
 pub(crate) fn queue_path() -> Option<std::path::PathBuf> {

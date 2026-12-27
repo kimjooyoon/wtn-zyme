@@ -121,6 +121,19 @@ fn run() -> Result<(), Fault> {
     let mut out = io::BufWriter::new(io::stdout().lock());
     let ioerr = |_| (11, 0);
     match args.as_slice() {
+        [mode, op, tag, cap] if mode == "64" && op == "104" => {
+            let max = cap.parse::<usize>().map_err(|_| (27, 3))?;
+            let mut expected = [0; 32];
+            hex::decode_to_slice(tag, &mut expected).map_err(|_| (27, 2))?;
+            let data = input(stdin)?;
+            if data.len() > LIMIT {
+                return Err((4, LIMIT));
+            }
+            let frame: Value = serde_json::from_slice(&data).map_err(|_| (13, 0))?;
+            let compiled = Agent::open(None)?.prepare_commit(&frame)?;
+            out.write_all(&compiled.release(&expected, max)?)
+                .map_err(ioerr)?;
+        }
         [mode, rest @ ..] if mode == "3" => return ledger::run(rest, input(stdin)?),
         [mode] if mode == "17" => return serve_agent(stdin, out, None),
         [mode, profile, digest, file] if mode == "17" && profile == "741" => {

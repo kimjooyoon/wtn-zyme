@@ -51,20 +51,60 @@ impl<'a> Commit<'a> {
     }
 }
 
-pub(super) fn compile(
-    rev: &Value,
-    rows: &Value,
-    queries: &Value,
-    limit: &Value,
-    plan: Option<&crate::Plan>,
-) -> R<Value> {
+pub struct Prepared {
+    bytes: Vec<u8>,
+    tag: [u8; 32],
+    pin: [u8; 32],
+    counts: [u64; 4],
+}
+
+impl Prepared {
+    pub fn header(&self) -> Value {
+        self.view(0)
+    }
+
+    pub fn release(self, expected: &[u8; 32], max: usize) -> R<Vec<u8>> {
+        if expected != &self.tag {
+            return Err((31, 0));
+        }
+        if max < self.bytes.len() {
+            return Err((4, self.bytes.len()));
+        }
+        Ok(self.bytes)
+    }
+
+    pub(super) fn view(&self, limit: u64) -> Value {
+        let [writes, debit, reads, keys] = self.counts;
+        let n = self.bytes.len();
+        let wire = (n as u64 * 2 <= limit).then(|| hex::encode(&self.bytes));
+        json!([
+            64,
+            [MODE, 3, hex::encode(self.pin), hex::encode(self.tag)],
+            [writes, debit, reads, keys, n],
+            wire,
+            false
+        ])
+    }
+}
+
+pub(crate) fn prepare(args: &[Value], bank: &crate::library::Bank) -> R<Prepared> {
+    match args {
+        [mode, rev, rows, queries] if mode == 104 => compile(rev, rows, queries, None),
+        [mode, rev, job, rows, queries] if mode == 104 => {
+            let product = bank.product(job)?;
+            compile(rev, rows, queries, Some(&product.plan))
+        }
+        _ => Err((27, 1)),
+    }
+}
+
+fn compile(rev: &Value, rows: &Value, queries: &Value, plan: Option<&crate::Plan>) -> R<Prepared> {
     let pin = post::revision(rev)?;
     let rows = rows
         .as_array()
         .filter(|s| (1..=MAX_EVENTS).contains(&s.len()))
         .ok_or((4, 3))?;
     let asks = queries.as_array().ok_or((27, 4))?;
-    let limit = limit.as_u64().ok_or((27, 5))?;
     let map = scatter::encode(
         &pin,
         asks.iter().enumerate().map(|(i, v)| held::query(v, i)),
@@ -87,14 +127,11 @@ pub(super) fn compile(
     })?;
     let last = n.checked_sub(1).ok_or((4, 3))? as u16;
     frame[2..4].copy_from_slice(&last.to_le_bytes());
-    let size = frame.len();
     let tag = post::seal(MODE, &pin, &frame);
-    let wire = (size as u64 * 2 <= limit).then(|| hex::encode(&frame));
-    Ok(json!([
-        64,
-        [MODE, 3, rev, hex::encode(tag)],
-        [n, debit, asks.len(), keys, size],
-        wire,
-        false
-    ]))
+    Ok(Prepared {
+        bytes: frame,
+        tag,
+        pin,
+        counts: [n as u64, debit, asks.len() as u64, keys as u64],
+    })
 }

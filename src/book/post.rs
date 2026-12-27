@@ -234,12 +234,9 @@ pub(crate) fn dispatch(args: &[Value], bank: &crate::library::Bank) -> R<Value> 
         [kind, count, pattern] if kind == 77 => super::cycle::compile(count, pattern),
         [kind, count, pattern] if kind == 98 => super::cycle::route(count, pattern),
         [mode, rev, queries, limit] if mode == 103 => super::scatter::compile(rev, queries, limit),
-        [mode, rev, rows, queries, limit] if mode == 104 => {
-            super::fused::compile(rev, rows, queries, limit, None)
-        }
-        [mode, rev, job, rows, queries, limit] if mode == 104 => {
-            let product = bank.product(job)?;
-            super::fused::compile(rev, rows, queries, limit, Some(&product.plan))
+        [mode, .., limit] if mode == 104 => {
+            let limit = limit.as_u64().ok_or((27, 5))?;
+            Ok(super::fused::prepare(&args[..args.len() - 1], bank)?.view(limit))
         }
         [kind, queries] => plan_reads(kind, queries),
         [mode, rev, who, pairs] if mode == 82 => super::draft::plan(rev, who, pairs),

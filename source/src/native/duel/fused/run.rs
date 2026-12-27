@@ -14,7 +14,7 @@ pub(super) struct Case {
     pub input: [Vec<u8>; 2],
     pub tags: [String; 2],
     pub identity: Value,
-    pub prep: [u64; 2],
+    pub prep: [u64; 3],
 }
 
 pub(super) fn cases() -> Result<[(Vec<u8>, Task); 4]> {
@@ -66,9 +66,17 @@ impl Case {
             .push((2 * wtn_zyme::book::fused::MAX_BYTES).into());
         let start = Instant::now();
         let out = agent.request(&req).map_err(|_| "fused_compile")?;
-        let frame = hex::decode(out[3].as_str().ok_or("fused_hex")?)?;
+        let hex_frame = hex::decode(out[3].as_str().ok_or("fused_hex")?)?;
         let ns2 = start.elapsed().as_nanos().try_into()?;
-        let tag = post::seal(104, &rev, &frame);
+        let tag = post::seal(104, &rev, &hex_frame);
+        req[5] = 0.into();
+        let start = Instant::now();
+        let prepared = agent.prepare_commit(&req).map_err(|_| "fused_prepare")?;
+        let frame = prepared
+            .release(&tag, hex_frame.len())
+            .map_err(|_| "fused_release")?;
+        let ns3 = start.elapsed().as_nanos().try_into()?;
+        check(frame == hex_frame, "fused_direct")?;
         let code = Commit::open(&frame, &rev, &tag).map_err(|_| "fused_open")?;
         let keys = code.reads().keys().len();
         let debit = rows.iter().map(|r| r[3]).sum::<u64>();
@@ -107,7 +115,7 @@ impl Case {
             input: [text.to_vec(), frame],
             tags,
             identity,
-            prep: [ns, ns2],
+            prep: [ns, ns2, ns3],
         })
     }
 

@@ -304,6 +304,7 @@ pub(crate) fn link_ledger(g: &mut crate::Graph, node: &str) {
         "proof/ledger/Tickets.smt2",
         "proof/ledger/fused.smt2",
         "src/book/fused.rs",
+        "src/agent/commit.rs",
         "src/book/post/input.rs",
         "bridge/src/native/matched/scatter/commit.rs",
         "source/src/native/duel/fused/run.rs",

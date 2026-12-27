@@ -123,3 +123,67 @@ fn fused_maximum_extent_and_exact_word_domains() {
         assert!(a.request(&v).is_err());
     }
 }
+
+#[test]
+fn direct_frame_has_a_detached_seal_and_a_hard_output_budget() {
+    use std::{
+        io::Write,
+        process::{Command, Stdio},
+    };
+    let mut a = fresh();
+    let plan = all(&mut a, json!(["show", "commit_scatter"]));
+    let mut q = plan[2]["example"].clone();
+    let full = a.request(&q).unwrap();
+    let mut no_hex = full.clone();
+    no_hex[3] = Value::Null;
+    let bytes = hex::decode(full[3].as_str().unwrap()).unwrap();
+    let seal = full[1][3].as_str().unwrap();
+    let tag: [u8; 32] = hex::decode(seal).unwrap().try_into().unwrap();
+    assert!(a.prepare_commit(&q).is_err());
+    q[5] = 0.into();
+    let program = a.prepare_commit(&q).unwrap();
+    assert_eq!(program.header(), no_hex);
+    assert_eq!(program.release(&tag, bytes.len()).unwrap(), bytes);
+    assert_eq!(
+        a.prepare_commit(&q).unwrap().release(&tag, bytes.len() - 1),
+        Err((4, bytes.len()))
+    );
+    assert_eq!(
+        a.prepare_commit(&q).unwrap().release(&[0; 32], bytes.len()),
+        Err((31, 0))
+    );
+    let emit = |frame: &Value, approved: &str, cap: usize| {
+        let args = &plan[3]["emit"]["argv"];
+        let mut proc = Command::new(env!("CARGO_BIN_EXE_wtn-zyme"))
+            .args([
+                args[0].to_string(),
+                args[1].to_string(),
+                approved.to_owned(),
+                cap.to_string(),
+            ])
+            .env_clear()
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        proc.stdin
+            .take()
+            .unwrap()
+            .write_all(&serde_json::to_vec(frame).unwrap())
+            .unwrap();
+        proc.wait_with_output().unwrap()
+    };
+    let ok = emit(&q, seal, bytes.len());
+    assert!(ok.status.success() && ok.stderr.is_empty());
+    assert_eq!(ok.stdout, bytes);
+    let mut edited = q.clone();
+    edited[4][3][0] = 1.into();
+    for hold in [
+        emit(&edited, seal, bytes.len()),
+        emit(&q, seal, bytes.len() - 1),
+        emit(&q, &"0".repeat(64), bytes.len()),
+    ] {
+        assert!(!hold.status.success() && hold.stdout.is_empty());
+    }
+}
