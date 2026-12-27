@@ -11,7 +11,7 @@ fn limit(total: usize, remaining: usize, partial: usize) -> (&'static str, usize
     }
 }
 
-pub(super) struct Batch {
+pub(crate) struct Batch {
     pub ranks: Vec<usize>,
     pub summary: Value,
 }
@@ -58,7 +58,7 @@ pub(super) fn select(done: impl Fn(&str) -> bool, live: impl Fn(&str) -> bool) -
 }
 
 impl Graph {
-    pub(super) fn pending_batch(&self) -> Batch {
+    pub(crate) fn pending_batch(&self) -> Batch {
         select(
             |id| self.inventory.verified.contains(id),
             |id| self.inventory.live.contains_key(id),

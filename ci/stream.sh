@@ -1,23 +1,12 @@
 set -eu
 umask 077
 z=${ZYME:-target/release/wtn-zyme}
+if [ "$1" = guard ]; then
+    ZYME="$z" exec "${ZYME_SOURCE:-target/debug/wtn-zyme-source}" 13 22 1
+fi
 d=$(mktemp -d)
 trap 'rm -r "$d"' EXIT
 case "$1" in
-    guard)
-        printf '%s\n' '[71,[["save_review",[null,0]]]]' >"$d/request"
-        "$z" 0 <"$d/request" >"$d/value"
-        "$z" 22 <"$d/request" |cmp - "$d/value"
-        jq -e '.==[71,1,[[null]]]' "$d/value" >/dev/null
-        if printf '%s\n' '[52,{}]' |"$z" 22 >"$d/rejected" 2>"$d/log"; then exit 1; fi
-        test ! -s "$d/rejected"
-        jq -e '.==[13,0]' "$d/log" >/dev/null
-        sh ci/stream-proof.sh >"$d/proof"
-        ZYME="$z" sh ci/stream-check.sh >"$d/wire"
-        ZYME="$z" sh ci/renew.sh >"$d/renew"
-        jq -nce --slurpfile p "$d/proof" --slurpfile w "$d/wire" --slurpfile r "$d/renew" --slurpfile s ci/stream.json '
-            $s[0].gate|select($p==[.proof] and $w==[.matrix] and $r==[.renew])'
-        exit ;;
     bench) "$ZYME_EVIDENCE" 22 >"$d/samples" ;;
     replay) jq -cse 'select(length==1)|.[0].samples' "$2" >"$d/samples" ;;
     *) exit 2 ;;

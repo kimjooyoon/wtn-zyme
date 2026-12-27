@@ -11,7 +11,7 @@ fn definition() -> Value {
     let number = json!({"type":"integer","minimum":0});
     json!({
         "name":"zyme",
-        "description":"WTN|English ASCII|{} calls|q examples|?term status|??term why|q=? find grammar|ref program|args={get,col?} reuse|follow next|next.at UTF8 offset, concat part then JSON|take=0 handle|ledger sim|quote math only|buy via WTN quote.buy|tokens=min(UTF8 bytes,remaining-reserve,4096)|remaining resets left|8+2 handles|task trial>run>next>feedback|issues>claim_issue>release_issue|daemon",
+        "description":"WTN. {} recent. q=?term searches all. q=??key explains. Before create, call=task args=[match,name|terms|plan]. No implicit dispatch. tokens in bytes.",
         "inputSchema":{"type":"object","additionalProperties":false,"properties":{
             "q":{"type":"string","maxLength":64},
             "call":{"type":"string","maxLength":64},

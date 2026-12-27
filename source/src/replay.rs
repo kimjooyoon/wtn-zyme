@@ -14,7 +14,7 @@ pub fn load(path: &Path, pin: &str) -> Result<Graph> {
     decode(&bytes, pin)
 }
 
-fn decode(bytes: &[u8], pin: &str) -> Result<Graph> {
+pub(crate) fn decode(bytes: &[u8], pin: &str) -> Result<Graph> {
     if bytes.len() > BYTES || hash(bytes) != pin {
         return Err("digest".into());
     }

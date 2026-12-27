@@ -124,7 +124,8 @@ fn registry_matches_live_calls_events_and_ports() {
     let mut a = fresh();
     let mut names = vec![];
     let mut page = a.tool(&json!({"tokens":4096,"take":64}));
-    assert_eq!(page["data"][0], "find");
+    assert_eq!(page["data"], json!(["find"]));
+    page = a.tool(&json!({"q":"*","tokens":4096,"take":64}));
     names.extend_from_slice(page["data"].as_array().unwrap());
     let jobs = all(&mut a, json!(["list", "call"]));
     assert_eq!(jobs.iter().map(|r| r[1].clone()).collect::<Vec<_>>(), names);

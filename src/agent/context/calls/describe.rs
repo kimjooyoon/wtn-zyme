@@ -1,4 +1,8 @@
 type Output = R<(Vec<Value>, Retained)>;
+fn call_names(agent:&Agent)->impl Iterator<Item=&'static &'static str> + Clone {
+    let host=if agent.work.is_some(){HOST.as_slice()}else{&[]};
+    FLOW.iter().chain(&JOBS).chain(host)
+}
 fn rows(v: Vec<Value>) -> Output {
     Ok((v, Retained::Data))
 }
@@ -67,7 +71,7 @@ fn describe(name: &str, active: Option<(u32, &Program)>) -> R<Value> {
     let mut call = json!({"call":name});
     if name == "task" {
         return Ok(
-            json!({"example":{"call":"task","args":["catalog"]},"run":["run","name|ref|plan","args[]"],"read":["schema","needs","show","recent","edges","links","trial","next","feedback"],"wire":63,"host":false}),
+            json!({"example":{"call":"task","args":["match","review"]},"before_create":["match","name|terms|plan"],"run":["run","name|ref|plan","args[]"],"read":["schema","needs","show","recent","edges","links","catalog"],"wire":63,"host":false}),
         );
     }
     if name == "repack" {

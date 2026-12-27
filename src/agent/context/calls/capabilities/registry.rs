@@ -181,6 +181,7 @@ impl Graph {
                 External => parent(Delegates) && checked,
                 Goal => parent(Targets) && has(Because) && has(Requires),
                 Check => n.back.iter().any(|&(rel, _)| rel == CheckedBy),
+                Tool => has(CheckedBy) && n.back.iter().any(|&(rel, _)| rel == Offers),
                 Contract | Metric => {
                     has(CheckedBy) && n.back.iter().any(|&(rel, _)| rel == MeasuredBy)
                 }

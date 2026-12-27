@@ -7,6 +7,8 @@ use wtn_zyme::Agent;
 
 #[path = "context/fragment.rs"]
 mod fragment;
+#[path = "context/onboarding.rs"]
+mod onboarding;
 
 fn agent() -> Agent {
     Agent::open(None).unwrap()

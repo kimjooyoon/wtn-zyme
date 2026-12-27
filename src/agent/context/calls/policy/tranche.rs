@@ -149,7 +149,7 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         (1308, "tests/capabilities/bundle.rs", batch),
         (1309, "proof/ledger/bundle.smt2", batch),
         (1310, "ci/bundle-check.sh", batch),
-        (1311, "ci/bundle-check.jq", batch),
+        (1311, "source/src/native/bundle.rs", batch),
         (1312, "ci/bundle-proof.sh", batch),
         (1313, "src/checks/bundle.rs", mode),
         (1314, "examples/evidence/bundle.rs", mode),
@@ -211,7 +211,7 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         (1324, "proof/ledger/stream.smt2", fast),
         (1325, "ci/stream-proof.sh", fast),
         (1326, "ci/stream-check.sh", fast),
-        (1327, "ci/stream-check.jq", fast),
+        (1327, "source/src/native/stream.rs", fast),
         (1328, "src/checks/stream.rs", compare),
         (1329, "ci/stream.json", compare),
         (1330, "ci/stream.sh", compare),
@@ -307,6 +307,64 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         g.add(id, file, Check, "prior receipt partition and aggregate")?;
         g.link(totals, CheckedBy, file)?;
     }
+    for (id, name, tags, owner) in [
+        (
+            1395,
+            "tool_match",
+            "reuse duplicate before create cold task plan shape exact dormant pattern",
+            "task",
+        ),
+        (
+            1396,
+            "session_start",
+            "recent active calls help onboarding bounded hidden discovery",
+            "find",
+        ),
+        (
+            1397,
+            "native_matrix",
+            "rust batch stream verification cli matrix guard synthetic replay",
+            "source_graph",
+        ),
+        (
+            1398,
+            "advance_batch",
+            "github actions main check minimum pending evidence decision",
+            "source_graph",
+        ),
+    ] {
+        g.add(id, name, Tool, tags)?;
+        g.link(owner, Offers, name)?;
+        g.link(name, Excludes, "implicit_write")?;
+    }
+    for (id, file, owner) in [
+        (1399, "src/agent/context/tasks/index.rs", "tool_match"),
+        (1400, "tests/context/onboarding.rs", "session_start"),
+        (1401, "source/src/native.rs", "native_matrix"),
+        (1402, "source/src/native/bundle/vectors.rs", "native_matrix"),
+        (1403, "source/src/native/renew.rs", "native_matrix"),
+        (1404, "source/src/advance.rs", "advance_batch"),
+        (1405, "source/src/advance/tests.rs", "advance_batch"),
+        (1406, "source/src/advance/checkpoint.rs", "advance_batch"),
+        (1407, "source/src/advance/archive.rs", "advance_batch"),
+        (1408, "source/src/advance/remote.rs", "advance_batch"),
+        (
+            1409,
+            "source/src/advance/checkpoint/tests.rs",
+            "advance_batch",
+        ),
+    ] {
+        g.add(id, file, Check, "native task registry and batch control")?;
+        g.link(owner, CheckedBy, file)?;
+    }
+    g.link(
+        "session_start",
+        CheckedBy,
+        "src/agent/context/tasks/index.rs",
+    )?;
+    g.link("tool_match", CheckedBy, "tests/context/onboarding.rs")?;
+    g.link("native_matrix", CheckedBy, "source/src/native/bundle.rs")?;
+    g.link("native_matrix", CheckedBy, "source/src/native/stream.rs")?;
     period::attach(g)?;
     retained::attach(g)
 }

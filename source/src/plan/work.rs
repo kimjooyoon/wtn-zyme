@@ -119,6 +119,54 @@ impl Graph {
     }
 
     pub fn work_rows(&self, key: &Value) -> Option<Vec<Value>> {
+        if key == "advance" {
+            let path = "wtn-zyme/source/src/advance.rs";
+            if let Some(r) = &self.comparison {
+                return Some(vec![
+                    json!([
+                        "hold",
+                        r["hold"],
+                        "eligible",
+                        r["eligible"],
+                        "dispatch",
+                        false
+                    ]),
+                    json!([
+                        "remaining",
+                        r["remaining"],
+                        "minimum",
+                        r["minimum"],
+                        "selected",
+                        r["selected"],
+                        "resolved",
+                        r["resolved"]
+                    ]),
+                    json!(["next", r["next"]]),
+                    json!(["synthetic", r["controls"]]),
+                    json!(["from", r["from"], r["receipts"][0]]),
+                    json!(["to", r["to"], r["receipts"][1]]),
+                    json!(["changed", r["changed"], "unresolved", r["unresolved"]]),
+                ]);
+            }
+            let rev = self.repos.get("wtn-zyme")?;
+            if !self.files.contains_key(path) {
+                return Some(vec![json!(["hold", "missing_run_selector", rev])]);
+            }
+            return Some(vec![
+                json!(["source", path, self.files.get(path)?.id, rev]),
+                json!([
+                    "read_remote",
+                    ["main", "native/check"],
+                    "dispatch",
+                    false,
+                    "authority",
+                    []
+                ]),
+                json!(["status", ["wtn-zyme-source", 12, 0], "metadata_only"]),
+                json!(["verify", ["wtn-zyme-source", 12], "both_success_required"]),
+                json!(["serve", ["wtn-zyme-source", 12, 17], "read_only"]),
+            ]);
+        }
         let c = catalog();
         let b = self.pending_batch();
         let mut out = vec![];

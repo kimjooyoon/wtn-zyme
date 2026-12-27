@@ -4,12 +4,11 @@ out=target/evidence
 mkdir -p "$out"
 cargo build --locked --bin wtn-zyme --example wtn-zyme-trial --example trial-frames
 z=target/debug/wtn-zyme
-ZYME="$z" sh ci/bundle.sh guard >"$out/bundle-gate.json"
-ZYME="$z" sh ci/stream.sh guard >"$out/stream-gate.json"
 sh ci/author.sh "$z" "$out/45.json"
 sh ci/record-set-test.sh
-sh ci/advance-test.sh
 ZYME="$z" ZYME_PHASE='sh ci/source.sh target/evidence/62.json original' sh ci/observe.sh 161 graph.original
+ZYME="$z" target/debug/wtn-zyme-source 13 71 1 >"$out/bundle-gate.json"
+ZYME="$z" target/debug/wtn-zyme-source 13 22 1 >"$out/stream-gate.json"
 ZYME="$z" ZYME_PHASE='sh ci/checkpoint.sh target/evidence >target/evidence/checkpoint.json' sh ci/observe.sh 162 graph.execution
 sh ci/fixtures.sh run "$out" >"$out/fixtures.json"
 jq -ce '[.suite.ids,.suite.cases,.overlap,.suite.promote]' "$out/fixtures.json"

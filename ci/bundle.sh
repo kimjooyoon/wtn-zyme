@@ -1,15 +1,12 @@
 set -eu
 umask 077
+z=${ZYME:-target/release/wtn-zyme}
+if [ "$1" = guard ]; then
+    ZYME="$z" exec "${ZYME_SOURCE:-target/debug/wtn-zyme-source}" 13 71 1
+fi
 d=$(mktemp -d)
 trap 'rm -r "$d"' EXIT
-z=${ZYME:-target/release/wtn-zyme}
 case "$1" in
-    guard)
-        sh ci/bundle-proof.sh >"$d/proof"
-        ZYME="$z" sh ci/bundle-check.sh >"$d/controls"
-        jq -nce --slurpfile proof "$d/proof" --slurpfile m "$d/controls" --slurpfile s ci/bundle.json '
-            select($proof==[$s[0].gate.proof] and $m==[$s[0].gate.matrix])|$s[0].gate'
-        exit 0 ;;
     bench) "$ZYME_EVIDENCE" 71 >"$d/samples" ;;
     replay) jq -cse 'select(length==1)|.[0].samples' "$2" >"$d/samples" ;;
     *) exit 2 ;;

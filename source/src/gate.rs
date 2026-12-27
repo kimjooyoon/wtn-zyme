@@ -107,7 +107,7 @@ fn bind(source: &[u8], plan: &[u8], run: u64, attempt: u64) -> Result<(V, V)> {
     Ok((p, out))
 }
 
-fn evaluate(
+pub(crate) fn evaluate(
     source: &[u8],
     plan: &[u8],
     run: u64,
@@ -232,7 +232,7 @@ fn evaluate(
     Ok(out)
 }
 
-fn exact(g: &crate::Graph, plan: &[u8]) -> Result<()> {
+pub(crate) fn exact(g: &crate::Graph, plan: &[u8]) -> Result<()> {
     crate::plan::validate()?;
     check(g.data.nodes.contains(&crate::plan::catalog().anchor))?;
     let policy = crate::plan::policy();
@@ -291,6 +291,14 @@ pub fn attach(
             && gate["qualified"] == true
             && gate["rejected"] == json!({}),
     )?;
+    bind_review(g, &gate, digest)?;
+    if let Some(pin) = report {
+        crate::report::attach(g, &gate, &load("report.json", 65536)?, pin)?;
+    }
+    Ok(())
+}
+
+pub(crate) fn bind_review(g: &mut crate::Graph, gate: &V, digest: &str) -> Result<()> {
     let node = format!("evidence/{digest}");
     g.data.nodes.insert(node.clone());
     g.data.link(&crate::plan::catalog().anchor, "review", &node);
@@ -310,9 +318,6 @@ pub fn attach(
         g.data.link(id, "verified_by", &node);
     }
     g.epoch = hash(format!("{}:{}", g.epoch, digest).as_bytes());
-    if let Some(pin) = report {
-        crate::report::attach(g, &gate, &load("report.json", 65536)?, pin)?;
-    }
     Ok(())
 }
 

@@ -1,6 +1,6 @@
 use crate::{Graph, Result, Value, json, rpc};
 
-const OPS: &[&str] = &[
+pub(super) const OPS: &[&str] = &[
     "api",
     "next",
     "terms",
@@ -45,11 +45,11 @@ const OPS: &[&str] = &[
 ];
 
 fn definition() -> Value {
-    json!({"name":"zyme_graph","description":"Read-only. work(n) -> [lane,count,families,query], work(id) dependencies, work(checks|pins|versions). batch -> batch(groups|missing|checks|schedule|evidence|costs|fold|cycle|period|retained|coverage|bundle|stream). lookup(id|task_name) -> preview(id) synthetic, preview([id,args]) pure, preview([id,null,seal]) compact. next -> feature|why|worth by id. [inspect,zyme,args] -> zyme(args) for schema. terms(prefix) -> find(word or fields) -> feature. outcomes -> outcome by key. Synthetic probe. Page [stamp,n,next,rows]. Bytes include LF.",
+    json!({"name":"zyme_graph","description":"Read-only. lookup(term) or api(pattern) before creation. Page [stamp,n,next,rows], budget includes LF.",
         "annotations":{"readOnlyHint":true,"destructiveHint":false,"openWorldHint":false,"idempotentHint":true},
         "inputSchema":{"type":"object","additionalProperties":false,"required":["op"],
         "default":{"op":"next"},"properties":{
-            "op":{"type":"string","enum":OPS},"key":{"type":["string","integer","array","object","null"]},
+            "op":{"type":"string","minLength":1,"maxLength":32,"default":"next"},"key":{"type":["string","integer","array","object","null"]},
             "bytes":{"type":"integer","minimum":128,"maximum":4096,"default":768},
             "remaining":{"type":"integer","minimum":0},"reserve":{"type":"integer","minimum":0},
             "next":{"type":"array","minItems":2,"maxItems":2}}}})

@@ -5,15 +5,6 @@ case "$1" in
 esac
 case "$(uname -sm)" in
     "Darwin arm64")
-        if [ "${GITHUB_ACTIONS-}" = true ] && [ -n "${GITHUB_PATH-}" ]; then
-            bin=$(mktemp -d "${RUNNER_TEMP:?}/zyme-jq.XXXXXXXX")
-            ln -s /usr/bin/jq "$bin/jq"
-            "$bin/jq" -V
-            if [ -f ci/bundle-check.jq ]; then
-                "$bin/jq" -n -L ci --slurpfile c /dev/null --arg pin '' 'include "bundle-check"; empty | responses | verify($c[0];$pin)'
-            fi
-            printf '%s\n' "$bin" >>"$GITHUB_PATH"
-        fi
         case "$1" in
             z3) brew install z3 ;;
             lean) brew install elan-init ;;

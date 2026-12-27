@@ -39,6 +39,18 @@ pub(super) fn more(key: &str) -> Vec<Value> {
 
 pub(super) fn details(n: &Node) -> Option<Value> {
     Some(match n.kind {
+        Tool if n.key == "tool_match" => {
+            json!({"call":"task","args":["match","terms|name|plan"],"reuse":"exact_plan","review":["terms","similar_shape"],"dispatch":false})
+        }
+        Tool if n.key == "session_start" => {
+            json!({"entry":[52],"window":64,"recent":4,"scope":"session","search":{"q":"?term"},"before_create":["task","match"]})
+        }
+        Tool if n.key == "native_matrix" => {
+            json!({"argv":["wtn-zyme-source",13,"71|22","0=matrix|1=gate|2=proof"],"dispatch":false})
+        }
+        Tool if n.key == "advance_batch" => {
+            json!({"argv":["wtn-zyme-source",12,0],"query":["work","advance"],"network":"read_only","dispatch":false})
+        }
         Wire(64) if n.key == "retained_scope" => json!({
             "wire":[64,102,"revision","writes","reads","grant|null"],"words":603,
             "task":crate::agent::context::tasks::retained_commit(false)?,

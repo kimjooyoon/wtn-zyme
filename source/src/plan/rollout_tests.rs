@@ -225,11 +225,14 @@ fn discovery_from_agent_terms_fits_one_budget() {
     let g = Graph::default();
     let api = g.ask(&json!(["api"])).unwrap();
     assert!(api[3].as_array().unwrap().iter().any(|x| x[0] == "lookup"));
+    assert!(api[2].is_null());
+    assert_eq!(api[1], 3);
+    let advance = g.ask(&json!(["api", "ci advance"])).unwrap();
+    assert_eq!(advance[3][0][0], "work");
+    let api = g.ask(&json!(["api", "*"])).unwrap();
     assert!(!api[2].is_null());
-    assert_eq!(
-        g.ask(&json!(["api", null, 768, api[2]])).unwrap(),
-        g.ask(&json!(["api", "", 768, api[2]])).unwrap()
-    );
+    assert_eq!(g.ask(&json!(["api", "*", 768, api[2]])).unwrap()[0], api[0]);
+    assert!(g.ask(&json!(["api", null, 768, api[2]])).is_none());
     assert!(g.ask(&json!(["lookup", null])).is_none());
     for (term, id) in [
         ("dependency", "wtn-zyme#incremental_image.impact_preview"),

@@ -7,6 +7,7 @@ use std::{
 };
 
 pub(super) mod bundle;
+mod index;
 mod ops;
 pub(super) use ops::reuse::{Probe, Snapshot};
 

@@ -1,7 +1,9 @@
 mod adapters;
+mod advance;
 mod gate;
 mod git;
 mod inventory;
+mod native;
 mod obligations;
 mod order;
 mod partition;
@@ -59,6 +61,7 @@ struct Graph {
     epoch: String,
     inventory: inventory::Inventory,
     report: Option<Value>,
+    comparison: Option<Value>,
 }
 
 impl Graph {
@@ -138,6 +141,12 @@ impl Graph {
 fn run() -> Result<bool> {
     let mut args = env::args().skip(1);
     let mode = args.next().ok_or("mode")?;
+    if mode == "12" {
+        return advance::entry(&args.collect::<Vec<_>>());
+    }
+    if mode == "13" {
+        return native::entry(&args.collect::<Vec<_>>());
+    }
     if mode == "11" {
         let source = args.next().ok_or("path")?;
         let digest = args.next().ok_or("digest")?;

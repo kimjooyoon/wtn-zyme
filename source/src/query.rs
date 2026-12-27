@@ -42,7 +42,16 @@ impl Graph {
         let data = &self.data;
         let mut rows = vec![];
         match op {
-            "api" => rows.extend([
+            "api" if key.is_empty() => rows.extend([
+                json!(["lookup", "id|token|field", "current+target+historical"]),
+                json!(["api", "name|terms|*", "no_dispatch"]),
+                json!(["page", ["stamp", "n", "next", "rows"], "128..4096B"]),
+            ]),
+            "api" => {
+                static ENTRIES: std::sync::OnceLock<Vec<(Value, String)>> =
+                    std::sync::OnceLock::new();
+                let entries=ENTRIES.get_or_init(||{
+                  let mut entries=vec![
                 json!([
                     "jsonl",
                     ["op", "key|null", "128..4096 B?", "next?"],
@@ -50,7 +59,9 @@ impl Graph {
                 ]),
                 json!(["lookup","id|token|field","current+target+historical"]),
                 json!(["preview","exact_id|task|[id,args]|[id,null,field]","field=inputs|result|seal","pure_no_dispatch"]),
-                json!(["work","workers=1..32|[workers,lane,ticket]|id|checks|pins|versions","single_owner_per_family","one_check_per_file"]),
+                json!(["work","workers=1..32|[workers,lane,ticket]|id|checks|pins|versions|advance","single_owner_per_family","one_check_per_file"]),
+                json!(["work","advance","CI GitHub Actions native verify merge","read_only"]),
+                json!(["native",[13,"71|22","matrix=0|gate=1|proof=2"],"batch stream","host_only"]),
                 json!(["feature|why|worth","target_id"]),
                 json!(["next","outcome|goal|family|target?","design_only"]),
                 json!(["forecast",["target_id","before","after"],["calls","input_bytes","elapsed_ns","peak_bytes","decision_errors"],"no_promotion"]),
@@ -118,7 +129,28 @@ impl Graph {
                     "stdout",
                     "no_write"
                 ]),
-            ]),
+                  ];
+                  for op in crate::tool::OPS {
+                    if !entries.iter().any(|r|r[0].as_str().is_some_and(|key|key.split('|').any(|k|k==*op))){
+                        entries.push(json!([op]));
+                    }
+                  }
+                  entries.into_iter().map(|v|{let index=v.to_string().to_ascii_lowercase();(v,index)}).collect()
+                });
+                if !key.is_ascii() || key.len() > 96 || key.bytes().any(|b| b.is_ascii_control()) {
+                    return None;
+                }
+                let pattern = key.to_ascii_lowercase();
+                let parts: Vec<_> = pattern.split_ascii_whitespace().collect();
+                if parts.is_empty() || parts.len() > 8 {
+                    return None;
+                }
+                for (value, index) in entries {
+                    if key == "*" || parts.iter().all(|p| index.contains(p)) {
+                        rows.push(value.clone());
+                    }
+                }
+            }
             "repos" => {
                 for (name, rev) in &self.repos {
                     rows.push(json!([name, rev]));

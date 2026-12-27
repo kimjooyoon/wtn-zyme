@@ -1,10 +1,7 @@
 impl Context {
     fn template(&self, key: &Value) -> R<Value> {
         if let Some(name) = key.as_str() {
-            let row = array(&catalog()["catalog"], 0)?
-                .iter()
-                .find(|r| r[0] == name)
-                .ok_or((36, 0))?;
+            let row = index::named(name).ok_or((36, 0))?;
             return Ok(row[2].clone());
         }
         if key.is_u64() {
@@ -274,18 +271,15 @@ impl Context {
             [op, key, params, scope] if op == "scoped" => {
                 return self.execute_task(id, key, params, array(scope, 3)?);
             }
+            [op, query] if op == "match" => index::candidates(query)?,
             [op, key] if op == "needs" => {
                 let spec = self.template(key)?;
                 let arity = number(&spec[1])?;
                 if arity > 16 {
                     return Err((4, 0));
                 }
-                let names = catalog()["catalog"]
-                    .as_array()
-                    .unwrap()
-                    .iter()
-                    .find(|r| r[2] == spec)
-                    .map(|r| &r[1]);
+                let existing = index::same(&spec);
+                let names = existing.map(|r| &r[1]);
                 let mut rows = vec![json!(["plan", hash(&spec), arity, "pure"])];
                 for slot in 0..arity {
                     let mut ports = vec![];
@@ -303,6 +297,13 @@ impl Context {
                         return Err((36, slot));
                     }
                     rows.push(json!(["require", slot, names.map(|n| &n[slot]), ports]));
+                }
+                if key.is_array() {
+                    if let Some(row) = existing {
+                        rows.push(index::hit(row, "exact_plan"));
+                    } else if let Some(matches)=index::similar(&spec) {
+                        rows.extend(matches.into_iter().take(4));
+                    }
                 }
                 rows
             }
@@ -331,7 +332,8 @@ impl Context {
                 .map(|c| json!([c.id, c.name, c.count, c.reused, c.parents]))
                 .collect(),
             [op] if op == "schema" => array(&catalog()["schema"], 0)?.to_vec(),
-            [] | [Value::String(_)] if args.is_empty() || args[0] == "catalog" => {
+            [] => self.history.task_start(),
+            [op] if op == "catalog" => {
                 array(&catalog()["catalog"], 0)?
                     .iter()
                     .map(|row| json!([row[0], row[1], row[2][2].as_array().unwrap().len()]))

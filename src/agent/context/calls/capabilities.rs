@@ -19,6 +19,7 @@ pub(super) enum Kind {
     External,
     Check,
     Call,
+    Tool,
     Managed,
     Op,
     Event,
@@ -34,7 +35,7 @@ impl Kind {
     fn exported(self) -> bool {
         matches!(
             self,
-            Call | Managed | Certified | Wire(_) | Bridge(_, _) | Op | Event
+            Call | Tool | Managed | Certified | Wire(_) | Bridge(_, _) | Op | Event
         )
     }
 
@@ -50,6 +51,7 @@ impl Kind {
             External => "external",
             Check => "check",
             Call => "call",
+            Tool => "tool",
             Managed => "managed",
             Op => "op",
             Event => "event",
@@ -107,7 +109,7 @@ impl Node {
             Certified if !a.certified => "needs_14_or_15",
             Call | Managed | Certified | Wire(_) | Op | Event | Type => "available",
             Bridge(_, _) => "needs_bridge",
-            Identity | Rule | Check | Contract | Consumer | Metric => "defined",
+            Identity | Rule | Tool | Check | Contract | Consumer | Metric => "defined",
             _ => self.kind.key(),
         }
     }

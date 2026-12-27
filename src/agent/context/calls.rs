@@ -111,14 +111,12 @@ impl Context {
                 ]);
             }
             let mut hits = vec![];
-            let host = if agent.work.is_some() {
-                HOST.as_slice()
-            } else {
-                &[]
-            };
-            let names = FLOW.iter().chain(&JOBS).chain(host);
+            let names = call_names(agent);
             if needle.is_empty() {
-                return rows(names.map(|v| json!(v)).collect());
+                return Ok((self.history.start(), Retained::Lookup));
+            }
+            if needle == "*" {
+                return Ok((names.map(|n| json!(n)).collect(), Retained::Lookup));
             }
             if let Some(name) = names.clone().find(|&&name| name == needle) {
                 return rows(vec![describe(name, active)?]);
