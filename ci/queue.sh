@@ -7,6 +7,7 @@ z=target/debug/wtn-zyme
 ZYME="$z" sh ci/bundle.sh guard >"$out/bundle-gate.json"
 ZYME="$z" sh ci/stream.sh guard >"$out/stream-gate.json"
 sh ci/author.sh "$z" "$out/45.json"
+sh ci/record-set-test.sh
 ZYME="$z" ZYME_PHASE='sh ci/source.sh target/evidence/62.json original' sh ci/observe.sh 161 graph.original
 ZYME="$z" ZYME_PHASE='sh ci/checkpoint.sh target/evidence >target/evidence/checkpoint.json' sh ci/observe.sh 162 graph.execution
 jq -ce '.execution | [.vectors.accepted,.vectors.rejected,.crash.comparisons,.crash.equalities,.spans.cuts,.spans.replies,.original.cases,.original.wtn_calls,.original.zyme_calls]' "$out/checkpoint.json"

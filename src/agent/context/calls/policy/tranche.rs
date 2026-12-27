@@ -271,5 +271,15 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         g.add(id, file, Check, "bounded disk usage analysis")?;
         g.link(usage, CheckedBy, file)?;
     }
+    for (id, file) in [(1346, "ci/record-set.sh"), (1347, "ci/record-set-test.sh")] {
+        g.add(
+            id,
+            file,
+            Check,
+            "single archive source plan checkpoint replay",
+        )?;
+        g.link("source_graph", CheckedBy, file)?;
+    }
+    g.link("source_graph", CheckedBy, "ci/record.sh")?;
     Ok(())
 }

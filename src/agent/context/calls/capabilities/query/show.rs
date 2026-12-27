@@ -184,6 +184,7 @@ impl Graph {
                 "inventory":[["counts"],["features","repo#prefix"],["plan"],["stage",10]],
                 "design":[["goals"],["choose","resume"],["feature","target_id"],["why","target_id"],["spec","family_id"],["milestones"]],
                 "mcp":["zyme_graph",17,"62.json","sha256"],"record":["sh","ci/record.sh","run","plan"],
+                "set":["sh","ci/record.sh","run","set"],"keys":["sources","plan","checkpoint"],
                 "evidence":["plan.json",7,"62.json","sha256"]}),
             Rule if n.key=="json_writer"=>crate::author::schema(),
             Rule if n.key=="local_trial"=>json!({"wire":[63,["trial"]],"tool":"zyme_trial","entry":{"op":"trial"},
