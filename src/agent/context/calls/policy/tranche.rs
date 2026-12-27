@@ -61,5 +61,50 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
     g.link(read, Uses, "balance_page")?;
     g.link(read, Requires, "host_authority")?;
     g.link(read, MeasuredBy, "view_costs")?;
-    g.link(read, Excludes, "implicit_write")
+    g.link(read, Excludes, "implicit_write")?;
+    let plan = "cycle_reads";
+    let host = "wtn_snapshot_cycle";
+    g.add(
+        1195,
+        plan,
+        Wire(64),
+        "compile ordered finite repeated balance requests cursor binary pattern",
+    )?;
+    g.add(
+        1196,
+        host,
+        Bridge(77, 0),
+        "wtn snapshot compressed balance binary cycle cursor actor window 77",
+    )?;
+    g.link("task_graph", Offers, plan)?;
+    g.link("wtn", Offers, host)?;
+    g.link(plan, Uses, "plan_reads")?;
+    g.link(host, Uses, plan)?;
+    g.link(read, Alternative, host)?;
+    g.link(host, Requires, "host_authority")?;
+    g.link(plan, Requires, "pure_runtime")?;
+    for key in [plan, host] {
+        g.link(key, MeasuredBy, "view_costs")?;
+        g.link(key, Excludes, "implicit_write")?;
+    }
+    for (id, file) in [
+        (1197, "src/book/cycle.rs"),
+        (1198, "bridge/src/native/matched/cycle.rs"),
+        (1199, "ci/cycle-check.sh"),
+        (1300, "proof/ledger/cycle.smt2"),
+        (1301, "ci/cycle-proof.sh"),
+        (1302, "examples/evidence/disk/cycle.rs"),
+        (1303, "tests/capabilities/cycle.rs"),
+    ] {
+        g.add(
+            id,
+            file,
+            Check,
+            "binary read program proof and differential checks",
+        )?;
+        for key in [plan, host] {
+            g.link(key, CheckedBy, file)?;
+        }
+    }
+    Ok(())
 }

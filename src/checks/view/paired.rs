@@ -83,13 +83,19 @@ pub(in crate::checks) fn decide(guards: &Value, raw: &Value) -> R<Value> {
 }
 
 pub(in crate::checks) fn fold(v: &Value) -> R<Value> {
-    let spec = &crate::checks::schema()["fold"];
+    triple("fold", v)
+}
+
+pub(in crate::checks) fn triple(key: &str, v: &Value) -> R<Value> {
+    let spec = &crate::checks::schema()[key];
+    let mode = n(&spec["arms"][2])?;
+    let prior_name = format!("bridge.{}", n(&spec["arms"][1])?);
     let profiles = list(v)?;
     if profiles.len() != 2 {
         return Err((31, 8));
     }
     let mut trials = Vec::new();
-    let mut winner = 75;
+    let mut winner = mode;
     for (case, profile) in profiles.iter().enumerate() {
         if list(profile)?.len() != 2
             || profile[0] != spec["profiles"][case]
@@ -118,13 +124,13 @@ pub(in crate::checks) fn fold(v: &Value) -> R<Value> {
         }
         let [wtn, prior, folded] = samples;
         let rows = [
-            grade("wtn.snapshot", 75, [wtn, folded]),
-            grade("bridge.73", 75, [prior, folded]),
+            grade("wtn.snapshot", mode, [wtn, folded]),
+            grade(&prior_name, mode, [prior, folded]),
         ];
         if rows.iter().any(|r| {
             r["stable"] != json!([true, true])
                 || r["no_loss"] != json!([true, true])
-                || (case == 0 && r["choice"] != 75)
+                || (case == 0 && r["choice"] != mode)
         }) {
             winner = 0;
         }
@@ -160,6 +166,16 @@ mod tests {
             ])
         }));
         assert_eq!(fold(&raw).unwrap()["choice"], 75);
+        let mut cycle = raw.clone();
+        assert!(triple("cycle", &cycle).is_err());
+        for k in 0..2 {
+            cycle[k][0] = crate::checks::schema()["cycle"]["profiles"][k].clone();
+        }
+        let result = triple("cycle", &cycle).unwrap();
+        assert_eq!(result["choice"], 77);
+        assert_eq!(result["dispatch"], false);
+        cycle[1][1][30][2][2][0] = json!(121);
+        assert_eq!(triple("cycle", &cycle).unwrap()["choice"], 0);
         raw[1][1][30][2][2][0] = json!(121);
         assert_eq!(fold(&raw).unwrap()["choice"], 0);
         raw[1][1][30][2][2][0] = json!(120);

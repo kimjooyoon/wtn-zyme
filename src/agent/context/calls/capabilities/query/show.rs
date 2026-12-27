@@ -312,6 +312,10 @@ impl Graph {
                 "in":[64,78,"rev",582,[2,"total","pattern"]],"task":["plan_commit",78],
                 "out":[64,"binding","counts","frame"],"max_B":65536,"host":596,
                 "cost":594,"preview":600,"dispatch":false,"retry":false}),
+            Wire(64) if n.key=="cycle_reads"=>json!({
+                "task":"cycle_reads","infer":[64,77,"queries"],
+                "example":[64,77,4099,[[1],[65,0],[65535,65535]]],
+                "period":[1,256],"count":["period",65536],"host":1196,"dispatch":false,"retry":false}),
             Wire(64) if n.key=="plan_reads"=>json!({
                 "plan":["plan_reads",[64,"kind","rows"],["op",["total","period","literal_B","selected_B"],"queries"]],
                 "queries":["[actor,cursor?][]",["1=stdin|2=header","total<=65536","period[1..total]"]],
@@ -351,6 +355,10 @@ impl Graph {
                 "schema":"bridge/protocol.json#/matched/program","preview":600,"retry":false,"dispatch":false}),
             Bridge(host @ (74|76),mode)=>json!({"bridge":host,"mode":mode,"op":64,"schema":"bridge/protocol.json#/matched",
                 "argv":[host,"dir","rev_hex","seal","scope3..."],"fault21":"reconcile","retry":false}),
+            Bridge(77,0) => json!({"mode":0,"argv":[77,"dir"],"optional":["min","max"],"bridge":77,
+                "compile":1195,"stdin":"unhex(result[4])","stdout":"balance_jsonl",
+                "schema":"bridge/protocol.json#/matched/cycle",
+                "dispatch":false,"retry":false}),
             Bridge(75,0) => json!({"bridge":75,"mode":0,"argv":[75,"dir"],
                 "schema":"bridge/protocol.json#/matched/fold","fallback":73,
                 "scope":"one_snapshot","compare":[62,10,"7.json","8.json",8],

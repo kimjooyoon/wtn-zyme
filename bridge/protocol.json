@@ -45,7 +45,9 @@
     [74,"dir","rev_hex","seal","scope3..."],
     [75,"dir"],
     [76,"dir","rev_hex","seal","scope3..."],
-    [78,"dir","rev_hex","seal","scope3..."]
+    [78,"dir","rev_hex","seal","scope3..."],
+    [77,"dir"],
+    [77,"dir","actor_min","actor_max"]
   ],
   "balances":{
     "argv":[5,"dir"],
@@ -168,6 +170,33 @@
       "total_rows_max":65536
     },
     "comments":false,
+    "cycle":{
+      "absent":[0,0],
+      "authority":"read_only",
+      "compare":[62,10,"7.json","8.json",9],
+      "count":["period",65536],
+      "dispatch":false,
+      "frame":[
+        "77:u8",
+        "1:u8",
+        "count-1:u16le",
+        "period-1:u8",
+        ["actor:u16le","present:u8","cursor:u16le"]
+      ],
+      "index":"i%period",
+      "infer":[64,77,"queries"],
+      "input":[64,77,"count","pattern"],
+      "output":[64,77,"count","period","frame_hex"],
+      "period":[1,256],
+      "present":[1,"cursor"],
+      "proof":"proof/ledger/cycle.smt2",
+      "query":["actor","cursor?"],
+      "retry":false,
+      "scope":"actor_min..=actor_max",
+      "snapshot":"one",
+      "stdin":"unhex(frame_hex)",
+      "stdout":"count*balance_jsonl"
+    },
     "delimiter":10,
     "encoding":"decimal_canonical",
     "fold":{
@@ -192,7 +221,8 @@
       "73":[0,"projection_or_native"],
       "74":[3,"native_retained"],
       "75":[0,"verified_page_period_or_73"],
-      "76":[3,"projection_retained"]
+      "76":[3,"projection_retained"],
+      "77":[0,"cycle_or_native"]
     },
     "program":{
       "bin":["wtn-zyme-program",78,"perf/protocol.json#/program"],

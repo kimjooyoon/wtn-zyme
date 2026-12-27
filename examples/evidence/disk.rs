@@ -159,6 +159,7 @@ pub(super) fn plans(c: &mut Channel) -> Value {
     }))
 }
 include!("disk/trial.rs");
+pub(crate) mod cycle;
 pub(crate) mod fold;
 pub(super) mod paired;
 pub(super) fn bench(c: &mut Channel) -> Value {
@@ -280,6 +281,7 @@ pub(super) fn bench(c: &mut Channel) -> Value {
     holdout(c, &mut record, &code);
     record["paired"] = paired::collect(&record);
     record["fold"] = fold::collect(31);
+    record["cycle"] = cycle::collect(c, 31);
     record["held"] = super::held::bench(c);
     record["append"] = super::append::bench(c);
     record["series"] = series(c);
