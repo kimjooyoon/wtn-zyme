@@ -99,8 +99,9 @@
 (declare-fun apply-batch (Int Int) Int)
 (define-fun capacity ((k Int)) Bool
  (and (<= 0 (height pin) 65536) (<= 1 k (- 65536 (height pin)))))
-(define-fun submit () Bool
- (and opened covers (= inspected pin) (capacity writes) same-file checked-batch))
+(declare-const submit Bool)
+(assert (= submit
+ (and opened covers (= inspected pin) (capacity writes) same-file checked-batch)))
 (define-fun candidate () Bool (and submit atom-ok))
 (define-fun peer () Bool (and peer-ready (capacity peer-writes)))
 (define-fun compare ((current Int) (allowed Bool)) Bool (and allowed (= current pin)))
