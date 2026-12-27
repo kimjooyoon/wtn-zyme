@@ -1,6 +1,11 @@
 use super::*;
 use subject::Check;
 
+struct Original {
+    bytes: Vec<u8>,
+    digest: String,
+}
+
 struct Batch {
     groups: Vec<(u64, Vec<usize>)>,
     anchors: Vec<Option<u64>>,
@@ -46,7 +51,7 @@ impl Batch {
         Some(batch)
     }
 
-    fn originals(&self, claims: &[Claim], input: &Value) -> Option<BTreeMap<u64, Vec<u8>>> {
+    fn originals(&self, claims: &[Claim], input: &Value) -> Option<BTreeMap<u64, Original>> {
         let mut orders: BTreeSet<_> = claims.iter().map(|c| c.order).collect();
         let mut replies = BTreeMap::new();
         for row in list(input, MAX_READS)? {
@@ -66,9 +71,13 @@ impl Batch {
         for (order, slots) in &self.groups {
             if let Some(encoded) = replies.get(order) {
                 let version = claims[slots[0]].version;
-                let raw = hex::decode(encoded).ok()?;
-                if raw.len() == version.size && sha(&raw) == version.body {
-                    originals.insert(*order, raw);
+                if encoded.len() != version.size * 2 {
+                    continue;
+                }
+                let bytes = hex::decode(encoded).ok()?;
+                let digest = sha(&bytes);
+                if digest == version.body {
+                    originals.insert(*order, Original { bytes, digest });
                 }
             }
         }
@@ -108,20 +117,20 @@ fn verdict(matched: bool) -> &'static str {
     if matched { "matched" } else { "mismatch" }
 }
 
-fn evaluate(op: u16, c: &Claim, body: Option<&Vec<u8>>, work: &mut Work) -> (&'static str, u64) {
+fn evaluate(op: u16, c: &Claim, body: Option<&Original>, work: &mut Work) -> (&'static str, u64) {
     let Some(body) = body else {
         return ("pending", 0);
     };
     match c.want.check {
-        Check::Digest(expected) if op != 827 => (verdict(c.version.body == expected), 0),
+        Check::Digest(expected) if op != 827 => (verdict(body.digest == expected), 0),
         Check::Text(rules, count) if op != 826 => {
-            let Ok(source) = std::str::from_utf8(body) else {
+            let Ok(source) = std::str::from_utf8(&body.bytes) else {
                 return ("pending", 0);
             };
             if op == 827 {
                 return ("admitted", count as u64);
             }
-            let charge = (count * body.len()) as u64;
+            let charge = (count * source.len()) as u64;
             if !work.take(charge) {
                 return ("pending", 0);
             }
