@@ -1,7 +1,7 @@
 use super::super::columns;
 use super::{Episode, Result, Value, check, json, u};
 pub(super) fn extend(episodes: &mut Vec<Episode>, v: &Value) -> Result<()> {
-    for id in columns::ids(v.get(3).is_some()) {
+    for id in columns::ids(v.get(3).is_some(), v.get(6).is_some()) {
         let i = columns::index(v, id).ok_or("delivery_step")?;
         let entry = &v[2][i];
         let s = &entry[0];
@@ -21,9 +21,28 @@ pub(super) fn extend(episodes: &mut Vec<Episode>, v: &Value) -> Result<()> {
                 "wtn-zyme/tests/capabilities/octets.rs",
                 ["wtn#read", "wtn#reads"],
             ),
+            "wtn-zyme#evidence_recheck" => (
+                "wtn-zyme/tests/capabilities/recheck.rs",
+                ["wtn#replay_checks", "wtn#read"],
+            ),
+            "wtn-zyme#consumption_check" => (
+                "wtn-zyme/tests/capabilities/usage.rs",
+                ["wtn#usage", "wtn#purchase_receipts"],
+            ),
             _ => return Err("delivery_family".into()),
         };
-        let evidence = if item.family == "wtn-zyme#delivery_octets" {
+        let evidence = if matches!(
+            item.family,
+            "wtn-zyme#evidence_recheck" | "wtn-zyme#consumption_check"
+        ) {
+            json!([
+                "payout_positions",
+                v[6]["source"]["digest"],
+                v[6]["inputs"],
+                v[6]["proof"],
+                v[6]["events"]
+            ])
+        } else if item.family == "wtn-zyme#delivery_octets" {
             v[1]["sha256"].clone()
         } else {
             json!([

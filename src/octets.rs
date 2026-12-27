@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 mod body;
 mod orders;
+pub(crate) mod payouts;
 mod route;
 
 const LIMIT: usize = 4096;

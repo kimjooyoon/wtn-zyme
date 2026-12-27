@@ -10,7 +10,6 @@ pub fn line(input: &mut impl BufRead) -> Result<Option<Vec<u8>>> {
     }
     Ok(Some(buf))
 }
-
 impl Graph {
     pub fn impact(&self, changes: &BTreeSet<String>) -> BTreeSet<crate::Edge> {
         let mut hits = BTreeSet::new();
@@ -89,6 +88,7 @@ impl Graph {
                 json!(["native",[13,67,"1?|2 graph run attempt receipt"],"WTN ZYME delivery evidence and batch costs","temporary_only","no_promotion"]),
                 json!(["native",[13,73,"1|step?"],"design or single pair all or 31 paired prepared step","no_promotion"]),
                 json!(["native",[13,74],"WTN MCP retained grants original page seal","synthetic_sessions"]),
+                json!(["native",[13,77],"paired payout positions WTN MCP read usage purchase replay_checks","no_promotion"]),
                 json!(["native",[13,76],"requested heap peak retained release","no_promotion"]),
                 json!(["native",[13,75,"1|step?"],"resident indexed preview pairs","no_promotion"]),
                 json!(["native",[13,68,"graph","run","attempt","build_dir? local only if absent"],"WTN ZYME ZYME_BRIDGE ZYME_METER ZYME_HEAP release matched ledger pairs","temporary_only"]),

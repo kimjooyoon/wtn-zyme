@@ -17,6 +17,16 @@ pub(super) fn more(key: &str) -> Vec<Value> {
             "wire":"lower_hex","cells":"row_major_first_use","width_B":"1_if_bank_le_256_else_2_LE","expand_limit_B":262144}),
         ];
     }
+    if key == "payout_positions" {
+        return vec![
+            json!({"receipts":{"ids":"names","revision":"snapshot","runs":false},
+                   "claims":{"ids":"names","revision":"receipts.revision","original":true,"include_text":true,"same_text":true},
+                   "require":"same_host_unpaged","purchase":false,"trust":"authenticated_host_only"}),
+            json!({"slots":["order_first_0","payout_row_0|null","original_slot_0|null"],
+                   "payment":"historical","use":"unknown","read_grant":false,"authority":[],"retry":false,
+                   "next":[820,840,848],"source_probe":[13,77],"observations":["work","columns"]}),
+        ];
+    }
     if key == "retained_page" {
         return vec![
             json!({"example":[64,108,[[1,2,1,1],[[1,0,1,3,1,0]],[],[1,2,1,2],[],[1,2,1,2]],[[1,"ff"]],16],
@@ -81,6 +91,10 @@ pub(super) fn more(key: &str) -> Vec<Value> {
 
 pub(super) fn details(n: &Node) -> Option<Value> {
     Some(match n.kind {
+        Wire(64) if n.key == "payout_positions" => json!({
+            "wire":[64,111,"snapshot","names","receipts","claims","cap_B"],
+            "out":[64,111,"snapshot","slots",false],"max":[256,262144],
+            "authority":[],"dispatch":false,"hold":"mismatch_or_over_budget"}),
         Wire(64) if n.key == "indexed_batch" => json!({
             "wire":[64,109,"step_id","unique_count","row_refs","unique_args","max_reply_B"],"out":[71,"distinct","ordered_results"],
             "max":[16,512,8192,262144],"dispatch":false,"authority":[],"plan":1481,"costs":1482,"heap":1488}),

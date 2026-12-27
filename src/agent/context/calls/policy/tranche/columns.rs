@@ -169,5 +169,45 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
             g.link(indexed, CheckedBy, file)?;
         }
     }
+    let positions = "payout_positions";
+    g.add(
+        1494,
+        positions,
+        Wire(64),
+        "join snapshot receipts claims order origin payment content visibility positions",
+    )?;
+    g.link("task_graph", Offers, positions)?;
+    for rule in ["host_authority", "pure_runtime", "bounded_context"] {
+        g.link(positions, Requires, rule)?;
+    }
+    g.link(positions, Excludes, "implicit_write")?;
+    for next in [
+        "evidence_recheck.evidence_subject_lookup",
+        "consumption_check.payment_fact_projection",
+        "consumption_check.receipt_capability_firewall",
+    ] {
+        g.link(next, Uses, positions)?;
+    }
+    for (i, file) in [
+        "src/octets/payouts.rs",
+        "tests/capabilities/position_join.rs",
+        "source/src/native/octets/retained/positions.rs",
+        "source/src/native/duel/columns/bindings.rs",
+        "source/src/native/duel/columns/bindings/proof.rs",
+        "source/src/native/duel/columns/bindings/usage.rs",
+        "proof/ledger/positions.smt2",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        g.add(
+            1495 + i as u16,
+            file,
+            Check,
+            "pinned receipt and original replay isolation",
+        )?;
+        g.link(positions, CheckedBy, file)?;
+        g.link(costs, CheckedBy, file)?;
+    }
     Ok(())
 }

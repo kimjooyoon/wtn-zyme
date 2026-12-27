@@ -8,6 +8,7 @@ pub(in crate::native::duel) const PROOF: (&str, &[u8]) = (
     "proof/ledger/indexed.smt2",
     include_bytes!("../../../../../proof/ledger/indexed.smt2"),
 );
+const POSITIONS: &str = "ab1dc0a1213b497962ba714a13a95db79e5b6178f21c1cba991ea2463b477600";
 const DESIGN: &str = "3402baa9d9ee19ca581b6f85a227a3b8746243e9afdfc6ea08ef1100617e8af7";
 
 #[derive(Default)]
@@ -83,10 +84,14 @@ impl Prepared {
     }
 }
 
-fn design<'a>(specs: impl Iterator<Item = &'a Value>) -> Result<String> {
+fn design<'a>(positions: bool, specs: impl Iterator<Item = &'a Value>) -> Result<String> {
     Ok(hash(&serde_json::to_vec(&(
         "zyme.resident.1",
-        super::ACCESS_DESIGN,
+        if positions {
+            super::BINDING_DESIGN
+        } else {
+            super::ACCESS_DESIGN
+        },
         hash(PROOF.1),
         specs.collect::<Vec<_>>(),
     ))?))
@@ -94,7 +99,7 @@ fn design<'a>(specs: impl Iterator<Item = &'a Value>) -> Result<String> {
 
 pub(super) fn prepare(cases: &[Case]) -> Result<(String, Vec<Value>)> {
     let specs: Vec<_> = cases.iter().map(|c| c.prepared.spec(c)).collect();
-    Ok((design(specs.iter())?, specs))
+    Ok((design(true, specs.iter())?, specs))
 }
 
 fn pairs(meter: &Path, dir: &Path, c: &Case, spec: &Value, n: usize) -> Result<Vec<Row>> {
@@ -144,13 +149,15 @@ fn measure(
     Ok(json!(out))
 }
 
-pub(super) fn pages(data: &Value, base: &[Value]) -> Result<Vec<Value>> {
+pub(super) fn pages(data: &Value, base: &[Value], positions: bool) -> Result<Vec<Value>> {
     let [proof, specs, measured] = data.as_array().ok_or("resident_data")?.as_slice() else {
         return Err("resident_header".into());
     };
     let specs = specs.as_array().ok_or("resident_specs")?;
     check(
-        proof == &hash(PROOF.1) && design(specs.iter())? == DESIGN && specs.len() == base.len(),
+        proof == &hash(PROOF.1)
+            && design(positions, specs.iter())? == if positions { POSITIONS } else { DESIGN }
+            && specs.len() == base.len(),
         "resident_design",
     )?;
     let mut samples = measured
@@ -207,7 +214,7 @@ pub(super) fn pages(data: &Value, base: &[Value]) -> Result<Vec<Value>> {
 
 pub(super) fn collect(cases: &[Case], meter: &Path) -> Result<Value> {
     let (digest, specs) = prepare(cases)?;
-    check(digest == DESIGN, "resident_design")?;
+    check(digest == POSITIONS, "resident_design")?;
     let measured = measure(cases, &specs, meter, PAIRS, None)?;
     Ok(json!([hash(PROOF.1), specs, measured]))
 }
@@ -236,13 +243,13 @@ fn prior_receipts_cannot_supply_a_missing_resident_benchmark() {
         .unwrap()
         .push(json!([]));
     assert!(super::version(&graph, &proof).is_ok());
-    assert!(pages(&proof["raw"]["columns"][4], &[]).is_err());
+    assert!(pages(&proof["raw"]["columns"][4], &[], false).is_err());
     graph["files"].as_object_mut().unwrap().remove(FILE);
     assert!(super::version(&graph, &proof).is_err());
 }
 
 pub(in crate::native) fn probe(bin: &Path, args: &[String]) -> Result<Value> {
-    let (_, cases, _) = program::build(bin)?;
+    let (_, cases, _, _) = program::build(bin)?;
     let (digest, specs) = prepare(&cases)?;
     let mut data = json!({"digest":digest,"proof":hash(PROOF.1),"dispatch":false,"promote":false,"authority":[]});
     match args {

@@ -30,6 +30,7 @@ pub(crate) fn assessed(
     if graph["files"].get(duel::columns::FILE).is_some() {
         ids.extend(duel::columns::ids(
             graph["files"].get(duel::columns::ACCESS_FILE).is_some(),
+            graph["files"].get(duel::columns::bindings::FILE).is_some(),
         ));
     }
     if graph["files"].get(duel::TRIAL_FILE).is_some() {
@@ -120,7 +121,7 @@ pub(crate) fn bind_trials(g: &mut Graph, gate: &Value, node: &str) -> Result<()>
                 duel::CLOSE_FILE
             } else if duel::epoch_ids().any(|s| s == id) {
                 duel::EPOCH_FILE
-            } else if duel::columns::ids(true).any(|s| s == id) {
+            } else if duel::columns::ids(true, true).any(|s| s == id) {
                 duel::columns::FILE
             } else {
                 duel::GATHER_FILE
@@ -131,6 +132,11 @@ pub(crate) fn bind_trials(g: &mut Graph, gate: &Value, node: &str) -> Result<()>
             if g.data.files.contains(file) {
                 g.data.link(&subject, "measured_by", file);
             }
+        }
+        if v["profile"]["scope"][8][0] == "payout_positions" {
+            g.data.link(&subject, "uses", "wtn-zyme#payout_positions");
+            g.data
+                .link(&subject, "measured_by", duel::columns::bindings::FILE);
         }
         g.trials.insert(id.clone(), v.clone());
     }

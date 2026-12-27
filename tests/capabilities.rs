@@ -380,6 +380,8 @@ include!("capabilities/epochs.rs");
 mod columns;
 #[path = "capabilities/indexed.rs"]
 mod indexed;
+#[path = "capabilities/position_join.rs"]
+mod position_join;
 #[path = "capabilities/retained_page.rs"]
 mod retained_page;
 include!("capabilities/spans.rs");

@@ -43,7 +43,7 @@ pub(crate) use review::tickets::FILE as TABLE_FILE;
 pub(crate) use scale::FILE as SCALE_FILE;
 pub(crate) use scatter::FILE as SCATTER_FILE;
 pub(crate) use scatter::short::FILE as SHORT_FILE;
-pub(crate) const OPTIONAL_PROOFS: [(&str, (&str, &[u8])); 13] = [
+pub(crate) const OPTIONAL_PROOFS: [(&str, (&str, &[u8])); 14] = [
     (REVIEW_FILE, REVIEW_PROOF),
     (GATHER_FILE, GATHER_PROOF),
     (FLIGHT_FILE, FLIGHT_PROOF),
@@ -57,6 +57,7 @@ pub(crate) const OPTIONAL_PROOFS: [(&str, (&str, &[u8])); 13] = [
     (columns::ACCESS_FILE, columns::ACCESS_PROOF),
     (columns::resident::FILE, columns::resident::PROOF),
     (columns::heap::FILE, columns::heap::PROOF),
+    (columns::bindings::FILE, columns::bindings::PROOF),
 ];
 pub(crate) const REVIEW_FILE: &str = review::PATH;
 pub(crate) const REVIEW_PROOF: (&str, &[u8]) = review::PROOF;
@@ -79,7 +80,7 @@ const SUBJECTS: [(usize, u16); 2] = [(512, 0), (683, 97)];
 const VARIANTS: [u8; 4] = [70, 72, 71, 73];
 type Row = [u64; 6];
 
-fn check(ok: bool, reason: &'static str) -> Result<()> {
+pub(super) fn check(ok: bool, reason: &'static str) -> Result<()> {
     if ok { Ok(()) } else { Err(reason.into()) }
 }
 

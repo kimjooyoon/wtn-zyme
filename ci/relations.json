@@ -103,5 +103,10 @@
 ["heap_costs","compares","wtn#read"],
 ["heap_costs","compares","wtn#reads"],
 ["heap_costs","compares","wtn#claims"],
-["heap_costs","compares","deals#input_evidence"]
+["heap_costs","compares","deals#input_evidence"],
+["payout_positions","reads","wtn#receipts"],
+["payout_positions","reads","wtn#claims"],
+["column_costs","compares","wtn#usage"],
+["column_costs","compares","wtn#purchase_receipts"],
+["column_costs","compares","wtn#replay_checks"]
 ]

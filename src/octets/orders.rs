@@ -125,7 +125,7 @@ fn decision(v: &Value) -> Option<(Source<'_>, Decision<'_>)> {
     Some((key, result))
 }
 
-fn phase(v: &Value) -> Option<&str> {
+pub(super) fn phase(v: &Value) -> Option<&str> {
     v.as_str().filter(|p| {
         matches!(
             *p,

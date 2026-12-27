@@ -215,6 +215,7 @@
   "src/octets.rs",
   "src/octets/body.rs",
   "src/octets/orders.rs",
+  "src/octets/payouts.rs",
   "src/octets/route.rs",
   "src/payers.rs",
   "src/payers/owners.rs",

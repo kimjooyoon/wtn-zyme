@@ -3,7 +3,7 @@ use crate::native::duel::{CLOSE_IDS, FLIGHT_IDS};
 use std::cmp::Reverse;
 
 fn pointers(id: &str, series: &Value) -> Result<Value> {
-    if super::super::columns::ids(true).any(|s| s == id) {
+    if super::super::columns::ids(true, true).any(|s| s == id) {
         let i = super::super::columns::index(series, id).ok_or("delivery_step")?;
         return Ok(json!([
             [format!("/ledger/raw/columns/2/{i}/1")],
@@ -116,7 +116,7 @@ fn paired_extrema_keep_original_indices_including_ties_and_sub_tick_overruns() -
 
 #[test]
 fn delivery_pointer_follows_unique_identity_in_the_observation() -> Result<()> {
-    let id = super::super::columns::ids(true)
+    let id = super::super::columns::ids(true, true)
         .next()
         .ok_or("delivery_id")?;
     let mut series = json!([null, null, [[["other"], []], [[id], []]]]);

@@ -156,7 +156,7 @@ impl Source {
     }
 }
 
-pub(super) fn build(bin: &Path) -> Result<(Value, Vec<Case>, Value)> {
+pub(super) fn build(bin: &Path) -> Result<(Value, Vec<Case>, Value, Value)> {
     let mut sets = BTreeMap::new();
     let mut grouped = BTreeMap::new();
     for (id, op, args, want) in fixtures::column_cases() {
@@ -176,6 +176,7 @@ pub(super) fn build(bin: &Path) -> Result<(Value, Vec<Case>, Value)> {
     let (original, _, mut jobs) = octets::verified(bin)?;
     check(original["zyme_calls"] == jobs.len(), "column_wtn_total")?;
     let extension = super::access::append(&mut jobs)?;
+    let positions = super::bindings::append(&mut jobs)?;
     for j in jobs {
         let op = j["op"].as_str().ok_or("column_wtn_op")?;
         let id = *grouped.get(op).ok_or("column_wtn_id")?;
@@ -207,7 +208,7 @@ pub(super) fn build(bin: &Path) -> Result<(Value, Vec<Case>, Value)> {
     for key in &catalog().order {
         if let Some(s) = sets.remove(key.as_str()) {
             check(
-                (s.wtn > 0) == super::ids(true).any(|k| k == s.id),
+                (s.wtn > 0) == super::ids(true, true).any(|k| k == s.id),
                 "column_wtn_scope",
             )?;
             let id = s.id;
@@ -215,5 +216,5 @@ pub(super) fn build(bin: &Path) -> Result<(Value, Vec<Case>, Value)> {
         }
     }
     check(sets.is_empty() && cases.len() == 90, "column_set")?;
-    Ok((original, cases, extension))
+    Ok((original, cases, extension, positions))
 }

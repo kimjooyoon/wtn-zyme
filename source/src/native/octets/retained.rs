@@ -2,6 +2,8 @@ use super::*;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::process::{Child, ChildStdout, Stdio};
 
+pub(in crate::native) mod positions;
+
 const ACTORS: [&str; 5] = ["", "ann", "bob", "cat", "judy"];
 const ORDERS: [&str; 4] = ["own", "n.t", "n.t", "c"];
 const NEEDS: &str = "need n by ann wants summary\nproduct t by cat gives table cost=10\nproduct s by bob takes table gives summary cost=10\n";

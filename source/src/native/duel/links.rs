@@ -22,6 +22,7 @@ pub(crate) fn link_ledger(g: &mut crate::Graph, node: &str) {
         ("wtn-zyme#indexed_batch", columns::resident::FILE),
         ("wtn-zyme#resident_costs", columns::resident::FILE),
         ("wtn-zyme#heap_costs", columns::heap::FILE),
+        ("wtn-zyme#payout_positions", columns::bindings::FILE),
     ] {
         if g.data.files.contains(file) {
             g.data.link(id, "observed_on", node);
@@ -63,6 +64,11 @@ pub(crate) fn link_ledger(g: &mut crate::Graph, node: &str) {
         "proof/ledger/retained_page.smt2",
         "proof/ledger/indexed.smt2",
         "proof/ledger/heap.smt2",
+        "proof/ledger/positions.smt2",
+        "src/octets/payouts.rs",
+        "source/src/native/octets/retained/positions.rs",
+        "source/src/native/duel/columns/bindings/proof.rs",
+        "source/src/native/duel/columns/bindings/usage.rs",
         "src/agent/context/tasks/bundle/stream/columns/indexed/keys.rs",
         "source/examples/zyme-heap.rs",
         "perf/src/meter.rs",

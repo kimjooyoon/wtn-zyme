@@ -77,6 +77,10 @@ impl<'a> Reply<'a> {
             "display" => false,
             _ => return None,
         };
+        Self::decode(value, original)
+    }
+
+    pub(super) fn decode(value: &'a Value, original: bool) -> Option<Self> {
         if let Some(text) = value.as_str() {
             let max = if original { LIMIT } else { LIMIT * 2 };
             return (1..=max).contains(&text.len()).then_some({

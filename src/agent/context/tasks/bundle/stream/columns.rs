@@ -332,6 +332,17 @@ impl Agent {
 
     pub(crate) fn column_request(args: &[Value]) -> R<Value> {
         match args {
+            [op, pin, names, payouts, claims, cap] if op == 111 => {
+                let no = (27, 2);
+                let cap = cap
+                    .as_u64()
+                    .filter(|n| (1..=BYTES as u64).contains(n))
+                    .ok_or(no)?;
+                length(args, BYTES - 3).ok_or(no)?;
+                let result = crate::octets::payouts::join(pin, names, payouts, claims).ok_or(no)?;
+                length(&result, cap as usize).ok_or(no)?;
+                Ok(result)
+            }
             [op, ..] if op == 109 || op == 110 => indexed::request(args),
             [op, rows, cap] if op == 107 => Self::pack_columns(
                 rows,
