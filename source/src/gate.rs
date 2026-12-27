@@ -327,6 +327,9 @@ pub(crate) fn bind_review(g: &mut crate::Graph, gate: &V, digest: &str) -> Resul
         }
         for path in [
             "ci/ledger-pairs.sh",
+            "source/src/native/duel/scale.rs",
+            "source/src/native/duel/scale/build.rs",
+            "proof/ledger/scale.smt2",
             "bridge/src/native/matched.rs",
             "bridge/src/native/matched/fold/gather.rs",
             "src/book/held.rs",

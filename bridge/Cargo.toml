@@ -15,6 +15,14 @@ serde = "1"
 serde_json = "1"
 hex = "0.4"
 
+[dev-dependencies]
+libc = "0.2"
+sha2 = "0.11"
+
+[[example]]
+name = "zyme-meter"
+path = "../source/examples/zyme-meter.rs"
+
 [patch."https://github.com/kimjooyoon/lines"]
 lines = { path = "../../lines" }
 

@@ -19,6 +19,7 @@ mod race;
 mod receipt;
 mod review;
 mod rules;
+mod scale;
 mod trials;
 
 pub(crate) const GATHER_ID: &str = "wtn-zyme#ledger_refinement.snapshot_field_projection";
@@ -31,11 +32,13 @@ pub(crate) const REVIEW_ID: &str = review::ID;
 pub(crate) const TRIAL_FILE: &str = review::paired::FILE;
 pub(crate) use review::close::{FILE as CLOSE_FILE, IDS as CLOSE_IDS, PROOF as CLOSE_PROOF};
 pub(crate) use review::flights::{FILE as FLIGHT_FILE, IDS as FLIGHT_IDS, PROOF as FLIGHT_PROOF};
-pub(crate) const OPTIONAL_PROOFS: [(&str, (&str, &[u8])); 4] = [
+pub(crate) use scale::FILE as SCALE_FILE;
+pub(crate) const OPTIONAL_PROOFS: [(&str, (&str, &[u8])); 5] = [
     (REVIEW_FILE, REVIEW_PROOF),
     (GATHER_FILE, GATHER_PROOF),
     (FLIGHT_FILE, FLIGHT_PROOF),
     (CLOSE_FILE, CLOSE_PROOF),
+    (SCALE_FILE, scale::PROOF),
 ];
 pub(crate) const REVIEW_FILE: &str = review::PATH;
 pub(crate) const REVIEW_PROOF: (&str, &[u8]) = review::PROOF;
@@ -170,10 +173,19 @@ fn refusals(wt: &Path, zy: &Path) -> Result<[usize; 3]> {
     Ok(counts)
 }
 
-fn tools(binding: &Value, platform: &str) -> Result<Value> {
+fn tools(binding: &Value, platform: &str, base: Option<&str>) -> Result<Value> {
     let wt = path("WTN")?;
     let zy = path("ZYME_BRIDGE")?;
     let meter = path("ZYME_METER")?;
+    let build = scale::build::collect(base, [&zy, &meter])?;
+    scale::build::verify(&build, binding["source"][1].as_u64().ok_or("pair_run")?)?;
+    let mut start = std::time::Instant::now();
+    let mut elapsed = || {
+        let end = std::time::Instant::now();
+        let delta = end.duration_since(start).as_nanos();
+        start = end;
+        delta
+    };
     let digests = |path: &Path| -> Result<String> { Ok(hash(&fs::read(path)?)) };
     let bins = [digests(&wt)?, digests(&zy)?];
     check(bins[0] != bins[1], "pair_same_binary")?;
@@ -181,6 +193,7 @@ fn tools(binding: &Value, platform: &str) -> Result<Value> {
     let probe = launch::probe(&meter)?;
     let rejected = refusals(&wt, &zy)?;
     let winners = [race::race(&zy, 70)?, race::race(&zy, 72)?];
+    let control_ns = elapsed();
     let mut rows = Vec::new();
     for subject in SUBJECTS {
         let task = Task::new(subject)?;
@@ -188,15 +201,21 @@ fn tools(binding: &Value, platform: &str) -> Result<Value> {
             rows.push(task.pair(&wt, &zy, mode)?);
         }
     }
+    let small_ns = elapsed();
+    let scaled = scale::collect(&wt, &zy, &rows)?;
+    let scale_ns = elapsed();
     let recovery = review::collect(Some(&wt))?;
     let paired = review::paired::collect(&meter, &wt)?;
     let flights = review::flights::collect(&meter, &wt)?;
     let close = review::close::collect(&meter, &wt)?;
+    let recovery_ns = elapsed();
     let gather = gather::collect(&wt, &zy)?;
+    let clocks = [control_ns, small_ns, scale_ns, recovery_ns, elapsed()];
     check(bins == [digests(&wt)?, digests(&zy)?], "pair_binary_change")?;
     check(monitor == digests(&meter)?, "pair_meter_changed")?;
     let mut raw = json!({"bins":bins,"rejected":rejected,"winners":winners,"samples":rows,"review":recovery,"gather":gather,
-        "meter":["wait4_child_ns_B",monitor,probe],"paired":paired,"flights":flights,"close":close});
+        "meter":["wait4_child_ns_B",monitor,probe],"paired":paired,"flights":flights,"close":close,
+        "scale":[build,clocks,scaled]});
     raw["seal"] = trials::seal(binding, platform, &raw)?.into();
     Ok(raw)
 }
@@ -209,7 +228,7 @@ pub(super) fn entry(op: &str, args: &[String]) -> Result<Value> {
     let data = crate::record::record(&raw)?;
     let binding = receipt::binding(&data, &hash(&raw), run.parse()?, attempt.parse()?)?;
     match (op, rest) {
-        ("68", []) => {
+        ("68", tail) if tail.len() <= 1 => {
             let sha = pipe::exchange(
                 std::process::Command::new("git").args([
                     "--no-replace-objects",
@@ -229,7 +248,8 @@ pub(super) fn entry(op: &str, args: &[String]) -> Result<Value> {
                 _ => return Err("pair_host".into()),
             };
             rules::prove()?;
-            receipt::issue(&binding, platform, &tools(&binding, platform)?)
+            let trial = tools(&binding, platform, tail.first().map(String::as_str))?;
+            receipt::issue(&binding, platform, &trial)
         }
         ("69", [file, previous @ ..]) if previous.len() <= 1 => {
             let r = crate::record::record(&crate::gate::read(file, 256 << 10)?)?;
@@ -290,6 +310,10 @@ pub(crate) fn replay(
     check(
         g["files"].get(CLOSE_FILE).is_some() == v["raw"].get("close").is_some(),
         "close_version",
+    )?;
+    check(
+        g["files"].get(SCALE_FILE).is_some() == v["raw"].get("scale").is_some(),
+        "scale_version",
     )?;
     receipt::verify(&b, v)?;
     for row in receipt::samples(&b)[1].as_array().ok_or("pair_rows")? {

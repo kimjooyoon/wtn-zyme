@@ -16,17 +16,24 @@ case "$(uname -s)" in
 esac
 key=$1
 tag=$2
-if [ "$scale" = 1024 ]; then
-    set -- -f 'real %e\n%M maximum resident'
+shift 2
+if [ "$#" = 0 ]; then
+    dest=target/evidence/22.jsonl
+    set -- /bin/bash --noprofile --norc -eo pipefail -c "$ZYME_PHASE"
 else
-    set --
+    test "$#" -ge 2
+    dest=$1
+    shift
 fi
-LC_NUMERIC=C /usr/bin/time "$opts" "$@" -o "$log" /bin/bash --noprofile --norc -eo pipefail -c "$ZYME_PHASE" || code=$?
+if [ "$scale" = 1024 ]; then
+    set -- -f 'real %e\n%M maximum resident' "$@"
+fi
+LC_NUMERIC=C /usr/bin/time "$opts" -o "$log" "$@" || code=$?
 LC_ALL=C awk -v scale="$scale" -v k="$key" -v tag="$tag" -v code="$code" '
 $1=="real" { t=$2 }
 $2=="maximum" && $3=="resident" { r=$1 }
 END {
  if(t==""||r=="") exit 1
  printf "[%d,\"%s\",%d,%.0f,%.0f]\n",k,tag,code,t*1000,r*scale
-}' "$log" >>target/evidence/22.jsonl
+}' "$log" >>"$dest"
 exit "$code"

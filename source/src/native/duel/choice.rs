@@ -1,7 +1,7 @@
 use serde_json::{Value, json};
 
 const MIN_PAIRS: usize = 31;
-const LIMIT_BP: u64 = 300;
+pub(super) const LIMIT_BP: u64 = 300;
 
 fn summary(rows: &[[u64; 6]], column: usize) -> Option<[u64; 6]> {
     let mut values: Vec<_> = rows.iter().map(|row| row[column]).collect();

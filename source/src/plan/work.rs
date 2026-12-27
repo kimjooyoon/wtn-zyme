@@ -126,28 +126,8 @@ impl Graph {
         if key == "trials" {
             return Some(self.trial_index());
         }
-        if key == "ledger" || key == "gather" {
-            if let Some(v) = &self.ledger {
-                let rows = v.as_array()?;
-                let gather = key == "gather";
-                if !gather || rows.iter().any(|r| r[0] == "gather") {
-                    return Some(
-                        rows.iter()
-                            .filter(|r| {
-                                (r[0] == "gather") == gather
-                                    || (gather && matches!(r[0].as_str(), Some("source" | "pins")))
-                            })
-                            .cloned()
-                            .collect(),
-                    );
-                }
-            }
-            return Some(vec![json!([
-                "hold",
-                "unmeasured",
-                key,
-                self.repos.get("wtn-zyme")
-            ])]);
+        if matches!(key.as_str(), Some("ledger" | "gather" | "scale")) {
+            return request::ledger(self, key);
         }
         if key == "advance" {
             let path = "wtn-zyme/source/src/advance.rs";

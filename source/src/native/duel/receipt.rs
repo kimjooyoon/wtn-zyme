@@ -126,6 +126,9 @@ pub(super) fn issue(binding: &Value, platform: &str, raw: &Value) -> Result<Valu
             if let Some(close) = raw.get("close") {
                 super::review::close::verify(close)?;
                 fields += 1;
+                if raw.get("scale").is_some() {
+                    fields += 1;
+                }
             }
         }
     }
@@ -169,6 +172,10 @@ pub(super) fn issue(binding: &Value, platform: &str, raw: &Value) -> Result<Valu
         "dispatch":false,"promote":false,"authority":[]});
     if let Some(report) = gather {
         result["gather"] = report;
+    }
+    if let Some(scale) = raw.get("scale") {
+        let run = binding["source"][1].as_u64().ok_or("scale_run")?;
+        result["scale"] = super::scale::replay(scale, &measures, run)?.into();
     }
     Ok(result)
 }
@@ -242,6 +249,9 @@ pub(super) fn page(v: &Value, sha: &str) -> Result<Value> {
     }
     if let Some(report) = v.get("gather") {
         rows.extend(super::gather::pages(report)?);
+    }
+    if let Some(pages) = v.get("scale") {
+        rows.extend(pages.as_array().ok_or("scale_pages")?.iter().cloned());
     }
     Ok(rows.into())
 }

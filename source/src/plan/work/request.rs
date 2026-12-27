@@ -1,5 +1,26 @@
 use super::{BTreeMap, Graph, Value, checks, groups, hash, json, observe, pack, refill, speed};
 
+pub(super) fn ledger(g: &Graph, key: &Value) -> Option<Vec<Value>> {
+    let base = key == "ledger";
+    if let Some(v) = &g.ledger {
+        let rows = v.as_array()?;
+        if base || rows.iter().any(|r| &r[0] == key) {
+            let include = |r: &&Value| match r[0].as_str() {
+                Some("source" | "pins") => true,
+                Some("scale" | "gather") => &r[0] == key,
+                _ => base,
+            };
+            return Some(rows.iter().filter(include).cloned().collect());
+        }
+    }
+    Some(vec![json!([
+        "hold",
+        "unmeasured",
+        key,
+        g.repos.get("wtn-zyme")
+    ])])
+}
+
 pub(super) fn costs(g: &Graph) -> Option<Vec<Value>> {
     let batch = g.pending_batch();
     let mut rows = vec![

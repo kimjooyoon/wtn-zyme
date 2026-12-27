@@ -5,6 +5,10 @@ use crate::plan::Trial;
 mod spread;
 
 pub(super) fn seal(binding: &Value, platform: &str, raw: &Value) -> Result<String> {
+    check(
+        raw.get("scale").is_none() || raw.get("close").is_some(),
+        "scale_parent",
+    )?;
     let prior = hash(&serde_json::to_vec(&(
         "zyme.trial.1",
         binding,
@@ -23,9 +27,13 @@ pub(super) fn seal(binding: &Value, platform: &str, raw: &Value) -> Result<Strin
         return Ok(prior);
     };
     let v2 = hash(&serde_json::to_vec(&("zyme.trial.2", prior, f))?);
-    match raw.get("close") {
-        Some(c) => Ok(hash(&serde_json::to_vec(&("zyme.trial.3", v2, c))?)),
-        None => Ok(v2),
+    let Some(c) = raw.get("close") else {
+        return Ok(v2);
+    };
+    let v3 = hash(&serde_json::to_vec(&("zyme.trial.3", v2, c))?);
+    match raw.get("scale") {
+        Some(s) => Ok(hash(&serde_json::to_vec(&("zyme.trial.4", v3, s))?)),
+        None => Ok(v3),
     }
 }
 

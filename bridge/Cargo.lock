@@ -608,9 +608,11 @@ version = "0.5.0"
 dependencies = [
  "deals",
  "hex",
+ "libc",
  "lines",
  "serde",
  "serde_json",
+ "sha2",
  "wtn-zyme",
 ]
 

@@ -30,16 +30,28 @@ tar -xf "$base/zyme.tar" -C "$base/wtn-zyme"
 if [ -n "$graph" ]; then "$tool" 13 62 "$graph" "$(git rev-parse HEAD)" >/dev/null; fi
 export CARGO_PROFILE_RELEASE_INCREMENTAL=false CARGO_PROFILE_RELEASE_STRIP=symbols
 export RUSTFLAGS="-Ctarget-cpu=native"
-cargo test -q --locked --manifest-path "$base/wtn-zyme/bridge/Cargo.toml" --target-dir "$target" --bin wtn-zyme-bridge native::matched::fold >&2
-cargo build -q --locked --release --manifest-path "$base/wtn-zyme/bridge/Cargo.toml" --target-dir "$target" --bin wtn-zyme-bridge
-cargo build -q --locked --release --manifest-path "$base/wtn/Cargo.toml" --target-dir "$target" --bin wtn --bin wtn-trial
+phase() {
+    key=$1
+    label=$2
+    shift 2
+    if [ -n "$graph" ]; then
+        sh ci/observe.sh "$key" "$label" "$base/times" "$@"
+    else
+        "$@"
+    fi
+}
+bridge=$base/wtn-zyme/bridge/Cargo.toml
+phase 1 bridge.test cargo test -q --locked --manifest-path "$bridge" --target-dir "$target" --bin wtn-zyme-bridge native::matched::fold >&2
+set -- cargo build -q --locked --release --manifest-path "$bridge" --target-dir "$target" --bin wtn-zyme-bridge
+if [ -n "$graph" ]; then set -- "$@" --example zyme-meter --message-format=json-render-diagnostics; fi
+phase 2 bridge.meter "$@" >"$base/artifacts"
+phase 3 wtn.reference cargo build -q --locked --release --manifest-path "$base/wtn/Cargo.toml" --target-dir "$target" --bin wtn --bin wtn-trial
 test "$(git hash-object --no-filters "$base/wtn/Cargo.lock")" = "$lock"
 export WTN="$target/release/wtn" ZYME_BRIDGE="$target/release/wtn-zyme-bridge"
 sh ci/arm.sh bin "$WTN"
 sh ci/arm.sh bin "$ZYME_BRIDGE"
 if [ -n "$graph" ]; then
-    cargo build -q --locked --release --manifest-path "$base/wtn-zyme/source/Cargo.toml" --target-dir "$target" --example zyme-meter
     export ZYME_METER="$target/release/examples/zyme-meter"
     sh ci/arm.sh bin "$ZYME_METER"
-    "$tool" 13 68 "$graph" "${GITHUB_RUN_ID:-0}" "${GITHUB_RUN_ATTEMPT:-1}"
+    "$tool" 13 68 "$graph" "${GITHUB_RUN_ID:-0}" "${GITHUB_RUN_ATTEMPT:-1}" "$base"
 fi
