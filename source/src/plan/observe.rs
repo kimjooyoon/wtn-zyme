@@ -62,9 +62,8 @@ fn scan(g: &Graph, key: &str, limit: usize) -> Result<(usize, usize, usize)> {
         .live
         .keys()
         .chain(g.inventory.historical.keys())
-        .cloned()
-        .chain(super::targets().into_iter().map(str::to_owned))
         .filter(|x| x.starts_with(key))
+        .cloned()
         .collect();
     if ids != expected {
         return Err("inventory".into());
@@ -123,6 +122,27 @@ fn routes(g: &Graph) -> (usize, usize) {
             if page.is_none_or(|p| p[1] != 1) {
                 failed += 1;
             }
+        }
+    }
+    for spec in super::catalog().specs.values() {
+        for dep in spec["needs"].as_array().unwrap() {
+            let id = dep.as_str().unwrap();
+            if !g.inventory.live.contains_key(id) && !super::families().contains(id) {
+                failed += 1;
+            }
+        }
+    }
+    for (id, leaf) in &super::catalog().items {
+        if !g.data.edges.contains(&(
+            id.clone(),
+            "judged_by".into(),
+            format!("metric/{}", leaf.check.0),
+        )) || !g.data.edges.contains(&(
+            id.clone(),
+            "state".into(),
+            format!("state/{}", g.inventory.state(id)),
+        )) {
+            failed += 1;
         }
     }
     (dangling, failed)

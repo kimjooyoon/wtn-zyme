@@ -1,9 +1,10 @@
-use crate::{BTreeMap, Graph, Result, Value, json, plan};
+use crate::{BTreeMap, BTreeSet, Graph, Result, Value, json, plan};
 
 #[derive(Default)]
 pub struct Inventory {
     pub live: BTreeMap<String, String>,
     pub historical: BTreeMap<String, String>,
+    pub verified: BTreeSet<String>,
 }
 
 impl Graph {
@@ -31,6 +32,15 @@ impl Graph {
             }
         }
         if data.files.contains("wtn-zyme/source/src/inventory.rs") {
+            let server = "wtn-zyme/source/src/tool.rs";
+            if data
+                .defs
+                .get("serve")
+                .is_some_and(|defs| defs.iter().any(|row| row.0 == server))
+                && data.nodes.contains("wtn-zyme#source_graph")
+            {
+                data.link("wtn-zyme#source_graph", "mcp", server);
+            }
             for (key, src) in [
                 ("feature_index", "inventory"),
                 ("feature_delta", "plan"),
@@ -49,7 +59,7 @@ impl Graph {
         self.inventory = Inventory::collect(self);
         if self.inventory.live.contains_key("wtn-zyme#feature_index") {
             plan::validate()?;
-            let targets = plan::targets();
+            let targets = plan::families();
             for step in &plan::STAGES {
                 let node = step.node();
                 self.data.nodes.insert(node.clone());
@@ -77,6 +87,7 @@ impl Graph {
                     self.data.link(&node, rel, &dest);
                 }
             }
+            self.plan_nodes();
         }
         Ok(())
     }
@@ -113,14 +124,35 @@ impl Inventory {
         out
     }
 
+    pub fn state(&self, id: &str) -> &'static str {
+        if !self.live.contains_key(id) {
+            "planned"
+        } else if self.verified.contains(id) {
+            "done"
+        } else {
+            "in_progress"
+        }
+    }
+
+    pub fn backlog(&self) -> Vec<Value> {
+        plan::catalog()
+            .items
+            .iter()
+            .map(|(id, leaf)| leaf.row(id, self.state(id)))
+            .collect()
+    }
+
     pub fn counts(&self) -> Value {
         let planned = plan::targets();
         let remaining = planned
             .iter()
             .filter(|id| !self.live.contains_key(**id))
             .count();
-        json!({"current":self.live.len(),"planned":planned.len(),"remaining":remaining,
-            "total":self.live.len()+remaining,"historical":self.historical.len()})
+        let done = self.verified.len();
+        json!({"current":self.live.len(),"targets":planned.len(),"planned":remaining,
+            "in_progress":planned.len()-remaining-done,"done":done,"remaining":planned.len()-done,
+            "total":self.live.len()+remaining,"historical":self.historical.len(),
+            "families":plan::families().len()})
     }
 
     pub fn totals(&self) -> BTreeMap<&str, [usize; 4]> {
@@ -147,8 +179,8 @@ impl Inventory {
                 rows.push(json!([
                     "repo",
                     "current",
+                    "targets",
                     "planned",
-                    "remaining",
                     "historical"
                 ]));
                 for (name, [a, b, c, d]) in self.totals() {
@@ -157,21 +189,13 @@ impl Inventory {
             }
             "features" => {
                 let prefix = key.as_str()?;
-                let planned: BTreeMap<_, _> = plan::STAGES
-                    .iter()
-                    .flat_map(|s| s.features.iter().map(move |&id| (id, s.id)))
-                    .collect();
+                let catalog = plan::catalog();
                 for (id, kind) in self
                     .live
                     .range(prefix.to_string()..)
                     .take_while(|(id, _)| id.starts_with(prefix))
                 {
-                    rows.push(json!([id, kind, planned.get(id.as_str())]));
-                }
-                for (id, stage) in planned {
-                    if id.starts_with(prefix) && !self.live.contains_key(id) {
-                        rows.push(json!([id, "pending", stage]));
-                    }
+                    rows.push(json!([id, kind, catalog.items.get(id).map(|l| l.stage)]));
                 }
                 for (id, owner) in &self.historical {
                     if id.starts_with(prefix) {
@@ -181,12 +205,26 @@ impl Inventory {
             }
             "plan" if key == "" => {
                 for s in &plan::STAGES {
-                    let n = s
-                        .features
-                        .iter()
-                        .filter(|id| self.live.contains_key(**id))
-                        .count();
-                    rows.push(json!([s.id, s.features[0], n, s.features.len()]));
+                    let (mut active, mut done, mut total) = (0, 0, 0);
+                    for (id, leaf) in &plan::catalog().items {
+                        if leaf.stage != s.id {
+                            continue;
+                        }
+                        total += 1;
+                        match self.state(id) {
+                            "done" => done += 1,
+                            "in_progress" => active += 1,
+                            _ => (),
+                        }
+                    }
+                    rows.push(json!([
+                        s.id,
+                        s.features[0],
+                        active,
+                        total,
+                        done,
+                        total - active - done
+                    ]));
                 }
             }
             "stage" => {

@@ -1,26 +1,9 @@
 use serde_json::{Value, json};
 use std::io::{BufRead, Read, Write};
-use wtn_zyme::{Agent, Fault};
+use wtn_zyme::Fault;
 
 const VERSIONS: [&str; 3] = ["2025-11-25", "2025-06-18", "2025-03-26"];
-const LIMIT: usize = 1 << 20;
-
-fn definition() -> Value {
-    let number = json!({"type":"integer","minimum":0});
-    json!({
-        "name":"zyme",
-        "description":"WTN|English ASCII|{} calls|q examples|?term status|??term why|q=? find grammar|ref program|args={get,col?} reuse|follow next|next.at UTF8 offset, concat part then JSON|take=0 handle|ledger sim|quote math only|buy via WTN quote.buy|tokens=min(UTF8 bytes,remaining-reserve,4096)|remaining resets left|8+2 handles|task trial>run>next>feedback|issues>claim_issue>release_issue|daemon",
-        "inputSchema":{"type":"object","additionalProperties":false,"properties":{
-            "q":{"type":"string","maxLength":64},
-            "call":{"type":"string","maxLength":64},
-            "args":{"type":["array","object"]},
-            "ref":number,"get":number,"from":number,
-            "at":{"type":"integer","minimum":0,"maximum":262144},
-            "take":{"type":"integer","minimum":0,"maximum":64},
-            "tokens":number,"remaining":number,"reserve":number
-        }}
-    })
-}
+pub const LIMIT: usize = 1 << 20;
 
 fn error(id: &Value, code: i32) -> Value {
     let message = match code {
@@ -40,12 +23,13 @@ enum State {
     Ready,
 }
 
-struct Server {
+struct Server<F> {
     state: State,
-    agent: Agent,
+    definition: Value,
+    dispatch: F,
 }
 
-impl Server {
+impl<F: FnMut(&Value) -> Value> Server<F> {
     fn handle(&mut self, request: &Value) -> Option<Value> {
         let id = &request["id"];
         let method = request["method"].as_str();
@@ -80,10 +64,10 @@ impl Server {
                 json!({"protocolVersion":version,"capabilities":{"tools":{}},"serverInfo":{"name":"zyme","version":env!("CARGO_PKG_VERSION")}})
             }
             _ if self.state != State::Ready => return Some(error(id, -32002)),
-            "tools/list" if p["cursor"].is_null() => json!({"tools":[definition()]}),
+            "tools/list" if p["cursor"].is_null() => json!({"tools":[self.definition]}),
             "tools/list" => return Some(error(id, -32602)),
             "tools/call" => {
-                if p["name"] != "zyme" {
+                if p["name"] != self.definition["name"] {
                     return Some(error(id, -32602));
                 }
                 let empty = json!({});
@@ -91,7 +75,7 @@ impl Server {
                 if !args.is_object() {
                     return Some(error(id, -32602));
                 }
-                let v = self.agent.tool(args);
+                let v = (self.dispatch)(args);
                 if v.is_null() {
                     json!({"content":[],"isError":true})
                 } else {
@@ -104,70 +88,16 @@ impl Server {
     }
 }
 
-fn managed() -> Result<Agent, Fault> {
-    let mut agent = Agent::managed()?;
-    let Some(dir) = std::env::var_os("ZYME_IMPACT") else {
-        return Ok(agent);
-    };
-    let file = |id: u64| -> Result<Value, Fault> {
-        let path = std::path::Path::new(&dir).join(format!("{id}.json"));
-        let m = path.symlink_metadata().map_err(|_| (11, 0))?;
-        if !m.is_file() || m.len() > LIMIT as u64 {
-            return Err((31, 0));
-        }
-        let mut buf = Vec::new();
-        std::fs::File::open(path)
-            .and_then(|f| f.take(LIMIT as u64 + 1).read_to_end(&mut buf))
-            .map_err(|_| (11, 0))?;
-        if buf.len() > LIMIT {
-            return Err((31, 0));
-        }
-        serde_json::from_slice(&buf).map_err(|_| (13, 0))
-    };
-    let receipt = file(35)?;
-    let schema = agent.request(&json!([60]))?;
-    let body = &receipt[2];
-    if receipt[0] != 60 || schema[1] != body[0] || body[1][2] != file(21)? {
-        return Err((31, 0));
-    }
-    let ids = schema[2].as_array().ok_or((31, 0))?;
-    let pins = body[2]
-        .as_array()
-        .filter(|r| r.len() <= ids.len())
-        .ok_or((31, 0))?;
-    let mut input = vec![];
-    for pin in pins {
-        if !ids.contains(&pin[0]) {
-            return Err((31, 0));
-        }
-        input.push(json!([pin[0], file(pin[0].as_u64().ok_or((31, 0))?)?]));
-    }
-    if agent.request(&json!([60, body[1], input]))? != receipt {
-        return Err((31, 0));
-    }
-    Ok(agent)
-}
-
 pub fn serve(
     mut input: impl BufRead,
     mut out: impl Write,
-    profile: Option<(&str, &str)>,
+    definition: Value,
+    dispatch: impl FnMut(&Value) -> Value,
 ) -> Result<(), Fault> {
-    let mut agent = managed()?;
-    if let Some((digest, path)) = profile {
-        let info = std::fs::symlink_metadata(path).map_err(|_| (11, 0))?;
-        if !info.is_file() || info.len() > 16384 {
-            return Err((31, 0));
-        }
-        let mut buf = Vec::with_capacity(info.len() as usize);
-        std::fs::File::open(path)
-            .and_then(|f| f.take(16385).read_to_end(&mut buf))
-            .map_err(|_| (11, 0))?;
-        agent.bind_claim_profile(&buf, digest)?;
-    }
     let mut server = Server {
         state: State::New,
-        agent,
+        definition,
+        dispatch,
     };
     let mut line = Vec::new();
     let ioerr = |_| (11, 0);

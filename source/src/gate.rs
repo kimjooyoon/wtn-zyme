@@ -79,7 +79,7 @@ fn bind(source: &[u8], plan: &[u8], run: u64, attempt: u64) -> Result<(V, V)> {
         )?;
     }
     let current = set(&p["current"])?;
-    let planned = set(&p["planned"])?;
+    let planned = set(&p["targets"])?;
     check(!current.is_empty() && !planned.is_empty())?;
     let mut union = BTreeSet::new();
     for s in array(&p["stages"])? {
@@ -87,13 +87,16 @@ fn bind(source: &[u8], plan: &[u8], run: u64, attempt: u64) -> Result<(V, V)> {
         check(ids.contains(text(&s["feature"])?))?;
         union.extend(ids);
     }
-    check(union == planned)?;
+    check(union == set(&p["families"])?)?;
     let counts = &p["counts"];
     check(
         counts["current"] == current.len()
-            && counts["planned"] == planned.len()
+            && counts["targets"] == planned.len()
+            && counts["planned"] == planned.difference(&current).count()
+            && counts["in_progress"] == planned.intersection(&current).count()
+            && counts["done"] == 0
             && counts["total"] == current.union(&planned).count()
-            && counts["remaining"] == planned.difference(&current).count(),
+            && counts["remaining"] == planned.len(),
     )?;
     let observed = p["observed"].as_object().ok_or("observed")?;
     check(observed.len() == first().len() && observed.get("repos") == Some(&json!(repo.len())))?;
@@ -113,11 +116,22 @@ fn evaluate(
 ) -> Result<V> {
     let (p, mut out) = bind(source, plan, run, attempt)?;
     let mut values = std::collections::BTreeMap::new();
+    let mut targets = None;
     if let Some(raw) = evidence {
         let e: V = serde_json::from_slice(raw)?;
-        check(e["binding"] == out && e.as_object().is_some_and(|m| m.len() == 2))?;
+        check(
+            e["binding"] == out
+                && e.as_object().is_some_and(|m| {
+                    m.keys()
+                        .all(|key| matches!(key.as_str(), "binding" | "rows" | "targets"))
+                }),
+        )?;
+        if let Some(t) = e.get("targets") {
+            check(!array(t)?.is_empty())?;
+            targets = Some(t.clone());
+        }
         let rows = array(&e["rows"])?;
-        check(!rows.is_empty() && rows.len() <= 90)?;
+        check((targets.is_some() || !rows.is_empty()) && rows.len() <= 90)?;
         for row in rows {
             check(array(row)?.len() == 4)?;
             let id = number(&row[0])?;
@@ -187,10 +201,18 @@ fn evaluate(
     check(values.is_empty())?;
     out["stages"] = results.into();
     out["passed"] = passed.into();
-    out["progress"] = progress.into();
+    out["readiness"] = progress.into();
     out["ready"] = (progress >= 10).into();
-    out["run_stages"] = scheduled.into();
-    out["next"] = (progress < 100).then_some(progress + 10).into();
+    out["ready_stages"] = scheduled.into();
+    out["next_check"] = (progress < 100).then_some(progress + 10).into();
+    let graph: V = serde_json::from_slice(source)?;
+    let result = crate::plan::assess(&p, &graph, targets.as_ref())?;
+    out.as_object_mut()
+        .ok_or("gate")?
+        .extend(result.as_object().ok_or("result")?.clone());
+    if progress < 10 {
+        out["run_stages"] = json!([])
+    }
     Ok(out)
 }
 
@@ -207,9 +229,13 @@ pub fn entry(args: &[String]) -> Result<()> {
             && supplied["policy"] == hash(&serde_json::to_vec(&policy)?)
             && supplied["current"] == json!(g.inventory.live.keys().collect::<Vec<_>>()),
     )?;
+    let mut expected = g.plan();
+    expected["observed"] = supplied["observed"].clone();
+    expected["ready"] = supplied["ready"].clone();
+    check(expected == supplied)?;
     let run = args[2].parse::<u64>()?;
     let attempt = args[3].parse::<u64>()?;
-    let extra = args.get(4).map(|s| read(s, 1 << 16)).transpose()?;
+    let extra = args.get(4).map(|s| read(s, 1 << 20)).transpose()?;
     let answer = evaluate(&source, &plan, run, attempt, extra.as_deref())?;
     println!("{answer}");
     Ok(())

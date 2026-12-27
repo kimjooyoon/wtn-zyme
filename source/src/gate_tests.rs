@@ -12,7 +12,7 @@ fn sample() -> (Vec<u8>, V) {
     let source = json!({"v":1,"repo":repos,"ok":true,"hold":[],"nodes":["r1#x"]})
         .to_string()
         .into_bytes();
-    let mut plan = json!({"v":1,"graph":hash(&source),"repo":pins,"counts":{"planned":1,"remaining":0,"total":1,"current":1},"current":["r1#x"],"planned":["r1#x"],"stages":[],"observed":{}});
+    let mut plan = json!({"v":1,"graph":hash(&source),"repo":pins,"counts":{"targets":1,"planned":0,"in_progress":1,"done":0,"remaining":1,"total":1,"current":1},"current":["r1#x"],"targets":["r1#x"],"families":["r1#x"],"stages":[],"observed":{}});
     let mut first = Vec::new();
     for (name, op, n) in super::first() {
         first.push(json!([name, op, n, "u"]));
@@ -50,15 +50,17 @@ fn run(g: &[u8], p: &V, e: Option<&V>) -> Result<V> {
 fn exact_first_gate() {
     let (g, mut p) = sample();
     let out = run(&g, &p, None).unwrap();
-    assert_eq!(out["run_stages"], json!([10]));
-    assert_eq!(out["next"], 20);
+    assert_eq!(out["ready_stages"], json!([10]));
+    assert_eq!(out["progress"], 0);
+    assert_eq!(out["run_stages"], json!([]));
+    assert_eq!(out["next_check"], 20);
     for (name, op, n) in super::first() {
         if name == "repos" {
             continue;
         }
         p["observed"][name] = (if op == "ge" { n - 1 } else { n + 1 }).into();
         let out = run(&g, &p, None).unwrap();
-        assert_eq!(out["progress"], 0);
+        assert_eq!(out["readiness"], 0);
         assert_eq!(out["ready"], false);
         p["observed"][name] = n.into();
     }
@@ -68,17 +70,17 @@ fn contiguous_frontier_and_regression() {
     let (g, p) = sample();
     let mut e = rows(&g, &p);
     let ok = run(&g, &p, Some(&e)).unwrap();
-    assert_eq!(ok["progress"], 100);
-    assert_eq!(ok["next"], V::Null);
+    assert_eq!(ok["readiness"], 100);
+    assert_eq!(ok["next_check"], V::Null);
     for i in 0..90 {
         e["rows"][i][2] = 101.into();
         let out = run(&g, &p, Some(&e)).unwrap();
-        assert_eq!(out["progress"], 10 * (i / 10 + 1));
+        assert_eq!(out["readiness"], 10 * (i / 10 + 1));
         assert_eq!(out["passed"], 99);
         e["rows"][i][2] = 100.into();
     }
     e["rows"].as_array_mut().unwrap().remove(0);
-    assert_eq!(run(&g, &p, Some(&e)).unwrap()["progress"], 10);
+    assert_eq!(run(&g, &p, Some(&e)).unwrap()["readiness"], 10);
 }
 #[test]
 fn subject_coverage() {
@@ -115,7 +117,7 @@ fn no_replayed_or_malformed_input() {
         assert!(run(&g, &p, Some(&e)).is_err());
     }
     for key in [
-        "repo", "current", "planned", "stages", "graph", "observed", "counts",
+        "repo", "current", "targets", "families", "stages", "graph", "observed", "counts",
     ] {
         let mut bad = p.clone();
         bad[key] = V::Null;

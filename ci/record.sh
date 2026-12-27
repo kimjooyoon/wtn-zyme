@@ -45,6 +45,9 @@ id=$(jq -er '.[0]|numbers' "$d/art")
         unzip -p "$d/a.zip" 62.json >"$d/62.json"
         if [ "$mode" = plan ]; then
             for name in plan.json gate.json; do unzip -p "$d/a.zip" "$name" >"$d/$name"; done
+            if jq -e 'has("observations")' "$d/gate.json" >/dev/null; then
+                unzip -p "$d/a.zip" plan-observations.json >"$d/plan-observations.json"
+            fi
         fi
         exit 0
     fi
@@ -172,10 +175,12 @@ if [ "${2-}" = sources ]; then
           all($pins[0][]; $r[.[0]][0]==.[2]))' "$d/62.json" >/dev/null
     if [ "$mode" = plan ]; then
         src=${ZYME_SOURCE:-target/debug/wtn-zyme-source}
-        "$src" 8 "$d/62.json" "$d/plan.json" "$1" "$(jq -er '.[2]' "$d/run")" >"$d/replay"
+        set -- "$d/62.json" "$d/plan.json" "$1" "$(jq -er '.[2]' "$d/run")"
+        if [ -f "$d/plan-observations.json" ]; then set -- "$@" "$d/plan-observations.json"; fi
+        "$src" 8 "$@" >"$d/replay"
         cmp "$d/gate.json" "$d/replay"
         jq -ce --slurpfile run "$d/run" --slurpfile art "$d/art" --slurpfile gate "$d/gate.json" '
-            select($gate[0].ready and $gate[0].progress>=10) |
+            select($gate[0].ready and ($gate[0].readiness//$gate[0].progress)>=10) |
             {source:$run[0][:3],artifact:$art[0],plan:.,gate:$gate[0]}' "$d/plan.json"
         exit 0
     fi

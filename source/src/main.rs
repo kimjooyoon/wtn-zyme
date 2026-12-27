@@ -11,9 +11,12 @@ mod query;
 mod registry;
 mod relations;
 mod replay;
+#[path = "../../src/rpc.rs"]
+mod rpc;
 mod syntax;
 #[cfg(test)]
 mod tests;
+mod tool;
 
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -151,13 +154,18 @@ fn run() -> Result<bool> {
         partition::emit()?;
         return Ok(true);
     }
-    if mode == "5" {
+    if mode == "5" || mode == "17" {
         let path = args.next().ok_or("path")?;
         let pin = args.next().ok_or("digest")?;
         if args.next().is_some() {
             return Err("args".into());
         }
-        return serve(&replay::load(Path::new(&path), &pin)?);
+        let graph = replay::load(Path::new(&path), &pin)?;
+        return if mode == "17" {
+            tool::serve(graph)
+        } else {
+            serve(&graph)
+        };
     }
     let mut roots = args.map(PathBuf::from).collect::<Vec<_>>();
     if roots.is_empty() {

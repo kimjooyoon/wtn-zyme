@@ -1,7 +1,23 @@
 use crate::{BTreeSet, Graph, Result, Value, hash, json, replay};
 use std::path::Path;
 
+mod backlog;
+mod intent;
+mod ledger;
+mod ledger_map;
 mod observe;
+mod performance;
+mod performance_map;
+mod product;
+mod product_map;
+mod search;
+mod status;
+mod system;
+mod system_map;
+pub use backlog::{catalog, targets};
+pub use status::{assess, frontier};
+type Key = &'static str;
+type Group = (Key, &'static [(Key, Key, Key, Key, Key, Key, Key)]);
 mod stages;
 pub use stages::STAGES;
 
@@ -30,7 +46,7 @@ pub fn policy() -> Vec<Value> {
     STAGES.iter().map(Stage::report).collect()
 }
 
-pub fn targets() -> BTreeSet<&'static str> {
+pub fn families() -> BTreeSet<&'static str> {
     STAGES
         .iter()
         .flat_map(|s| s.features.iter().copied())
@@ -39,7 +55,7 @@ pub fn targets() -> BTreeSet<&'static str> {
 
 pub fn validate() -> Result<()> {
     let mut prior = BTreeSet::new();
-    let all = targets();
+    let all = families();
     let mut metrics = BTreeSet::new();
     for (index, stage) in STAGES.iter().enumerate() {
         if stage.id != (index as u64 + 1) * 10
@@ -64,7 +80,7 @@ pub fn validate() -> Result<()> {
             }
         }
     }
-    Ok(())
+    backlog::validate()
 }
 
 fn load(args: &mut impl Iterator<Item = String>) -> Result<Graph> {
@@ -90,6 +106,9 @@ pub fn run(mode: &str, mut args: impl Iterator<Item = String>) -> Result<bool> {
     }
     if args.next().is_some() {
         return Err("args".into());
+    }
+    if !graph.data.nodes.contains(&catalog().anchor) {
+        return Err("contract_mismatch".into());
     }
     let mut output = graph.plan();
     let metrics = observe::measure(&graph)?;
@@ -128,7 +147,7 @@ impl Graph {
             "added":changes(new,old),"removed":changes(old,new),"retyped":retyped})
     }
 
-    fn plan(&self) -> Value {
+    pub fn plan(&self) -> Value {
         let policy = policy();
         let digest = hash(&serde_json::to_vec(&policy).unwrap());
         let current = self.inventory.live.keys().collect::<Vec<_>>();
@@ -137,7 +156,10 @@ impl Graph {
             .filter(|k| !self.inventory.live.contains_key(*k))
             .collect::<Vec<_>>();
         json!({"v":1,"graph":self.epoch,"repo":self.repos,"policy":digest,"counts":self.inventory.counts(),
-            "current":current,"historical":self.inventory.historical,"planned":targets(),"pending":pending,
+            "current":current,"historical":self.inventory.historical,"targets":targets(),"pending":pending,
+            "families":families(),"contract":catalog().anchor,"spec":catalog().specs,
+            "backlog":self.inventory.backlog(),"decision":intent::intents().iter().map(|(id,i)|json!([id,i.goal,i.decision,i.gain,i.reference])).collect::<Vec<_>>(),
+            "completion":status::contract(),
             "by_repo":self.inventory.totals(),"stages":policy,
             "safety":{"write":false,"publish":false,"sign":false,"grant":false,"retry":false},
             "sampling":{"pair":"same_revision_fixture_output_scope_cpu_cache","clock":"monotonic_ns",
@@ -159,11 +181,18 @@ mod tests {
         assert_eq!(a.inventory.counts()["total"], n + 2);
         let mut b = crate::tests::workspace();
         b.connect().unwrap();
-        let id = STAGES[1].features[0];
+        let id = catalog()
+            .items
+            .iter()
+            .find(|(_, l)| l.stage == 20)
+            .unwrap()
+            .0
+            .as_str();
         b.inventory.live.insert(id.into(), "wire".into());
         b.inventory.live.remove("wtn#app");
         let counts = b.inventory.counts();
-        assert_eq!(counts["remaining"], n - 1);
+        assert_eq!(counts["planned"], n - 1);
+        assert_eq!(counts["in_progress"], 1);
         assert_eq!(counts["total"], n + 1);
         assert_eq!(a.delta(&b)["added"], json!([id]));
         assert_eq!(a.delta(&b)["removed"], json!(["wtn#app"]));

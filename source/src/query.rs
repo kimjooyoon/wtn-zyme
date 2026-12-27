@@ -73,7 +73,16 @@ impl Graph {
                     ["current", "planned", "remaining", "total", "historical"]
                 ]),
                 json!(["features", "repo#id prefix?", ["id", "kind", "stage?"]]),
-                json!(["plan", "step", 10, "stage", ["id", "feature", "present"]]),
+                json!(["plan",["stage","first_family","in_progress","targets","done","planned"]]),
+                json!(["goals",["planned","in_progress","done"]]),
+                json!(["choose",["goal|family",{"goal":"resume","known":["wtn#reconcile"]}],"development_only"]),
+                json!(["roadmap","goal|stage|id_prefix|io|state",["id","state","stage","goal"]]),
+                json!(["feature|why","target_id"]),
+                json!(["spec|example","family_id"]),
+                json!(["probe","family_id|[family_id,sample]","synthetic_only"]),
+                json!(["metric","key"]),
+                json!(["milestones|criteria"]),
+                json!(["mcp",[17,"62.json","sha256"],"zyme_graph"]),
                 json!(["stage", "10..100", ["metric", "op", "limit", "unit"]]),
                 json!([
                     "emit",
@@ -271,6 +280,8 @@ impl Graph {
         };
         let rows = match op {
             "features" | "counts" | "plan" | "stage" => self.inventory.query(op, key)?,
+            "roadmap" | "goals" | "choose" | "why" | "metric" | "spec" | "feature" | "probe"
+            | "example" | "milestones" | "criteria" => self.roadmap(op, key)?,
             "cases" => self.cases(key)?,
             "route" => self.route(key)?,
             "slice" => self.slice(key)?,

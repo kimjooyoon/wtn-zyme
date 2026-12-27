@@ -1,0 +1,205 @@
+use super::{catalog, intent::intents};
+use crate::{BTreeMap, BTreeSet, Result, Value, json};
+
+pub fn contract() -> Value {
+    json!({
+        "states":["planned","in_progress","done"],
+        "planned":"missing_exact_implementation_id",
+        "in_progress":"implementation_without_accepted_comparison",
+        "done":"implementation+test+dependencies+bound_comparison+benefit",
+        "basis":"distinct_target_ids",
+        "trigger":"ceil(targets*k/10)",
+        "receipt":["id","test","subject","measurement","pairs","error_bp","before","after"],
+        "subject":"sha256_same_task_oracle_host_scope",
+        "measurement":["key","observed","unit"],
+        "before_after":["calls","input_bytes","elapsed_ns","peak_bytes","decision_errors"],
+        "benefit":"strict_gain_in_at_least_one_component_without_other_loss",
+        "bounds":{"pairs_min":31,"error_bp_max":300,"decision_errors_after":0},
+        "authority":"verified_ci_artifact_only",
+        "examples":"never_progress"
+    })
+}
+
+pub fn frontier(total: usize, done: usize) -> Value {
+    let thresholds: Vec<_> = (1..=10).map(|i| (total * i).div_ceil(10)).collect();
+    let pass = thresholds.iter().take_while(|&&n| n <= done).count();
+    json!({"targets":total,"done":done,"thresholds":thresholds,"progress":pass*10,
+        "next":(pass<10).then_some((pass+1)*10),
+        "needed":thresholds.get(pass).map(|&n|n-done),
+        "run_stages":(1..=pass).map(|i|10*i).collect::<Vec<_>>()})
+}
+
+fn cost(v: &Value) -> Result<[u64; 5]> {
+    let c: [u64; 5] = serde_json::from_value(v.clone())?;
+    if c[2] == 0 || c[3] == 0 {
+        return Err("zero_cost".into());
+    }
+    Ok(c)
+}
+
+fn comparison(row: &Value, check: super::Check) -> Result<Option<&'static str>> {
+    let (metric, op, threshold, unit) = check;
+    let measure = &row[3];
+    if !row.as_array().is_some_and(|v| v.len() == 8)
+        || !row[2]
+            .as_str()
+            .is_some_and(|x| x.len() == 64 && x.bytes().all(|b| b.is_ascii_hexdigit()))
+        || !measure.as_array().is_some_and(|v| v.len() == 3)
+        || measure[0] != metric
+        || measure[2] != unit
+    {
+        return Err("contract".into());
+    }
+    let n = measure[1].as_u64().ok_or("observed")?;
+    let a = cost(&row[6])?;
+    let b = cost(&row[7])?;
+    Ok(
+        if row[4].as_u64().ok_or("pairs")? < 31 || row[5].as_u64().ok_or("error")? > 300 {
+            Some("inconclusive")
+        } else if !(match op {
+            "eq" => n == threshold,
+            "le" => n <= threshold,
+            "ge" => n >= threshold,
+            _ => false,
+        }) {
+            Some("threshold")
+        } else if b[4] != 0 || a.iter().zip(b).any(|(x, y)| *x < y) {
+            Some("regression")
+        } else if a == b {
+            Some("no_benefit")
+        } else {
+            None
+        },
+    )
+}
+
+pub fn assess(p: &Value, graph: &Value, rows: Option<&Value>) -> Result<Value> {
+    let c = catalog();
+    let live: BTreeSet<&str> = p["current"]
+        .as_array()
+        .ok_or("current")?
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
+    let mut candidates = BTreeMap::new();
+    let mut rejected = BTreeMap::new();
+    let mut done = BTreeSet::new();
+    let mut seen = BTreeSet::new();
+    if let Some(v) = rows {
+        let files = graph["files"].as_object().ok_or("files")?;
+        let edges = graph["edges"].as_array().ok_or("edges")?;
+        let mut checks = BTreeSet::new();
+        for e in edges {
+            if matches!(e[1].as_str(), Some("test" | "checked_by")) {
+                checks.insert((e[0].as_str().ok_or("node")?, e[2].as_str().ok_or("edge")?));
+            }
+        }
+        for row in v.as_array().ok_or("rows")? {
+            let id = row[0].as_str().ok_or("id")?;
+            let leaf = c.items.get(id).ok_or("target")?;
+            let file = row[1].as_str().ok_or("test")?;
+            if !live.contains(id)
+                || !seen.insert(id)
+                || !checks.contains(&(id, file))
+                || !files.contains_key(file)
+            {
+                return Err("unbound".into());
+            }
+            if let Some(why) = comparison(row, leaf.check)? {
+                rejected.insert(id, why);
+            } else {
+                candidates.insert(id, row);
+            }
+        }
+    }
+    for id in &c.order {
+        if !candidates.contains_key(id.as_str()) {
+            continue;
+        }
+        let l = &c.items[id];
+        let spec = &c.specs[l.family];
+        if l.after.as_ref().is_some_and(|a| !done.contains(a.as_str()))
+            || spec["needs"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|v| !live.contains(v.as_str().unwrap()))
+            || intents()[l.family]
+                .reference
+                .iter()
+                .any(|r| !live.contains(r))
+        {
+            rejected.insert(id.as_str(), "dependency");
+        } else {
+            done.insert(id.as_str());
+        }
+    }
+    let total = c.items.len();
+    let active = c
+        .items
+        .keys()
+        .filter(|id| live.contains(id.as_str()))
+        .count();
+    let mut result = frontier(total, done.len());
+    result["states"] =
+        json!({"planned":total-active,"in_progress":active-done.len(),"done":done.len()});
+    result["verified"] = json!(done);
+    result["rejected"] = json!(rejected);
+    Ok(result)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn deciles_use_integer_ceiling_and_no_partial_credit() {
+        for n in [540usize, 541, 542, 1001] {
+            for k in 1..=10 {
+                let cut = (n * k).div_ceil(10);
+                assert_eq!(frontier(n, cut - 1)["progress"], (k - 1) * 10);
+                assert_eq!(frontier(n, cut)["progress"], k * 10);
+                assert_eq!(frontier(n, cut - 1)["needed"], 1);
+            }
+        }
+    }
+
+    #[test]
+    fn no_promotion_by_presence_alone() {
+        let id = "wtn-zyme#feature_index.symbol_origin";
+        let test = "wtn-zyme/tests/pair.rs";
+        let p = json!({"current":[id,"wtn-zyme#source_graph","formal#find","wtn-zyme#find"]});
+        let g = json!({"files":{(test):[]},"edges":[[id,"test",test]]});
+        let base = json!([
+            id,
+            test,
+            "a".repeat(64),
+            ["dangling_features", 0, "ids"],
+            31,
+            300,
+            [4, 256, 100, 100, 0],
+            [1, 128, 100, 100, 0]
+        ]);
+        let run = |r: &Value| assess(&p, &g, Some(&json!([r]))).unwrap();
+        assert_eq!(assess(&p, &g, None).unwrap()["states"]["in_progress"], 1);
+        assert_eq!(run(&base)["verified"], json!([id]));
+        for (j, value, why) in [
+            (4, json!(30), "inconclusive"),
+            (5, json!(301), "inconclusive"),
+            (3, json!(["dangling_features", 1, "ids"]), "threshold"),
+            (7, base[6].clone(), "no_benefit"),
+            (7, json!([1, 128, 99, 101, 0]), "regression"),
+            (7, json!([1, 3, 1, 1, 1]), "regression"),
+        ] {
+            let mut bad = base.clone();
+            bad[j] = value;
+            assert_eq!(run(&bad)["rejected"][id], why);
+            assert_eq!(run(&bad)["done"], 0);
+        }
+        assert!(assess(&p, &g, Some(&json!([base, base]))).is_err());
+        assert!(assess(&p, &json!({"files":{},"edges":[]}), Some(&json!([base]))).is_err());
+        assert_eq!(
+            assess(&json!({"current":[id]}), &g, Some(&json!([base]))).unwrap()["rejected"][id],
+            "dependency"
+        );
+    }
+}
