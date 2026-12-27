@@ -5,7 +5,11 @@ z=${ZYME:-target/debug/wtn-zyme}
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/zyme-checkpoint.XXXXXXXX")
 trap 'rm -r "$tmp"' EXIT
 ZYME="$z" sh ci/resume.sh >"$tmp/resume"
-test "$(z3 -T:8 -smt2 proof/ledger/usage.smt2)" = unsat
+for name in octets recheck usage; do
+    model="proof/ledger/$name.smt2"
+    test "$(z3 -T:8 -smt2 "$model")" = unsat
+    shasum -a 256 "$model" | awk '{ print $1, $2 }'
+done >"$tmp/models"
 jq -ce --slurpfile graph "$d/62.json" --slurpfile gate "$d/gate.json" '
   . as $plan | $graph[0] as $g | $gate[0].thresholds[0] as $n |
   select(.graph==$gate[0].graph and ($n|type=="number" and .>0)) |
@@ -25,7 +29,7 @@ jq -ce --slurpfile graph "$d/62.json" --slurpfile gate "$d/gate.json" '
 jq -c '
   def req($call;$op;$key): [52,{call:$call,args:[$op,$key],remaining:1024,tokens:768}];
   .[] | req("find";"show";.[0]),req("task";"needs";.[1])' "$tmp/tasks" |
-  "$z" 0 | jq -cse --slurpfile map "$tmp/tasks" --slurpfile resume "$tmp/resume" --slurpfile g "$d/gate.json" '
+  "$z" 0 | jq -cse --slurpfile map "$tmp/tasks" --slurpfile resume "$tmp/resume" --slurpfile g "$d/gate.json" --rawfile models "$tmp/models" '
   $map[0] as $tasks | . as $rows |
   select(length==2*($tasks|length) and all(.[]; .[0]==52 and .[1].n>0 and .[1].next==null and .[1].fault==null)) |
   [range($tasks|length) as $i | $tasks[$i] as [$id,$name,$tests] |
@@ -35,5 +39,6 @@ jq -c '
        $needs[0][3]=="pure" and ($needs[1:]|map(.[2]))==$spec.args[2]) |
      [$id,$name,$needs[0][1],$tests]] |
   select(length==($tasks|length)) |
-  {v:1,source:($g[0]|{graph,plan,run,attempt}),step:10,linked:length,
-   tasks:.,restart:$resume[0],promote:false,authority:[]}'
+  {v:2,source:($g[0]|{graph,plan,run,attempt}),step:10,linked:length,
+   tasks:.,restart:$resume[0],models:($models|split("\n")|map(select(length>0)|split(" ")|reverse)),
+   promote:false,authority:[]}'

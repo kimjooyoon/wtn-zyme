@@ -3,7 +3,7 @@ umask 077
 case "$1" in ''|*[!0-9]*) exit 2 ;; esac
 mode=${2-}
 if [ "$mode" = claim-profile ] || [ "$mode" = reconnect ]; then test "$#" = 2; set -- "$1" supply; fi
-if [ "$mode" = plan ]; then test "$#" = 2; set -- "$1" sources; fi
+case "$mode" in plan|checkpoint) test "$#" = 2; set -- "$1" sources ;; esac
 case "${2-}" in ''|author|approved|builds|view|reuse|supply|delivery|trial|sources|references) ;; *) exit 2 ;; esac
 test "$#" -le 2
 api=repos/kimjooyoon/wtn-zyme/actions
@@ -43,8 +43,9 @@ id=$(jq -er '.[0]|numbers' "$d/art")
     if [ "${2-}" = sources ]; then
         test "$(jq -r '.[3]' "$d/run")" = main
         unzip -p "$d/a.zip" 62.json >"$d/62.json"
-        if [ "$mode" = plan ]; then
+        if [ "$mode" = plan ] || [ "$mode" = checkpoint ]; then
             for name in plan.json gate.json; do unzip -p "$d/a.zip" "$name" >"$d/$name"; done
+            if [ "$mode" = checkpoint ]; then unzip -p "$d/a.zip" checkpoint.json >"$d/checkpoint.json"; fi
             if jq -e 'has("observations")' "$d/gate.json" >/dev/null; then
                 unzip -p "$d/a.zip" plan-observations.json >"$d/plan-observations.json"
             fi
@@ -174,12 +175,35 @@ if [ "${2-}" = sources ]; then
         length==1 and (.[0] | .repo as $r | .ok==true and .v==1 and .limit==400 and .hold==[] and
           ($r|length)==(1+($pins[0]|length)) and $r["wtn-zyme"][0]==$head and
           all($pins[0][]; $r[.[0]][0]==.[2]))' "$d/62.json" >/dev/null
-    if [ "$mode" = plan ]; then
+    if [ "$mode" = plan ] || [ "$mode" = checkpoint ]; then
         src=${ZYME_SOURCE:-target/debug/wtn-zyme-source}
         set -- "$d/62.json" "$d/plan.json" "$1" "$(jq -er '.[2]' "$d/run")"
         if [ -f "$d/plan-observations.json" ]; then set -- "$@" "$d/plan-observations.json"; fi
         "$src" 8 "$@" >"$d/replay"
         cmp "$d/gate.json" "$d/replay"
+        if [ "$mode" = checkpoint ]; then
+            for name in resume octets recheck usage; do
+                git --no-replace-objects show "$rev:proof/ledger/$name.smt2" >"$d/$name-model" 2>/dev/null || continue
+                jq -cn --arg p "proof/ledger/$name.smt2" --arg sha "$(shasum -a 256 <"$d/$name-model"|cut -d' ' -f1)" '[$p,$sha]'
+            done >"$d/model-keys"
+            jq -cse --slurpfile run "$d/run" --slurpfile art "$d/art" --slurpfile gate "$d/gate.json" --slurpfile plan "$d/plan.json" --slurpfile gph "$d/62.json" --slurpfile models "$d/model-keys" '
+                $gate[0] as $g | $g.thresholds[0] as $n |
+                ($gph[0].edges|map(select(.[1]=="task_name" or .[1]=="checked_by"))|group_by(.[0])|map({key:.[0][0],value:.})|from_entries) as $links |
+                select(length==1) | .[0] |
+                select($g.qualified and .source==($g|{graph,plan,run,attempt}) and
+                    .step==10 and .linked==$n and .authority==[] and .promote==false and
+                    $models[0]==["proof/ledger/resume.smt2",.restart.model] and
+                    (if .v==1 then ($models|map(.[0]))==["proof/ledger/resume.smt2","proof/ledger/usage.smt2"] and (has("models")|not)
+                     else .v==2 and ($models|length)==4 and .models==$models[1:] end) and
+                    all(.tasks[]; . as [$id,$name,$key,$files] | length==4 and ($key|test("^[a-f0-9]{64}$")) and
+                        any($links[$id][]; .[1:]==["task_name","task/"+$name]) and ($files|length)>0 and
+                        all($files[]; . as $path | ($path|startswith("wtn-zyme/tests/")) and any($links[$id][]; .[1:]==["checked_by",$path]))) and
+                    (.tasks|map(.[0]))==$plan[0].sequence[:$n] and (.tasks|map(.[1])|unique|length)==$n and
+                    .restart.dispatch==false and .restart.promote==false and .restart.scopes==32 and
+                    .restart.retained==1 and .restart.cuts==[0,1,1,2,0,0,3]) |
+                {source:$run[0][:3],artifact:$art[0],checkpoint:.,progress:$g.progress,verified:$g.verified}' "$d/checkpoint.json"
+            exit 0
+        fi
         jq -ce --slurpfile run "$d/run" --slurpfile art "$d/art" --slurpfile gate "$d/gate.json" '
             select($gate[0].ready and ($gate[0].readiness//$gate[0].progress)>=10) |
             {source:$run[0][:3],artifact:$art[0],plan:.,gate:$gate[0]}' "$d/plan.json"

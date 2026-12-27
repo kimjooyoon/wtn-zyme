@@ -33,8 +33,8 @@ macro_rules! family {
 }
 
 pub(crate) const FAMILIES: &[Family] = &[
-    family!(800, octets, None),
-    family!(820, recheck, None),
+    family!(800, octets, Some("proof/ledger/octets.smt2")),
+    family!(820, recheck, Some("proof/ledger/recheck.smt2")),
     family!(840, usage, Some("proof/ledger/usage.smt2")),
     family!(860, resume, Some("proof/ledger/resume.smt2")),
 ];
