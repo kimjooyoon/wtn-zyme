@@ -2,6 +2,7 @@ use serde_json::{Value, json};
 use wtn_zyme::Agent;
 
 include!("meta/place.rs");
+include!("meta/phases.rs");
 
 #[test]
 fn workflows_are_compiled() {

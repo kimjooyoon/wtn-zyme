@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 use std::sync::OnceLock;
 
 pub(crate) mod cost;
+pub(crate) mod phases;
 pub(crate) mod place;
 
 pub(super) fn ops() -> &'static Value {

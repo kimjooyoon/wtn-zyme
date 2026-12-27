@@ -242,6 +242,9 @@ impl Agent {
                 Ok(json!([27, a.arity(), a.comparison(&b)?]))
             }
             [op, v, windows] if op == 55 && v == 2 => crate::actions::place::select(windows),
+            [op, v, pair, policy] if op == 55 && v == 3 => {
+                crate::actions::phases::compare(pair, policy)
+            }
             [op, current, baseline] if op == 55 => crate::actions::cost::rank(current, baseline),
             [op, scope] if op == 70 => crate::checks::delivery::lookup(scope),
             [op, args @ ..] if op == 69 => {

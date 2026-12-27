@@ -212,6 +212,7 @@ pub(super) fn run(frame: &[&Value]) -> R<Value> {
         [_] if op == 19 || op == 30 => dispatch(),
         [..] if op.as_u64().is_some_and(|n| matches!(n, 64..=68 | 70)) => dispatch(),
         [_, _] if op == 55 || op == 57 => dispatch(),
+        [mode, _, _] if op == 55 && **mode == 3 => dispatch(),
         _ => Err((26, 0)),
     }
 }

@@ -66,7 +66,7 @@ fn index(v: &Value, forecast: bool) -> R<BTreeMap<(u64, u64, String), &Value>> {
     Ok(out)
 }
 
-fn gate(predicted: &Value, observed: &Value) -> R<Value> {
+pub(crate) fn gate(predicted: &Value, observed: &Value) -> R<Value> {
     let expected = index(predicted, true)?;
     if expected.is_empty() {
         return Err((27, 1));

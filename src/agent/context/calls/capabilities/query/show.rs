@@ -24,6 +24,21 @@ impl Graph {
             }
             Event => json!({"q":"ledger","event":id-300}),
             Type => json!({"type":id-400}),
+            Wire(55) if n.key=="ci_delta"=>json!({
+                "wire":[55,3],"task":"ci_delta","in":["windows","policy|null"],
+                "capture":["sh","ci/phase.sh","request","base_id","next_id"],
+                "task_out":["seal","base_sha256","[match,lost,new,host,tag]","max_ms_B","counts_by_dir","pass|null"],
+                "scope":"host+job+id+tag","policy":675,"page":671,"dispatch":false}),
+            Wire(55) if n.key=="ci_sites"=>json!({
+                "wire":[55,3],"task":"ci_sites","in":670,
+                "row":["job","id","tag|pair","0=matched|3=lost|4=new|5=host|6=tag","ms?","B?"],
+                "metric":["before","after","0=within3pct|1=up|2=down","null|0=pass|1=direction|2=limit"],
+                "dispatch":false}),
+            Contract if n.key=="ci_forecast"=>json!({
+                "pin":["sh","ci/phase.sh","pin","base_id"],
+                "check":["sh","ci/phase.sh","check","base_id","next_id"],
+                "stdin":["pin",["[job,id,504=ms|505=B,0=within3pct|1=up|2=down,max_abs_delta]"]],
+                "omitted":"within3pct","null":"observe_only","trust":"verified_artifacts","dispatch":false}),
             Wire(55) if n.key=="ci_place"=>json!({
                 "wire":[55,2],"task":"ci_place","input":"two_windows","capture":["sh","ci/place.sh","record","run_id"],
                 "groups":[[1095],[1216,1217,1218]],"lanes":[[0,1],[2,3]],"unit":"job_s",
