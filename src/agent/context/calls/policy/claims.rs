@@ -2,6 +2,19 @@ use super::{Relation, Relation::*};
 
 #[rustfmt::skip]
 pub(super) const EDGES: &[(&str,Relation,&str)] = &[
+    ("task_graph",Offers,"claim_profile claim_cause"),
+    ("wtn",Offers,"claim_profile"),
+    ("claim_prefer",Alternative,"claim_profile"),
+    ("claim_profile",Uses,"claim_prefer claim_cause"),
+    ("claim_profile",Requires,"claim_origin measured_cost matched_output"),
+    ("claim_profile",MeasuredBy,"claim_profile_cost"),
+    ("claim_profile_cost",CheckedBy,"examples/evidence/claims/profile.rs ci/claim-profile.sh"),
+    ("claim_profile",Excludes,"implicit_write retry_uncertain_write"),
+    ("claim_profile",CheckedBy,"src/checks/supply/claims/profile.rs src/agent/context/tasks/execution.rs src/agent/context.rs src/agent/context/calls/capabilities.rs tests/checks/preference.rs proof/ledger/Preference.lean ci/claim-profile.sh"),
+    ("claim_cause",Requires,"claim_origin claim_preference"),
+    ("claim_cause",CheckedBy,"src/checks/supply/claims/profile.rs ci/claim-profile.sh tests/checks/preference.rs proof/ledger/Preference.lean"),
+    ("claim_origin",Requires,"host_authority"),
+    ("claim_origin",CheckedBy,"src/main.rs src/rpc.rs ci/record.sh ci/claims.sh ci/claim-profile.sh ci/supply.sh"),
     ("task_graph",Offers,"claim_prefer"),
     ("wtn",Offers,"claim_prefer"),
     ("claim_prefer",Uses,"claim_preference claim_route claim_session claim_reserve"),

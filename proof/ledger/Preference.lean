@@ -46,4 +46,48 @@ theorem rejects_slow_reference {candidate : Pair} (ok : qualifies left right can
   have r := (ok i).2.1
   omega
 
+def faults (base v : Window) (size : Nat) : Nat :=
+  (if 100*v.median ≤ 97*base.median then 0 else 1) +
+  (if 100*v.tail ≤ 103*base.tail then 0 else 2) +
+  (if 100*v.peak ≤ 103*base.peak then 0 else 4) +
+  (if 100*v.image ≤ size*base.image then 0 else 8)
+
+theorem no_faults (base v : Window) (size : Nat) :
+    faults base v size = 0 ↔ fits base v size := by
+  simp [faults, fits, Nat.add_eq_zero_iff, and_assoc]
+
+theorem all_clear (candidate : Pair) :
+    (∀ i, faults (left i) (candidate i) 97 = 0 ∧ faults (right i) (candidate i) 97 = 0)
+      ↔ qualifies left right candidate := by
+  simp [qualifies, no_faults]
+
+def table (a b d : Bool) : List Nat :=
+  [0, prefer a false d, prefer false b d, prefer a b d]
+
+def masked (a b d : Bool) (m : Nat) : Nat :=
+  prefer (a && decide (m % 2 = 1)) (b && decide (2 ≤ m)) d
+
+theorem table_replay (m : Nat) :
+    (table a b d)[m]? = if m < 4 then some (masked a b d m) else none := by
+  by_cases h : m < 4
+  · have split : m = 0 ∨ m = 1 ∨ m = 2 ∨ m = 3 := by omega
+    rcases split with rfl | rfl | rfl | rfl <;> simp [masked, table, prefer]
+  · rw [ite_eq_right h, List.getElem?_eq_none]
+    simp [table]
+    omega
+
+theorem table_capability (m : Nat) (route : Nat)
+    (ok : (table a b d)[m]? = some route) :
+    m < 4 ∧ (route = 0 ∨ (route = 717 ∧ m % 2 = 1 ∧ a) ∨
+      (route = 727 ∧ 2 ≤ m ∧ b)) := by
+  rw [table_replay] at ok
+  split at ok
+  · have e := Option.some.inj ok
+    subst route
+    unfold masked prefer
+    split
+    · simp_all
+    · split <;> simp_all
+  · contradiction
+
 end ClaimPreference

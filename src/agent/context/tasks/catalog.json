@@ -1938,6 +1938,17 @@
       ["link","ref","sha256"],
       ["limit",16,64,8,4096],
       ["read_only","no_ticket"]
+    ],
+    [
+      "claim",
+      741,
+      ["source"],
+      ["mask","sha256?"],
+      ["path","window","base","sha256?"],
+      ["cause",742],
+      ["host",743],
+      ["cost",749],
+      ["no_dispatch","no_retry"]
     ]
   ],
   "trial":[

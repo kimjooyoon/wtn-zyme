@@ -1,6 +1,8 @@
 set -eu
 umask 077
 case "$1" in ''|*[!0-9]*) exit 2 ;; esac
+mode=${2-}
+if [ "$mode" = claim-profile ]; then test "$#" = 2; set -- "$1" supply; fi
 case "${2-}" in ''|author|approved|builds|view|reuse|supply|delivery|trial|sources|references) ;; *) exit 2 ;; esac
 test "$#" -le 2
 api=repos/kimjooyoon/wtn-zyme/actions
@@ -223,7 +225,12 @@ if [ "${2-}" = supply ]; then
     rev=$(jq -er '.[0]' "$d/run")
     git --no-replace-objects show "$rev:ci/supply.json" >"$d/binding"
     jq -se 'map(select(.[:3]==[1095,"recovery.pair",0]))|length==1' "$d/22.jsonl" >/dev/null
-    sh ci/supply.sh replay "$d"
+    if [ "$mode" = claim-profile ]; then
+        sh ci/supply.sh replay "$d" >"$d/receipt"
+        sh ci/claim-profile.sh emit "$d"
+    else
+        sh ci/supply.sh replay "$d"
+    fi
     exit
 fi
 if [ "${2-}" = view ]; then

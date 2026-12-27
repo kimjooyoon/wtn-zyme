@@ -2,9 +2,23 @@ use super::*;
 
 pub(super) fn details(n: &Node) -> Option<Value> {
     Some(match n.kind {
+        Wire(63) if n.key == "claim_profile" => json!({
+            "call":"task","args":["claim","mask?","sha256?"],"origin":["claim"],"host":743,
+            "mask":736,"out":735,"why":742,"dispatch":false,"retry":false}),
+        Wire(63) if n.key == "claim_cause" => json!({
+            "call":"task","args":["claim","717|727","window0|1","base","sha256?"],
+            "base":[[0,"WTN717"],[1,"WTN727"],[717,"vs727"]],"out":["base","actual","limits","failed_bits"],
+            "bits":["p50_ns","p95_ns","peak_B","exe_B"],"host":743,"dispatch":false,"retry":false}),
+        Contract if n.key == "claim_profile_cost" => json!({
+            "scope":"same_zyme_mcp_startup_calls","record":["sh","ci/record.sh","run","supply"],
+            "path":"claims.profile","calls":[1,64],"samples":[2,20,5],"includes":"file_load",
+            "fields":["p50_ns","p95_ns","peak_B","stdin_plus_profile_B"],"dispatch":false}),
+        Rule if n.key == "claim_origin" => json!({
+            "host":["sh","ci/claim-profile.sh","pin","run_id","dir"],"argv":[17,741,"sha256","file"],
+            "scope":"observed_host_trial_only","source":["sha","run?","attempt?"],"trust":"host","dispatch":false,"retry":false}),
         Wire(67) if n.key == "claim_prefer" => json!({
             "task":"claim_prefer","in":[67,5,"mask",["split678","session678"]],"pair":["request","reply"],
-            "out":[67,5,"winner","mask","flags","delta","seal",false],"rule":736,"dispatch":false,"retry":false}),
+            "out":[67,5,"winner","mask","flags","delta","seal",false],"rule":736,"cached":741,"dispatch":false,"retry":false}),
         Rule if n.key == "claim_preference" => json!({
             "mask":[[1,717],[2,727]],"fallback":0,"trusted":"same_run_host","both":[97,103,103,97],
             "session_vs_split":[97,103,103,100],"matched":"scope_exe_output","dispatch":false,"retry":false}),

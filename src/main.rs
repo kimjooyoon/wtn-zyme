@@ -40,7 +40,10 @@ fn run() -> Result<(), Fault> {
     let ioerr = |_| (11, 0);
     match args.as_slice() {
         [mode, rest @ ..] if mode == "3" => return ledger::run(rest, input(stdin)?),
-        [mode] if mode == "17" => return rpc::serve(stdin, out),
+        [mode] if mode == "17" => return rpc::serve(stdin, out, None),
+        [mode, profile, digest, file] if mode == "17" && profile == "741" => {
+            return rpc::serve(stdin, out, Some((digest, file)));
+        }
         [mode, rest @ ..] if mode == "20" => wtn_zyme::author::run(rest, stdin, &mut out)?,
         [mode, priority, program, arguments @ ..] if mode == "19" => {
             let p = priority.parse::<u8>().map_err(|_| (27, 0))?;

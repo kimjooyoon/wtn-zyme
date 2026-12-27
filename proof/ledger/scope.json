@@ -804,12 +804,14 @@
       "fee_ceiling"
     ],
     "preference":{
-      "actions":[735,736],
+      "actions":[735,736,741,742,743],
       "assumes":[
         "replayed_evidence_from_same_trusted_build_cpu_and_trial",
         "bound_authority_availability_mask",
         "flags_equivalent_to_paired_comparisons",
-        "equal_executable_for_session_and_split"
+        "equal_executable_for_session_and_split",
+        "host_pinned_observation_bundle",
+        "validated_profile_read_only"
       ],
       "check":"proof/ledger/Check.lean",
       "excludes":["Rust_refinement","origin_authentication","future_cost_prediction","write_authorization"],
@@ -818,7 +820,11 @@
         "ClaimPreference.chosen_session",
         "ClaimPreference.chosen_fresh",
         "ClaimPreference.fallback",
-        "ClaimPreference.rejects_slow_reference"
+        "ClaimPreference.rejects_slow_reference",
+        "ClaimPreference.no_faults",
+        "ClaimPreference.all_clear",
+        "ClaimPreference.table_replay",
+        "ClaimPreference.table_capability"
       ]
     },
     "projection":{

@@ -44,7 +44,10 @@ if [ "${1-}" = replay ]; then
         $src[0] as $s | $s.rows as $r |
         select(([$run,$art,$cpu,$expected,$src]|all(length==1)) and
             ($cpu[0][1]=="aarch64-apple-darwin" or $cpu[0][1]=="aarch64-unknown-linux-gnu") and
-            $s.v==1 and $s.peer==$expected[0] and $s.graph==[541,545,544,546] and
+            (if $expected[0].selected.claims.profile==1 then
+             $claims[0].profile.host==$cpu[0] and $claims[0].profile.source==[$run[0][0]]
+         else true end) and
+        $s.v==1 and $s.peer==$expected[0] and $s.graph==[541,545,544,546] and
             ($r|map(.case))==["repair","repair","repair","raw","raw","raw","cap","pending","paid"] and
             ($r|map(.extra))==[0,64,4096,0,64,4096,0,0,0] and
             ($r|map(.review))==$reply and ($r|map(.input)|unique|length)==9 and
@@ -131,7 +134,9 @@ for mutate in '.rows[1].decision[0][2][5][1][0][0]+=1' '.rows[0].decision[0][2][
     'del(.tests.session)' '.rows[6].decision[0][2][6][3][7]+=1' '.rows[6].decision[0][2][6][2][0][9][0]+=1' \
     '.rows[6].decision[0][2][6][2][1][22]+=[1]' '.rows[6].decision[0][2][6][0]=90' '.rows[6].applied[0]=2' \
     'del(.preference)' '.preference[0][0][2]=727' '.preference[2][0][6]="00"' '.preference[1][1][0][0]+=1' \
-    '.preference[3][0][7]=true' '.preference[3][0][4][0][0]=5'; do
+    '.preference[3][0][7]=true' '.preference[3][0][4][0][0]=5' \
+    'del(.profile)' '.profile.binding[1]="00"' '.profile.rows[1].wire[1]+=1' '.profile.rows[0].answer[1]="00"' \
+    '.profile.rows[0].windows[0][0][1][0]=0' '.profile.rows[1].windows[1]=.profile.rows[1].windows[0]'; do
     jq -ce "$mutate" "$d/claims" >"$d/fault/claims"
     if sh ci/claims.sh "$d/fault" "$z" >"$d/reject"; then exit 1; fi
 done

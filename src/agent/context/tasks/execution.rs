@@ -157,6 +157,13 @@ impl Context {
         };
         let calls = &self.history.calls;
         let rows = match args {
+            [op, rest @ ..] if op == "claim" => {
+                let profile = self.profile.as_deref().ok_or((28, 0))?;
+                let (data, edge) = profile.read(rest)?;
+                return Ok((data, Retained::Data, Pending {
+                    count:1, reused:1, edges:vec![edge], ..Pending::default()
+                }));
+            }
             [op, rest @ ..] if op == "reuse" => return self.reuse(q, id, rest),
             [op] if op == "trial" => array(&catalog()["trial"], 0)?.to_vec(),
             [op] if op == "feedback" => calls.iter().filter_map(|c| c.feedback.clone()).collect(),

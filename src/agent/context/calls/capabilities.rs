@@ -57,6 +57,7 @@ impl Kind {
 #[derive(Clone, Copy)]
 pub(super) struct Scope {
     managed: bool,
+    profile: bool,
     certified: bool,
     program: bool,
     trainable: bool,
@@ -66,6 +67,7 @@ impl Scope {
     pub(super) fn new(agent: &Agent, ctx: &super::Context) -> Self {
         let mut scope = Self {
             managed: agent.work.is_some(),
+            profile: ctx.profile.is_some(),
             certified: agent.certified,
             program: false,
             trainable: false,
@@ -90,6 +92,9 @@ impl Node {
             Call if self.key == "improve" && !a.trainable => "needs_examples",
             Call if super::needs_program(self.key) && !a.program && self.key != "improve" => {
                 "needs_program"
+            }
+            Wire(63) if !a.profile && matches!(self.key, "claim_profile" | "claim_cause") => {
+                "needs_profile"
             }
             Managed if !a.managed => "needs_17",
             Certified if !a.certified => "needs_14_or_15",

@@ -16,12 +16,23 @@ fn replay(pair: &Value, mode: u64) -> R<(&Value, &Value)> {
 
 pub(crate) fn prefer(mask: &Value, observations: &Value) -> R<Value> {
     let allowed = n(mask)?;
-    let [split, session] = list(observations)? else {
-        return Err((27, 3));
-    };
     if allowed > 3 {
         return Err((27, 2));
     }
+    Ok(compile(observations)?.select(allowed))
+}
+
+pub(super) struct Policy<'a> {
+    pub(super) flags: [[u8; 2]; 2],
+    pub(super) delta: [u8; 2],
+    pub(super) scope: &'a Value,
+    pub(super) results: [&'a Value; 2],
+}
+
+pub(super) fn compile(observations: &Value) -> R<Policy<'_>> {
+    let [split, session] = list(observations)? else {
+        return Err((27, 3));
+    };
     let (q, a) = replay(split, 91)?;
     let (r, b) = replay(session, 95)?;
     let left = list(&q[2])?;
@@ -46,15 +57,32 @@ pub(crate) fn prefer(mask: &Value, observations: &Value) -> R<Value> {
         }
         *d = delivery::shared(&json!([x[1], y[1]]))?;
     }
-    let fresh = allowed & 1 != 0 && flags[0] == [0, 0];
-    let retained = allowed & 2 != 0 && flags[1] == [0, 0];
-    let pick = if retained && (!fresh || delta == [0, 0]) {
-        727
-    } else if fresh {
-        717
-    } else {
-        0
-    };
-    let seal = hash(&json!([67, 5, allowed, a[4], b[4]]));
-    Ok(json!([67, 5, pick, allowed, flags, delta, seal, false]))
+    Ok(Policy {
+        flags,
+        delta,
+        scope: &q[2],
+        results: [a, b],
+    })
+}
+
+impl Policy<'_> {
+    pub(super) fn select(&self, allowed: u64) -> Value {
+        let Self {
+            flags,
+            delta,
+            results: [a, b],
+            ..
+        } = *self;
+        let fresh = allowed & 1 != 0 && flags[0] == [0, 0];
+        let retained = allowed & 2 != 0 && flags[1] == [0, 0];
+        let pick = if retained && (!fresh || delta == [0, 0]) {
+            727
+        } else if fresh {
+            717
+        } else {
+            0
+        };
+        let seal = hash(&json!([67, 5, allowed, a[4], b[4]]));
+        json!([67, 5, pick, allowed, flags, delta, seal, false])
+    }
 }

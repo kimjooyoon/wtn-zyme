@@ -148,10 +148,26 @@ fn managed() -> Result<Agent, Fault> {
     Ok(agent)
 }
 
-pub fn serve(mut input: impl BufRead, mut out: impl Write) -> Result<(), Fault> {
+pub fn serve(
+    mut input: impl BufRead,
+    mut out: impl Write,
+    profile: Option<(&str, &str)>,
+) -> Result<(), Fault> {
+    let mut agent = managed()?;
+    if let Some((digest, path)) = profile {
+        let info = std::fs::symlink_metadata(path).map_err(|_| (11, 0))?;
+        if !info.is_file() || info.len() > 16384 {
+            return Err((31, 0));
+        }
+        let mut buf = Vec::with_capacity(info.len() as usize);
+        std::fs::File::open(path)
+            .and_then(|f| f.take(16385).read_to_end(&mut buf))
+            .map_err(|_| (11, 0))?;
+        agent.bind_claim_profile(&buf, digest)?;
+    }
     let mut server = Server {
         state: State::New,
-        agent: managed()?,
+        agent,
     };
     let mut line = Vec::new();
     let ioerr = |_| (11, 0);

@@ -76,6 +76,7 @@ pub(super) struct Context {
     lookups: VecDeque<Record>,
     impact: Option<Box<calls::impact::Index>>,
     history: tasks::History,
+    profile: Option<Box<crate::checks::supply::claims::Profile>>,
 }
 
 impl Default for Context {
@@ -88,6 +89,7 @@ impl Default for Context {
             lookups: VecDeque::new(),
             impact: None,
             history: tasks::History::default(),
+            profile: None,
         }
     }
 }
@@ -243,7 +245,9 @@ impl Context {
                 if let Some(name) = q["call"].as_str().filter(|s| {
                     s.len() <= 24 && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
                 }) {
-                    error["next"] = json!({"q":name});
+                    error["next"] = if name == "task" && q["args"][0] == "claim" {
+                        json!({"q":if e==28 {"?claim_origin"} else {"?claim_profile"}})
+                    } else {json!({"q":name})};
                     let mut reply=Reply::measure(error);
                     if reply.charge<=cap {return reply}
                     reply.value.as_object_mut().unwrap().remove("next");
@@ -262,6 +266,17 @@ impl Context {
 }
 
 impl Agent {
+    pub fn bind_claim_profile(&mut self, bytes: &[u8], expected: &str) -> R<()> {
+        let ctx = self.context.get_or_insert_with(Default::default);
+        if ctx.profile.is_some() || self.certified {
+            return Err((18, 0));
+        }
+        ctx.profile = Some(Box::new(crate::checks::supply::claims::Profile::decode(
+            bytes, expected,
+        )?));
+        Ok(())
+    }
+
     pub fn tool(&mut self, q: &Value) -> Value {
         let mut ctx = self.context.take().unwrap_or_default();
         let out = ctx.submit(self, q);

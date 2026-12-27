@@ -93,6 +93,8 @@ run_cmd do
       ``ClaimSession.verified, ``ClaimSession.equivalent, ``ClaimSession.once,
       ``ClaimPreference.chosen_session, ``ClaimPreference.chosen_fresh,
       ``ClaimPreference.fallback, ``ClaimPreference.rejects_slow_reference,
+      ``ClaimPreference.no_faults, ``ClaimPreference.all_clear,
+      ``ClaimPreference.table_replay, ``ClaimPreference.table_capability,
       ``Transfer.exact_terms, ``Transfer.matched, ``Transfer.unresolved, ``Transfer.incomplete, ``Transfer.aligned,
       ``Intake.exact_bytes, ``Intake.reorder, ``Intake.conflict, ``Intake.no_overwrite,
       ``Intake.replay, ``Intake.stop_iff, ``Intake.unknown,

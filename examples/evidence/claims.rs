@@ -1,4 +1,5 @@
 mod compare;
+pub(super) mod profile;
 mod session;
 use compare::{Flow, compare, measure};
 mod draft;

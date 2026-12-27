@@ -141,4 +141,12 @@ jq -ce --slurpfile frames "$d/claim-replies" --slurpfile ref "$d/selected" --arg
              else {graph:[711,706,705,707,678],processes:[2,3],scope:"scan_verify_apply_external_approval",verifier:$t[1]} end) |
             .stages=[$t[-1][] as $w | [range($t|length) as $i | [($w[:20]|map(.[$i])),($w[20:]|map(.[$i]))]|readback]] end)
          elif .decision[0][2][0][1]==85 then {graph:[705,707,678],processes:[2,1],scope:"preverified_apply"}
-         else {} end)]}+(if has("preference") then {preference} else {} end)' "$d/claims"
+         else {} end)]}+(if has("preference") then {preference} else {} end)' "$d/claims" >"$d/claim-summary"
+if jq -e '.selected.claims|has("profile")' "$d/binding" >/dev/null; then
+    jq -e '.selected.claims.preference==1' "$d/binding" >/dev/null
+    sh ci/claim-profile.sh verify "$d" "$2" >"$d/profile-verified"
+    jq -ce --slurpfile p "$d/profile-verified" 'select(($p|length)==1)|.profile=$p[0]' "$d/claim-summary"
+else
+    jq -e 'has("profile")|not' "$d/claims" >/dev/null
+    cat "$d/claim-summary"
+fi

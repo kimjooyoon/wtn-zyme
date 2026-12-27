@@ -242,6 +242,7 @@ fn state_key(state: &str) -> bool {
             | "needs_examples"
             | "needs_17"
             | "needs_14_or_15"
+            | "needs_profile"
             | "needs_bridge"
             | "goal"
             | "external"

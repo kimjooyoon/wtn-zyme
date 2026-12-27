@@ -38,6 +38,7 @@ if [ "$1" = run ]; then
     WTN="$d/wtn-3" ZYME_ADAPTERS="$d/build/release" \
         "${ZYME_EVIDENCE:-target/release/examples/evidence}" 676 >"$d/claims"
     test "$(shasum -a 256 <"${ZYME:-target/release/wtn-zyme}"|cut -d' ' -f1)" = "$(jq -er '.rows[3].decision[0][2][6][1][1]' "$d/claims")"
+    sh ci/claim-profile.sh measure "$d"
     exit
 fi
 test "$1" = replay

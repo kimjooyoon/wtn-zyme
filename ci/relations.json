@@ -56,5 +56,8 @@
   ["claim_session","models","deals#claim"],
   ["claim_session","models","lines#append"],
   ["claim_prefer","compares","wtn#claim"],
-  ["claim_prefer","compares","wtn#balance"]
+  ["claim_prefer","compares","wtn#balance"],
+  ["claim_profile","compares","wtn#claim"],
+  ["claim_profile","compares","wtn#balance"],
+  ["claim_cause","compares","wtn#claim"]
 ]
