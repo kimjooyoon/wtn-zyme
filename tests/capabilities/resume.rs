@@ -1,6 +1,8 @@
 mod resume {
     use super::*;
 
+    include!("resume/continuation.rs");
+
     fn graph() -> Value {
         json!([
             "test",
