@@ -43,6 +43,25 @@ pub(crate) fn link_ledger(g: &mut crate::Graph, node: &str) {
                 g.data.nodes.insert(subject.to_owned());
                 g.data.link(id, "compiled_as", subject);
                 g.data.link(subject, "observed_on", node);
+                if matches!(r[6].as_str(), Some("formal_find" | "formal_affected")) {
+                    let layer = if r[6] == "formal_find" {
+                        "index"
+                    } else {
+                        "delta"
+                    };
+                    for source in ["host", layer, "proof", "view"] {
+                        g.data.link(
+                            subject,
+                            "measured_by",
+                            &format!("wtn-zyme/source/src/native/duel/columns/lookup/{source}.rs"),
+                        );
+                    }
+                    g.data
+                        .link(subject, "checked_by", "wtn-zyme/proof/ledger/lookup.smt2");
+                    for key in crate::plan::references(crate::plan::catalog().items[id].family) {
+                        g.data.link(subject, "uses", key);
+                    }
+                }
                 if matches!(r[6].as_str(), Some("wtn_reopen" | "flow_restore")) {
                     let layer = if r[6] == "wtn_reopen" {
                         "frames"
@@ -103,6 +122,11 @@ pub(crate) fn link_ledger(g: &mut crate::Graph, node: &str) {
     }
     for path in [
         "ci/ledger-pairs.sh",
+        "ci/lookup.sh",
+        "ci/lookup.json",
+        "proof/ledger/lookup.smt2",
+        "source/src/native/duel/columns/lookup.rs",
+        "source/src/native/duel/columns/schema.rs",
         "source/src/native/duel/columns/program.rs",
         "source/src/native/duel/columns/access/pages.rs",
         "source/src/native/octets/retained.rs",

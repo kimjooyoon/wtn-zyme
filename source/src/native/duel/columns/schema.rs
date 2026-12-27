@@ -1,0 +1,128 @@
+use super::*;
+
+pub(in crate::native::duel) fn index(series: &Value, id: &str) -> Option<usize> {
+    let mut positions = series[2]
+        .as_array()?
+        .iter()
+        .enumerate()
+        .filter_map(|(i, entry)| (entry[0][0] == id).then_some(i));
+    let position = positions.next()?;
+    positions.next().is_none().then_some(position)
+}
+
+pub(in crate::native::duel) fn points(entry: &Value) -> Result<Vec<Row>> {
+    check(
+        entry.as_array().is_some_and(|a| a.len() == 2)
+            && entry[1].as_array().is_some_and(|a| a.len() == PAIRS),
+        "column_size",
+    )?;
+    Ok(serde_json::from_value(entry[1].clone())?)
+}
+
+pub(in crate::native::duel) fn version(g: &Value, v: &Value) -> Result<()> {
+    let raw = &v["raw"];
+    if let Some(w) = raw["columns"].get(9) {
+        let pins = &w[0]["reference"]["pins"];
+        check(
+            pins[0].is_string()
+                && pins[0] == g["repo"]["formal"][0]
+                && pins[1].is_string()
+                && pins[1] == g["repo"]["wtn"][0],
+            "lookup_revision",
+        )?;
+    }
+    if !raw["scale"][0].is_null() {
+        check(
+            raw["scale"][0][1].get(3).is_some() == raw["columns"].get(5).is_some(),
+            "heap_build",
+        )?;
+    }
+    if let Some(h) = raw["columns"].get(5) {
+        check(h[0] != raw["meter"][1], "heap_separate")?;
+    }
+    for (file, pos, key) in [
+        (ACCESS_FILE, 3, "retained_version"),
+        (resident::FILE, 4, "resident_version"),
+        (heap::FILE, 5, "heap_version"),
+        (bindings::FILE, 6, "position_version"),
+        (schedule::FILE, 7, "screen_version"),
+        (restart::FILE, 8, "restart_version"),
+        (lookup::FILE, 9, "lookup_version"),
+    ] {
+        check(
+            g["files"].get(file).is_some() == v["raw"]["columns"].get(pos).is_some(),
+            key,
+        )?;
+    }
+    Ok(())
+}
+
+pub(in crate::native::duel) fn verify(v: &Value, binding: &Value) -> Result<()> {
+    let [proof, original, entries, extra @ ..] = v.as_array().ok_or("column_receipt")?.as_slice()
+    else {
+        return Err("column_header".into());
+    };
+    let entries = entries.as_array().ok_or("column_entries")?;
+    let base = design(original, entries.iter().map(|v| &v[0]))?;
+    let valid = match extra {
+        [] => base == DESIGN,
+        [ext] => access_design(&base, ext)? == ACCESS_DESIGN,
+        [ext, hot, more @ ..] if more.len() <= 5 => {
+            let positions = more.get(1);
+            let restart = more.get(3);
+            resident::pages(
+                hot,
+                entries,
+                (
+                    positions.is_some(),
+                    restart.is_some(),
+                    more.get(4).is_some(),
+                ),
+            )?;
+            if let Some(h) = more.first() {
+                heap::pages(h, &hot[1])?;
+            }
+            let key = access_design(&base, ext)?;
+            if let Some(p) = positions {
+                let k = binding_design(&key, p)?;
+                if let Some(r) = restart {
+                    let base = restart::design(&k, r)?;
+                    if let Some(graph) = more.get(4) {
+                        lookup::p95(graph)?;
+                        lookup::design(&base, &graph[0])? == lookup::DESIGN
+                    } else {
+                        base == restart::DESIGN
+                    }
+                } else {
+                    k == BINDING_DESIGN
+                }
+            } else {
+                key == ACCESS_DESIGN
+            }
+        }
+        _ => false,
+    };
+    check(
+        entries.len() == 90
+            && proof == &hash(PROOF.1)
+            && original["source"] == binding["pins"][0][1]
+            && valid,
+        "column_design",
+    )?;
+    let planned = v.get(7).is_some();
+    if planned {
+        schedule::verify(v, entries)?;
+    }
+    let mut seen = std::collections::BTreeSet::new();
+    let catalog = crate::plan::catalog();
+    for entry in entries {
+        let id = entry[0][0].as_str().ok_or("column_identity")?;
+        check(
+            catalog.items.contains_key(id)
+                && seen.insert(id)
+                && (planned || choice::assess(&points(entry)?).is_some()),
+            "column_observation",
+        )?;
+    }
+    Ok(())
+}

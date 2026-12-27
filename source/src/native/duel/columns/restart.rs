@@ -19,7 +19,14 @@ pub(crate) fn family(f: &str) -> bool {
     matches!(f, "wtn-zyme#crash_replay" | "wtn-zyme#feedback_resume")
 }
 
-pub(crate) const SOURCES: [&str; 4] = ["compiler_only", "wtn_replay", "wtn_reopen", "flow_restore"];
+pub(crate) const SOURCES: [&str; 6] = [
+    "compiler_only",
+    "wtn_replay",
+    "wtn_reopen",
+    "flow_restore",
+    "formal_find",
+    "formal_affected",
+];
 
 pub(crate) fn source(id: &str, bound: bool) -> usize {
     if !bound {
@@ -28,29 +35,38 @@ pub(crate) fn source(id: &str, bound: bool) -> usize {
     match crate::plan::catalog().items.get(id).map(|item| item.family) {
         Some("wtn-zyme#crash_replay") => 2,
         Some("wtn-zyme#feedback_resume") => 3,
+        Some("wtn-zyme#feature_index") => 4,
+        Some("wtn-zyme#feature_delta") => 5,
         _ => 1,
     }
 }
 
-pub(super) fn pages(out: &mut Vec<Value>, s: &Value) -> Result<()> {
-    let mut totals = [0; 4];
+pub(super) fn pages(out: &mut Vec<Value>, s: &Value, discovery: bool) -> Result<()> {
+    let mut totals = vec![0; if discovery { 6 } else { 4 }];
     let mut examples = vec![];
     for r in out
         .iter()
         .filter(|r| r[0] == "columns" && r[1] != "summary")
     {
         let kind = source(r[1].as_str().ok_or("restart_id")?, r[2][3][1] != 0);
-        totals[kind] += 1;
-        if kind >= 2 {
+        *totals.get_mut(kind).ok_or("restart_scope")? += 1;
+        if (2..4).contains(&kind) {
             examples.push(json!([
                 "restart", r[1], r[6], r[2][2], r[2][3], r[2][7], r[5], r[4]
             ]));
         }
     }
-    check(totals == [20, 50, 10, 10], "restart_targets")?;
+    check(
+        if discovery {
+            totals == [0, 50, 10, 10, 10, 10]
+        } else {
+            totals == [20, 50, 10, 10]
+        },
+        "restart_targets",
+    )?;
     let meta = &mut out[0][2];
     meta["wtn_bound"] = json!(totals[1]);
-    meta["scope_counts"] = json!([SOURCES, totals]);
+    meta["scope_counts"] = json!([&SOURCES[..totals.len()], totals]);
     meta["fields"][1] = json!("reference_ok");
     meta["fields"][2] = json!("reference_rejected");
     meta["restart"] = json!(["work", "restart"]);
@@ -81,13 +97,13 @@ pub(super) fn pages(out: &mut Vec<Value>, s: &Value) -> Result<()> {
     Ok(())
 }
 
-fn push(jobs: &mut Vec<Value>, op: &str, args: Value, want: Value) {
+pub(super) fn push(jobs: &mut Vec<Value>, op: &str, args: Value, want: Value) {
     jobs.push(json!({"op":op,"args":args,"want":want,"valid":true}));
 }
-fn reject(jobs: &mut Vec<Value>, op: &str, args: Value) {
+pub(super) fn reject(jobs: &mut Vec<Value>, op: &str, args: Value) {
     jobs.push(json!({"op":op,"args":args,"valid":false}));
 }
-fn digest(v: &Value) -> Result<String> {
+pub(super) fn digest(v: &Value) -> Result<String> {
     Ok(hash(&serde_json::to_vec(v)?))
 }
 

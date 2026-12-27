@@ -6,6 +6,7 @@ mod access;
 pub(crate) mod bindings;
 const BINDING_DESIGN: &str = "bac2cbb3c37c8aea580a9c22e8430e9e86075b376e96dc8ac65b151d6db4a85f";
 pub(crate) mod heap;
+pub(crate) mod lookup;
 mod program;
 pub(crate) mod resident;
 pub(crate) mod restart;
@@ -34,6 +35,7 @@ pub(crate) fn ids(
     access: bool,
     positions: bool,
     continuity: bool,
+    discovery: bool,
 ) -> impl Iterator<Item = &'static str> {
     crate::plan::catalog()
         .order
@@ -43,112 +45,14 @@ pub(crate) fn ids(
             "wtn-zyme#delivery_octets" => true,
             family if uses_positions(family) => positions,
             family if restart::family(family) => continuity,
+            family if lookup::family(family) => discovery,
             "wtn-zyme#grant_snapshot" | "wtn-zyme#delivery_index" => access,
             _ => false,
         })
 }
 
-pub(super) fn index(series: &Value, id: &str) -> Option<usize> {
-    let mut positions = series[2]
-        .as_array()?
-        .iter()
-        .enumerate()
-        .filter_map(|(i, entry)| (entry[0][0] == id).then_some(i));
-    let position = positions.next()?;
-    positions.next().is_none().then_some(position)
-}
-
-pub(super) fn points(entry: &Value) -> Result<Vec<Row>> {
-    check(
-        entry.as_array().is_some_and(|a| a.len() == 2)
-            && entry[1].as_array().is_some_and(|a| a.len() == PAIRS),
-        "column_size",
-    )?;
-    Ok(serde_json::from_value(entry[1].clone())?)
-}
-
-pub(super) fn version(g: &Value, v: &Value) -> Result<()> {
-    let raw = &v["raw"];
-    if !raw["scale"][0].is_null() {
-        check(
-            raw["scale"][0][1].get(3).is_some() == raw["columns"].get(5).is_some(),
-            "heap_build",
-        )?;
-    }
-    if let Some(h) = raw["columns"].get(5) {
-        check(h[0] != raw["meter"][1], "heap_separate")?;
-    }
-    for (file, pos, key) in [
-        (ACCESS_FILE, 3, "retained_version"),
-        (resident::FILE, 4, "resident_version"),
-        (heap::FILE, 5, "heap_version"),
-        (bindings::FILE, 6, "position_version"),
-        (schedule::FILE, 7, "screen_version"),
-        (restart::FILE, 8, "restart_version"),
-    ] {
-        check(
-            g["files"].get(file).is_some() == v["raw"]["columns"].get(pos).is_some(),
-            key,
-        )?;
-    }
-    Ok(())
-}
-
-pub(super) fn verify(v: &Value, binding: &Value) -> Result<()> {
-    let [proof, original, entries, extra @ ..] = v.as_array().ok_or("column_receipt")?.as_slice()
-    else {
-        return Err("column_header".into());
-    };
-    let entries = entries.as_array().ok_or("column_entries")?;
-    let base = design(original, entries.iter().map(|v| &v[0]))?;
-    let valid = match extra {
-        [] => base == DESIGN,
-        [ext] => access_design(&base, ext)? == ACCESS_DESIGN,
-        [ext, hot, more @ ..] if more.len() <= 4 => {
-            let positions = more.get(1);
-            let restart = more.get(3);
-            resident::pages(hot, entries, (positions.is_some(), restart.is_some()))?;
-            if let Some(h) = more.first() {
-                heap::pages(h, &hot[1])?;
-            }
-            let key = access_design(&base, ext)?;
-            if let Some(p) = positions {
-                let k = binding_design(&key, p)?;
-                if let Some(r) = restart {
-                    restart::design(&k, r)? == restart::DESIGN
-                } else {
-                    k == BINDING_DESIGN
-                }
-            } else {
-                key == ACCESS_DESIGN
-            }
-        }
-        _ => false,
-    };
-    check(
-        entries.len() == 90
-            && proof == &hash(PROOF.1)
-            && original["source"] == binding["pins"][0][1]
-            && valid,
-        "column_design",
-    )?;
-    let planned = v.get(7).is_some();
-    if planned {
-        schedule::verify(v, entries)?;
-    }
-    let mut seen = std::collections::BTreeSet::new();
-    let catalog = crate::plan::catalog();
-    for entry in entries {
-        let id = entry[0][0].as_str().ok_or("column_identity")?;
-        check(
-            catalog.items.contains_key(id)
-                && seen.insert(id)
-                && (planned || choice::assess(&points(entry)?).is_some()),
-            "column_observation",
-        )?;
-    }
-    Ok(())
-}
+mod schema;
+pub(super) use schema::{index, points, verify, version};
 
 pub(super) fn pages(v: &Value) -> Result<Vec<Value>> {
     let mut out = vec![Value::Null];
@@ -229,7 +133,7 @@ pub(super) fn pages(v: &Value) -> Result<Vec<Value>> {
         out.extend(resident::pages(
             hot,
             v[2].as_array().ok_or("resident_base")?,
-            (v.get(6).is_some(), v.get(8).is_some()),
+            (v.get(6).is_some(), v.get(8).is_some(), v.get(9).is_some()),
         )?);
     }
     if let Some(heap) = v.get(5) {
@@ -239,7 +143,10 @@ pub(super) fn pages(v: &Value) -> Result<Vec<Value>> {
         out[0][2]["positions"] = positions.clone();
     }
     if let Some(r) = v.get(8) {
-        restart::pages(&mut out, r)?;
+        restart::pages(&mut out, r, v.get(9).is_some())?;
+    }
+    if let Some(s) = v.get(9) {
+        lookup::view::pages(&mut out, s)?;
     }
     Ok(out)
 }
@@ -312,24 +219,29 @@ fn execute(original: &Value, cases: &[Case], meter: &Path, limit: usize) -> Resu
 }
 
 pub(super) fn collect(meter: &Path) -> Result<Value> {
+    check(std::env::var_os("ZYME_LOOKUP").is_some(), "lookup_capture")?;
     let program::Batch {
         original,
         cases,
         extension,
         positions,
         restart,
+        discovery,
     } = program::build(&super::path("ZYME")?)?;
     check(
-        restart::design(
-            &binding_design(
-                &access_design(
-                    &design(&original, cases.iter().map(|c| &c.spec))?,
-                    &extension,
+        lookup::design(
+            &restart::design(
+                &binding_design(
+                    &access_design(
+                        &design(&original, cases.iter().map(|c| &c.spec))?,
+                        &extension,
+                    )?,
+                    &positions,
                 )?,
-                &positions,
+                &restart,
             )?,
-            &restart,
-        )? == restart::DESIGN,
+            &discovery,
+        )? == lookup::DESIGN,
         "column_design",
     )?;
     let (measured, plan) = schedule::measure(&cases, meter)?;
@@ -341,6 +253,7 @@ pub(super) fn collect(meter: &Path) -> Result<Value> {
     rows.push(positions);
     rows.push(plan);
     rows.push(restart);
+    rows.push(lookup::profile(discovery)?);
     Ok(v)
 }
 
@@ -351,13 +264,15 @@ pub(in crate::native) fn probe(bin: &Path, args: &[String]) -> Result<Value> {
         extension,
         positions,
         restart,
+        discovery,
     } = program::build(bin)?;
     let seal = access_design(
         &design(&original, cases.iter().map(|c| &c.spec))?,
         &extension,
     )?;
     let seal = restart::design(&binding_design(&seal, &positions)?, &restart)?;
-    let mut data = json!({"access":extension,"positions":positions,"restart":restart,"resident":resident::derive(&cases,&seal)?.0,"digest":seal,"steps":cases.len(),"proof":hash(PROOF.1),"original":original["sha256"],"promote":false,"authority":[],"dispatch":false});
+    let seal = lookup::design(&seal, &discovery)?;
+    let mut data = json!({"lookup":discovery,"access":extension,"positions":positions,"restart":restart,"resident":resident::derive(&cases,&seal)?.0,"digest":seal,"steps":cases.len(),"proof":hash(PROOF.1),"original":original["sha256"],"promote":false,"authority":[],"dispatch":false});
     match args {
         [op] if op == "0" => {
             data["scope"] = json!("derive_only");
@@ -365,8 +280,8 @@ pub(in crate::native) fn probe(bin: &Path, args: &[String]) -> Result<Value> {
         [] => {
             data["specs"] = json!(cases.iter().map(|c| &c.spec).collect::<Vec<_>>());
             check(
-                seal == restart::DESIGN && data["resident"] == restart::RESIDENT,
-                "restart_design",
+                seal == lookup::DESIGN && data["resident"] == lookup::RESIDENT,
+                "lookup_design",
             )?;
             data["plan"] = schedule::plan(&cases)?;
             data["screen"] = schedule::summary(&data["plan"])?;

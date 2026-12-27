@@ -1,7 +1,7 @@
 use super::{BTreeMap, Graph, Value, checks, groups, hash, json, observe, pack, refill, speed};
 
 pub(super) fn ledger(g: &Graph, key: &Value) -> Option<Vec<Value>> {
-    if let Some(op @ ("columns" | "resident" | "heap" | "restart")) = key.as_str() {
+    if let Some(op @ ("columns" | "resident" | "heap" | "restart" | "lookup")) = key.as_str() {
         return columns(g, op, None);
     }
     let base = key == "ledger";
@@ -12,7 +12,7 @@ pub(super) fn ledger(g: &Graph, key: &Value) -> Option<Vec<Value>> {
                 Some("source" | "pins") => true,
                 Some(
                     "scale" | "gather" | "scatter" | "fused" | "columns" | "resident" | "heap"
-                    | "restart",
+                    | "restart" | "lookup",
                 ) => &r[0] == key,
                 _ => base,
             };
@@ -76,10 +76,11 @@ pub(super) fn costs(g: &Graph) -> Option<Vec<Value>> {
 
 pub(super) fn query(g: &Graph, op: &str, args: &[Value]) -> Option<Vec<Value>> {
     match op {
-        "columns" | "resident" | "heap" | "restart" => {
+        "lookup" if args.len() == 2 => crate::native::duel::columns::lookup::view::query(g, args),
+        "columns" | "resident" | "heap" | "restart" | "lookup" => {
             let [id] = args else { return None };
             let id = id.as_str()?;
-            if id == "summary" {
+            if id == "summary" || (op == "lookup" && id == "table") {
                 return None;
             }
             columns(g, op, Some(id))

@@ -1,7 +1,12 @@
 use super::super::columns;
 use super::{Episode, Result, Value, check, json, u};
 pub(super) fn extend(episodes: &mut Vec<Episode>, v: &Value) -> Result<()> {
-    for id in columns::ids(v.get(3).is_some(), v.get(6).is_some(), v.get(8).is_some()) {
+    for id in columns::ids(
+        v.get(3).is_some(),
+        v.get(6).is_some(),
+        v.get(8).is_some(),
+        v.get(9).is_some(),
+    ) {
         let i = columns::index(v, id).ok_or("delivery_step")?;
         let entry = &v[2][i];
         if v.get(7).is_some() && !v[7][1][i][1].is_null() {
@@ -13,6 +18,14 @@ pub(super) fn extend(episodes: &mut Vec<Episode>, v: &Value) -> Result<()> {
         let item = &crate::plan::catalog().items[id];
         let (metric, _, _, unit) = item.check;
         let (test, references) = match item.family {
+            "wtn-zyme#feature_index" => (
+                "wtn-zyme/tests/capabilities/findex.rs",
+                crate::plan::references(item.family),
+            ),
+            "wtn-zyme#feature_delta" => (
+                "wtn-zyme/tests/capabilities/fdelta.rs",
+                crate::plan::references(item.family),
+            ),
             "wtn-zyme#crash_replay" => (
                 "wtn-zyme/tests/capabilities/crash.rs",
                 crate::plan::references(item.family),
@@ -44,7 +57,10 @@ pub(super) fn extend(episodes: &mut Vec<Episode>, v: &Value) -> Result<()> {
             _ => return Err("delivery_family".into()),
         };
         let restart = columns::restart::family(item.family);
-        let evidence = if restart {
+        let lookup = columns::lookup::family(item.family);
+        let evidence = if lookup {
+            columns::lookup::evidence(v)
+        } else if restart {
             columns::restart::evidence(v)
         } else if columns::uses_positions(item.family) {
             json!([
@@ -68,7 +84,15 @@ pub(super) fn extend(episodes: &mut Vec<Episode>, v: &Value) -> Result<()> {
             id,
             test,
             references,
-            measurement: (metric, s[7].as_u64().ok_or("delivery_value")?, unit),
+            measurement: (
+                metric,
+                if metric == "query_p95_us" {
+                    columns::lookup::p95(&v[9])?
+                } else {
+                    s[7].as_u64().ok_or("delivery_value")?
+                },
+                unit,
+            ),
             work: [
                 s[6][0].clone(),
                 s[6][2].clone(),
@@ -80,7 +104,9 @@ pub(super) fn extend(episodes: &mut Vec<Episode>, v: &Value) -> Result<()> {
                     } else {
                         "prepared_71_vs_106"
                     },
-                    if restart {
+                    if lookup {
+                        "formal.find_checks_outside_timer"
+                    } else if restart {
                         "WTN.add_snapshot_MCP+Flow.restore_outside_timer"
                     } else {
                         "WTN.MCP.replay_outside_timer"

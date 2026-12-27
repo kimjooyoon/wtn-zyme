@@ -11,7 +11,7 @@ mkdir "$base"
 "$tool" 13 62 >"$base/pins"
 while read -r slug repo rev; do
     case "$slug" in
-        deals|lines|wtn)
+        deals|lines|wtn|formal)
             test "$slug" = "$repo"
             test "$(git -C "$stage/$slug" --no-replace-objects rev-parse HEAD)" = "$rev"
             mkdir "$base/$slug"
@@ -55,5 +55,7 @@ if [ -n "$graph" ]; then
     export ZYME_HEAP="$target/release/examples/zyme-heap"
     sh ci/arm.sh bin "$ZYME_METER"
     sh ci/arm.sh bin "$ZYME_HEAP"
+    export ZYME_LOOKUP="$base/lookup.json"
+    sh ci/lookup.sh "$stage" "$target" "$tool" >"$ZYME_LOOKUP"
     "$tool" 13 68 "$graph" "${GITHUB_RUN_ID:-0}" "${GITHUB_RUN_ATTEMPT:-1}" "$base"
 fi

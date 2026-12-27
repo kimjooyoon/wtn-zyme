@@ -76,6 +76,15 @@ impl Source {
         let n = self.rows.len();
         let samples = &self.rows[..n - self.wtn];
         let observed = match self.op {
+            "fx_slice" => json!(
+                self.rows
+                    .iter()
+                    .map(|(_, v)| serde_json::to_vec(&v[0]).map(|b| b.len() + 1))
+                    .collect::<std::result::Result<Vec<_>, _>>()?
+                    .into_iter()
+                    .max()
+                    .ok_or("lookup_extent")?
+            ),
             "resume_need" => json!(
                 self.rows
                     .iter()
@@ -139,7 +148,7 @@ impl Source {
             page.expected.push(expected)
         }
         page.flush(&mut case)?;
-        let observed = if self.wtn > 0 && observed.is_null() {
+        let observed = if self.wtn > 0 && self.op != "fx_prefix" && observed.is_null() {
             json!(case.mismatches)
         } else {
             observed
@@ -171,6 +180,7 @@ pub(super) struct Batch {
     pub extension: Value,
     pub positions: Value,
     pub restart: Value,
+    pub discovery: Value,
 }
 pub(super) fn build(bin: &Path) -> Result<Batch> {
     let mut sets = BTreeMap::new();
@@ -194,6 +204,7 @@ pub(super) fn build(bin: &Path) -> Result<Batch> {
     let extension = super::access::append(&mut jobs)?;
     let positions = super::bindings::append(&mut jobs)?;
     let restart = super::restart::append(&mut jobs)?;
+    let discovery = super::lookup::append(&mut jobs)?;
     for j in jobs {
         let op = j["op"].as_str().ok_or("column_wtn_op")?;
         let id = *grouped.get(op).ok_or("column_wtn_id")?;
@@ -225,7 +236,7 @@ pub(super) fn build(bin: &Path) -> Result<Batch> {
     for key in &catalog().order {
         if let Some(s) = sets.remove(key.as_str()) {
             check(
-                (s.wtn > 0) == super::ids(true, true, true).any(|k| k == s.id),
+                (s.wtn > 0) == super::ids(true, true, true, true).any(|k| k == s.id),
                 "column_wtn_scope",
             )?;
             let id = s.id;
@@ -239,5 +250,6 @@ pub(super) fn build(bin: &Path) -> Result<Batch> {
         extension,
         positions,
         restart,
+        discovery,
     })
 }

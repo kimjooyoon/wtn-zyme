@@ -145,6 +145,7 @@ impl Graph {
                     | "resident"
                     | "heap"
                     | "restart"
+                    | "lookup"
             )
         ) {
             return request::ledger(self, key);

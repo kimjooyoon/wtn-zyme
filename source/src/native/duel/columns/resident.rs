@@ -95,7 +95,7 @@ fn design<'a>(base: &str, specs: impl Iterator<Item = &'a Value>) -> Result<Stri
 }
 
 pub(super) fn prepare(cases: &[Case]) -> Result<(String, Vec<Value>)> {
-    derive(cases, super::restart::DESIGN)
+    derive(cases, super::lookup::DESIGN)
 }
 pub(super) fn derive(cases: &[Case], base: &str) -> Result<(String, Vec<Value>)> {
     let specs: Vec<_> = cases.iter().map(|c| c.prepared.spec(c)).collect();
@@ -149,7 +149,11 @@ fn measure(
     Ok(json!(out))
 }
 
-pub(super) fn pages(data: &Value, base: &[Value], features: (bool, bool)) -> Result<Vec<Value>> {
+pub(super) fn pages(
+    data: &Value,
+    base: &[Value],
+    features: (bool, bool, bool),
+) -> Result<Vec<Value>> {
     let [proof, specs, measured] = data.as_array().ok_or("resident_data")?.as_slice() else {
         return Err("resident_header".into());
     };
@@ -157,7 +161,9 @@ pub(super) fn pages(data: &Value, base: &[Value], features: (bool, bool)) -> Res
     check(
         proof == &hash(PROOF.1)
             && design(
-                if features.1 {
+                if features.2 {
+                    super::lookup::DESIGN
+                } else if features.1 {
                     super::restart::DESIGN
                 } else if features.0 {
                     super::BINDING_DESIGN
@@ -165,7 +171,9 @@ pub(super) fn pages(data: &Value, base: &[Value], features: (bool, bool)) -> Res
                     super::ACCESS_DESIGN
                 },
                 specs.iter(),
-            )? == if features.1 {
+            )? == if features.2 {
+                super::lookup::RESIDENT
+            } else if features.1 {
                 super::restart::RESIDENT
             } else if features.0 {
                 POSITIONS
@@ -181,7 +189,16 @@ pub(super) fn pages(data: &Value, base: &[Value], features: (bool, bool)) -> Res
         .iter()
         .enumerate();
     let mut out = vec![Value::Null];
-    let mut bytes = vec![[0u64; 2]; if features.1 { 4 } else { 2 }];
+    let mut bytes = vec![
+        [0u64; 2];
+        if features.2 {
+            6
+        } else if features.1 {
+            4
+        } else {
+            2
+        }
+    ];
     let mut scored = 0;
     let mut eligible = 0;
     let mut shorter = 0;
@@ -230,7 +247,7 @@ pub(super) fn pages(data: &Value, base: &[Value], features: (bool, bool)) -> Res
 
 pub(super) fn collect(cases: &[Case], meter: &Path) -> Result<Value> {
     let (digest, specs) = prepare(cases)?;
-    check(digest == super::restart::RESIDENT, "resident_design")?;
+    check(digest == super::lookup::RESIDENT, "resident_design")?;
     let measured = measure(cases, &specs, meter, PAIRS, None)?;
     Ok(json!([hash(PROOF.1), specs, measured]))
 }
@@ -259,7 +276,7 @@ fn prior_receipts_cannot_supply_a_missing_resident_benchmark() {
         .unwrap()
         .push(json!([]));
     assert!(super::version(&graph, &proof).is_ok());
-    assert!(pages(&proof["raw"]["columns"][4], &[], (false, false)).is_err());
+    assert!(pages(&proof["raw"]["columns"][4], &[], (false, false, false)).is_err());
     graph["files"].as_object_mut().unwrap().remove(FILE);
     assert!(super::version(&graph, &proof).is_err());
 }

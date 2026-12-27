@@ -18,6 +18,7 @@ pub(crate) fn assessed(
         Some(m) => m.as_array().ok_or("trial_manual")?.clone(),
         None => Vec::new(),
     };
+    let discovery = graph["files"].get(duel::columns::lookup::FILE).is_some();
     let restart = graph["files"].get(duel::columns::restart::FILE).is_some();
     let mut ids = vec![duel::REVIEW_ID, duel::GATHER_ID];
     if graph["files"].get(duel::FLIGHT_FILE).is_some() {
@@ -34,6 +35,7 @@ pub(crate) fn assessed(
             graph["files"].get(duel::columns::ACCESS_FILE).is_some(),
             graph["files"].get(duel::columns::bindings::FILE).is_some(),
             restart,
+            discovery,
         ));
     }
     if graph["files"].get(duel::TRIAL_FILE).is_some() {
@@ -52,7 +54,7 @@ pub(crate) fn assessed(
     if graph["files"].get(duel::columns::schedule::FILE).is_some() {
         let ledger = ledger.and_then(Value::as_array).ok_or("trial_schedule")?;
         let scheduled = ledger.iter().filter(|r| super::screen::scheduled(r));
-        let mut expected = duel::columns::ids(true, true, restart);
+        let mut expected = duel::columns::ids(true, true, restart, discovery);
         let mut skipped = BTreeSet::new();
         for r in scheduled {
             let id = expected.next().ok_or("trial_schedule_extra")?;
@@ -151,7 +153,7 @@ pub(crate) fn bind_trials(g: &mut Graph, gate: &Value, node: &str) -> Result<()>
                 duel::CLOSE_FILE
             } else if duel::epoch_ids().any(|s| s == id) {
                 duel::EPOCH_FILE
-            } else if duel::columns::ids(true, true, true).any(|s| s == id) {
+            } else if duel::columns::ids(true, true, true, true).any(|s| s == id) {
                 duel::columns::FILE
             } else {
                 duel::GATHER_FILE
@@ -162,6 +164,10 @@ pub(crate) fn bind_trials(g: &mut Graph, gate: &Value, node: &str) -> Result<()>
             if g.data.files.contains(file) {
                 g.data.link(&subject, "measured_by", file);
             }
+        }
+        if v["profile"]["scope"][8][0] == "lookup" {
+            g.data
+                .link(&subject, "measured_by", duel::columns::lookup::FILE);
         }
         if v["profile"]["scope"][8][0] == "restart" {
             g.data

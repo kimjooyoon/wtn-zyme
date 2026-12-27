@@ -116,7 +116,7 @@ fn a_screen_is_not_a_sample_or_permission_to_supply_a_manual_claim() -> Result<(
     ] {
         g["files"][file] = json!([]);
     }
-    let items: Vec<_> = duel::columns::ids(true, true, false)
+    let items: Vec<_> = duel::columns::ids(true, true, false, false)
         .map(|id| {
             json!([
                 "columns",

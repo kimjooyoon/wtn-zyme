@@ -2,11 +2,12 @@ use super::*;
 
 #[test]
 fn retained_batches_require_consistent_subjects_order_and_nonzero_resources() -> Result<()> {
-    assert_eq!(ids(false, false, false).count(), 10);
-    assert_eq!(ids(true, false, false).count(), 30);
-    let delivery: Vec<_> = ids(true, true, false).collect();
+    assert_eq!(ids(false, false, false, false).count(), 10);
+    assert_eq!(ids(true, false, false, false).count(), 30);
+    let delivery: Vec<_> = ids(true, true, false, false).collect();
     assert_eq!(delivery.len(), 50);
-    assert_eq!(ids(true, true, true).count(), 70);
+    assert_eq!(ids(true, true, true, false).count(), 70);
+    assert_eq!(ids(true, true, true, true).count(), 90);
     let mut selected = std::collections::BTreeSet::new();
     for (id, _, _, _) in crate::plan::fixtures::column_cases() {
         assert!(crate::plan::catalog().items.contains_key(id));
