@@ -1,8 +1,10 @@
+mod prefer;
 use super::{
     R, Value, hash, json, list, n,
     quotes::{artifact, paired},
 };
 use crate::book::post;
+pub(crate) use prefer::prefer;
 
 pub(crate) fn route(scope: &Value, rows: &Value) -> R<Value> {
     let [request, grant, tag, exe, initial, results, extra @ ..] = list(scope)? else {

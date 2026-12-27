@@ -129,10 +129,17 @@ pub(crate) fn check(request: &Value, page: &Value) -> R<Value> {
 }
 
 pub(crate) fn job() -> Value {
+    gate(false)
+}
+
+fn gate(shared: bool) -> Value {
     let mut ops = (0..8).map(|i| json!([10, i])).collect::<Vec<_>>();
     ops.extend([json!([1, 97]), json!([1, 103]), json!([1, 100])]);
     let mut prev = None;
-    for (i, limit) in [8, 9, 9, 8].into_iter().enumerate() {
+    for (i, limit) in [8, 9, 9, if shared { 10 } else { 8 }]
+        .into_iter()
+        .enumerate()
+    {
         let at = ops.len();
         ops.extend([
             json!([34, i, limit]),
@@ -158,7 +165,16 @@ fn grade<const N: usize>(size: &Value, observations: &Value) -> R<u8> {
 }
 
 pub(super) fn compare<const N: usize>(observations: &Value) -> R<u8> {
-    static PLAN: std::sync::OnceLock<R<crate::Plan>> = std::sync::OnceLock::new();
+    compare_mode::<N>(observations, false)
+}
+
+pub(crate) fn shared(observations: &Value) -> R<u8> {
+    compare_mode::<2>(observations, true)
+}
+
+fn compare_mode<const N: usize>(observations: &Value, shared: bool) -> R<u8> {
+    static PLAN: [std::sync::OnceLock<R<crate::Plan>>; 2] =
+        [const { std::sync::OnceLock::new() }; 2];
     let rows = list(observations)?;
     if rows.len() != N {
         return Err((27, 0));
@@ -177,11 +193,14 @@ pub(super) fn compare<const N: usize>(observations: &Value) -> R<u8> {
         }
         metrics[i] = values;
     }
-    if metrics[..N - 1].iter().any(|row| row[3] != metrics[0][3]) {
+    if metrics[..if shared { N } else { N - 1 }]
+        .iter()
+        .any(|row| row[3] != metrics[0][3])
+    {
         return Err((31, 0));
     }
-    let plan = PLAN
-        .get_or_init(|| Ok(crate::library::Bank::default().product(&job())?.plan))
+    let plan = PLAN[usize::from(shared)]
+        .get_or_init(|| Ok(crate::library::Bank::default().product(&gate(shared))?.plan))
         .as_ref()
         .map_err(|e| *e)?;
     let mut kernel = plan.kernel()?;

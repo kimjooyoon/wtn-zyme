@@ -272,6 +272,7 @@ include!("checks/draft.rs");
 include!("checks/selection.rs");
 include!("checks/market.rs");
 include!("checks/session.rs");
+include!("checks/preference.rs");
 include!("checks/supply.rs");
 include!("checks/delivery.rs");
 include!("checks/inputs.rs");

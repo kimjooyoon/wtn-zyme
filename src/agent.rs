@@ -265,6 +265,9 @@ impl Agent {
             [op, v, scope, rows] if op == 67 && v == 4 => {
                 crate::checks::supply::claims::route(scope, rows)
             }
+            [op, v, mask, pair] if op == 67 && v == 5 => {
+                crate::checks::supply::claims::prefer(mask, pair)
+            }
             [op, req, page] if op == 66 => crate::checks::delivery::check(req, page),
             [op, v, revision, rows, evidence] if op == 66 && v == 2 => {
                 crate::checks::delivery::inputs::review(revision, rows, evidence)

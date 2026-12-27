@@ -260,9 +260,10 @@ pub(super) fn run(c: &mut Channel) -> Value {
         &initial,
         &p,
         &json!(binary),
-        Flow::Session(search, ack),
+        Flow::Session(search.clone(), ack.clone()),
     ));
-    json!({"v":1,"graph":[676,677,678,679],"binary":binary,"tests":tests,"rows":rows,
+    let preference = compare::preference(c, &rows, &initial, &p, &search, &ack);
+    json!({"preference":preference,"v":1,"graph":[676,677,678,679],"binary":binary,"tests":tests,"rows":rows,
         "scope":"WTN_add_snapshot_fresh_ledger_warm_fs","samples":[2,20,5],"processes":[2,1],
         "fields":["p50_ns","p95_ns","peak_rss_B","exe_B"],"dispatch":false,"retry":false})
 }

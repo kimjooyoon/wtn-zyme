@@ -140,3 +140,34 @@ pub(super) fn measure(
     json!({"writes":n,"wire":[lhs,stdin],"decision":[decision,result],
         "applied":[pick,digest(&[&ledger,&out])]})
 }
+
+pub(super) fn preference(
+    c: &mut Channel,
+    rows: &[Value],
+    initial: &[u8],
+    p: &Plan,
+    search: &[u8],
+    ack: &[u8],
+) -> Value {
+    let pair = json!([rows[5]["decision"], rows[6]["decision"]]);
+    assert_eq!(rows[5]["applied"][1], rows[6]["applied"][1]);
+    let mut results = Vec::new();
+    for mask in 0..=3 {
+        let decision = c.call(&json!([67, 5, mask, pair]));
+        assert_eq!(decision[7], false);
+        let stage = Stage::new();
+        let dir = stage.dir("preferred");
+        install(&dir, initial);
+        let (output, ..) = match decision[2].as_u64().unwrap() {
+            0 => market::pipeline(&dir, p, search, 0, false),
+            717 if mask & 1 != 0 => market::pipeline(&dir, p, search, 1, false),
+            727 if mask & 2 != 0 => session::pipeline(&dir, p, ack, false),
+            _ => panic!("{decision}"),
+        };
+        let after = history(&dir);
+        let proof = digest(&[&after, &output]);
+        assert_eq!(proof, rows[5]["applied"][1]);
+        results.push(json!([decision, proof]));
+    }
+    json!(results)
+}

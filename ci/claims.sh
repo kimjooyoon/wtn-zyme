@@ -64,6 +64,12 @@ if jq -e '.selected.claims|has("session")' "$d/binding" >/dev/null; then
 else
     jq -e '.tests|has("session")|not' "$d/claims" >/dev/null
 fi
+if jq -e '.selected.claims|has("preference")' "$d/binding" >/dev/null; then
+    jq -e '.selected.claims|.preference==1 and .session==1' "$d/binding" >/dev/null
+    sh ci/preference.sh "$d" "$2"
+else
+    jq -e 'has("preference")|not' "$d/claims" >/dev/null
+fi
 jq -ce '.rows[]|.decision[0][2] as $s | $s[0],
     (if $s[0][1]==95 then [63,["run","claim_seal",$s[0][2:]]]
      elif $s[0][1]==91 then [63,["run","claim_review",$s[0][2:]]]
@@ -135,4 +141,4 @@ jq -ce --slurpfile frames "$d/claim-replies" --slurpfile ref "$d/selected" --arg
              else {graph:[711,706,705,707,678],processes:[2,3],scope:"scan_verify_apply_external_approval",verifier:$t[1]} end) |
             .stages=[$t[-1][] as $w | [range($t|length) as $i | [($w[:20]|map(.[$i])),($w[20:]|map(.[$i]))]|readback]] end)
          elif .decision[0][2][0][1]==85 then {graph:[705,707,678],processes:[2,1],scope:"preverified_apply"}
-         else {} end)]}' "$d/claims"
+         else {} end)]}+(if has("preference") then {preference} else {} end)' "$d/claims"

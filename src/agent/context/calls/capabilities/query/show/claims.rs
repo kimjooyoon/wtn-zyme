@@ -2,6 +2,12 @@ use super::*;
 
 pub(super) fn details(n: &Node) -> Option<Value> {
     Some(match n.kind {
+        Wire(67) if n.key == "claim_prefer" => json!({
+            "task":"claim_prefer","in":[67,5,"mask",["split678","session678"]],"pair":["request","reply"],
+            "out":[67,5,"winner","mask","flags","delta","seal",false],"rule":736,"dispatch":false,"retry":false}),
+        Rule if n.key == "claim_preference" => json!({
+            "mask":[[1,717],[2,727]],"fallback":0,"trusted":"same_run_host","both":[97,103,103,97],
+            "session_vs_split":[97,103,103,100],"matched":"scope_exe_output","dispatch":false,"retry":false}),
         Rule if n.key == "claim_window" => json!({
             "argv":[96,"dir","rev","canonical_policy723","ceiling603"],"ceiling":[259,"actor","actor","lo","hi",0,0,"budget","each","jobs"],
             "stdout":["draft715","page716*","added","balance"],"pages":"pinned","dispatch":false,"retry":false}),
@@ -37,8 +43,8 @@ pub(super) fn details(n: &Node) -> Option<Value> {
                 "evidence":"55.json#/claims","processes":[["add","snapshot"],[679,707,712,717,727]],"equal":["initial","ledger","stdout"],
                 "ns":"sum","rss_B":"max","gate":[97,103,103,97],"windows":2,"next":678,"dispatch":false,"retry":false}),
         Wire(67) if n.key == "claim_route" => json!({
-                "task":"claim_route","wire":[67,4],"in":[["64.80|85|91","grant","tag","exe[B,sha]x2","before[B,sha]","[after,stdout]x2","711?"],"[[[ns20,rss5]x2]x2]"],
-                "pick":[0,[679,707,712,717]],"ci":687,"job":[67],"dispatch":false,"retry":false}),
+                "task":"claim_route","wire":[67,4],"in":[["64.80|85|91|95","grant","tag","exe[B,sha]x2","before[B,sha]","[after,stdout]x2","711?"],"[[[ns20,rss5]x2]x2]"],
+                "pick":[0,[679,707,712,717,727]],"ci":687,"job":[67],"dispatch":false,"retry":false}),
         Wire(64) if n.key == "claim_select" => json!({
                 "task":"claim_select","in":[64,84,"rev64","actor","[id,bond][]"],"source":706,
                 "out":[64,84,"header","selector","terms_sha","need259"],"next":705,"dispatch":false,"retry":false}),

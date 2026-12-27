@@ -2,6 +2,13 @@ use super::{Relation, Relation::*};
 
 #[rustfmt::skip]
 pub(super) const EDGES: &[(&str,Relation,&str)] = &[
+    ("task_graph",Offers,"claim_prefer"),
+    ("wtn",Offers,"claim_prefer"),
+    ("claim_prefer",Uses,"claim_preference claim_route claim_session claim_reserve"),
+    ("claim_prefer",Requires,"host_authority measured_cost matched_output"),
+    ("claim_prefer",CheckedBy,"src/checks/supply/claims/prefer.rs src/checks/delivery.rs ci/preference.sh tests/checks/preference.rs proof/ledger/Preference.lean examples/evidence/claims/compare.rs"),
+    ("claim_preference",CheckedBy,"ci/preference.sh proof/ledger/Preference.lean src/agent/context/calls/capabilities/query/show/claims.rs"),
+    ("claim_prefer",Excludes,"implicit_write retry_uncertain_write"),
     ("task_graph",Offers,"claim_seal"),
     ("wtn",Offers,"claim_seal claim_session"),
     ("claim_session",Uses,"claim_discover claim_inspect claim_reserve claim_window"),

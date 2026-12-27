@@ -803,6 +803,24 @@
       "free_first",
       "fee_ceiling"
     ],
+    "preference":{
+      "actions":[735,736],
+      "assumes":[
+        "replayed_evidence_from_same_trusted_build_cpu_and_trial",
+        "bound_authority_availability_mask",
+        "flags_equivalent_to_paired_comparisons",
+        "equal_executable_for_session_and_split"
+      ],
+      "check":"proof/ledger/Check.lean",
+      "excludes":["Rust_refinement","origin_authentication","future_cost_prediction","write_authorization"],
+      "file":"Preference.lean",
+      "proofs":[
+        "ClaimPreference.chosen_session",
+        "ClaimPreference.chosen_fresh",
+        "ClaimPreference.fallback",
+        "ClaimPreference.rejects_slow_reference"
+      ]
+    },
     "projection":{
       "initial":"empty",
       "ops":[2,3],
