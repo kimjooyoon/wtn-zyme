@@ -2,11 +2,11 @@ use super::{Channel, host, judge::sha, supply::stats};
 use serde_json::{Value, json};
 use std::{env, fs, path::Path, process::Command};
 
-fn command(exe: &Path, root: &Path) -> Command {
+fn single(exe: &Path, root: &Path) -> Command {
     quote(exe, root, "n")
 }
 
-pub(super) fn quote(exe: &Path, root: &Path, name: &str) -> Command {
+pub(super) fn command(exe: &Path, root: &Path, op: &str, name: &str) -> Command {
     let mut cmd = Command::new("/usr/bin/env");
     cmd.arg("-i")
         .arg(format!("HOME={}", root.display()))
@@ -14,8 +14,12 @@ pub(super) fn quote(exe: &Path, root: &Path, name: &str) -> Command {
         .arg(format!("LINES_KEYS={}/keys", root.display()))
         .arg(exe)
         .arg(root)
-        .args(["quote", name]);
+        .args([op, name]);
     cmd
+}
+
+pub(super) fn quote(exe: &Path, root: &Path, name: &str) -> Command {
+    command(exe, root, "quote", name)
 }
 
 fn project(q: &Value, rev: &str, cycle: bool) -> Value {
@@ -44,7 +48,7 @@ fn measurements(exe: &[impl AsRef<Path>; 2], roots: &[impl AsRef<Path>; 2], exac
     let mut peaks = [vec![], vec![]];
     for k in 0..25 {
         for i in [k % 2, 1 - k % 2] {
-            let mut cmd = command(exe[i].as_ref(), roots[i].as_ref());
+            let mut cmd = single(exe[i].as_ref(), roots[i].as_ref());
             let (output, measure) = host::observe(&mut cmd, &[], k >= 20);
             host::check_bytes(exact, &output);
             if k < 20 {
@@ -69,7 +73,7 @@ fn bound(c: &mut Channel, exe: &[impl AsRef<Path>; 2]) -> Value {
         let p = stage.dir(["a", "b"][i]);
         fs::write(p.join("market.needs"), &needs).unwrap();
         fs::write(p.join("market.deals"), deals).unwrap();
-        let out = host::run(&mut command(exe[i].as_ref(), &p), &[]);
+        let out = host::run(&mut single(exe[i].as_ref(), &p), &[]);
         assert_eq!(host::history(&p), deals.as_bytes());
         assert_eq!(fs::read(p.join("market.needs")).unwrap(), needs.as_bytes());
         out
@@ -133,7 +137,7 @@ pub(super) fn run(c: &mut Channel) -> Value {
             let p = &roots[i];
             fs::write(p.join("market.needs"), &needs).unwrap();
             fs::write(p.join("market.deals"), &deals).unwrap();
-            host::run(&mut command(&exe[i], p), &[])
+            host::run(&mut single(&exe[i], p), &[])
         });
         let quotes = raw.each_ref().map(|data| host::decode(data));
         for q in &quotes {

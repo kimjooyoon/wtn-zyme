@@ -39,7 +39,7 @@ impl Graph {
             Contract if n.key=="quote_host"=>json!({
                 "build":["sh","bridge/quote.sh","wtn_git","target"],"bin":"release/wtn-zyme-quote",
                 "argv":["fixed_market","quote","name|-"],"stdin":"names_lf","limits":[256,100,1048576],
-                "requires":"immutable_local_authorized_cli_inputs","cache":"success_per_process",
+                "requires":"immutable_local_authorized_cli_inputs","cache":"success_per_process","series":666,
                 "exit":[0,1,2],"dispatch":false,"retry":false}),
             Contract if n.key=="input_plan"=>json!({
                 "out":[66,2,["ready","stop?",false,false],"states","probe_row[]","seal"],
@@ -209,7 +209,7 @@ impl Graph {
                 "out":[68,"pin","route","masks",false],"record":["sh","ci/record.sh","run_id","delivery"],"path":"profiles","lookup":556,"stream":554,"dispatch":false}),
             Wire(67) if n.key=="quote_route"=>json!({
                 "wire":[67,3],"task":"quote_route","job":[67],
-                "in":[["request650","seal","[B,sha256]x2_exe","[B,sha256]x2_out"],"[[[ns20,rss5]x2]x2]"],
+                "in":[["req650|666","seal","[B,sha256]x2_exe","[B,sha256]x2_out","receipt_if666"],"[[[ns20,rss5]x2]x2]"],
                 "metrics":["p50","p95","max_rss","exe_B"],"percent":[97,103,103,97],
                 "out":[67,3,"pick","flags","id","metrics",false],"dispatch":false,"retry":false}),
             Wire(67) if n.key=="input_route"=>json!({
@@ -228,6 +228,18 @@ impl Graph {
                 "route":551,"host":"trusted_ordered_reply","out":[66,["matched_all","next_index?",false],"states","seal"],
                 "states":["match","unchecked","mismatch","withheld","error","encoded"],
                 "consumed":false,"dispatch":false,"retry":false,"evidence":"56.json"}),
+            Wire(65) if n.key=="quote_series"=>json!({
+                "wire":[65,4],"task":"quote_series","in":[["needs64","deals64"],["prefix","base32","step16","span1..65536","n1..256"]],
+                "name":"prefix+dec(base+i*step%span)","host":652,"argv":["root","65","0=pair|-=read|1=trace"],
+                "stdin":"wire+in LF <=512B","task_out":["seal",["n","unique","share"],["lfB","wireB"]],
+                "next":667,"dispatch":false,"retry":false}),
+            Wire(65) if n.key=="quote_trace"=>json!({
+                "wire":[65,5],"task":"quote_trace","in":["req666",[65,1,"seal","n","hex2lsb","packet"],["WTN_B","sha256"]],
+                "trust":"authorized_fixed_pair_host","task_out":["seal",["fresh","rebound","exact","error"]],
+                "page":668,"next":651,"dispatch":false,"retry":false}),
+            Wire(65) if n.key=="quote_path"=>json!({
+                "wire":[65,5],"task":"quote_path","in":667,"row":["0=fresh|1=rebound|2=exact|3=error","source_index0"],
+                "dispatch":false,"retry":false}),
             Wire(65) if n.key=="quote_order"=>json!({
                 "wire":[65,3],"task":"quote_order","in":["snapshot64","names[]"],"slice":["spread",4],
                 "plan":650,"dispatch":false,"retry":false}),

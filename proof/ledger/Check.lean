@@ -77,6 +77,7 @@ run_cmd do
       ``Delivery.Inputs.included, ``Delivery.Inputs.once, ``Delivery.Inputs.minimum_reads,
       ``Delivery.Inputs.decision, ``Delivery.Inputs.run_equivalent,
       ``Quotes.hit, ``Quotes.failed, ``Quotes.keep, ``Quotes.ordered, ``Quotes.fresh, ``Quotes.slots, ``Quotes.two_windows,
+      ``Quotes.blocked, ``Quotes.rebound, ``Quotes.bounded, ``Quotes.stale, ``Quotes.expanded,
       ``Transfer.exact_terms, ``Transfer.matched, ``Transfer.unresolved, ``Transfer.incomplete, ``Transfer.aligned,
       ``Intake.exact_bytes, ``Intake.reorder, ``Intake.conflict, ``Intake.no_overwrite,
       ``Intake.replay, ``Intake.stop_iff, ``Intake.unknown,

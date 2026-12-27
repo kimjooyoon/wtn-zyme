@@ -1,0 +1,31 @@
+use super::{Relation, Relation::*};
+
+#[rustfmt::skip]
+pub(super) const EDGES: &[(&str,Relation,&str)] = &[
+    ("task_graph",Offers,"quote_slots quote_route quote_order"),
+    ("quote_order",Requires,"quote_slots"),
+    ("quote_order",CheckedBy,"tests/checks/quotes.rs"),
+    ("quote_slots",Requires,"host_authority exact_ledger"),
+    ("quote_slots",CheckedBy,"src/checks/supply/slots.rs src/checks/supply/quotes.rs tests/checks/quotes.rs proof/ledger/Quotes.lean"),
+    ("quote_slots",MeasuredBy,"quote_host"),
+    ("quote_slots",Excludes,"implicit_write retry_uncertain_write"),
+    ("quote_route",Requires,"quote_slots quote_host measured_cost"),
+    ("quote_route",MeasuredBy,"quote_host"),
+    ("quote_route",CheckedBy,"src/checks/supply/quotes.rs tests/checks/quotes.rs examples/evidence/quotes.rs ci/quotes.sh proof/ledger/Quotes.lean"),
+    ("quote_route",Excludes,"implicit_write retry_uncertain_write"),
+    ("quote_host",CheckedBy,"bridge/quote.rs bridge/quote.sh src/checks/supply/slots.rs examples/evidence/quotes.rs"),
+    ("quote_host",Excludes,"implicit_write retry_uncertain_write"),
+    ("task_graph",Offers,"quote_series quote_trace quote_path"),
+    ("quote_series",Requires,"quote_host quote_slots"),
+    ("quote_series",CheckedBy,"src/checks/supply/slots.rs src/checks/supply/quotes.rs tests/checks/quotes.rs proof/ledger/Quotes.lean"),
+    ("quote_series",Excludes,"implicit_write retry_uncertain_write"),
+    ("quote_series",MeasuredBy,"quote_host"),
+    ("quote_trace",MeasuredBy,"quote_host"),
+    ("quote_host",CheckedBy,"examples/evidence/families.rs"),
+    ("quote_trace",Requires,"quote_series matched_output"),
+    ("quote_trace",CheckedBy,"src/checks/supply/quotes.rs tests/checks/quotes.rs examples/evidence/families.rs ci/quotes.sh"),
+    ("quote_trace",Excludes,"implicit_write retry_uncertain_write"),
+    ("quote_path",Requires,"quote_trace"),
+    ("quote_path",CheckedBy,"tests/checks/quotes.rs"),
+    ("quote_route",Uses,"quote_trace"),
+];

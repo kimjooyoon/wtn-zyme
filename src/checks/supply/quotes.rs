@@ -14,6 +14,83 @@ pub(crate) fn plan(revision: &Value, names: &Value) -> R<Value> {
     ]))
 }
 
+pub(crate) fn series(pair: &Value, code: &Value) -> R<Value> {
+    let text = slots::expand(pair, code).ok_or((27, 0))?;
+    let plan = slots::compile(text.split('\n')).map_err(|i| (27, i))?;
+    let req = json!([65, 4, pair, code]);
+    let wire = req.to_string().len() + 1;
+    if wire > slots::FRAME {
+        return Err((27, 0));
+    }
+    let unique = plan.first.len();
+    Ok(json!([
+        65,
+        4,
+        hash(&req),
+        [plan.order.len(), unique, unique >= slots::SHARE],
+        [text.len() + 1, wire],
+        false,
+        false
+    ]))
+}
+
+pub(crate) fn trace(request: &Value, receipt: &Value, packet: &Value) -> R<Value> {
+    let [op, mode, pair, code] = list(request)? else {
+        return Err((27, 0));
+    };
+    let [kind, version, seal, count, packed, output] = list(receipt)? else {
+        return Err((27, 0));
+    };
+    if *op != 65
+        || *mode != 4
+        || *kind != 65
+        || *version != 1
+        || *seal != hash(request)
+        || output != packet
+        || artifact(packet)? > 1 << 20
+    {
+        return Err((31, 0));
+    }
+    let text = slots::expand(pair, code).ok_or((27, 0))?;
+    let plan = slots::compile(text.split('\n')).map_err(|i| (27, i))?;
+    let len = plan.order.len();
+    if *count != len || !pin(packed, len.div_ceil(4) * 2) {
+        return Err((27, 0));
+    }
+    let bytes = hex::decode(packed.as_str().ok_or((27, 0))?).map_err(|_| (27, 0))?;
+    if !len.is_multiple_of(4) && bytes[len / 4] >> (2 * (len % 4)) != 0 {
+        return Err((31, len));
+    }
+    let mut path = Vec::with_capacity(len);
+    let mut totals = [0u16; 4];
+    let mut fresh = None;
+    let mut seen = vec![None; plan.first.len()];
+    for (i, &slot) in plan.order.iter().enumerate() {
+        let tag = bytes[i / 4] >> (2 * (i % 4)) & 3;
+        let prev = &mut seen[slot as usize];
+        let from = match (tag, *prev) {
+            (0, None) => {
+                fresh = Some(i);
+                *prev = Some(true);
+                i
+            }
+            (1, None) if plan.first.len() >= slots::SHARE => {
+                *prev = Some(true);
+                fresh.ok_or((31, i))?
+            }
+            (2, Some(true)) => plan.first[slot as usize] as usize,
+            (3, None | Some(false)) => {
+                *prev = Some(false);
+                i
+            }
+            _ => return Err((31, i)),
+        };
+        totals[tag as usize] += 1;
+        path.push([tag as usize, from]);
+    }
+    Ok(json!([65, 5, seal, totals, path, false, false]))
+}
+
 fn artifact(v: &Value) -> R<u64> {
     let [bytes, id] = list(v)? else {
         return Err((27, 0));
@@ -44,7 +121,7 @@ fn measure(obs: &Value, exe: &Value) -> R<Value> {
 }
 
 pub(crate) fn route(scope: &Value, rows: &Value) -> R<Value> {
-    let [request, seal, exe, packets] = list(scope)? else {
+    let [request, seal, exe, packets, rest @ ..] = list(scope)? else {
         return Err((27, 0));
     };
     let [op, version, revision, names] = list(request)? else {
@@ -56,9 +133,13 @@ pub(crate) fn route(scope: &Value, rows: &Value) -> R<Value> {
     let [left, right] = list(packets)? else {
         return Err((27, 0));
     };
+    let compiled = match (version.as_u64(), rest) {
+        (Some(3), []) => plan(revision, names)?,
+        (Some(4), [receipt]) => trace(request, receipt, left)?,
+        _ => return Err((27, 0)),
+    };
     if *op != 65
-        || *version != 3
-        || plan(revision, names)?[2] != *seal
+        || compiled[2] != *seal
         || left != right
         || artifact(left)? > 1 << 20
         || old[1] == new[1]

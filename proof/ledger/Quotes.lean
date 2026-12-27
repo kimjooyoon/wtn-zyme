@@ -66,6 +66,72 @@ theorem slots (read : Nat → Answer) (save : Nat → Bool) (keys ids : List Nat
     run read save (fun _ => none) (ids.map names) = keys.map read := by
   rw [agrees, fresh]
 
+abbrev Pair := Nat × Nat
+
+structure Terms where
+  revision : Pair
+  buyer : Nat
+  demand : Nat
+  budget : Option Nat
+  deriving DecidableEq
+
+structure Subject where
+  terms : Terms
+  eligible : Bool
+
+def accepts (old next : Subject) : Bool :=
+  old.eligible && next.eligible && decide (old.terms = next.terms)
+
+theorem blocked (a b : Subject) (h : a.eligible = false ∨ b.eligible = false ∨
+    a.terms.revision ≠ b.terms.revision ∨ a.terms.buyer ≠ b.terms.buyer ∨
+    a.terms.demand ≠ b.terms.demand ∨ a.terms.budget ≠ b.terms.budget) :
+    accepts a b = false := by
+  by_cases eq : a.terms = b.terms
+  · simp [eq] at h
+    rcases h with ha | hb <;> simp [accepts, *]
+  · simp [accepts, eq]
+
+def readWith (subject : Nat → Subject) (derive : Terms → Nat)
+    (render : Nat → Nat → Answer) (fallback : Nat → Answer) (prior : Nat → Nat) (k : Nat) :=
+  let a := subject (prior k)
+  let b := subject k
+  if b.eligible then render k (derive (if accepts a b then a.terms else b.terms))
+  else fallback k
+
+theorem rebound (subject : Nat → Subject) (derive : Terms → Nat)
+    (render : Nat → Nat → Answer) (fallback : Nat → Answer) (prior : Nat → Nat) :
+    readWith subject derive render fallback prior =
+      fun k => if (subject k).eligible then render k (derive (subject k).terms) else fallback k := by
+  funext k
+  by_cases h : (subject (prior k)).terms = (subject k).terms <;>
+    simp [readWith, accepts, h]
+
+def series (base step span count : Nat) : List Nat :=
+  (List.range count).map fun i => base + i * step % span
+
+theorem bounded {i step span : Nat} (hi : i < 256) (hs : step < 65536)
+    (hw : 0 < span) : i * step ≤ 16711425 ∧ i * step % span < span :=
+  ⟨Nat.mul_le_mul (show i ≤ 255 by omega) (show step ≤ 65535 by omega),
+    Nat.mod_lt _ hw⟩
+
+def publish (pin entry finish : Pair) (answers : List Answer) : Option (List Answer) :=
+  if entry = pin ∧ finish = pin then some answers else none
+
+theorem stale (pin entry finish : Pair) (answers : List Answer)
+    (h : entry ≠ pin ∨ finish ≠ pin) : publish pin entry finish answers = none := by
+  rcases h with h | h <;> simp [publish, h]
+
+theorem expanded (subject : Nat → Subject) (derive : Terms → Nat)
+    (render : Nat → Nat → Answer) (fallback : Nat → Answer) (prior : Nat → Nat)
+    (save : Nat → Bool) (pin : Pair) (base step span count : Nat) :
+    publish pin pin pin (run (readWith subject derive render fallback prior) save
+      (fun _ => none) (series base step span count)) =
+      some ((List.range count).map fun i =>
+        let k := base + i * step % span
+        if (subject k).eligible then render k (derive (subject k).terms) else fallback k) := by
+  rw [fresh, rebound]
+  simp [publish, series, List.map_map, Function.comp_def]
+
 structure Metrics where
   median : Nat
   tail : Nat

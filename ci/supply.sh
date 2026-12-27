@@ -18,7 +18,7 @@ if [ "${1-}" = replay ]; then
         jq -n 'null' >"$d/projection"
     fi
     if jq -e '.selected|has("quotes")' "$d/binding" >/dev/null; then
-        jq -ce '.quotes|select(.v==1)' "$d/55.json" >"$d/quotes"
+        jq -ce '.quotes|select(.v==1 or .v==2)' "$d/55.json" >"$d/quotes"
         sh ci/quotes.sh "$d" "$z" >"$d/checked-quotes"
     else
         jq -e 'has("quotes")|not' "$d/55.json" >/dev/null
@@ -100,7 +100,8 @@ sh ci/inputs.sh "$d" "$z" >"$d/checked-inputs"
 sh ci/quotes.sh "$d" "$z" >"$d/checked-quotes"
 mkdir "$d/fault"
 cp "$d/binding" "$d/selected" "$d/fault/"
-for mutate in '.rows[2].decision[0][3][0][0][0][0]=0' '.rows[3].plan[4][0]=2' '.rows[1].decision[0][2][3][1][0]=1' \
+for mutate in '.rows[5].decision[0][2][4][4]="00"' '.rows[5].plan[4][1]=1' '.rows[5].decision[0][2][0][2]|=reverse' '.tests.families.rows[0][2][1]=6' \
+    '.rows[2].decision[0][3][0][0][0][0]=0' '.rows[3].plan[4][0]=2' '.rows[1].decision[0][2][3][1][0]=1' \
     '.rows[4].applied[0]=2' '.rows[0].decision[1][4]="00"' '.tests.refused=0' '.rows[0].decision[0][3][1]=.rows[0].decision[0][3][0]'; do
     jq -ce "$mutate" "$d/quotes" >"$d/fault/quotes"
     if sh ci/quotes.sh "$d/fault" "$z" >"$d/reject"; then exit 1; fi

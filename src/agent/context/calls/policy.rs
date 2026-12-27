@@ -1,6 +1,7 @@
-use super::capabilities::{Graph, Kind::*, Relation::*};
+use super::capabilities::{Graph, Kind::*, Relation, Relation::*};
 use crate::R;
 
+mod quotes;
 mod relations;
 
 #[rustfmt::skip]
@@ -209,6 +210,10 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         (659,"examples/evidence/quotes.rs",Check,"paired quote holdout WTN process"),
         (660,"ci/quotes.sh",Check,"replay quote native metrics"),
         (661,"quote_order",Wire(65),"page compiled quote slots order cursor"),
+        (666,"quote_series",Wire(65),"synthesize generated compact quote batch stride cycle pinned needs deals"),
+        (667,"quote_trace",Wire(65),"check observed quote shared template fresh exact error replay"),
+        (668,"quote_path",Wire(65),"page quote provenance source by input index"),
+        (669,"examples/evidence/families.rs",Check,"WTN revision guard statement history quote family equivalence"),
         (527,"resume_read",Rule,"checkpoint recovery restart interrupt sealed existing read receipt"),
         (528,"approved_pair",Rule,"conditional v2 compare paired performance approval selection 26"),
         (533,"commit_view",Wire(64),"write snapshot commit view atomic balance query held exact revision cycle repeat seal header"),

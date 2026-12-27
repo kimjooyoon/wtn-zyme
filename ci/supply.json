@@ -19,8 +19,8 @@
     "lock":"2cd62784ec178b112dfed9b52d565441ef5d547338ed6ba57547ea01746245c7",
     "needs":"e57c79e27840655ffedb5935f87a554c79aa0537",
     "quotes":{
-      "oracle":"85faf661eae0ef2e91d1cbedab8dc4cdac5110d049835fb53918f648804ad2d9",
-      "v":1
+      "oracle":"114edfeee7c4153f875743014e76dc8963e9a4a4cad41987866b5e142f4968b7",
+      "v":2
     },
     "source":[
       ["469dc23bdc4a70d10c8e83e685020f317d2279a2","4ff5657caef6624acc6438a41398fc47f82cfc33"],

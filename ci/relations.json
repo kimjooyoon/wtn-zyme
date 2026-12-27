@@ -24,5 +24,9 @@
   ["input_route","compares","wtn#read"],
   ["quote_slots","models","wtn#quote"],
   ["quote_route","compares","wtn#quote"],
-  ["quote_host","reads","wtn#quote"]
+  ["quote_host","reads","wtn#quote"],
+  ["quote_series","reads","wtn#quote"],
+  ["quote_series","reads","lines#document"],
+  ["quote_trace","compares","wtn#quotes"],
+  ["quote_path","models","wtn#quotes"]
 ]

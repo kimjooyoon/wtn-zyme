@@ -1,5 +1,5 @@
 use super::{
-    Channel, host, inputs,
+    Channel, families, host, inputs,
     judge::sha,
     selected::{fixture, quote},
 };
@@ -9,12 +9,12 @@ use std::{
     path::{Path, PathBuf},
 };
 
-fn prepare(root: &Path, needs: &str, deals: &str) {
+pub(super) fn prepare(root: &Path, needs: &str, deals: &str) {
     fs::write(root.join("market.needs"), needs).unwrap();
     fs::write(root.join("market.deals"), deals).unwrap();
 }
 
-fn unchanged(root: &Path, needs: &str, deals: &str) {
+pub(super) fn unchanged(root: &Path, needs: &str, deals: &str) {
     assert_eq!(
         fs::read(root.join("market.needs")).unwrap(),
         needs.as_bytes()
@@ -145,7 +145,7 @@ fn series(case: &str) -> (String, String, Vec<String>) {
     let width = match case {
         "pair" => 2,
         "repeat" => 8,
-        "distinct" => 256,
+        "distinct" | "series" => 256,
         _ => return (needs, deals, vec!["n".to_owned()]),
     };
     for i in 0..256 {
@@ -166,7 +166,13 @@ fn compare(c: &mut Channel, exe: &[PathBuf; 2], binary: &Value, case: &str) -> V
         prepare(root, &needs, &deals);
     }
     let revision = sha(&host::line(&json!([needs, deals])));
-    let req = json!([65, 3, revision, names]);
+    let compact = case == "series";
+    let req = if compact {
+        let pair = families::probe(&exe[1], &roots[1], &needs, &deals);
+        json!([65, 4, pair, ["n", 0, 31, 256, 256]])
+    } else {
+        json!([65, 3, revision, names])
+    };
     let plan = c.call(&req);
     assert_eq!(plan[0], 65);
     let single = names.len() == 1;
@@ -176,8 +182,16 @@ fn compare(c: &mut Channel, exe: &[PathBuf; 2], binary: &Value, case: &str) -> V
     } else {
         (names.join("\n") + "\n").into_bytes()
     };
-    let cmd = |i: usize| quote(&exe[i], &roots[i], arg);
-    let raw = [0, 1].map(|i| host::run(&mut cmd(i), &stdin));
+    let frame = host::line(&req);
+    let input = |i: usize| if compact && i == 1 { &frame } else { &stdin };
+    let cmd = |i: usize| {
+        if compact && i == 1 {
+            super::selected::command(&exe[i], &roots[i], "65", "-")
+        } else {
+            quote(&exe[i], &roots[i], arg)
+        }
+    };
+    let raw = [0, 1].map(|i| host::run(&mut cmd(i), input(i)));
     host::check_bytes(&raw[0], &raw[1]);
     let replies = host::lines(&raw[0]);
     assert_eq!(replies.len(), names.len());
@@ -185,8 +199,10 @@ fn compare(c: &mut Channel, exe: &[PathBuf; 2], binary: &Value, case: &str) -> V
         assert_eq!(row["need"], names[i]);
         assert_eq!(row["cost"], if case == "cycle" { 9 } else { 6 });
         assert!(row["quote_id"].is_string());
-        let j = plan[4][i].as_u64().unwrap() as usize;
-        assert_eq!(row, &replies[plan[3][j].as_u64().unwrap() as usize]);
+        if !compact {
+            let j = plan[4][i].as_u64().unwrap() as usize;
+            assert_eq!(row, &replies[plan[3][j].as_u64().unwrap() as usize]);
+        }
     }
     let mut windows = Vec::new();
     for pass in 0..2 {
@@ -195,7 +211,7 @@ fn compare(c: &mut Channel, exe: &[PathBuf; 2], binary: &Value, case: &str) -> V
             let first = (k + pass) % 2;
             let rss = k >= 20;
             for i in [first, 1 - first] {
-                let (out, x) = host::observe(&mut cmd(i), &stdin, rss);
+                let (out, x) = host::observe(&mut cmd(i), input(i), rss);
                 host::check_bytes(&out, &raw[0]);
                 samples[i][usize::from(rss)].push(x);
             }
@@ -203,11 +219,23 @@ fn compare(c: &mut Channel, exe: &[PathBuf; 2], binary: &Value, case: &str) -> V
         windows.push(samples);
     }
     let outputs = host::digest(&[&raw[0], &raw[1]]);
-    let decision = json!([67, 3, [req, plan[2], binary, outputs], windows]);
+    let mut scope = vec![
+        req.clone(),
+        plan[2].clone(),
+        binary.clone(),
+        outputs.clone(),
+    ];
+    if compact {
+        assert_eq!(plan[4], json!([stdin.len(), frame.len()]));
+        let (receipt, trace) = families::trace(c, &exe[1], &roots[1], &req, &raw[0]);
+        assert_eq!(trace[3], json!([1, 255, 0, 0]));
+        scope.push(receipt);
+    }
+    let decision = json!([67, 3, scope, windows]);
     let result = c.call(&decision);
     assert_eq!(result[0], 67);
     let chosen = result[2].as_u64().unwrap() as usize;
-    let applied = host::run(&mut cmd(chosen), &stdin);
+    let applied = host::run(&mut cmd(chosen), input(chosen));
     host::check_bytes(&raw[0], &applied);
     for root in &roots {
         unchanged(root, &needs, &deals);
@@ -226,10 +254,12 @@ pub(super) fn run(c: &mut Channel) -> Value {
             })
             .to_vec(),
     );
-    let tests = controls(&exe);
-    let rows =
-        ["ready", "cycle", "pair", "repeat", "distinct"].map(|key| compare(c, &exe, &binary, key));
-    json!({"v":1,"graph":[650,651,652],"binary":binary,"tests":tests,"rows":rows,
+    let mut tests = controls(&exe);
+    tests["families"] = families::controls(c, &exe);
+    let rows = ["ready", "cycle", "pair", "repeat", "distinct", "series"]
+        .map(|key| compare(c, &exe, &binary, key));
+    assert_eq!(rows[4]["decision"][0][2][3], rows[5]["decision"][0][2][3]);
+    json!({"v":2,"graph":[650,651,652,666,667,668],"binary":binary,"tests":tests,"rows":rows,
         "scope":"immutable_WTN_quote_process_warm_fs","samples":[2,20,5],
         "fields":["p50_ns","p95_ns","peak_rss_B","exe_B"],"dispatch":false,"retry":false})
 }

@@ -714,8 +714,26 @@
       "proof":"projection_empty"
     },
     "quotes":{
-      "assumes":["fixed_pair","authorized_cli_view","stable_success","slot_matches_name","trusted_meter"],
-      "excludes":["access_decision","Rust_refinement","mutable_input","future_performance","ledger_write"],
+      "assumes":[
+        "fixed_pair",
+        "authorized_cli_view",
+        "stable_success",
+        "slot_matches_name",
+        "trusted_meter",
+        "template_eligible_WTN_equal_terms",
+        "render_reissues_for_name",
+        "faithful_host_trace"
+      ],
+      "excludes":[
+        "access_decision",
+        "Rust_refinement",
+        "mutable_input",
+        "future_performance",
+        "ledger_write",
+        "atomic_cross_file_lock",
+        "unstable_host",
+        "trace_attestation"
+      ],
       "file":"Quotes.lean",
       "proofs":[
         "Quotes.hit",
@@ -724,7 +742,12 @@
         "Quotes.ordered",
         "Quotes.fresh",
         "Quotes.slots",
-        "Quotes.two_windows"
+        "Quotes.two_windows",
+        "Quotes.blocked",
+        "Quotes.rebound",
+        "Quotes.bounded",
+        "Quotes.stale",
+        "Quotes.expanded"
       ]
     },
     "reuse":{

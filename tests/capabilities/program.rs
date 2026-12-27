@@ -173,7 +173,13 @@ fn quote_plan_exposes_the_read_boundary_and_checked_route() {
     let route=all(&mut a,json!(["show",plan[1]["next"]]));
     assert_eq!(route[1]["wire"],json!([67,3]));
     let host=all(&mut a,json!(["show",plan[1]["host"]]));
-    for spec in [&plan[1],&route[1],&host[1]] {
+    let series=all(&mut a,json!(["show",host[1]["series"]]));
+    let trace=all(&mut a,json!(["show",series[1]["next"]]));
+    let path=all(&mut a,json!(["show",trace[1]["page"]]));
+    assert_eq!(series[1]["wire"],json!([65,4]));
+    assert_eq!(trace[1]["wire"],json!([65,5]));
+    assert_eq!(path[1]["task"],"quote_path");
+    for spec in [&plan[1],&route[1],&host[1],&series[1],&trace[1],&path[1]] {
         assert_eq!(spec["retry"],false);
         assert_eq!(spec["dispatch"],false);
         assert!(spec.to_string().len()<=384);

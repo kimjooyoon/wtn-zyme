@@ -79,6 +79,16 @@ fn numbers<const N: usize>(v: &Value) -> R<[u64; N]> {
 }
 
 pub(crate) fn review(request: &[Value]) -> R<Value> {
+    if let [mode, request, receipt, packet] = request
+        && *mode == 5
+    {
+        return quotes::trace(request, receipt, packet);
+    }
+    if let [mode, pair, code] = request
+        && *mode == 4
+    {
+        return quotes::series(pair, code);
+    }
     if let [mode, args @ ..] = request
         && *mode == 2
     {

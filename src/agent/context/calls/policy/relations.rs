@@ -196,19 +196,6 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         ("input_review",Excludes,"implicit_write retry_uncertain_write"),
         ("input_plan",CheckedBy,"proof/ledger/Delivery.lean examples/evidence/inputs.rs ci/inputs.sh"),
         ("input_plan",Excludes,"implicit_write retry_uncertain_write"),
-        ("task_graph",Offers,"quote_slots quote_route quote_order"),
-        ("quote_order",Requires,"quote_slots"),
-        ("quote_order",CheckedBy,"tests/checks/quotes.rs"),
-        ("quote_slots",Requires,"host_authority exact_ledger"),
-        ("quote_slots",CheckedBy,"src/checks/supply/slots.rs src/checks/supply/quotes.rs tests/checks/quotes.rs proof/ledger/Quotes.lean"),
-        ("quote_slots",MeasuredBy,"quote_host"),
-        ("quote_slots",Excludes,"implicit_write retry_uncertain_write"),
-        ("quote_route",Requires,"quote_slots quote_host measured_cost"),
-        ("quote_route",MeasuredBy,"quote_host"),
-        ("quote_route",CheckedBy,"src/checks/supply/quotes.rs tests/checks/quotes.rs examples/evidence/quotes.rs ci/quotes.sh proof/ledger/Quotes.lean"),
-        ("quote_route",Excludes,"implicit_write retry_uncertain_write"),
-        ("quote_host",CheckedBy,"bridge/quote.rs bridge/quote.sh src/checks/supply/slots.rs examples/evidence/quotes.rs"),
-        ("quote_host",Excludes,"implicit_write retry_uncertain_write"),
         ("selected_supply",Requires,"supply_review host_authority verify_before_commit"),
         ("selected_supply",MeasuredBy,"selected_order"),
         ("selected_supply",CheckedBy,"src/checks/supply/selected.rs tests/checks/supply.rs proof/ledger/Supply.lean examples/evidence/selected.rs ci/supply.sh"),
@@ -389,7 +376,7 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         ("agent_100x",Because,"bounded_context"),
         ("full_refinement",Because,"verify_before_commit"),
         ("full_refinement",Requires,"proof typed_dag"),
-    ] {
+    ].into_iter().chain(quotes::EDGES.iter().copied()) {
         for target in targets.split_ascii_whitespace() {
             g.link(source, relation, target)?;
         }
