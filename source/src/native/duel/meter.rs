@@ -5,6 +5,7 @@ use std::{
 };
 
 const UNIT: u64 = if cfg!(target_os = "macos") { 1 } else { 1024 };
+pub(super) const SNAPSHOTS: [&str; 3] = ["71", "73", "75"];
 
 fn collect(
     id: u32,

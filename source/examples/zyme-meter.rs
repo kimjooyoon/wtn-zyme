@@ -32,7 +32,9 @@ fn main() -> io::Result<()> {
                 [dir, cmd, tail] if dir == root.as_os_str() => {
                     (cmd == "add" || cmd == "snapshot") && tail == "-"
                 }
-                [op, dir] if dir == root.as_os_str() => op == "71" || op == "73",
+                [op, dir] if dir == root.as_os_str() => {
+                    op.to_str().is_some_and(|s| meter::SNAPSHOTS.contains(&s))
+                }
                 [op, dir, _, scope @ ..] if dir == root.as_os_str() => {
                     (op == "70" || op == "72") && scope.len() == 10
                 }

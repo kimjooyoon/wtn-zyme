@@ -119,6 +119,7 @@ pub(super) fn write(
 }
 
 fn command(bin: &Path, mode: u8, root: &Path) -> Result<Command> {
+    let op = mode.to_string();
     let cmd = match mode {
         0 | 1 => {
             let mut cmd = Command::new(bin);
@@ -128,9 +129,9 @@ fn command(bin: &Path, mode: u8, root: &Path) -> Result<Command> {
             cmd
         }
         70 | 72 => scoped(bin, mode, root, &hash(b""), &SCOPE),
-        71 | 73 | 75 => {
+        _ if meter::SNAPSHOTS.contains(&op.as_str()) => {
             let mut cmd = Command::new(bin);
-            cmd.arg(mode.to_string()).arg(root);
+            cmd.arg(op).arg(root);
             cmd
         }
         _ => return Err("pair_mode".into()),
@@ -189,7 +190,24 @@ pub(super) fn measured(
     let child = command(bin, mode, root)?;
     let mut cmd = Command::new(super::path("ZYME_METER")?);
     cmd.arg(child.get_program()).args(child.get_args());
-    isolated(cmd, root, bytes, max)
+    isolated(cmd, root, bytes, max).map_err(|e| format!("{e}/{mode}").into())
+}
+
+#[test]
+fn snapshot_commands_share_the_meter_allowlist() {
+    let bin = Path::new("/bridge");
+    let dir = Path::new("/synthetic");
+    for mode in [71, 73, 75] {
+        let cmd = command(bin, mode, dir).unwrap();
+        let op = mode.to_string();
+        assert!(
+            cmd.get_args()
+                .eq([std::ffi::OsStr::new(&op), dir.as_os_str()])
+        );
+    }
+    for mode in [69, 74, 76, 77, 255] {
+        assert!(command(bin, mode, dir).is_err());
+    }
 }
 
 #[test]
