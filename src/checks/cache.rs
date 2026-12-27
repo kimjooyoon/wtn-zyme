@@ -1,6 +1,10 @@
+#[cfg(test)]
+mod report_tests;
+mod scan;
+
 use std::{
     fs::{self, File, Metadata},
-    io::{self, ErrorKind, Write},
+    io::{self, ErrorKind, Read, Write},
     os::unix::fs::{MetadataExt, OpenOptionsExt},
     path::Path,
     time::{Duration, SystemTime},
@@ -16,35 +20,63 @@ fn require(pass: bool) -> io::Result<()> {
     pass.then_some(()).ok_or(ErrorKind::InvalidData.into())
 }
 
-fn regular(path: &Path) -> io::Result<Metadata> {
-    let m = path.symlink_metadata()?;
-    require(m.is_file() && m.nlink() == 1)?;
-    Ok(m)
+fn regular(path: &Path, device: u64, write: bool) -> io::Result<File> {
+    #[cfg(target_os = "macos")]
+    const NOFOLLOW_NONBLOCK: i32 = 0x100 | 0x4;
+    #[cfg(target_os = "linux")]
+    const NOFOLLOW_NONBLOCK: i32 = 0x8000 | 0x800;
+    let old = path.symlink_metadata()?;
+    require(old.dev() == device && old.is_file() && old.nlink() == 1)?;
+    let f = File::options()
+        .read(true)
+        .write(write)
+        .custom_flags(NOFOLLOW_NONBLOCK)
+        .open(path)?;
+    let m = f.metadata()?;
+    require(m.is_file() && m.nlink() == 1 && (m.dev(), m.ino()) == (device, old.ino()))?;
+    Ok(f)
 }
 
-fn target(base: &Path) -> io::Result<Metadata> {
+fn contents(path: &Path, device: u64, limit: u64) -> io::Result<Vec<u8>> {
+    let f = regular(path, device, false)?;
+    require(f.metadata()?.len() <= limit)?;
+    let mut bytes = Vec::new();
+    require(f.take(limit + 1).read_to_end(&mut bytes)? as u64 <= limit)?;
+    Ok(bytes)
+}
+
+fn target(base: &Path, local_only: bool) -> io::Result<Metadata> {
+    let root = if local_only {
+        base.symlink_metadata()?
+    } else {
+        base.metadata()?
+    };
+    require(root.is_dir())?;
     let path = base.join("target");
     let m = path.symlink_metadata()?;
-    require(m.is_dir() && m.mode() & 0o022 == 0)?;
+    require(m.is_dir() && m.mode() & 0o022 == 0 && (!local_only || m.dev() == root.dev()))?;
     let tag = path.join("CACHEDIR.TAG");
-    require(regular(&tag)?.len() <= 1024)?;
-    require(fs::read(tag)?.starts_with(b"Signature: 8a477f597d28d172789f06886806bc55\n"))?;
-    let manifest = base.join("Cargo.toml");
-    require(regular(&manifest)?.len() <= 16384)?;
     require(
-        fs::read_to_string(manifest)?
+        contents(&tag, m.dev(), 1024)?
+            .starts_with(b"Signature: 8a477f597d28d172789f06886806bc55\n"),
+    )?;
+    let manifest = contents(&base.join("Cargo.toml"), root.dev(), 16384)?;
+    require(
+        std::str::from_utf8(&manifest)
+            .map_err(|_| ErrorKind::InvalidData)?
             .lines()
             .any(|s| matches!(s, "name = \"wtn-zyme\"" | "name = \"wtn-zyme-bridge\"")),
     )?;
     Ok(m)
 }
 
-fn guard(path: &Path) -> io::Result<File> {
-    let old = regular(path)?;
-    let f = File::options().read(true).write(true).open(path)?;
-    let m = f.metadata()?;
-    require((old.dev(), old.ino()) == (m.dev(), m.ino()))?;
-    f.try_lock().map_err(|_| ErrorKind::WouldBlock)?;
+fn guard(path: &Path, device: u64, write: bool) -> io::Result<File> {
+    let f = regular(path, device, write)?;
+    f.try_lock().map_err(|err| match err {
+        fs::TryLockError::WouldBlock => ErrorKind::WouldBlock,
+        fs::TryLockError::Error(_) if write => ErrorKind::WouldBlock,
+        fs::TryLockError::Error(_) => ErrorKind::InvalidData,
+    })?;
     Ok(f)
 }
 
@@ -81,77 +113,14 @@ fn generated(part: &str, name: &str) -> bool {
     }
 }
 
-#[derive(Default)]
-struct Scan {
-    count: u64,
-    bytes: u64,
-}
-
 fn cold(m: &Metadata, now: SystemTime) -> io::Result<bool> {
     Ok(now.duration_since(m.modified()?).unwrap_or_default() >= Duration::from_secs(TTL))
 }
 
-impl Scan {
-    fn visit(&mut self, path: &Path, device: u64, now: SystemTime, depth: u8) -> io::Result<bool> {
-        let m = path.symlink_metadata()?;
-        require(depth <= 48 && m.dev() == device && (m.is_file() || m.is_dir()))?;
-        if !cold(&m, now)? {
-            return Ok(false);
-        }
-        if m.is_dir() {
-            for e in path.read_dir()? {
-                if !self.visit(&e?.path(), device, now, depth + 1)? {
-                    return Ok(false);
-                }
-            }
-        } else {
-            self.count += 1;
-            if m.nlink() == 1 {
-                self.bytes = self.bytes.saturating_add(m.blocks() * 512);
-            }
-        }
-        Ok(true)
-    }
-}
-
 fn profile(path: &Path, device: u64, now: SystemTime, apply: bool) -> io::Result<[u64; 3]> {
-    let dir = path.symlink_metadata()?;
-    require(dir.is_dir() && dir.dev() == device && dir.mode() & 0o022 == 0)?;
-    let mut locks = Vec::new();
-    for lock in LOCKS {
-        locks.push(guard(&path.join(lock))?)
-    }
-    let warm = [1, 0, 0];
-    if !cold(&dir, now)? {
-        return Ok(warm);
-    }
-    for f in &locks {
-        if !cold(&f.metadata()?, now)? {
-            return Ok(warm);
-        }
-    }
-    let mut scan = Scan::default();
-    for part in PARTS {
-        let folder = path.join(part);
-        let m = match folder.symlink_metadata() {
-            Err(e) if e.kind() == ErrorKind::NotFound => continue,
-            other => other?,
-        };
-        require(m.is_dir() && m.dev() == device && m.mode() & 0o022 == 0)?;
-        if !cold(&m, now)? {
-            return Ok(warm);
-        }
-        for entry in folder.read_dir()? {
-            let entry = entry?;
-            if generated(part, &entry.file_name().to_string_lossy()) {
-                require(entry.file_type()?.is_file() == matches!(part, "deps" | "examples"))?;
-                if !scan.visit(&entry.path(), device, now, 1)? {
-                    return Ok(warm);
-                }
-            }
-        }
-    }
-    if apply && scan.count != 0 {
+    let locked = scan::candidates(path, device, now)?;
+    let decision @ [_, files, bytes] = locked.decision();
+    if apply && files != 0 {
         for part in PARTS {
             let folder = path.join(part);
             if !folder.try_exists()? {
@@ -175,9 +144,9 @@ fn profile(path: &Path, device: u64, now: SystemTime, apply: bool) -> io::Result
                 }
             }
         }
-        return Ok([4, scan.count, scan.bytes]);
+        return Ok([4, files, bytes]);
     }
-    Ok([3, scan.count, scan.bytes])
+    Ok(decision)
 }
 
 fn marker(m: &Metadata) -> String {
@@ -186,18 +155,20 @@ fn marker(m: &Metadata) -> String {
 
 fn enabled(base: &Path, m: &Metadata) -> io::Result<bool> {
     let path = base.join(STAMP);
-    match regular(&path) {
+    match contents(&path, m.dev(), 128) {
         Err(e) if e.kind() == ErrorKind::NotFound => return Ok(false),
-        f => require(f?.len() <= 128)?,
+        data => require(data? == marker(m).as_bytes())?,
     }
-    require(fs::read_to_string(path)? == marker(m))?;
     Ok(true)
 }
 
 fn manage(base: &Path, mode: u64, now: SystemTime) -> io::Result<Vec<[u64; 3]>> {
-    require(mode <= 3)?;
-    let meta = target(base)?;
+    require(mode <= 4)?;
+    let meta = target(base, mode == 4)?;
     let mut live = enabled(base, &meta)?;
+    if mode == 4 {
+        return Ok(scan::report(base, meta.dev(), now, live));
+    }
     if mode == 2 && !live {
         let mut f = File::options()
             .write(true)
@@ -240,7 +211,9 @@ pub(super) fn queued(base: &Path, program: &str, args: &[String]) {
     {
         return;
     }
-    let Ok(meta) = target(base) else { return };
+    let Ok(meta) = target(base, false) else {
+        return;
+    };
     if enabled(base, &meta).ok() != Some(true) {
         return;
     }
@@ -252,7 +225,7 @@ fn maintain(base: &Path, meta: Metadata, args: &[String], now: SystemTime) {
     let dir = base.join("target");
     let current = dir.join(PROFILES[i]);
     if current.symlink_metadata().is_ok_and(|m| m.is_dir())
-        && let Ok(lock) = guard(&current.join(LOCKS[0]))
+        && let Ok(lock) = guard(&current.join(LOCKS[0]), meta.dev(), true)
     {
         let _ = lock.set_modified(now);
     }
@@ -265,14 +238,14 @@ mod tests {
         os::unix::fs::{PermissionsExt, symlink},
         path::PathBuf,
     };
-    const ITEM: &str = "target/debug/deps/libzyme-0123456789abcdef.rlib";
-    struct Tmp(PathBuf);
+    pub(super) const ITEM: &str = "target/debug/deps/libzyme-0123456789abcdef.rlib";
+    pub(super) struct Tmp(pub(super) PathBuf);
     impl Drop for Tmp {
         fn drop(&mut self) {
             fs::remove_dir_all(&self.0).unwrap();
         }
     }
-    fn make(tag: &str) -> Tmp {
+    pub(super) fn make(tag: &str) -> Tmp {
         let p = std::env::temp_dir().join(format!("zyme-sweep-{tag}-{}", std::process::id()));
         fs::create_dir(&p).unwrap();
         let t = Tmp(p);
@@ -301,7 +274,12 @@ mod tests {
         let b = &t.0;
         let now = SystemTime::now();
         let later = now + Duration::from_secs(TTL + 5);
-        let lock = guard(&b.join("target/debug/.cargo-build-lock")).unwrap();
+        let lock = guard(
+            &b.join("target/debug/.cargo-build-lock"),
+            target(b, false).unwrap().dev(),
+            true,
+        )
+        .unwrap();
         assert_eq!(manage(b, 1, later).unwrap()[1][0], 2);
         drop(lock);
         assert_eq!(manage(b, 1, now).unwrap()[1][0], 1);
@@ -355,11 +333,11 @@ mod tests {
         let now = SystemTime::now() + Duration::from_secs(TTL + 2);
         let aux = b.join("target/debug/deps/key-0123456789abcdef.ledger");
         fs::write(&aux, "private").unwrap();
-        maintain(b, target(b).unwrap(), &[], now);
+        maintain(b, target(b, false).unwrap(), &[], now);
         assert_eq!(manage(b, 1, now).unwrap()[1][0], 1);
         maintain(
             b,
-            target(b).unwrap(),
+            target(b, false).unwrap(),
             &["--release".into()],
             now + Duration::from_secs(TTL + 1),
         );
