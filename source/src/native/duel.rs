@@ -263,9 +263,16 @@ pub(super) fn entry(op: &str, args: &[String]) -> Result<Value> {
             let trial = tools(&binding, platform, tail.first().map(String::as_str))?;
             receipt::issue(&binding, platform, &trial)
         }
-        ("69", [file, previous @ ..]) if previous.len() <= 1 => {
+        ("67" | "69", [file, previous @ ..]) if previous.len() <= usize::from(op == "69") => {
             let r = crate::record::record(&crate::gate::read(file, columns::LIMIT)?)?;
+            check(r["binding"] == binding, "pair_binding")?;
             receipt::verify(&binding, &r)?;
+            if op == "67" {
+                return r["raw"]["columns"]
+                    .get(1)
+                    .cloned()
+                    .ok_or("column_missing".into());
+            }
             let mut sample = receipt::samples(&binding);
             if let [path] = previous {
                 let mut old = crate::record::record(&crate::gate::read(path, 8 << 20)?)?;

@@ -40,7 +40,7 @@ else
     sh ci/plan.sh "$out"
 fi
 if [ "$mode" = original ]; then
-    sh ci/original.sh "$stage" >"$stage/original"
+    sh ci/original.sh "$stage" "$out" >"$stage/original"
     cp "$stage/resale" "$(dirname "$out")/resale.json"
     sh ci/resale-proof.sh >"$(dirname "$out")/resale-proof.json"
     sh ci/resale-record.sh "$(dirname "$out")" "$(git rev-parse HEAD)"

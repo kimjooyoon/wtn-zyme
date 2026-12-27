@@ -2,7 +2,7 @@ use super::super::columns;
 use super::{Episode, Result, Value, check, json, u};
 pub(super) fn extend(episodes: &mut Vec<Episode>, v: &Value) -> Result<()> {
     for id in columns::ids() {
-        let i = columns::index(id).ok_or("delivery_step")?;
+        let i = columns::index(v, id).ok_or("delivery_step")?;
         let entry = &v[2][i];
         let s = &entry[0];
         check(s[0] == id && u(&s[3][1])? > 0, "delivery_wtn")?;

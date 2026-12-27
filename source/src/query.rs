@@ -87,7 +87,7 @@ impl Graph {
                 json!(["native",[13,65,"run|emit","directory"],"synthetic fixture parity","host_only"]),
                 json!(["native",[13,62,"wtn"],"pinned WTN source","host_only"]),
                 json!(["native",[13,66,"file","append?"],"original parity","host_only"]),
-                json!(["native",[13,67,"1?|2 receipt"],"WTN ZYME delivery evidence and batch costs","temporary_only","no_promotion"]),
+                json!(["native",[13,67,"1?|2 graph run attempt receipt"],"WTN ZYME delivery evidence and batch costs","temporary_only","no_promotion"]),
                 json!(["native",[13,73,"1|step?"],"design or single pair all or 31 paired prepared step","no_promotion"]),
                 json!(["native",[13,68,"graph","run","attempt","build_dir? local only if absent"],"WTN ZYME ZYME_BRIDGE ZYME_METER release matched ledger pairs","temporary_only"]),
                 json!(["native",[13,69,"graph","run","attempt","receipt","previous_samples?"],"replay paired ledger observations","no_dispatch"]),

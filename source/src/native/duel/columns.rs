@@ -19,13 +19,14 @@ pub(crate) fn ids() -> impl Iterator<Item = &'static str> {
         .filter(|v| v.starts_with("wtn-zyme#delivery_octets."))
 }
 
-pub(super) fn index(id: &str) -> Option<usize> {
-    crate::plan::catalog()
-        .order
+pub(super) fn index(series: &Value, id: &str) -> Option<usize> {
+    let mut positions = series[2]
+        .as_array()?
         .iter()
-        .position(|s| s == id)?
-        .checked_sub(10)
-        .filter(|n| *n < 90)
+        .enumerate()
+        .filter_map(|(i, entry)| (entry[0][0] == id).then_some(i));
+    let position = positions.next()?;
+    positions.next().is_none().then_some(position)
 }
 
 pub(super) fn points(entry: &Value) -> Result<Vec<Row>> {
@@ -49,23 +50,18 @@ pub(super) fn verify(v: &Value, binding: &Value) -> Result<()> {
             && design(original, entries.iter().map(|v| &v[0]))? == DESIGN,
         "column_design",
     )?;
-    for (i, entry) in entries.iter().enumerate() {
+    let mut seen = std::collections::BTreeSet::new();
+    let catalog = crate::plan::catalog();
+    for entry in entries {
+        let id = entry[0][0].as_str().ok_or("column_identity")?;
         check(
-            entry[0][0].as_str().and_then(index) == Some(i)
+            catalog.items.contains_key(id)
+                && seen.insert(id)
                 && choice::assess(&points(entry)?).is_some(),
             "column_observation",
         )?;
     }
     Ok(())
-}
-
-pub(in crate::native) fn original(path: &str) -> Result<Value> {
-    let data = crate::record::record(&crate::gate::read(path, LIMIT)?)?;
-    super::receipt::verify(&data["binding"], &data)?;
-    data["raw"]["columns"]
-        .get(1)
-        .cloned()
-        .ok_or("column_missing".into())
 }
 
 pub(super) fn pages(v: &Value) -> Result<Vec<Value>> {
@@ -186,9 +182,11 @@ fn retained_batches_require_consistent_subjects_order_and_nonzero_resources() ->
     assert_eq!(delivery.len(), 10);
     let mut selected = std::collections::BTreeSet::new();
     for (id, _, _, _) in crate::plan::fixtures::column_cases() {
-        selected.insert(index(id).ok_or("missing_column")?);
+        assert!(crate::plan::catalog().items.contains_key(id));
+        selected.insert(id);
     }
-    assert!(selected.into_iter().eq(0..90));
+    assert_eq!(selected.len(), 90);
+    assert!(delivery.iter().all(|k| selected.contains(k)));
     let costs = (0..PAIRS)
         .map(|i| [i, i % 2, 100, 300, 80, 270])
         .collect::<Vec<_>>();

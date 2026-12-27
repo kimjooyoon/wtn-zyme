@@ -264,7 +264,7 @@ pub(super) fn entry(args: &[String]) -> Result<bool> {
         [op, repeats] if op == "18" => enrollment::compare(&bin, repeats.parse()?)?,
         [op] if op == "67" => octets::capture(&bin, false)?,
         [op, mode] if op == "67" && mode == "1" => octets::capture(&bin, true)?,
-        [op, mode, file] if op == "67" && mode == "2" => duel::columns::original(file)?,
+        [op, mode, args @ ..] if op == "67" && mode == "2" => duel::entry(op, args)?,
         [op, rest @ ..] if op == "68" || op == "69" => duel::entry(op, rest)?,
         [op, rest @ ..] if op == "70" => duel::probe_epochs(rest)?,
         [op, rest @ ..] if op == "72" => duel::compare_commits(rest)?,

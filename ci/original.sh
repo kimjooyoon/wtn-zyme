@@ -15,8 +15,8 @@ export ZYME
 sh ci/arm.sh bin "$target/release/wtn"
 sh ci/arm.sh bin "$target/release/wtn-trial"
 WTN_TRIAL="$target/release/wtn-trial" sh ci/resale.sh >"$d/resale"
-if [ -f "$d/ledger-pairs.json" ]; then
-    "$tool" 13 67 2 "$d/ledger-pairs.json" >"$d/octets"
+if [ -n "${2-}" ]; then
+    "$tool" 13 67 2 "$2" "${GITHUB_RUN_ID:-0}" "${GITHUB_RUN_ATTEMPT:-1}" "$d/ledger-pairs.json" >"$d/octets"
 else
     WTN="$target/release/wtn" sh ci/octets.sh >"$d/octets"
 fi

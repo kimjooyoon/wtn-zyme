@@ -79,7 +79,7 @@ struct Episode {
 }
 
 impl Episode {
-    fn trial(self, platform: &Value, locate: bool) -> Result<Trial> {
+    fn trial(self, platform: &Value, raw: &Value) -> Result<Trial> {
         let [fixture, oracle, scope] = self.work;
         let task = json!([
             fixture,
@@ -90,8 +90,10 @@ impl Episode {
         ]);
         let (metric, measured, unit) = self.measurement;
         let summary = choice::assess(&self.pairs).ok_or("trial_summary")?;
-        let range = locate
-            .then(|| spread::locate(self.id, &self.pairs, &summary))
+        let range = raw
+            .get("close")
+            .is_some()
+            .then(|| spread::locate(self.id, &self.pairs, &summary, &raw["columns"]))
             .transpose()?;
         let mut rows = Vec::with_capacity(PAIRS);
         for [i, order, a, b, c, d] in self.pairs {
@@ -357,7 +359,7 @@ pub(super) fn extract(receipt: &Value) -> Result<Vec<Trial>> {
     }
     episodes
         .into_iter()
-        .map(|e| e.trial(&receipt["platform"], raw.get("close").is_some()))
+        .map(|e| e.trial(&receipt["platform"], raw))
         .collect()
 }
 
