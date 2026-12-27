@@ -214,6 +214,7 @@
   "src/recheck/text.rs",
   "src/recovery.rs",
   "src/recovery/fence.rs",
+  "src/recovery/flights.rs",
   "src/recovery/receipts.rs",
   "src/recovery/schema.rs",
   "src/refine.rs",
