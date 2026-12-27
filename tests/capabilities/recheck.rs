@@ -321,4 +321,42 @@ mod recheck {
             assert!(fault.get("data").is_none());
         }
     }
+
+    #[test]
+    fn replay_input_checks_8177d81_and_wtn_require_d173af7() {
+        let mut observed = String::new();
+        let mut counts = [0usize; 4];
+        for n in [1, 64, 1024, 4096] {
+            for byte in [b'x', b'y', 255] {
+                let raw = vec![byte; n];
+                for proved in [false, true] {
+                    for want in 1..=4 {
+                        for (allowed, bytes, work) in
+                            [(0, n, n), (1, n - 1, n), (1, n, n - 1), (1, n, n)]
+                        {
+                            let mut a = sample(&raw);
+                            if !proved {
+                                a[3][0][4] = Value::Null;
+                            }
+                            a[3][0][5] = json!(want);
+                            a[4][3][0][2] = json!(allowed);
+                            a[6] = json!([1, bytes]);
+                            a[8] = json!([0, work]);
+                            let result = invoke(828, &a);
+                            let state = result[0][0][2].as_str().unwrap();
+                            let names = ["paid", "matched", "mismatch", "pending"];
+                            counts[names.iter().position(|v| *v == state).unwrap()] += 1;
+                            observed.push_str(state);
+                            observed.push('\n');
+                        }
+                    }
+                }
+            }
+        }
+        assert_eq!(counts, [48, 40, 64, 232]);
+        assert_eq!(
+            sha(observed.as_bytes()),
+            "0045952101ca13be436f61ef3c1a66d24eaed7779a3628db6e8c716a01cd795b"
+        );
+    }
 }
