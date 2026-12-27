@@ -1,0 +1,29 @@
+{
+  "matrix":{
+    "blocked":2,
+    "bytes":81751,
+    "calls":13,
+    "dispatch":false,
+    "max_B":14621,
+    "op":100,
+    "oracle":"9380556a6e24af0977b3b532d6b629a91b88d505295eb81d775074b2d45e91ca",
+    "packet":"c389d461894d8f27a480aa449053c3f686f6c0f1fd9d4e46734d01f3a3c318f3",
+    "plan":"d7a73cfd537e717fd287c6109659a52340bec1410e2ff5707b5325e808ea9cbd",
+    "rejected":11,
+    "retry":false,
+    "rows":37,
+    "source":"e25740fe99f7447e15762a6a181f030563062232",
+    "v":1
+  },
+  "proof":{
+    "counterexamples":"sat",
+    "dispatch":false,
+    "lemmas":32,
+    "model":"ccb595c21527b499c34c1c23c85ad98e38a80921d86a5270d52018807848ef1c",
+    "mutants":29,
+    "op":[100],
+    "promote":false,
+    "safety":"unsat",
+    "v":1
+  }
+}

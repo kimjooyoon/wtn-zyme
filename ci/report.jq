@@ -19,6 +19,11 @@ select($verify.source==$view.source and $c.execution!=null and $c.promote==false
       $view.period.proof.safety=="unsat" and $view.period.matrix.source==$view.peer[2] and
       $view.period.controls[0]==$view.cycle.profiles[0].subject) | {period:$view.period}
  else {} end) +
+(if $view|has("prefix") then
+   select($view.period.score.pairs==31 and $view.prefix.proof.safety=="unsat" and
+      $view.prefix.matrix.source==$view.peer[2] and $view.prefix.matrix.retry==false and
+      $view.prefix.matrix.dispatch==false) | {prefix:$view.prefix}
+ else {} end) +
 (if ($verify|has("bundle_gate")) or ($view|has("bundle")) then
    select($verify.bundle_gate.proof.safety=="unsat" and
      $verify.bundle_gate.matrix.vectors==$c.execution.vectors.hashes.vectors and

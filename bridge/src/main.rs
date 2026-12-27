@@ -105,9 +105,13 @@ fn serve(
 
 fn run() -> R<()> {
     let opts: Vec<_> = env::args().skip(1).collect();
-    if env!("CARGO_BIN_NAME") == "wtn-zyme-bridge" && opts.first().is_some_and(|s| s == "99") {
+    if env!("CARGO_BIN_NAME") == "wtn-zyme-bridge"
+        && opts
+            .first()
+            .is_some_and(|s| matches!(s.as_str(), "99" | "100"))
+    {
         return Host::expand_cycle(
-            &opts[1..],
+            &opts,
             io::stdin().lock(),
             io::BufWriter::new(io::stdout().lock()),
         );

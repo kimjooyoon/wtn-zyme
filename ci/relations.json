@@ -67,5 +67,6 @@
   ["period_reads","reads","wtn#snapshot"],
   ["wtn_snapshot_period","reads","wtn#snapshot"],
   ["period_window","reads","wtn#snapshot"],
-  ["period_costs","compares","wtn#snapshot"]
+  ["period_costs","compares","wtn#snapshot"],
+  ["period_prefix","reads","wtn#snapshot"]
 ]

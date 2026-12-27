@@ -50,7 +50,8 @@
     [77,"dir","actor_min","actor_max"],
     [98,"dir"],
     [98,"dir","actor_min","actor_max"],
-    [99,"offset","take","limit_B"]
+    [99,"offset","take","limit_B"],
+    [100,"offset","budget_B"]
   ],
   "balances":{
     "argv":[5,"dir"],
@@ -232,6 +233,14 @@
       "authority":"read_only",
       "contract":"ci/period.json#/contract",
       "dispatch":false,
+      "prefix":{
+        "argv":[100,"offset","budget_B"],
+        "dispatch":false,
+        "out":[100,1,"take:u32le","bytes:u32le","next:u32le","need:u16le","rows"],
+        "range_B":[16,8388608],
+        "resume":"same_frame",
+        "retry":false
+      },
       "proof":"proof/ledger/Period.smt2",
       "retry":false,
       "scope":"actor_min..=actor_max",

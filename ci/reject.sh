@@ -6,6 +6,8 @@ sh ci/bundle.sh bench >"$src/bundle.json"
 jq -ce '.score|[.choice,.rows[]|if type=="object" then [.before,.after,.met_1000x] else . end]' "$src/bundle.json" >&2
 sh ci/fold.sh "$src" test cycle >"$src/cycle.json"
 sh ci/period.sh "$src" test >"$src/period.json"
+sh ci/prefix.sh gate >"$src/prefix.json"
+jq -ce '[.proof.lemmas,.proof.mutants,.matrix|if type=="object" then [.rows,.calls,.blocked,.rejected,.bytes,.max_B] else . end]' "$src/prefix.json" >&2
 jq -ce '.score|[.bytes,.wire_1000x,.choice,.rows[]|if type=="object" then [.op,.before,.after,.met_1000x] else . end]' "$src/period.json" >&2
 jq -ce '[.choice,.matrix.comparisons,.matrix.rejected,.profiles[]|if type=="object" then [.subject[:3],(.subject[3]|map(.[0])),.rows[0].before,.rows[1].before,.rows[0].after] else . end]' "$src/cycle.json" >&2
 sh ci/fold.sh "$src" test >"$src/fold.json"

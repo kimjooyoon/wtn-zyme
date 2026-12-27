@@ -2,6 +2,7 @@ use crate::{Graph, Result, Value, hash, json};
 pub(crate) mod bundle;
 pub(crate) mod fold;
 mod period;
+pub(crate) mod prefix;
 
 fn require(ok: bool) -> Result<()> {
     if ok { Ok(()) } else { Err("report".into()) }
@@ -117,6 +118,7 @@ pub fn attach(g: &mut Graph, gate: &Value, bytes: &[u8], pin: &str) -> Result<()
         }
     }
     period::attach(g, &report, &mut measured)?;
+    prefix::verify(g, &report)?;
     let ids: Vec<_> = g
         .data
         .edges
@@ -150,6 +152,9 @@ pub fn attach(g: &mut Graph, gate: &Value, bytes: &[u8], pin: &str) -> Result<()
     for (i, mut subjects) in [ids, measured].into_iter().enumerate() {
         let node = format!("{source}/{}", artifacts[i][0]);
         g.data.nodes.insert(node.clone());
+        if i == 1 && g.data.nodes.contains(prefix::NAME) {
+            g.data.link(prefix::NAME, "exercised_by", &node);
+        }
         if i == 0 && bundled {
             g.data.link(bundle::KEY, "exercised_by", &node);
         }

@@ -96,6 +96,7 @@
   "src/book/index/sparse.rs",
   "src/book/market.rs",
   "src/book/period.rs",
+  "src/book/period/prefix.rs",
   "src/book/post.rs",
   "src/book/program.rs",
   "src/book/selection.rs",

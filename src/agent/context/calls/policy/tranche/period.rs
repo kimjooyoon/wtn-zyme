@@ -70,5 +70,35 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
             g.link(key, CheckedBy, file)?;
         }
     }
+    let prefix = "period_prefix";
+    g.add(
+        1372,
+        prefix,
+        Bridge(100, 0),
+        "adaptive maximal context byte budget packed snapshot cursor prefix",
+    )?;
+    g.link(window, Alternative, prefix)?;
+    g.link(host, Offers, prefix)?;
+    g.link(prefix, Uses, host)?;
+    g.link(prefix, Excludes, "implicit_write")?;
+    for file in [
+        "src/book/period.rs",
+        "bridge/src/native/matched/cycle.rs",
+        "tests/capabilities/period.rs",
+    ] {
+        g.link(prefix, CheckedBy, file)?;
+    }
+    for (id, file) in [
+        (1373, "src/book/period/prefix.rs"),
+        (1374, "proof/ledger/Prefix.smt2"),
+        (1375, "ci/prefix-proof.sh"),
+        (1376, "ci/prefix.sh"),
+        (1377, "ci/prefix.json"),
+        (1378, "source/src/report/prefix.rs"),
+    ] {
+        g.add(id, file, Check, "bounded periodic cursor")?;
+        g.link(prefix, CheckedBy, file)?;
+    }
+    g.link(costs, CheckedBy, "source/src/report/prefix.rs")?;
     Ok(())
 }

@@ -39,14 +39,19 @@ pub(super) fn details(n: &Node) -> Option<Value> {
             "host":[[77,1196],[98,1359]],"optimize":"response_bytes","dispatch":false}),
         Bridge(98, 0) => json!({
             "bridge":98,"argv":[98,"dir"],"optional":["min","max"],"compile":1358,
-            "stdin":"unhex(frame77_hex)","schema":"ci/period.json#/contract","window":1360,
+            "stdin":"unhex(frame77_hex)","schema":"ci/period.json#/contract","window":1360,"prefix":1372,
             "scope":"read_only","retry":false,"dispatch":false}),
         Bridge(99, 0) => json!({
             "bridge":99,"argv":[99,"offset","take","limit_B"],"input":1359,
             "max":[65536,8388608],"schema":"ci/period.json#/contract",
             "out":"balance_jsonl","validation":"frame_only","authority":[],"retry":false,"dispatch":false}),
+        Bridge(100, 0) => json!({
+            "bridge":100,"argv":[100,"offset","budget_B"],"input":1359,
+            "budget_B":[16,8388608],"out":[100,1,"take:u32le","bytes:u32le","next:u32le","need:u16le","rows"],
+            "stop":"need=0","resume":"next","min_B":"16+need","header_B":16,
+            "scope":"same_frame","lookup":["batch","period",2048],"authority":[],"dispatch":false,"retry":false}),
         Wire(62) if n.key == "period_costs" => json!({
-            "wire":[62,18,"cycle[0]","period"],"source":"8.json",
+            "wire":[62,18,"cycle[0]","period"],"source":"8.json","lookup":["batch","period",2048],
             "pairs":31,"limit_bp":300,"metrics":["serial_elapsed_ns","max_child_peak_rss_B"],
             "wire_choice":"response_bytes","dispatch":false,"retry":false,"promote":false}),
         Wire(62) if n.key == "resale_totals" => json!({

@@ -73,6 +73,7 @@ impl Graph {
             "" => out.push(batch.summary),
             "evidence" => return Some(crate::report::rows(self, false)),
             "costs" => return Some(crate::report::rows(self, true)),
+            "period" => return Some(crate::report::prefix::rows(self)),
             key @ ("bundle" | "stream") => return Some(crate::report::bundle::rows(self, key)),
             key @ ("fold" | "cycle") => return Some(crate::report::fold::rows(self, key)),
             "schedule" => {

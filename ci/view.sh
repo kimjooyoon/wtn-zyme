@@ -33,6 +33,16 @@ else
     jq -e 'has("paired")|not' "$d/8.json" >/dev/null
     printf 'null\n' >"$d/paired"
 fi
+printf 'null\n' >"$d/prefix"
+if git --no-replace-objects cat-file -e "$rev:ci/prefix.json" 2>/dev/null; then
+    for path in ci/prefix.json ci/prefix.sh ci/prefix-proof.sh proof/ledger/Prefix.smt2 src/book/period/prefix.rs; do
+        git --no-replace-objects show "$rev:$path" |cmp - "$path"
+    done
+    (ulimit -f 16; unzip -p "$d/a.zip" prefix.json >"$d/prefix.json")
+    jq -ce --arg model "$(shasum -a 256 <proof/ledger/Prefix.smt2|cut -d' ' -f1)" \
+        'select(.proof.model==$model and .proof.safety=="unsat" and .matrix.dispatch==false)' ci/prefix.json >"$d/prefix"
+    cmp "$d/prefix.json" "$d/prefix"
+fi
 if git --no-replace-objects cat-file -e "$rev:ci/period.sh" 2>/dev/null; then
     for path in ci/period.json ci/period.sh ci/period-check.jq ci/period-check.sh ci/period-proof.sh proof/ledger/Period.smt2 src/checks/period.rs; do
         git --no-replace-objects show "$rev:$path" |cmp - "$path"
@@ -84,7 +94,7 @@ jq -nce --argjson extra "$extra" --argjson kind "$kind" --slurpfile guards "$d/7
     select(($guards|length)==1 and ($raw|length)==1) | [62,10,$guards[0],$raw[0]] | ., (range(1;2+$extra) as $k | .+[if $k==5 then $kind else $k end])' >"$d/query"
 "$z" 0 <"$d/query" >"$d/replayed"
 jq -nce --slurpfile stream "$d/stream" --argjson extra "$extra" --argjson kind "$kind" --slurpfile checked "$d/7.json" --slurpfile run "$d/run" --slurpfile art "$d/art" --slurpfile cpu "$d/21.json" --slurpfile paired "$d/paired" --slurpfile fold "$d/fold" \
-    --slurpfile period "$d/period" --slurpfile cycle "$d/cycle" --slurpfile verify "$d/31.json" --slurpfile answer "$d/replayed" --slurpfile score "$d/12.json" --slurpfile disk "$d/8.json" \
+    --slurpfile prefix "$d/prefix" --slurpfile period "$d/period" --slurpfile cycle "$d/cycle" --slurpfile verify "$d/31.json" --slurpfile answer "$d/replayed" --slurpfile score "$d/12.json" --slurpfile disk "$d/8.json" \
     --arg guards "$(sha "$d/7.json")" --arg raw "$(sha "$d/8.json")" --slurpfile peers ci/peers.json --slurpfile bundle "$d/bundle" '
     ($answer[0][1]) as $v | $answer[1][1] as $peaks | $answer[2][1] as $prior | $answer[3][1] as $bin |
     $answer[4][1] as $series | $answer[5][1] as $program | $score[0] as $s |
@@ -137,6 +147,7 @@ jq -nce --slurpfile stream "$d/stream" --argjson extra "$extra" --argjson kind "
         (if $fold==[null] then {} else {fold:$fold[0]} end) +
         (if $cycle==[null] then {} else {cycle:$cycle[0]} end) +
         (if $period==[null] then {} else {period:$period[0]} end) +
+        (if $prefix==[null] then {} else {prefix:$prefix[0]} end) +
         (if $bundle==[null] then {} else {bundle:$bundle[0]} end) +
         (if $stream==[null] then {} else {stream:$stream[0]} end) +
         (if $extra==4 then {program:$program} else {} end) +

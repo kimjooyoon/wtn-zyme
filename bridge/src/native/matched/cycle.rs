@@ -28,9 +28,6 @@ impl Write for Rows {
 
 impl Host {
     pub fn expand_cycle(words: &[String], input: impl Read, mut out: impl Write) -> R<()> {
-        let [start, count, limit] = words else {
-            return Err((27, 0));
-        };
         let arg = |s: &str| {
             if s.len() > 7
                 || (s.len() > 1 && s.starts_with('0'))
@@ -40,14 +37,23 @@ impl Host {
             }
             s.parse::<usize>().map_err(|_| (27, 0))
         };
-        let (start, count, limit) = (arg(start)?, arg(count)?, arg(limit)?);
+        let (start, count, limit) = match words {
+            [mode, start, count, limit] if mode == "99" => {
+                (arg(start)?, Some(arg(count)?), arg(limit)?)
+            }
+            [mode, start, limit] if mode == "100" => (arg(start)?, None, arg(limit)?),
+            _ => return Err((27, 0)),
+        };
         let mut frame = Vec::new();
         input
             .take(period::MAX_FRAME as u64 + 1)
             .read_to_end(&mut frame)
             .map_err(|_| (13, 0))?;
-        period::expand(&frame, start, count, limit, &mut out)?;
-        out.flush().map_err(|_| (11, start + count))
+        match count {
+            Some(take) => period::expand(&frame, start, take, limit, &mut out)?,
+            None => period::prefix(&frame, start, limit, &mut out)?,
+        }
+        out.flush().map_err(|_| (11, start + count.unwrap_or(0)))
     }
 
     pub fn cycle_read(
