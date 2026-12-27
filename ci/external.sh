@@ -11,7 +11,7 @@ if [ "$1" = replay ]; then
         --slurpfile spec "$d/external-spec" --arg model "$(shasum -a 256 <"$d/external-model"|cut -d' ' -f1)" '
         $src[0] as $g | ($g.repo.needs[0]) as $rev |
         select(length==1 and ($run[0][0]==$g.repo["wtn-zyme"][0]) and
-            ($g.edges|index(["wtn-zyme#external_listed","reads","needs#diff"]))!=null and
+            any($g.edges[]; .==["wtn-zyme#external_listed","reads","needs#diff"]) and
             .[0]==($spec[0]+{source:["needs","diff",$rev],node:1333}) and
             .[0].proof.model==$model and .[0].observed.input_preserved==true and
             .[0].authority==[] and .[0].dispatch==false and .[0].retry==false and .[0].promote==false) |
