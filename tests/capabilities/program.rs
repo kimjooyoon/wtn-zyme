@@ -166,6 +166,30 @@ fn commit_view_links_both_host_grants_to_the_exact_trial_and_proof() {
 }
 
 #[test]
+fn quote_plan_exposes_the_read_boundary_and_checked_route() {
+    let mut a=fresh();
+    let plan=all(&mut a,json!(["show","quote_slots"]));
+    assert_eq!(plan[1]["wire"],json!([65,3]));
+    let route=all(&mut a,json!(["show",plan[1]["next"]]));
+    assert_eq!(route[1]["wire"],json!([67,3]));
+    let host=all(&mut a,json!(["show",plan[1]["host"]]));
+    for spec in [&plan[1],&route[1],&host[1]] {
+        assert_eq!(spec["retry"],false);
+        assert_eq!(spec["dispatch"],false);
+        assert!(spec.to_string().len()<=384);
+    }
+    assert_eq!(all(&mut a,json!([
+        "guard","quote_slots","checked_by","proof/ledger/Quotes.lean",
+        "quote_route","requires","quote_host",
+        "quote_host","excludes","implicit_write"
+    ])),vec![json!([1,3])]);
+    let s:Value=serde_json::from_str(include_str!("../../proof/ledger/scope.json")).unwrap();
+    for p in s["kernel"]["quotes"]["proofs"].as_array().unwrap(){
+        assert!(include_str!("../../proof/ledger/Check.lean").contains(&format!("``{},",p.as_str().unwrap())));
+    }
+}
+
+#[test]
 fn input_review_links_the_probe_contract_and_authority_before_execution() {
     let mut a = fresh();
     let spec = all(&mut a, json!(["show","input_review"]));

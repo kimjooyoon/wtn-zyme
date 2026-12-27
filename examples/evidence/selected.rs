@@ -3,6 +3,10 @@ use serde_json::{Value, json};
 use std::{env, fs, path::Path, process::Command};
 
 fn command(exe: &Path, root: &Path) -> Command {
+    quote(exe, root, "n")
+}
+
+pub(super) fn quote(exe: &Path, root: &Path, name: &str) -> Command {
     let mut cmd = Command::new("/usr/bin/env");
     cmd.arg("-i")
         .arg(format!("HOME={}", root.display()))
@@ -10,7 +14,7 @@ fn command(exe: &Path, root: &Path) -> Command {
         .arg(format!("LINES_KEYS={}/keys", root.display()))
         .arg(exe)
         .arg(root)
-        .args(["quote", "n"]);
+        .args(["quote", name]);
     cmd
 }
 
@@ -100,6 +104,14 @@ fn bound(c: &mut Channel, exe: &[impl AsRef<Path>; 2]) -> Value {
     json!({"input":rev,"out":host::digest(&[&raw[0],&raw[1]]),"cost":q["cost"],"stake":q["stake"],"step":[frame,answer]})
 }
 
+pub(super) fn fixture(cash: u64, goals: &str, takes: &str) -> (String, String) {
+    let needs = format!(
+        "product pair by bob {takes}gives x y cost=4\nproduct convert by cy takes x gives z cost=2\nproduct solo by sam gives x cost=3\nneed n by ann wants {goals} cost<=9\n"
+    );
+    let deals = format!("deposit ann {cash}\ndeposit bob 40\ndeposit cy 40\ndeposit sam 40\n");
+    (needs, deals)
+}
+
 pub(super) fn run(c: &mut Channel) -> Value {
     let exe =
         ["WTN_BASE", "WTN_NEW"].map(|k| Path::new(&env::var(k).unwrap()).canonicalize().unwrap());
@@ -113,10 +125,7 @@ pub(super) fn run(c: &mut Channel) -> Value {
         ("cycle", 18, "y z", "takes z "),
     ] {
         let cycle = case == "cycle";
-        let needs = format!(
-            "product pair by bob {takes}gives x y cost=4\nproduct convert by cy takes x gives z cost=2\nproduct solo by sam gives x cost=3\nneed n by ann wants {goals} cost<=9\n"
-        );
-        let deals = format!("deposit ann {cash}\ndeposit bob 40\ndeposit cy 40\ndeposit sam 40\n");
+        let (needs, deals) = fixture(cash, goals, takes);
         let rev = sha(&host::line(&json!([needs, deals])));
         let stage = host::Stage::new();
         let roots = ["a", "b"].map(|label| stage.dir(label));

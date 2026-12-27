@@ -17,9 +17,16 @@ if [ "${1-}" = replay ]; then
         jq -e 'has("selected")|not' "$d/55.json" >/dev/null
         jq -n 'null' >"$d/projection"
     fi
+    if jq -e '.selected|has("quotes")' "$d/binding" >/dev/null; then
+        jq -ce '.quotes|select(.v==1)' "$d/55.json" >"$d/quotes"
+        sh ci/quotes.sh "$d" "$z" >"$d/checked-quotes"
+    else
+        jq -e 'has("quotes")|not' "$d/55.json" >/dev/null
+        jq -n 'null' >"$d/checked-quotes"
+    fi
     jq -ce '.rows[]|.frame|select(length==5 and .[0]==65)' "$d/55.json" >"$d/review"
     "$z" 0 <"$d/review" >"$d/answers"
-    jq -nce --slurpfile inputs "$d/checked-inputs" --slurpfile run "$d/run" --slurpfile art "$d/art" --slurpfile cpu "$d/21.json" \
+    jq -nce --slurpfile quotes "$d/checked-quotes" --slurpfile inputs "$d/checked-inputs" --slurpfile run "$d/run" --slurpfile art "$d/art" --slurpfile cpu "$d/21.json" \
         --slurpfile expected "$d/binding" --slurpfile src "$d/55.json" --slurpfile reply "$d/answers" --slurpfile selected "$d/projection" '
         $src[0] as $s | $s.rows as $r |
         select(([$run,$art,$cpu,$expected,$src]|all(length==1)) and
@@ -37,7 +44,8 @@ if [ "${1-}" = replay ]; then
          delta:[$r[]|[.case,.extra,.cost,.review[1][:2]]],scope:$s.scope,samples:$s.samples,units:$s.units,
          matched:[$r[]|select(.same and .pair!=null)|[.case,.extra,.pair]],dispatch:false,retry:false}+
          (if $selected==[null] then {} else {selected:$selected[0]} end)+
-         (if $inputs==[null] then {} else {inputs:$inputs[0]} end)'
+         (if $inputs==[null] then {} else {inputs:$inputs[0]} end)+
+         (if $quotes==[null] then {} else {quotes:$quotes[0]} end)'
     exit
 fi
 test "$#" = 0
@@ -89,12 +97,19 @@ done
 ZYME="$z" sh ci/selected.sh run "$d" >"$d/selected"
 ZYME="$z" sh ci/selected.sh replay "$d" >"$d/projection"
 sh ci/inputs.sh "$d" "$z" >"$d/checked-inputs"
+sh ci/quotes.sh "$d" "$z" >"$d/checked-quotes"
 mkdir "$d/fault"
+cp "$d/binding" "$d/selected" "$d/fault/"
+for mutate in '.rows[2].decision[0][3][0][0][0][0]=0' '.rows[3].plan[4][0]=2' '.rows[1].decision[0][2][3][1][0]=1' \
+    '.rows[4].applied[0]=2' '.rows[0].decision[1][4]="00"' '.tests.refused=0' '.rows[0].decision[0][3][1]=.rows[0].decision[0][3][0]'; do
+    jq -ce "$mutate" "$d/quotes" >"$d/fault/quotes"
+    if sh ci/quotes.sh "$d/fault" "$z" >"$d/reject"; then exit 1; fi
+done
 for mutate in '.gate[2][2][1][0][4][1][0][1]=true' '.rows[2].trace[0][3][5]="00"' '.rows[0].decision[1][2]=1' \
     '.rows[1].wire[1][4]=0' '.rows[2].applied[1]="other"' '.rows[0].raw[1][1][1][0]=9999999999999'; do
     jq -ce "$mutate" "$d/inputs" >"$d/fault/inputs"
     if sh ci/inputs.sh "$d/fault" "$z" >"$d/reject"; then exit 1; fi
 done
-jq -ce --slurpfile peer "$spec" --slurpfile selected "$d/selected" --slurpfile latest "$d/reads" --slurpfile inputs "$d/inputs" '
+jq -ce --slurpfile peer "$spec" --slurpfile selected "$d/selected" --slurpfile latest "$d/reads" --slurpfile inputs "$d/inputs" --slurpfile quotes "$d/quotes" '
     select((.rows|length)==9 and $selected[0].binary[0]==$latest[0].binary[1] and $selected[0].binary[1]==$inputs[0].binary)|
-    .peer=$peer[0]|.selected=$selected[0]|.inputs=$inputs[0]' "$d/raw"
+    .peer=$peer[0]|.selected=$selected[0]|.inputs=$inputs[0]|.quotes=$quotes[0]' "$d/raw"

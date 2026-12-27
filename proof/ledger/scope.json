@@ -713,6 +713,20 @@
       "output":"audit[]",
       "proof":"projection_empty"
     },
+    "quotes":{
+      "assumes":["fixed_pair","authorized_cli_view","stable_success","slot_matches_name","trusted_meter"],
+      "excludes":["access_decision","Rust_refinement","mutable_input","future_performance","ledger_write"],
+      "file":"Quotes.lean",
+      "proofs":[
+        "Quotes.hit",
+        "Quotes.failed",
+        "Quotes.keep",
+        "Quotes.ordered",
+        "Quotes.fresh",
+        "Quotes.slots",
+        "Quotes.two_windows"
+      ]
+    },
     "reuse":{
       "actions":[610,611],
       "check":"proof/ledger/Check.lean",

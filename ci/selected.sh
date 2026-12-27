@@ -20,6 +20,9 @@ if [ "$1" = run ]; then
     sh ci/arm.sh bin "$d/build/release/wtn"
     WTN_BASE="$d/wtn-2" WTN_NEW="$d/build/release/wtn" "${ZYME_EVIDENCE:-target/release/examples/evidence}" 637
     WTN_NEW="$d/build/release/wtn" "${ZYME_EVIDENCE:-target/release/examples/evidence}" 643 >"$d/inputs"
+    sh bridge/quote.sh "$d" "$d/build"
+    WTN_NEW="$d/build/release/wtn" ZYME_QUOTE="$d/build/release/wtn-zyme-quote" \
+        "${ZYME_EVIDENCE:-target/release/examples/evidence}" 650 >"$d/quotes"
     exit
 fi
 test "$1" = replay

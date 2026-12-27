@@ -31,6 +31,11 @@ impl Graph {
             Contract if n.key=="delivery_cursor"=>json!({"out":[69,"token","verified_prefix","request|null"],"next":[69,"token","reply"],
                 "stop":"null|fault","error":"drop","trust":"pinned_host_ordered_reply","channel":"initialized_read_only",
                 "budget":"0|batch.items.B","dispatch":false,"retry":false,"consumed":false}),
+            Contract if n.key=="quote_host"=>json!({
+                "build":["sh","bridge/quote.sh","wtn_git","target"],"bin":"release/wtn-zyme-quote",
+                "argv":["fixed_market","quote","name|-"],"stdin":"names_lf","limits":[256,100,1048576],
+                "requires":"immutable_local_authorized_cli_inputs","cache":"success_per_process",
+                "exit":[0,1,2],"dispatch":false,"retry":false}),
             Contract if n.key=="input_plan"=>json!({
                 "out":[66,2,["ready","stop?",false,false],"states","probe_row[]","seal"],
                 "states":["paid","match","mismatch","pending","check"],
@@ -197,6 +202,11 @@ impl Graph {
                 "profile":553,"lookup":556,"out":555,"max":256,"modern":"2026-07-28","legacy":"2025-11-25","dispatch":false,"retry":false}),
             Wire(68) => json!({"op":68,"task":"delivery_profile","profile":[["exe_sha256","role","modern","n","width","repeat"],"sample.551","holdout.551"],
                 "out":[68,"pin","route","masks",false],"record":["sh","ci/record.sh","run_id","delivery"],"path":"profiles","lookup":556,"stream":554,"dispatch":false}),
+            Wire(67) if n.key=="quote_route"=>json!({
+                "wire":[67,3],"task":"quote_route","job":[67],
+                "in":[["request650","seal","[B,sha256]x2_exe","[B,sha256]x2_out"],"[[[ns20,rss5]x2]x2]"],
+                "metrics":["p50","p95","max_rss","exe_B"],"percent":[97,103,103,97],
+                "out":[67,3,"pick","flags","id","metrics",false],"dispatch":false,"retry":false}),
             Wire(67) if n.key=="input_route"=>json!({
                 "wire":[67,2],"task":"input_route","job":[67],"in":[["wtn64","scope64","output64","count"],"[sample,holdout]"],
                 "pair":"[direct,review] each [p50_ns,p95_ns,wtn_peak_B,total_wire_B]",
@@ -213,6 +223,14 @@ impl Graph {
                 "route":551,"host":"trusted_ordered_reply","out":[66,["matched_all","next_index?",false],"states","seal"],
                 "states":["match","unchecked","mismatch","withheld","error","encoded"],
                 "consumed":false,"dispatch":false,"retry":false,"evidence":"56.json"}),
+            Wire(65) if n.key=="quote_order"=>json!({
+                "wire":[65,3],"task":"quote_order","in":["snapshot64","names[]"],"slice":["spread",4],
+                "plan":650,"dispatch":false,"retry":false}),
+            Wire(65) if n.key=="quote_slots"=>json!({
+                "wire":[65,3],"task":"quote_slots","in":["snapshot64","names[]"],"name":"[a-zA-Z0-9.-]{1,100}","except":"-",
+                "count":[1,256],"out":[65,3,"seal","first","slots","uses",false,"shape"],
+                "task_out":["seal",["n","unique"]],"page":"quote_order",
+                "host":652,"next":651,"dispatch":false,"retry":false}),
             Wire(65) if n.key=="selected_supply"=>json!({
                 "wire":[65,2],"task":"selected_supply","schema":541,"host":"current_payer_need_plain_paid_only",
                 "bound_input_output_or_unknown":{"scope":[0,0],"stop":64},

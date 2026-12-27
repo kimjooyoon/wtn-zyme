@@ -8,9 +8,7 @@ use super::{
 use serde_json::{Value, json};
 use std::{env, fs, path::Path, time::Instant};
 
-fn gate(c: &mut Channel, exe: &Path, mode: usize) -> Value {
-    let stage = host::Stage::new();
-    let root = stage.dir("gate");
+pub(super) fn fixture(mode: usize) -> (String, String, String, Value, Value) {
     let required = format!("sha256-{}", sha(b"x"));
     let catalog = format!(
         "product part by cat gives {required} cost=10\nproduct use by bob takes {required} gives summary cost=10\nneed n by ann wants summary cost<=30\n"
@@ -38,6 +36,13 @@ fn gate(c: &mut Channel, exe: &Path, mode: usize) -> Value {
             ));
         }
     }
+    (catalog, data, required, offset, proof)
+}
+
+fn gate(c: &mut Channel, exe: &Path, mode: usize) -> Value {
+    let stage = host::Stage::new();
+    let root = stage.dir("gate");
+    let (catalog, data, required, offset, proof) = fixture(mode);
     fs::write(root.join("market.needs"), &catalog).unwrap();
     fs::write(root.join("market.deals"), &data).unwrap();
     let rev = sha(&host::line(&json!([catalog, data, "ann"])));

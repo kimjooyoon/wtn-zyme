@@ -21,5 +21,8 @@
   ["input_review","compares","wtn#quote"],
   ["input_review","models","wtn#next"],
   ["input_plan","reads","wtn#quotes"],
-  ["input_route","compares","wtn#read"]
+  ["input_route","compares","wtn#read"],
+  ["quote_slots","models","wtn#quote"],
+  ["quote_route","compares","wtn#quote"],
+  ["quote_host","reads","wtn#quote"]
 ]

@@ -252,11 +252,17 @@ impl Agent {
             [op, v, scope, rows] if op == 67 && v == 2 => {
                 crate::checks::delivery::inputs::route(scope, rows)
             }
+            [op, v, scope, rows] if op == 67 && v == 3 => {
+                crate::checks::supply::quotes::route(scope, rows)
+            }
             [op, req, page] if op == 66 => crate::checks::delivery::check(req, page),
             [op, v, revision, rows, evidence] if op == 66 && v == 2 => {
                 crate::checks::delivery::inputs::review(revision, rows, evidence)
             }
             [op] if op == 65 => Ok(json!([19, crate::checks::supply::job()])),
+            [op, v, scope, names] if op == 65 && v == 3 => {
+                crate::checks::supply::quotes::plan(scope, names)
+            }
             [op, args @ ..] if op == 65 => crate::checks::supply::review(args),
             [op, kind, rows] if op == 64 && kind == 3 => crate::book::series::plan(rows),
             [op, kind, queries] if op == 64 => crate::book::post::plan_reads(kind, queries),

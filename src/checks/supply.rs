@@ -3,7 +3,9 @@ use crate::library::Bank;
 use std::collections::BTreeSet;
 use std::sync::OnceLock;
 
+pub(crate) mod quotes;
 mod selected;
+mod slots;
 
 pub(crate) fn job() -> Value {
     let mut ops = (0..8).map(|i| json!([10, i])).collect::<Vec<_>>();

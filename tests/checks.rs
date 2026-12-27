@@ -270,5 +270,6 @@ include!("checks/commit.rs");
 include!("checks/supply.rs");
 include!("checks/delivery.rs");
 include!("checks/inputs.rs");
+include!("checks/quotes.rs");
 include!("checks/reads.rs");
 include!("checks/reward.rs");

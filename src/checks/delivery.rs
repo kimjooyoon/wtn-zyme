@@ -150,10 +150,17 @@ pub(crate) fn job() -> Value {
 }
 
 fn grade<const N: usize>(size: &Value, observations: &Value) -> R<u8> {
-    static PLAN: std::sync::OnceLock<R<crate::Plan>> = std::sync::OnceLock::new();
     let size = n(size)?;
+    if !(1..=256).contains(&size) {
+        return Err((27, 0));
+    }
+    Ok(compare::<N>(observations)? | (u8::from(size == 1) << 3))
+}
+
+pub(super) fn compare<const N: usize>(observations: &Value) -> R<u8> {
+    static PLAN: std::sync::OnceLock<R<crate::Plan>> = std::sync::OnceLock::new();
     let rows = list(observations)?;
-    if !(1..=256).contains(&size) || rows.len() != N {
+    if rows.len() != N {
         return Err((27, 0));
     }
     let mut metrics = [[0; 4]; N];
@@ -178,7 +185,7 @@ fn grade<const N: usize>(size: &Value, observations: &Value) -> R<u8> {
         .as_ref()
         .map_err(|e| *e)?;
     let mut kernel = plan.kernel()?;
-    let mut bits = u8::from(size == 1) << 3;
+    let mut bits = 0;
     let mut input = [0; 8];
     input[4..].copy_from_slice(&metrics[N - 1]);
     for (i, row) in metrics[..N - 1].iter().enumerate() {
