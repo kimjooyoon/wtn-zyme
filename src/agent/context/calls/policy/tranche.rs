@@ -1,6 +1,7 @@
 use super::*;
 use std::collections::BTreeSet;
 mod period;
+mod retained;
 
 pub(super) fn attach(g: &mut Graph) -> R<()> {
     let mut names = BTreeSet::new();
@@ -306,5 +307,6 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         g.add(id, file, Check, "prior receipt partition and aggregate")?;
         g.link(totals, CheckedBy, file)?;
     }
-    period::attach(g)
+    period::attach(g)?;
+    retained::attach(g)
 }

@@ -350,6 +350,7 @@ include!("capabilities/wire.rs");
 include!("capabilities/program.rs");
 include!("capabilities/cycle.rs");
 include!("capabilities/period.rs");
+include!("capabilities/retained.rs");
 include!("capabilities/trial.rs");
 include!("capabilities/recovery.rs");
 include!("capabilities/reconnect.rs");

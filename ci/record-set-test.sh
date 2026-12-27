@@ -37,6 +37,9 @@ jq -c --slurpfile m models --slurpfile b ci/bulk.json '
      models:$m[1:],linked:0,checks:[],tasks:[],restart:{model:$m[0][1],dispatch:false,promote:false,
      scopes:32,retained:1,cuts:[0,1,1,2,0,0,3]}}' gate >payload/checkpoint.json
 for name in bundle stream; do jq -ce .gate "ci/$name.json" >"payload/$name-gate.json"; done
+if git --no-replace-objects cat-file -e "$rev:ci/fixtures.json" 2>/dev/null; then
+    jq -ce '{suite:.,overlap:{parallel_readers:256,before:256,pinned:256,racing:256,after_ack:256,torn_snapshot:0}}' ci/fixtures.json >payload/fixtures.json
+fi
 jq -ce .observed ci/resale.json >payload/resale.json
 jq -ce .proof ci/resale.json >payload/resale-proof.json
 cat >"$ZYME_SOURCE" <<'SH'
@@ -88,6 +91,15 @@ ZYME_SOURCE=/bin/false sh probe 7 set >out
 printf '%s\n' meta list archive.zip replay | cmp - calls
 jq -cse 'select(length==3)|{sources:.[0],plan:.[1],checkpoint:.[2]}' sources plan checkpoint >expected
 cmp expected out
+if sh probe 7 candidate >out 2>error; then exit 1; fi
+cp meta main-meta
+jq -c '.path=".github/workflows/2.yml"|.head_branch="native/check"' main-meta >meta
+bind_archive
+reject
+sh probe 7 candidate >out
+cmp expected out
+mv main-meta meta
+bind_archive
 test -z "$(ls -A tmp)"
 reject extra
 for part in meta list archive.zip replay; do touch "$part.fail"; reject; rm "$part.fail"; done

@@ -14,6 +14,7 @@ mod footprint;
 pub mod period;
 pub mod queue;
 mod resale;
+pub mod retained;
 pub mod stream;
 pub(crate) mod supply;
 mod view;
@@ -263,6 +264,7 @@ pub(crate) fn run(args: &[Value]) -> R<Value> {
         [op, report] if op == 16 => footprint::rank(report).ok_or((27, 0)),
         [op, groups, total] if op == 17 => resale::verify(groups, total).ok_or((27, 0)),
         [op, cycle, packed] if op == 18 => Ok(json!([62, period::score(cycle, packed)?])),
+        [op, samples] if op == 19 => Ok(json!([62, retained::score(samples)?])),
         [op, report] if op == 14 => {
             let [[21, 3600, auto], debug, release]: [[u64; 3]; 3] =
                 serde_json::from_value(report.clone()).map_err(|_| (27, 0))?

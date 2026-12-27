@@ -3,6 +3,7 @@ pub(crate) mod bundle;
 pub(crate) mod fold;
 mod period;
 pub(crate) mod prefix;
+pub(crate) mod retained;
 
 fn require(ok: bool) -> Result<()> {
     if ok { Ok(()) } else { Err("report".into()) }
@@ -119,6 +120,8 @@ pub fn attach(g: &mut Graph, gate: &Value, bytes: &[u8], pin: &str) -> Result<()
     }
     period::attach(g, &report, &mut measured)?;
     prefix::verify(g, &report)?;
+    retained::attach(g, &report, &mut measured)?;
+    crate::plan::fixtures::attach(g, &report)?;
     let ids: Vec<_> = g
         .data
         .edges
@@ -154,6 +157,11 @@ pub fn attach(g: &mut Graph, gate: &Value, bytes: &[u8], pin: &str) -> Result<()
         g.data.nodes.insert(node.clone());
         if i == 1 && g.data.nodes.contains(prefix::NAME) {
             g.data.link(prefix::NAME, "exercised_by", &node);
+        }
+        if i == 1 && g.data.nodes.contains(retained::KEYS[0]) {
+            for id in &retained::KEYS[..2] {
+                g.data.link(id, "exercised_by", &node);
+            }
         }
         if i == 0 && bundled {
             g.data.link(bundle::KEY, "exercised_by", &node);

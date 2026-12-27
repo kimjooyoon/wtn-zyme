@@ -1,6 +1,7 @@
 mod claims;
 mod cycle;
 mod fold;
+mod retained;
 use super::*;
 use std::io::{Read, Write};
 use wtn_zyme::book::{
@@ -311,7 +312,7 @@ impl Host {
         let batch = validate(rows, &scope)?;
         Self::commit_read(dir, scope, mode, expected, batch, ids.replay(), out)
     }
-    pub fn commit_program(
+    pub fn commit_program<const PACKED: bool>(
         dir: &Path,
         scope: Scope,
         expected: Revision,
@@ -325,7 +326,11 @@ impl Host {
             .take(MAX_FRAME as u64 + 1)
             .read_to_end(&mut frame)
             .map_err(|_| (13, 0))?;
-        let program = Program::open(&expected, &tag, &frame)?;
+        let program = if PACKED {
+            Program::open_retained(&expected, &tag, &frame)?
+        } else {
+            Program::open(&expected, &tag, &frame)?
+        };
         drop(frame);
         if !program.covers(&scope.words()) {
             for (i, &(who, _)) in program.pattern().iter().enumerate() {
@@ -334,16 +339,14 @@ impl Host {
             validate(program.into_parts().0, &scope)?;
             return Err((18, 0));
         }
+        let period = program.pattern().len();
         let (rows, n, names, ids) = program.into_batch();
-        Self::commit_read(
-            dir,
-            scope,
-            76,
-            expected,
-            Writes { rows, n, names },
-            ids,
-            out,
-        )
+        let batch = Writes { rows, n, names };
+        if PACKED {
+            retained::commit(dir, scope, expected, batch, ids, period, out)
+        } else {
+            Self::commit_read(dir, scope, 76, expected, batch, ids, out)
+        }
     }
     fn commit_read(
         dir: &Path,

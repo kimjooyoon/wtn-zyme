@@ -1,6 +1,10 @@
 set -eu
 d=$1
 rev=$2
+printf 'null\n' >"$d/fixtures"
+if git --no-replace-objects cat-file -e "$rev:ci/fixtures.json" 2>/dev/null; then
+    sh ci/fixtures.sh replay "$d" >"$d/fixtures"
+fi
 printf 'null\n' >"$d/expected"
 vectors=''
 if git --no-replace-objects cat-file -e "$rev:ci/bulk.sh" 2>/dev/null; then
@@ -32,7 +36,7 @@ if git --no-replace-objects cat-file -e "$rev:ci/stream.json" 2>/dev/null; then
             .[0].renew.measurements_reused==0 and .[0].matrix.dispatch==false) | .[0]' "$d/stream-gate" >"$d/stream-controls"
 fi
 jq -L ci -cse --slurpfile run "$d/run" --slurpfile art "$d/art" --slurpfile gate "$d/gate.json" --slurpfile plan "$d/plan.json" --slurpfile gph "$d/62.json" --slurpfile models "$d/model-keys" \
-    --slurpfile stream "$d/stream-controls" \
+    --slurpfile stream "$d/stream-controls" --slurpfile suite "$d/fixtures" \
     --slurpfile expected "$d/expected" --slurpfile controls "$d/bundle-controls" --arg vectors "$vectors" '
     include "batch";
     $gate[0] as $g | checkpoint_ids($plan[0];$g) as $ids | ($ids|length) as $n |
@@ -70,5 +74,6 @@ jq -L ci -cse --slurpfile run "$d/run" --slurpfile art "$d/art" --slurpfile gate
         .restart.dispatch==false and .restart.promote==false and .restart.scopes==32 and
         .restart.retained==1 and .restart.cuts==[0,1,1,2,0,0,3]) |
     {source:$run[0][:3],artifact:$art[0],checkpoint:.,progress:$g.progress,verified:$g.verified} |
+    (if $suite==[null] then . else .+{fixtures:$suite[0]} end) |
     (if $controls==[null] then . else .+{bundle_gate:$controls[0]} end) |
     if $stream==[null] then . else .+{stream_gate:$stream[0]} end' "$d/checkpoint.json"

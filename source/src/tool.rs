@@ -19,6 +19,8 @@ const OPS: &[&str] = &[
     "why",
     "worth",
     "lookup",
+    "preview",
+    "work",
     "forecast",
     "spec",
     "example",
@@ -43,7 +45,7 @@ const OPS: &[&str] = &[
 ];
 
 fn definition() -> Value {
-    json!({"name":"zyme_graph","description":"Read-only. batch -> batch(groups|missing|checks|schedule|evidence|costs|fold|cycle|period|bundle|stream). lookup(id|task_name) for current vs planned. next -> feature|why|worth by id. [inspect,zyme,args] -> zyme(args) for schema. terms(prefix) -> find(word or fields) -> feature. outcomes -> outcome by key. Synthetic probe. Page [stamp,n,next,rows]. Bytes include LF.",
+    json!({"name":"zyme_graph","description":"Read-only. work(n) -> [lane,count,families,query], work(id) dependencies, work(checks|pins). batch -> batch(groups|missing|checks|schedule|evidence|costs|fold|cycle|period|retained|coverage|bundle|stream). lookup(id|task_name) -> preview(id) synthetic, preview([id,args]) pure, preview([id,null,seal]) compact. next -> feature|why|worth by id. [inspect,zyme,args] -> zyme(args) for schema. terms(prefix) -> find(word or fields) -> feature. outcomes -> outcome by key. Synthetic probe. Page [stamp,n,next,rows]. Bytes include LF.",
         "annotations":{"readOnlyHint":true,"destructiveHint":false,"openWorldHint":false,"idempotentHint":true},
         "inputSchema":{"type":"object","additionalProperties":false,"required":["op"],
         "default":{"op":"next"},"properties":{

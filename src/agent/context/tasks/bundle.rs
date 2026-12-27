@@ -1,4 +1,4 @@
-use super::{Context, R, Value, array, json, reference};
+use super::{Agent, Context, R, Value, array, json, reference};
 use crate::{grants, recovery, tranche};
 use std::{collections::HashMap, io::Cursor};
 
@@ -34,26 +34,32 @@ fn run(row: &Value) -> R<Value> {
     let [key, params] = array(row, 0)? else {
         return Err((27, 0));
     };
-    let name = key.as_str().ok_or((27, 0))?;
-    let args = array(params, 1)?;
-    if args.len() > 16 {
-        return Err((27, 1));
-    }
-    for arg in args {
-        if reference(arg, "2")?.is_some() {
-            return Err((36, 0));
+    Agent::preview_task(key, params)
+}
+
+impl Agent {
+    pub fn preview_task(key: &Value, params: &Value) -> R<Value> {
+        let name = key.as_str().ok_or((27, 0))?;
+        let args = array(params, 1)?;
+        if args.len() > 16 {
+            return Err((27, 1));
         }
+        for arg in args {
+            if reference(arg, "2")?.is_some() {
+                return Err((36, 0));
+            }
+        }
+        if recovery::STEPS.iter().any(|step| step.name == name) {
+            let (data, _, _) = Context::default().execute_task(1, key, params, &[])?;
+            return Ok(Value::Array(data));
+        }
+        let args: Vec<_> = args.iter().collect();
+        let value = match grants::STEPS.iter().find(|step| step.name == name) {
+            Some(step) => grants::run(step, &args)?,
+            None => tranche::execute(key, &args).ok_or((36, 0))??,
+        };
+        Ok(Value::Array(vec![value]))
     }
-    if recovery::STEPS.iter().any(|step| step.name == name) {
-        let (data, _, _) = Context::default().execute_task(1, key, params, &[])?;
-        return Ok(Value::Array(data));
-    }
-    let args: Vec<_> = args.iter().collect();
-    let value = match grants::STEPS.iter().find(|step| step.name == name) {
-        Some(step) => grants::run(step, &args)?,
-        None => tranche::execute(key, &args).ok_or((36, 0))??,
-    };
-    Ok(Value::Array(vec![value]))
 }
 
 pub(crate) fn bundle(rows: &Value) -> R<Value> {

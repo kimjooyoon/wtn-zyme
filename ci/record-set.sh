@@ -17,7 +17,7 @@ extract_record_sources() {
         unzip -Z1 "$d/a.zip" >"$d/names"
         LC_ALL=C awk '!/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/ || seen[$0]++ {exit 1}' "$d/names"
     fi
-    test "$(jq -r '.[3]' "$d/run")" = main
+    test "$(jq -r '.[3]' "$d/run")" = "$branch"
     unzip -p "$d/a.zip" 62.json >"$d/62.json"
     if [ "$mode" != sources ] && [ "$mode" != external ]; then
         for name in plan.json gate.json; do unzip -p "$d/a.zip" "$name" >"$d/$name"; done

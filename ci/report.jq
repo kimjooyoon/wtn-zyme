@@ -1,4 +1,7 @@
-select(length==2) | . as [$verify,$view] |
+select((length==2 and (.[0]|has("fixtures")|not)) or
+       (length==3 and .[0].fixtures.suite.promote==false and .[2].source==.[0].source and
+        .[2].synthetic==true and .[2].dispatch==false and .[2].retry==false)) |
+ . as [$verify,$view,$reconnect] |
 $verify.checkpoint as $c |
 select($verify.source==$view.source and $c.execution!=null and $c.promote==false and
   $c.source.run==$view.source[1] and $c.source.attempt==$view.source[2] and
@@ -6,6 +9,7 @@ select($verify.source==$view.source and $c.execution!=null and $c.promote==false
 {v:1,source:$view.source,artifacts:[$verify.artifact,$view.artifact],
  binding:$c.source,execution:$c.execution,peer:$view.peer,host:$view.host,
  paired:$view.paired,authority:[],promote:false} +
+(if $reconnect==null then {} else {fixtures:$verify.fixtures,reconnect:$reconnect} end) +
 (if $c.execution.v>=3 then
   select($view.fold.pairs==31 and $view.fold.retry==false and $view.fold.dispatch==false) | {fold:$view.fold}
  else {} end) +
@@ -18,6 +22,13 @@ select($verify.source==$view.source and $c.execution!=null and $c.promote==false
       $view.period.score.dispatch==false and $view.period.score.promote==false and
       $view.period.proof.safety=="unsat" and $view.period.matrix.source==$view.peer[2] and
       $view.period.controls[0]==$view.cycle.profiles[0].subject) | {period:$view.period}
+ else {} end) +
+(if $view|has("retained") then
+   select($view.retained.proof.safety=="unsat" and $view.retained.matrix.source==$view.peer[2] and
+      $view.retained.score.pairs==31 and $view.retained.score.retry==false and
+      $view.retained.score.dispatch==false and $view.retained.score.promote==false and
+      $view.retained.matrix.output_fault==21 and $view.retained.matrix.race_winners==1) |
+   {retained:$view.retained}
  else {} end) +
 (if $view|has("prefix") then
    select($view.period.score.pairs==31 and $view.prefix.proof.safety=="unsat" and

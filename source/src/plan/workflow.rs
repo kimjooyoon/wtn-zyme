@@ -132,6 +132,8 @@ impl Graph {
             "wtn-zyme/ci/deciles.sh",
             "wtn-zyme/source/src/plan/decision.smt2",
             "wtn-zyme/source/src/plan/batch.smt2",
+            "wtn-zyme/source/src/plan/work.rs",
+            "wtn-zyme/source/src/plan/preview.rs",
             "wtn-zyme/ci/checkpoint.sh",
             "wtn-zyme/ci/bulk.sh",
             "wtn-zyme/ci/bulk.json",
@@ -140,6 +142,12 @@ impl Graph {
             "wtn-zyme/ci/vectors.jsonl",
             "wtn-zyme/ci/record-checkpoint.sh",
             "wtn-zyme/ci/batch.jq",
+            "wtn-zyme/ci/advance.jq",
+            "wtn-zyme/ci/advance.sh",
+            "wtn-zyme/ci/advance-test.sh",
+            "wtn-zyme/source/src/plan/fixtures.rs",
+            "wtn-zyme/ci/fixtures.json",
+            "wtn-zyme/ci/fixtures.sh",
             "wtn-zyme/ci/cadence.jq",
             "wtn-zyme/ci/place.sh",
             "wtn-zyme/ci/plan.sh",
@@ -147,6 +155,7 @@ impl Graph {
             self.data.link(&c.anchor, "checked_by", file);
         }
         self.execution_edges();
+        super::fixtures::index(self);
         for w in list() {
             let node = format!("outcome/{}", w.id);
             self.data.nodes.insert(node.clone());

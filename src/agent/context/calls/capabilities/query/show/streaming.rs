@@ -1,6 +1,13 @@
 use super::*;
 
 pub(super) fn more(key: &str) -> Vec<Value> {
+    if key == "retained_commit" {
+        return vec![json!({
+            "wire":[64,101,"revision","writes","reads"],
+            "args":["review","revision","writes","reads","grant"],
+            "host":[[78,596],[101,1381]],"cost":1382,"objective":"response_bytes"
+        })];
+    }
     if key == "resale_totals" {
         return vec![json!({
             "host":["WTN_RESALE_EVIDENCE=1","wtn-trial","sum","resale"],
@@ -32,6 +39,24 @@ pub(super) fn more(key: &str) -> Vec<Value> {
 
 pub(super) fn details(n: &Node) -> Option<Value> {
     Some(match n.kind {
+        Wire(64) if n.key == "retained_scope" => json!({
+            "wire":[64,102,"revision","writes","reads","grant|null"],"words":603,
+            "task":crate::agent::context::tasks::retained_commit(false)?,
+            "out":[64,"binding","counts","need","missing|null"],"next":1380,
+            "grant":false,"dispatch":false,"retry":false}),
+        Wire(64) if n.key == "retained_commit" => json!({
+            "review":1379,
+            "task":crate::agent::context::tasks::retained_commit(true)?,
+            "dispatch":false,"retry":false}),
+        Bridge(101, 3) => json!({
+            "bin":"wtn-zyme-program","argv":[101,"dir","revision","seal","scope10..."],
+            "compile":1380,"scope":1379,"out":["added_lf",1359],"read":[1360,1372],
+            "schema":"bridge/protocol.json#/matched/retained","effect":3,"host_only":true,
+            "uncertain":[21,"reconcile"],"dispatch":false,"retry":false}),
+        Wire(62) if n.key == "retained_costs" => json!({
+            "wire":[62,19,"observations"],"lookup":["batch","retained",2048],
+            "arms":["wtn.add+snapshot",78,"101+99"],"pairs":31,"limit_bp":300,
+            "scope":"fresh_synthetic","dispatch":false,"retry":false,"promote":false}),
         Wire(64) if n.key == "period_reads" => json!({
             "wire":[64,98,"count","pattern"],"example":[64,98,5,[[1],[65,0],[65535,65535]]],
             "task":[1,2,[[64,98,{"1":[0]},{"1":[1]}]],[{"0":[0]}]],

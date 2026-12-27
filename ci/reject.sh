@@ -1,5 +1,7 @@
 set -eu
 src=$1
+sh ci/retained.sh test >"$src/retained.json"
+jq -ce '.score|[.work,.stdin_B,.response_B,.choice,.rows[]|if type=="object" then [.op,.mode,.before,.after,.met_1000x] else . end]' "$src/retained.json" >&2
 sh ci/stream.sh bench >"$src/stream.json"
 jq -ce '.score|[.choice,.rows[]|if type=="object" then [.before,.after,.met_1000x] else . end]' "$src/stream.json" >&2
 sh ci/bundle.sh bench >"$src/bundle.json"

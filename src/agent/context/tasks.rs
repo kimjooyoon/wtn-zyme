@@ -23,6 +23,30 @@ fn catalog() -> &'static Value {
     })
 }
 
+pub(super) fn retained_commit(checked: bool) -> Option<Value> {
+    let name = if checked {
+        "checked_program"
+    } else {
+        "program_scope"
+    };
+    let mut template = catalog()["catalog"]
+        .as_array()?
+        .iter()
+        .find(|row| row[0] == name)?[2]
+        .clone();
+    if template[2][0][0] != 64 || template[2][0][1] != 79 {
+        return None;
+    }
+    template[2][0][1] = json!(102);
+    if checked {
+        if template[2][3][0] != 64 || template[2][3][1] != 78 {
+            return None;
+        }
+        template[2][3][1] = json!(101);
+    }
+    Some(template)
+}
+
 fn checked_install(entry: &Value, proof: &Value) -> R<()> {
     let valid_hex = |s: &str, n| {
         s.len() == n

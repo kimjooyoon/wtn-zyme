@@ -5,7 +5,7 @@ const READERS: usize = 8;
 const LOOKUPS: usize = 128;
 const SOURCE: &str = include_str!("../../../ci/source.json");
 
-fn pins(g: &Graph) -> Result<usize> {
+pub(super) fn pins(g: &Graph) -> Result<usize> {
     let source: Value = serde_json::from_str(SOURCE)?;
     let mut expected = BTreeSet::from(["wtn-zyme"]);
     let mut wrong = usize::from(!g.repos.contains_key("wtn-zyme"));

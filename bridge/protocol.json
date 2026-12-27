@@ -321,6 +321,25 @@
       "stdout":[],
       "uncertain":21
     },
+    "retained":{
+      "argv":[101,"dir","revision","seal","scope10..."],
+      "authority":"host",
+      "bin":["wtn-zyme-program",101],
+      "dispatch":false,
+      "input":[64,101,"revision","writes","reads"],
+      "modes":[78,101],
+      "preview":[64,102,"revision","writes","reads","grant|null"],
+      "proof":"proof/ledger/Retained.smt2",
+      "retry":false,
+      "revision":"retained_at_commit",
+      "score":[62,19,"samples"],
+      "seal_mode":101,
+      "select":["N>=P+2","1<=P<=256"],
+      "stdin":"matched.program",
+      "stdout":["added_lf","packed_98"],
+      "suffix":[99,100],
+      "uncertain":[21,"reconcile"]
+    },
     "rows":[1,65536],
     "snapshot":{
       "cache":[64,512,"snapshot"],

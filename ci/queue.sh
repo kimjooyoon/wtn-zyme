@@ -8,8 +8,11 @@ ZYME="$z" sh ci/bundle.sh guard >"$out/bundle-gate.json"
 ZYME="$z" sh ci/stream.sh guard >"$out/stream-gate.json"
 sh ci/author.sh "$z" "$out/45.json"
 sh ci/record-set-test.sh
+sh ci/advance-test.sh
 ZYME="$z" ZYME_PHASE='sh ci/source.sh target/evidence/62.json original' sh ci/observe.sh 161 graph.original
 ZYME="$z" ZYME_PHASE='sh ci/checkpoint.sh target/evidence >target/evidence/checkpoint.json' sh ci/observe.sh 162 graph.execution
+sh ci/fixtures.sh run "$out" >"$out/fixtures.json"
+jq -ce '[.suite.ids,.suite.cases,.overlap,.suite.promote]' "$out/fixtures.json"
 jq -ce '.execution | [.vectors.accepted,.vectors.rejected,.crash.comparisons,.crash.equalities,.spans.cuts,.spans.replies,.original.cases,.original.wtn_calls,.original.zyme_calls]' "$out/checkpoint.json"
 jq -ce '[.step,.linked,.restart.cuts,.promote,.batch,(.checks|length)]' "$out/checkpoint.json"
 "$z" 20 audit trial >"$out/54.json" || { cat "$out/54.json"; exit 1; }

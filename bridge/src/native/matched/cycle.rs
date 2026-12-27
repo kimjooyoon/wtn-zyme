@@ -26,6 +26,17 @@ impl Write for Rows {
     }
 }
 
+pub(super) fn packet(
+    doc: &projection::Projection,
+    ids: impl ExactSizeIterator<Item = Query>,
+    width: usize,
+) -> R<Vec<u8>> {
+    let mut rows = Rows::default();
+    let count = ids.len();
+    fold::direct(doc, &doc.book.holdings(), ids.take(width), &mut rows)?;
+    period::pack(count, width, &rows.0)
+}
+
 impl Host {
     pub fn expand_cycle(words: &[String], input: impl Read, mut out: impl Write) -> R<()> {
         let arg = |s: &str| {
@@ -76,23 +87,22 @@ impl Host {
         }
         let mut host = Self::open(root, scope)?;
         let (guard, _) = host.lock(false)?;
-        let mut rows = Rows::default();
-        if let Ok((doc, _)) = projection::store(&host.file).read_versioned() {
+        let packet = if let Ok((doc, _)) = projection::store(&host.file).read_versioned() {
             drop(guard);
-            let view = doc.book.holdings();
             if !packed {
-                return fold::emit(doc, &view, code.queries(), p, out);
+                return fold::emit(doc, &doc.book.holdings(), code.queries(), p, out);
             }
-            fold::direct(doc, &view, code.queries().take(p), &mut rows)?;
+            packet(doc, code.queries(), p)?
         } else {
             let (doc, _) = host.store.read_versioned().map_err(|_| (10, 0))?;
             drop(guard);
             if !packed {
                 return native(doc, code.queries(), true, out);
             }
+            let mut rows = Rows::default();
             native(doc, code.queries().take(p), true, &mut rows)?;
-        }
-        let packet = period::pack(count, p, &rows.0)?;
+            period::pack(count, p, &rows.0)?
+        };
         out.write_all(&packet)
             .and_then(|_| out.flush())
             .map_err(|_| (11, 0))

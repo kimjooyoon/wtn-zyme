@@ -154,7 +154,7 @@ fn run() -> R<()> {
         serde_json::to_writer(&mut out, &draft).map_err(|_| (11, 0))?;
         return out.flush().map_err(|_| (11, 0));
     }
-    if program != (mode == "78")
+    if program != matches!(mode.as_str(), "78" | "101")
         || claims != matches!(mode.as_str(), "80" | "86" | "88" | "92")
         || (!program && !claims && env!("CARGO_BIN_NAME") != "wtn-zyme-bridge" && mode != "76")
     {
@@ -190,8 +190,10 @@ fn run() -> R<()> {
                 Host::commit_selection
             } else if claims {
                 Host::commit_claims
+            } else if mode == "101" {
+                Host::commit_program::<true>
             } else {
-                Host::commit_program
+                Host::commit_program::<false>
             };
             return submit(
                 Path::new(dir),

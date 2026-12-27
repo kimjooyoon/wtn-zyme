@@ -2,13 +2,20 @@ set -eu
 umask 077
 case "$1" in ''|*[!0-9]*) exit 2 ;; esac
 mode=${2-}
+branch=main
+if [ "$mode" = candidate ]; then mode=set; branch=native/check; fi
 if [ "$mode" = report ]; then
     test "$#" = 2
     tmp=$(mktemp -d "${TMPDIR:-/tmp}/zyme-report.XXXXXXXX")
     trap 'rm -r "$tmp"' EXIT
     sh ci/record.sh "$1" checkpoint >"$tmp/verify"
     sh ci/record.sh "$1" view >"$tmp/view"
-    jq -cse -f ci/report.jq "$tmp/verify" "$tmp/view"
+    if jq -e 'has("fixtures")' "$tmp/verify" >/dev/null; then
+        sh ci/record.sh "$1" reconnect >"$tmp/reconnect"
+    else
+        : >"$tmp/reconnect"
+    fi
+    jq -cse -f ci/report.jq "$tmp/verify" "$tmp/view" "$tmp/reconnect"
     exit 0
 fi
 if [ "$mode" = claim-profile ] || [ "$mode" = reconnect ]; then test "$#" = 2; set -- "$1" supply; fi
@@ -27,9 +34,9 @@ d=$(mktemp -d "${TMPDIR:-/tmp}/zyme-receipt.XXXXXXXX")
 trap 'rm -r -- "$d"' EXIT
 trap 'exit 1' HUP INT TERM
 (ulimit -f 4096; gh api "$api/runs/$1" >"$d/meta")
-jq -cse --arg run "$1" --arg mode "$mode" --arg repo "$repo" '
+jq -cse --arg run "$1" --arg mode "$mode" --arg repo "$repo" --arg branch "$branch" '
   select(length==1)|.[0] |
-  select($mode!="set" or (.head_branch=="main" and .status=="completed" and
+  select($mode!="set" or (.head_branch==$branch and .status=="completed" and
     .repository.full_name==$repo and .head_repository.full_name==$repo and .repository.id==.head_repository.id and
     ([.id,.run_attempt,.repository.id]|all(type=="number" and .>0 and floor==. and .<=9007199254740991)))) |
   select((.id|tostring)==$run and .event=="push" and ((.head_branch=="native/check" and .path==".github/workflows/2.yml") or

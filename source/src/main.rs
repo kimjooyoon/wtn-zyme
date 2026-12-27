@@ -138,6 +138,17 @@ impl Graph {
 fn run() -> Result<bool> {
     let mut args = env::args().skip(1);
     let mode = args.next().ok_or("mode")?;
+    if mode == "11" {
+        let source = args.next().ok_or("path")?;
+        let digest = args.next().ok_or("digest")?;
+        if args.next().is_some() {
+            return Err("args".into());
+        }
+        let graph = replay::load(Path::new(&source), &digest)?;
+        let summary = plan::fixtures::execute(&graph)?;
+        println!("{summary}");
+        return Ok(true);
+    }
     if mode == "7" || mode == "9" {
         return plan::run(&mode, args);
     }

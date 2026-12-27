@@ -314,7 +314,12 @@ impl Graph {
             let inspect = (id == word || bound(id))
                 .then(|| inv.inspection(id))
                 .flatten();
+            let preview = (id == word || bound(id))
+                .then(|| self.bound_task(id))
+                .flatten()
+                .map(|v| json!(["preview", v[2]]));
             rows.push(row);
+            rows.extend(preview);
             rows.extend(inspect);
         }
         rows.extend(planned);

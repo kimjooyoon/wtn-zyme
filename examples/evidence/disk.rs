@@ -162,6 +162,7 @@ include!("disk/trial.rs");
 pub(crate) mod cycle;
 pub(crate) mod fold;
 pub(super) mod paired;
+pub(super) mod retained;
 pub(super) fn bench(c: &mut Channel) -> Value {
     let (rows, questions) = inputs(true);
     let data = text(&rows);
