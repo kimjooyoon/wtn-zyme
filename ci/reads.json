@@ -75,6 +75,7 @@
   "src/agent/context/tasks/bundle/stream.rs",
   "src/agent/context/tasks/catalog.json",
   "src/agent/context/tasks/execution.rs",
+  "src/agent/context/tasks/index.rs",
   "src/agent/context/tasks/ops.rs",
   "src/agent/context/tasks/ops/custody.rs",
   "src/agent/context/tasks/ops/reuse.rs",

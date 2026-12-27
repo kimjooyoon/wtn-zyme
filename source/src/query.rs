@@ -313,7 +313,8 @@ impl Graph {
         if !(128..=4096).contains(&cap) {
             return None;
         }
-        let mut stamp = hash(format!("{}\0{op}\0{key}", self.epoch).as_bytes());
+        let domain = if op == "api" { "api/2" } else { op };
+        let mut stamp = hash(format!("{}\0{domain}\0{key}", self.epoch).as_bytes());
         stamp.truncate(32);
         let start = if let Some(cursor) = fields.get(3) {
             if cursor.as_array()?.len() != 2 || cursor[0] != stamp {

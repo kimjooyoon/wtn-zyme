@@ -231,6 +231,8 @@ fn discovery_from_agent_terms_fits_one_budget() {
     assert_eq!(advance[3][0][0], "work");
     let api = g.ask(&json!(["api", "*"])).unwrap();
     assert!(!api[2].is_null());
+    let old = crate::hash(format!("{}\0api\0{}", g.epoch, json!("*")).as_bytes());
+    assert!(g.ask(&json!(["api", "*", 768, [&old[..32], 1]])).is_none());
     assert_eq!(g.ask(&json!(["api", "*", 768, api[2]])).unwrap()[0], api[0]);
     assert!(g.ask(&json!(["api", null, 768, api[2]])).is_none());
     assert!(g.ask(&json!(["lookup", null])).is_none());
