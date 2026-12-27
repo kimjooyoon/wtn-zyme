@@ -288,6 +288,7 @@ pub(super) fn isolated(guards: &Value, raw: &Value) -> R<Value> {
 include!("view/program.rs");
 include!("view/reuse.rs");
 include!("view/probe.rs");
+pub(super) mod paired;
 #[cfg(test)]
 mod tests {
     use super::*;

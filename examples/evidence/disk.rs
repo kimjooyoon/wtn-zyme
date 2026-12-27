@@ -159,6 +159,7 @@ pub(super) fn plans(c: &mut Channel) -> Value {
     }))
 }
 include!("disk/trial.rs");
+pub(super) mod paired;
 pub(super) fn bench(c: &mut Channel) -> Value {
     let (rows, questions) = inputs(true);
     let data = text(&rows);
@@ -276,6 +277,7 @@ pub(super) fn bench(c: &mut Channel) -> Value {
     record["commit_view"]["baseline"] = super::judge::combined(&record);
     record["commit_view"]["route"] = choose(c, &record, 74);
     holdout(c, &mut record, &code);
+    record["paired"] = paired::collect(&record);
     record["held"] = super::held::bench(c);
     record["append"] = super::append::bench(c);
     record["series"] = series(c);

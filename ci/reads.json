@@ -116,6 +116,7 @@
   "src/checks/supply/selected.rs",
   "src/checks/supply/slots.rs",
   "src/checks/view.rs",
+  "src/checks/view/paired.rs",
   "src/checks/view/probe.rs",
   "src/checks/view/program.rs",
   "src/checks/view/reuse.rs",

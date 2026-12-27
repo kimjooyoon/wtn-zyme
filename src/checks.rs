@@ -253,6 +253,9 @@ pub(crate) fn run(args: &[Value]) -> R<Value> {
         [op, request @ ..] if op == 9 => Ok(json!([62, choice::approval(request)?])),
         [op, profile] if op == 12 => Ok(json!([62, view::probe(profile)?])),
         [op, profile] if op == 11 => Ok(json!([62, view::reuse(profile)?])),
+        [op, guards, raw, kind] if op == 10 && kind == 7 => {
+            Ok(json!([62, view::paired::decide(guards, raw)?]))
+        }
         [op, guards, raw] if op == 10 => Ok(json!([62, view::replay(guards, raw, false)?])),
         [op, guards, raw, kind] if op == 10 && kind == 1 => {
             Ok(json!([62, view::replay(guards, raw, true)?]))

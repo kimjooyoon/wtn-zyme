@@ -6,6 +6,15 @@ for input in ci/5.json ci/peers.json; do
     git --no-replace-objects show "$rev:$input" >"$d/input"
     cmp -s "$input" "$d/input"
 done
+if git --no-replace-objects cat-file -e "$rev:ci/pairs.sh" 2>/dev/null; then
+    git --no-replace-objects show "$rev:proof/ledger/paired.smt2" >"$d/model"
+    cmp -s proof/ledger/paired.smt2 "$d/model"
+    ZYME="$z" sh ci/pairs.sh "$d" >"$d/paired"
+    cmp -s "$d/paired.json" "$d/paired"
+else
+    jq -e 'has("paired")|not' "$d/8.json" >/dev/null
+    printf 'null\n' >"$d/paired"
+fi
 git --no-replace-objects show "$rev:perf/protocol.json" >"$d/input"
 kind=$(jq -er '.program.input[4] // 5' "$d/input")
 extra=$(jq -er --slurpfile old "$d/input" '
@@ -21,7 +30,7 @@ sha() { shasum -a 256 <"$1" | cut -d' ' -f1; }
 jq -nce --argjson extra "$extra" --argjson kind "$kind" --slurpfile guards "$d/7.json" --slurpfile raw "$d/8.json" '
     select(($guards|length)==1 and ($raw|length)==1) | [62,10,$guards[0],$raw[0]] | ., (range(1;2+$extra) as $k | .+[if $k==5 then $kind else $k end])' >"$d/query"
 "$z" 0 <"$d/query" >"$d/replayed"
-jq -nce --argjson extra "$extra" --argjson kind "$kind" --slurpfile checked "$d/7.json" --slurpfile run "$d/run" --slurpfile art "$d/art" --slurpfile cpu "$d/21.json" \
+jq -nce --argjson extra "$extra" --argjson kind "$kind" --slurpfile checked "$d/7.json" --slurpfile run "$d/run" --slurpfile art "$d/art" --slurpfile cpu "$d/21.json" --slurpfile paired "$d/paired" \
     --slurpfile verify "$d/31.json" --slurpfile answer "$d/replayed" --slurpfile score "$d/12.json" --slurpfile disk "$d/8.json" \
     --arg guards "$(sha "$d/7.json")" --arg raw "$(sha "$d/8.json")" --slurpfile peers ci/peers.json '
     ($answer[0][1]) as $v | $answer[1][1] as $peaks | $answer[2][1] as $prior | $answer[3][1] as $bin |
@@ -71,5 +80,6 @@ jq -nce --argjson extra "$extra" --argjson kind "$kind" --slurpfile checked "$d/
             ([$s[3][]|select(.[:2]==[$work,$metric])|.[2:6]]==[[$row[0],$row[1],1000,($row[4]==1)]]))) |
     {v:1,source:$run[0][:3],peer:$peers[0][0],artifact:$art[0],host:$cpu[0],decision:$v,
         peaks:$peaks,peaks_recorded:(($s|length)>=10),append:$prior,view_bin:$bin,series:$series,evidence:[$guards,$raw],scope:"matched.witness",dispatch:false,retry:false} +
+        (if $paired==[null] then {} else {paired:$paired[0]} end) +
         (if $extra==4 then {program:$program} else {} end) +
         (if $kind==6 then {program_prior:$disk[0].program_prior,program_scope:$checked[0].scope} else {} end)'

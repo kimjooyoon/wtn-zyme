@@ -1,5 +1,7 @@
 set -eu
 src=$1
+sh ci/pairs.sh "$src" test >"$src/paired.json"
+jq -ce '[.pairs,.rejected,.rows[]|if type=="object" then [.op,.mode,.choice,.stable,.no_loss,.met_1000x] else . end]' "$src/paired.json" >&2
 temp=$(mktemp -d "${TMPDIR:-/tmp}/zyme-evidence.XXXXXXXX")
 trap 'rm -R "$temp"' EXIT
 for n in 7 8 9 10 11 14 16 17 18 21; do cp "$src/$n.json" "$temp/"; done
