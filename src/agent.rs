@@ -12,12 +12,14 @@ pub(super) enum Reply {
     Events(Vec<u8>, Vec<[usize; 3]>),
     WriteRows(usize, Vec<crate::book::series::Word>),
     Window(usize, Vec<u8>),
+    Phase(crate::book::phase::Compiled),
 }
 
 impl serde::Serialize for Reply {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         match self {
             Self::Json(value) => value.serialize(serializer),
+            Self::Phase(packet) => packet.serialize(serializer),
             Self::Events(bytes, offsets) => (46u8, bytes, offsets).serialize(serializer),
             Self::WriteRows(bytes, rows) => {
                 (64u8, (rows.len(), 0, 0, bytes, bytes), rows).serialize(serializer)
@@ -129,6 +131,7 @@ impl Agent {
     }
     pub fn respond_json(&mut self, bytes: &[u8]) -> impl serde::Serialize + use<> {
         crate::book::series::wire(bytes)
+            .or_else(|| crate::book::phase::wire(bytes))
             .unwrap_or_else(|| self.response(serde_json::from_slice(bytes).map_err(|_| (13, 0))))
     }
     fn response(&mut self, frame: R<Value>) -> Reply {

@@ -12,6 +12,38 @@ fn example() -> Option<Value> {
 
 pub(super) fn describe(n: &Node) -> Option<[Value; 2]> {
     let rows = match n.key {
+        "phase_wire" => [
+            json!({"wire":[64,112,"revision","mask",[123,"ids_u16"],"hex_B"],"orders":[112,115,123],
+                "dispatch":false,"fallback":"value","max":[32768,512],"costs":1692}),
+            json!({"example":[64,112,"a".repeat(64),1,[123,[9,9,6,6,3,3]],90],
+                   "same_selector":["show",1691],"request":"json","scope":"ordered_ids"}),
+        ],
+        "phase_reuse" => {
+            let frame = crate::Agent::open(None)
+                .ok()?
+                .request(&json!([
+                    64,
+                    112,
+                    "a".repeat(64),
+                    1,
+                    [123, [9, 9, 6, 6, 3, 3]],
+                    90
+                ]))
+                .ok()?;
+            [
+                json!({"wire":[64,124,"112_seal","112_frame_hex","max_rows_json_B"],
+            "out":[64,124,["prior_mask","shape","bounds","prior_revision"],"B","rows|null",false],
+            "next":[64,112,"fresh_revision","mask","out[4]","hex_B"],"authority":[],"retry":false,"dispatch":false}),
+                json!({"example":[64,124,frame[4],frame[5],64],"exact":"prior_112_only","null":"budget",
+                "fresh_grant":true,"native":["book::phase::rebind","prior_reply_B","new_rev","mask","hex_B"],"costs":1692}),
+            ]
+        }
+        "phase_compile_costs" => [
+            json!({"query":["work","phase_wire"],"reuse":["work","phase_reuse"],"probe":[13,94],
+                   "pairs":["work",["pairs","phase_reuse","holdout",0]],"scope":"resident_release_compiler","dispatch":false}),
+            json!({"heap":"peak_allocated_excluding_input","reuse":"setup_paid_once","series":["train","holdout","repeat","fragmented"],
+                   "ledger":["work","phase_pack"],"proof":"phase_wire.smt2"}),
+        ],
         "phase_pack" => [
             json!({"wire":[64,123,"parts","max_rows_json_B"],"parts":"[claim_u16|[first,step,n,weight]]+",
             "spans":[123,"parts"],"at":[112,113,114,115,120,121],"max":[32768,512],"dispatch":false,
@@ -19,7 +51,7 @@ pub(super) fn describe(n: &Node) -> Option<[Value; 2]> {
             json!({"example":[64,123,[9,9,6,6,3,3],64],
             "task":[1,2,[[64,123,{"1":[0]},{"1":[1]}]],[{"0":[0]}]],
             "inline":[64,112,"a".repeat(64),7,[123,[9,9,[6,-3,2,2]]],90],
-            "reuse":"original_114_frame_only","null":"budget","costs":1683}),
+            "from_112":["show",1691],"reuse":"original_114_frame_only","null":"budget","costs":1683}),
         ],
         "phase_pack_costs" => [
             json!({"query":["work","phase_pack"],"probe":[13,93],"pairs":["work",["pairs","phase_pack","holdout",0]],

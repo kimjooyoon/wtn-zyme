@@ -230,6 +230,7 @@ pub(super) fn revision(rev: &Value) -> R<[u8; 32]> {
 pub(crate) fn dispatch(args: &[Value], bank: &crate::library::Bank) -> R<Value> {
     match args {
         [mode, parts, cap] if mode == pack::OP => pack::plan(parts, cap),
+        [mode, tag, raw, cap] if mode == 124 => super::phase::residual(tag, raw, cap),
         [mode, ..] if matches!(mode.as_u64(), Some(120..=122)) => {
             super::fused::history::compile(args)
         }

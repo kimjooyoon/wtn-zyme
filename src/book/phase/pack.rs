@@ -1,5 +1,7 @@
 use super::{HEAD, LIMIT, R, Span, Value, WIDTH, json};
 
+mod stream;
+pub(crate) use stream::wire;
 pub(crate) const OP: u8 = 123;
 
 struct Packed {
@@ -128,19 +130,25 @@ impl Packed {
 }
 
 pub(super) fn frame(parts: &Value, pin: &[u8; 32], mask: u8) -> R<Vec<u8>> {
-    let pack = Packed::choose(parts)?;
+    Ok(bytes(Packed::choose(parts)?, pin, mask))
+}
+
+fn bytes(pack: Packed, pin: &[u8; 32], mask: u8) -> Vec<u8> {
     let mut frame = Vec::with_capacity(HEAD + WIDTH * pack.spans.len());
     frame.extend([super::OP, 1, mask]);
     frame.extend(pin);
     for row in pack.spans {
         row.write(&mut frame);
     }
-    Ok(frame)
+    frame
 }
 
 pub(in crate::book) fn plan(parts: &Value, cap: &Value) -> R<Value> {
     let limit = cap.as_u64().ok_or((27, 3))?;
-    let pack = Packed::choose(parts)?;
+    view(Packed::choose(parts)?, limit)
+}
+
+fn view(pack: Packed, limit: u64) -> R<Value> {
     let rows: Vec<_> = pack
         .spans
         .iter()

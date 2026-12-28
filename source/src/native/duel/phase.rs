@@ -9,6 +9,7 @@ mod fixture;
 pub(in crate::native) mod layout;
 mod lifecycle;
 pub(in crate::native) mod pack;
+pub(in crate::native) mod wire;
 use fixture::Prepared;
 
 pub(crate) const FILE: &str = "wtn-zyme/source/src/native/duel/phase.rs";
@@ -87,7 +88,7 @@ fn choose(name: &str, results: &[Value]) -> Value {
 
 pub(super) fn replay(v: &Value) -> Result<Vec<Value>> {
     check(
-        v.as_array().is_some_and(|a| matches!(a.len(), 2..=6)) && v[0] == control(None)?,
+        v.as_array().is_some_and(|a| matches!(a.len(), 2..=7)) && v[0] == control(None)?,
         "phase_control",
     )?;
     let series = v[1].as_array().ok_or("phase_series")?;
@@ -190,6 +191,9 @@ pub(super) fn replay(v: &Value) -> Result<Vec<Value>> {
     }
     if let Some(v) = v.get(5) {
         pages.extend(pack::replay(v, &series[..2])?);
+    }
+    if let Some(w) = v.get(6) {
+        pages.extend(wire::replay(w, &v[4][1], &v[5])?);
     }
     Ok(pages)
 }

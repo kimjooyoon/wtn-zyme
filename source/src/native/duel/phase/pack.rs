@@ -25,7 +25,7 @@ pub(super) fn selector(part: usize) -> Result<Value> {
     Ok(json!([123, parts]))
 }
 
-fn infer(index: usize) -> Result<(Prepared, Value, u64)> {
+pub(super) fn infer(index: usize) -> Result<(Prepared, Value, u64, Value)> {
     let (mask, trial) = match index {
         0 | 1 => (1, index),
         2 => (7, 3),
@@ -128,14 +128,14 @@ fn infer(index: usize) -> Result<(Prepared, Value, u64)> {
     ]);
     p.frame = frame;
     p.tag = hex::encode(tag);
-    Ok((p, meta, elapsed))
+    Ok((p, meta, elapsed, req))
 }
 
 pub(super) fn collect(wt: &Path, zy: &Path, meter: &Path) -> Result<(Vec<Value>, Value)> {
     let mut records = Vec::new();
     let mut series = Vec::new();
     for i in 0..4 {
-        let (p, meta, ns) = infer(i)?;
+        let (p, meta, ns, _) = infer(i)?;
         let trace = if i < 2 {
             p.task.run(wt, 0)?;
             p.task.run(zy, 72)?;
@@ -197,7 +197,7 @@ pub(super) fn replay(raw: &Value, series: &[Value]) -> Result<Vec<Value>> {
         let [record, ns, trace] = entry.as_array().ok_or("pack_record")?.as_slice() else {
             return Err("pack_fields".into());
         };
-        let (_, expected, _) = infer(i)?;
+        let (_, expected, _, _) = infer(i)?;
         check(
             *record == expected && ns.as_u64().is_some_and(|v| v > 0),
             "pack_identity",
@@ -262,7 +262,7 @@ fn ordered_source_and_exact_shared_samples_are_required() -> Result<()> {
     let mut raw = json!([hash(PROOF.1), []]);
     let mut series = vec![];
     for i in 0..4 {
-        let (_, meta, _) = infer(i)?;
+        let (_, meta, _, _) = infer(i)?;
         let seal = if i < 2 {
             let samples: Vec<_> = (0..PAIRS)
                 .map(|j| [j, j % 2, 1000, 500, 200, 100])

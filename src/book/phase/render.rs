@@ -5,12 +5,16 @@ const OPEN: &[u8] = b"{\"codes\":\"";
 pub(in crate::book) fn inspect(rev: &Value, mask: &Value, spans: &Value) -> R<Value> {
     let pin = post::revision(rev)?;
     let frame = encode(&pin, mask, spans)?;
-    let plan = Plan::embedded(&frame, &pin)?;
+    layout(&pin, &frame)
+}
+
+pub(super) fn layout(pin: &[u8; 32], frame: &[u8]) -> R<Value> {
+    let plan = Plan::embedded(frame, pin)?;
     Ok(json!([
         64,
         115,
-        hex::encode(seal(&frame)),
-        mask,
+        hex::encode(seal(frame)),
+        frame[2],
         plan.shape(),
         plan.layout(),
         false

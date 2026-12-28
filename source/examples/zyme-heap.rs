@@ -2,6 +2,8 @@
 mod meter;
 #[path = "zyme-heap/phase.rs"]
 mod phase;
+#[path = "zyme-heap/wire.rs"]
+mod wire;
 use sha2::{Digest, Sha256};
 use std::io::{self, Read};
 use wtn_zyme::Agent;
@@ -95,6 +97,7 @@ fn group(bytes: &[u8], mode: Option<bool>) -> Result<()> {
 fn main() -> Result<()> {
     let layout =
         std::env::args_os().len() == 2 && std::env::args_os().nth(1).is_some_and(|k| k == "115");
+    let compile = std::env::args_os().nth(1).is_some_and(|k| k == "112");
     let grouped = match std::env::args_os()
         .nth(1)
         .as_deref()
@@ -107,7 +110,7 @@ fn main() -> Result<()> {
     };
     if cfg!(debug_assertions)
         || (std::env::args_os().len() != 1
-            && (std::env::args_os().len() != 2 || !layout && grouped.is_none()))
+            && (std::env::args_os().len() != 2 || !layout && !compile && grouped.is_none()))
     {
         return Err("heap_mode".into());
     }
@@ -120,6 +123,9 @@ fn main() -> Result<()> {
         return Err("heap_input".into());
     }
     control()?;
+    if compile {
+        return wire::measure(&bytes);
+    }
     if let Some(mode) = grouped {
         return group(&bytes, mode);
     }

@@ -1,5 +1,9 @@
 use super::{R, Value, json, post};
 pub(super) mod pack;
+mod residual;
+pub(crate) use pack::wire;
+pub use residual::rebind;
+pub(super) use residual::residual;
 mod render;
 pub(super) use render::inspect;
 
@@ -189,21 +193,46 @@ pub(super) fn restore(selector: &[u8], pin: &[u8; 32], map: &mut Vec<u8>) -> R<(
     Ok(())
 }
 
+pub(crate) struct Compiled {
+    bytes: Vec<u8>,
+    shape: [u16; 2],
+    bounds: [u16; 2],
+    emit: bool,
+}
+
+impl Compiled {
+    fn new(bytes: Vec<u8>, pin: &[u8; 32], limit: u64) -> R<Self> {
+        let plan = Plan::embedded(&bytes, pin)?;
+        Ok(Self {
+            shape: [plan.positions as u16, plan.visits as u16],
+            bounds: plan.bounds,
+            emit: (bytes.len() * 2) as u64 <= limit,
+            bytes,
+        })
+    }
+}
+
+impl serde::Serialize for Compiled {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let [positions, visits] = self.shape;
+        (
+            64u8,
+            OP,
+            (self.bytes[2], positions, visits, self.bounds),
+            self.bytes.len(),
+            hex::encode(seal(&self.bytes)),
+            self.emit.then(|| hex::encode(&self.bytes)),
+            false,
+        )
+            .serialize(serializer)
+    }
+}
+
 pub(super) fn compile(rev: &Value, mask: &Value, rows: &Value, limit: &Value) -> R<Value> {
     let revision = post::revision(rev)?;
     let frame = encode(&revision, mask, rows)?;
     let limit = limit.as_u64().ok_or((27, 5))?;
-    let digest = seal(&frame);
-    let plan = Plan::embedded(&frame, &revision)?;
-    Ok(json!([
-        64,
-        OP,
-        [mask, plan.positions, plan.visits, plan.bounds],
-        frame.len(),
-        hex::encode(digest),
-        ((frame.len() * 2) as u64 <= limit).then(|| hex::encode(&frame)),
-        false
-    ]))
+    serde_json::to_value(Compiled::new(frame, &revision, limit)?).map_err(|_| (13, 0))
 }
 
 #[cfg(test)]

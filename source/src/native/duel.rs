@@ -5,7 +5,6 @@ use std::{
     fs,
     path::{Path, PathBuf},
 };
-
 mod boundaries;
 mod choice;
 pub(crate) mod columns;
@@ -29,7 +28,6 @@ mod rules;
 mod scale;
 mod scatter;
 mod trials;
-
 pub(crate) const GATHER_ID: &str = "wtn-zyme#ledger_refinement.snapshot_field_projection";
 pub(crate) const GATHER_FILE: &str = "wtn-zyme/source/src/native/duel/gather.rs";
 pub(crate) const GATHER_PROOF: (&str, &[u8]) = (
@@ -45,7 +43,7 @@ pub(crate) use review::tickets::FILE as TABLE_FILE;
 pub(crate) use scale::FILE as SCALE_FILE;
 pub(crate) use scatter::FILE as SCATTER_FILE;
 pub(crate) use scatter::short::FILE as SHORT_FILE;
-pub(crate) const OPTIONAL_PROOFS: [(&str, (&str, &[u8])); 32] = [
+pub(crate) const OPTIONAL_PROOFS: [(&str, (&str, &[u8])); 33] = [
     (original::FILE, original::MODEL),
     (crate::change::FILE, crate::change::MODEL),
     (REVIEW_FILE, REVIEW_PROOF),
@@ -66,6 +64,7 @@ pub(crate) const OPTIONAL_PROOFS: [(&str, (&str, &[u8])); 32] = [
     ),
     (phase::layout::FILE, phase::layout::PROOF),
     (phase::pack::FILE, phase::pack::PROOF),
+    (phase::wire::FILE, phase::wire::PROOF),
     (columns::delta::FILE, columns::delta::PROOF),
     (columns::optimize::FILE, columns::optimize::PROOF),
     (columns::group::FILE, columns::group::PROOF),
@@ -84,7 +83,6 @@ pub(crate) const OPTIONAL_PROOFS: [(&str, (&str, &[u8])); 32] = [
 ];
 pub(crate) const REVIEW_FILE: &str = review::PATH;
 pub(crate) const REVIEW_PROOF: (&str, &[u8]) = review::PROOF;
-
 const SCOPE: [u64; 10] = [
     511,
     0,
@@ -258,7 +256,9 @@ fn tools(binding: &Value, platform: &str, base: Option<&str>) -> Result<Value> {
     records.push(phase::commit::collect(&wt, &zy, &meter)?);
     records.push(phase::events::collect(&wt, &zy, &meter)?);
     records.push(phase::layout::collect(&wt, &zy, &meter, &heap)?);
+    let wire = phase::wire::collect(&heap, &packed)?;
     records.push(packed);
+    records.push(wire);
     check(
         columns[5][0] == allocator && allocator == digests(&heap)?,
         "pair_heap_changed",

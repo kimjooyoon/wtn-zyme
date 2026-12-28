@@ -99,6 +99,22 @@ pub(super) fn append(entries: &mut Vec<Value>) {
         ]),
         json!([
             "native",
+            [13, 94],
+            "phase_wire phase_reuse release compiler JSON timing peak allocated heap",
+            "temporary_only"
+        ]),
+        json!([
+            "work",
+            "phase_wire",
+            "ordered selector compiler eager vs typed stream 112 115 123"
+        ]),
+        json!([
+            "work",
+            "phase_reuse",
+            "124 sealed frame residual rebind break even setup"
+        ]),
+        json!([
+            "native",
             [13, 93],
             "phase_pack 123 ordered claims compiler selection WTN snapshot train holdout",
             "temporary_only"
