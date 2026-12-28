@@ -131,6 +131,17 @@ pub(super) fn append(entries: &mut Vec<Value>) {
             "event apply window grant rejection receipt byte equivalence time RSS no retry"
         ]),
         json!([
+            "native",
+            [13, 99],
+            "event_resume 129 WTN prefix snapshots vs archived window views",
+            "temporary_only"
+        ]),
+        json!([
+            "work",
+            "event_resume|[event_resume,117_key]",
+            "120 verified approval-bound poststates from one final ledger, no ack or writes"
+        ]),
+        json!([
             "work",
             "phase_batch",
             "phase_counts mixed widths ordered duplicates WTN cold time RSS compile bytes"

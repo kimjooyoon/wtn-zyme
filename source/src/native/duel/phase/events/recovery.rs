@@ -68,6 +68,7 @@ pub(super) fn single(zy: &Path, dir: &Path, post: &[u8], ticket: &Value, ok: boo
 
 struct Case {
     ledger: Vec<u8>,
+    windows: Vec<usize>,
     singles: Vec<Shot>,
     joined: Shot,
     views: Vec<Vec<u8>>,
@@ -143,6 +144,24 @@ impl Case {
 pub(super) struct Audit(Vec<Case>);
 
 impl Audit {
+    pub(super) fn stages(
+        &mut self,
+        ledger: &[u8],
+        stages: Vec<(usize, Value, Vec<u8>)>,
+    ) -> Result<()> {
+        let mut ids = vec![];
+        let mut tickets = vec![];
+        let mut views = vec![];
+        for (id, ticket, view) in stages {
+            ids.push(id);
+            tickets.push(ticket);
+            views.push(view);
+        }
+        self.push(ledger, tickets, views, None)?;
+        self.0.last_mut().ok_or("resume_missing")?.windows = ids;
+        Ok(())
+    }
+
     pub(super) fn push(
         &mut self,
         ledger: &[u8],
@@ -175,6 +194,7 @@ impl Audit {
         let joined = Shot::new(&all, ledger, &states, end)?;
         let case = Case {
             ledger: ledger.to_vec(),
+            windows: vec![],
             singles,
             joined,
             views,

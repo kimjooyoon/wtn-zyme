@@ -1,0 +1,93 @@
+use super::super::Prepared;
+use super::{History, POSITIONS, R, Revision, Value, events, json, phase, post, windows};
+
+pub const OP: u8 = 129;
+const HEADER: usize = 34;
+
+pub(super) fn compact(map: &[u8], out: &mut Vec<u8>) {
+    out.extend(((map.len() - HEADER + 1) as u16).to_le_bytes());
+    out.push(map[0]);
+    out.extend(&map[HEADER..]);
+}
+
+pub(super) fn restore(selector: &[u8], pin: &Revision, buf: &mut Vec<u8>) -> R<u8> {
+    if let [code @ (126 | 127), rest @ ..] = selector {
+        if rest.len() + HEADER > phase::batch::MAX_FRAME {
+            return Err((4, 0));
+        }
+        buf.clear();
+        buf.extend([*code, 1]);
+        buf.extend(pin);
+        buf.extend(rest);
+        Ok(windows::OP)
+    } else {
+        phase::restore(selector, pin, buf)?;
+        Ok(events::OP)
+    }
+}
+
+#[derive(Default)]
+pub(super) struct Budget {
+    pub total: usize,
+    pub mixed: bool,
+    classic: usize,
+    step: Option<(u8, usize, u8, [u16; 2])>,
+}
+
+impl Budget {
+    pub fn select(&mut self, selector: &[u8], buf: &mut Vec<u8>) -> R<()> {
+        let pin = [0; 32];
+        let op = restore(selector, &pin, buf)?;
+        let (n, mask, bounds) = if op == windows::OP {
+            let view = windows::View::open(buf, &pin)?;
+            (view.shape()[0], 1, view.bounds())
+        } else {
+            let query = phase::Plan::embedded(buf, &pin)?;
+            (query.shape()[0], selector[0], query.bounds())
+        };
+        self.step = Some((op, n, mask, bounds));
+        Ok(())
+    }
+
+    pub fn account(&mut self, i: usize) -> R<(u8, [u16; 2])> {
+        let (op, n, mask, bounds) = self.step.ok_or((27, i))?;
+        self.total += n;
+        if op == windows::OP {
+            self.mixed = true;
+        } else {
+            self.classic += n;
+        }
+        if self.classic > POSITIONS || self.total > phase::sweep::MAX_READS {
+            return Err((4, i));
+        }
+        Ok((mask, bounds))
+    }
+}
+
+impl Prepared {
+    pub fn resume(&self, start: u64, approved: &Revision, cap: u64) -> R<Value> {
+        let ticket = self.recovery(start, approved)?;
+        let key = &ticket[2];
+        let dir = u16::from_le_bytes([self.bytes[2], self.bytes[3]]) as usize;
+        let map = &self.bytes[4..4 + dir];
+        let mut bytes = Vec::with_capacity(14 + dir);
+        bytes.extend([super::OP, 1, 1, 0]);
+        bytes.extend((start as u32).to_le_bytes());
+        bytes.extend(((self.bytes.len() - 4 - dir) as u32).to_le_bytes());
+        if self.bytes[0] == windows::OP {
+            compact(map, &mut bytes);
+        } else {
+            phase::compact(map, &mut bytes);
+        }
+        let history = History::open(&bytes, &post::revision(key)?)?;
+        let read = history.reply(key, &bytes, cap);
+        Ok(json!([
+            64,
+            OP,
+            ticket,
+            read,
+            history.window_positions(),
+            false
+        ]))
+    }
+}

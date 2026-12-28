@@ -237,8 +237,8 @@ pub(crate) fn dispatch(args: &[Value], bank: &crate::library::Bank) -> R<Value> 
         [mode, ..] if matches!(mode.as_u64(), Some(120..=122)) => {
             super::fused::history::compile(args)
         }
-        [mode, rest @ ..] if mode == super::fused::recovery::OP => {
-            super::fused::recovery::compile(rest, bank)
+        [mode, ..] if matches!(mode.as_u64(), Some(117 | 129)) => {
+            super::fused::recovery::compile(args, bank)
         }
         [mode, rev, mask, spans] if mode == 115 => phase::inspect(rev, mask, spans),
         [mode, rev, mask, spans, cap] if mode == 112 => phase::compile(rev, mask, spans, cap),

@@ -53,6 +53,7 @@ impl Unit {
         let ticket = agent
             .request(&json!([64, 117, ledger.len(), approved, q]))
             .map_err(|_| "cuts_compile")?;
+        windows::verify_resume(&mut agent, ledger.len(), &approved, &q, &ticket)?;
         if let Some(spec) = ranges {
             let opened = wtn_zyme::book::fused::windows::Commit::open_windows(
                 &frame,
@@ -197,7 +198,7 @@ fn compare(
     ok: bool,
     u: &Unit,
     windows: Option<&Unit>,
-) -> Result<Vec<u8>> {
+) -> Result<(Vec<u8>, Vec<u8>)> {
     let reference = launch::fresh(seed)?;
     let candidate = launch::fresh(seed)?;
     let ack = launch::run(wt, 0, &reference.0, &u.statements, 4096)?;
@@ -206,9 +207,11 @@ fn compare(
     launch::image(&candidate.0, post)?;
     let receipt: Value = serde_json::from_slice(&ack.stdout)?;
     check(ack.stderr.is_empty(), "events_stderr")?;
-    if let Some(other) = windows {
-        windows::compare((wt, zy), &reference.0, seed, post, ok, other, &ack.stdout)?;
-    }
+    let counts = if let Some(other) = windows {
+        windows::compare((wt, zy), &reference.0, seed, post, ok, other, &ack.stdout)?
+    } else {
+        vec![]
+    };
     let view = launch::run(wt, 1, &reference.0, &u.queries, 8192)?;
     check(
         view.status.success() && view.stderr.is_empty(),
@@ -251,7 +254,7 @@ fn compare(
     )?;
     recovery::single(zy, &candidate.0, post, &u.ticket, ok)?;
     launch::image(&candidate.0, post)?;
-    Ok(view.stdout)
+    Ok((view.stdout, counts))
 }
 
 pub(super) fn controls(bins: Option<(&Path, &Path)>) -> Result<(Value, recovery::Audit)> {
@@ -260,7 +263,7 @@ pub(super) fn controls(bins: Option<(&Path, &Path)>) -> Result<(Value, recovery:
 
 pub(super) fn exercise(
     bins: Option<(&Path, &Path)>,
-    mut records: Option<&mut Vec<Value>>,
+    mut records: Option<&mut windows::Log>,
 ) -> Result<(Value, recovery::Audit)> {
     let mut audit = recovery::Audit::default();
     let cases: Value = serde_json::from_slice(CASES)?;
@@ -287,6 +290,7 @@ pub(super) fn exercise(
         let mut ledger = vec![];
         let mut tickets = vec![];
         let mut views = vec![];
+        let mut stages = vec![];
         let mut count = [0usize; 3];
         for (i, row) in rows.iter().enumerate() {
             let (ok, at) = if case == 5 {
@@ -307,7 +311,7 @@ pub(super) fn exercise(
                         && other.writes == unit.writes,
                     "windows_payload",
                 )?;
-                log.push(json!([
+                log.trace.push(json!([
                     case,
                     i,
                     ok,
@@ -330,15 +334,21 @@ pub(super) fn exercise(
                 count[1] += 1;
             }
             let id = hash(&unit.frame);
+            let mut counts = vec![];
             if let Some((wt, zy)) = bins {
-                let view = compare(wt, zy, &ledger[..cut], &ledger, ok, &unit, extra.as_ref())
-                    .map_err(|e| format!("{e}/case_{case}/{i}"))?;
+                let (view, projection) =
+                    compare(wt, zy, &ledger[..cut], &ledger, ok, &unit, extra.as_ref())
+                        .map_err(|e| format!("{e}/case_{case}/{i}"))?;
                 if ok {
                     views.push(view);
+                    counts = projection;
                 }
             }
             if ok {
                 tickets.push(unit.ticket);
+                if let Some(window) = extra {
+                    stages.push((i, window.ticket, counts));
+                }
             }
             facts
                 .trace
@@ -359,6 +369,9 @@ pub(super) fn exercise(
             check(count == [13, 4, 45], "events_history")?;
         }
         audit.push(&ledger, tickets, views, bins.map(|(_, z)| z))?;
+        if let Some(log) = records.as_deref_mut() {
+            log.recovered.stages(&ledger, stages)?;
+        }
         facts.passed += count[0];
         facts.refused += count[1];
         facts.written += count[2];

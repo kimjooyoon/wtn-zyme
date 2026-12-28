@@ -1,8 +1,9 @@
-use super::{R, Value, events, json, phase, post, recovery};
+use super::{R, Value, events, json, phase, post, recovery, windows};
 use sha2::{Digest, Sha256};
 use std::io::{BufRead, Read};
 
 pub mod pick;
+pub mod resume;
 pub const OP: u8 = 120;
 pub const WIRE: usize = 120 << 10;
 pub const OUTPUT: usize = 4 << 20;
@@ -51,7 +52,12 @@ pub(in crate::book) fn compile(args: &[Value]) -> R<Value> {
                 return Err((27, i));
             };
             let at = bytes.len();
-            phase::selector(mask, spans, &mut bytes)?;
+            if mask == windows::OP {
+                let map = phase::batch::poststate([0; 32], spans)?;
+                resume::compact(&map.frame, &mut bytes);
+            } else {
+                phase::selector(mask, spans, &mut bytes)?;
+            }
             if last
                 .as_ref()
                 .is_some_and(|r: &std::ops::Range<usize>| bytes[r.clone()] == bytes[at..])
@@ -71,21 +77,27 @@ pub(in crate::book) fn compile(args: &[Value]) -> R<Value> {
     if let Some(picks) = picks {
         return pick::finish(&history, &bytes, picks, cap);
     }
-    let frame = (2 * bytes.len() as u64 <= cap).then(|| hex::encode(&bytes));
-    Ok(json!([
-        64,
-        OP,
-        key,
-        [
-            entries.len(),
-            history.positions,
-            history.mask,
-            history.bounds,
-            bytes.len()
-        ],
-        frame,
-        false
-    ]))
+    Ok(history.reply(key, &bytes, cap))
+}
+
+impl History<'_> {
+    fn reply(&self, key: &Value, bytes: &[u8], cap: u64) -> Value {
+        let frame = (2 * bytes.len() as u64 <= cap).then(|| hex::encode(bytes));
+        json!([
+            64,
+            OP,
+            key,
+            [
+                self.cuts.len(),
+                self.positions,
+                self.mask,
+                self.bounds,
+                bytes.len()
+            ],
+            frame,
+            false
+        ])
+    }
 }
 
 struct Cut<'a> {
@@ -100,12 +112,16 @@ pub struct History<'a> {
     expected: Revision,
     mask: u8,
     positions: usize,
+    has_windows: bool,
     bounds: [u16; 2],
 }
 
 pub trait Projection {
     fn apply(&mut self, at: u64, raw: &str) -> R<()>;
     fn project(&mut self, query: &phase::Plan<'_>) -> R<Vec<u8>>;
+    fn windows(&mut self, _: &windows::View<'_>, _: bool) -> R<Vec<u8>> {
+        Err((18, 0))
+    }
     fn skip(&mut self, query: &phase::Plan<'_>) -> R<()> {
         self.project(query).map(drop)
     }
@@ -124,7 +140,7 @@ impl<'a> History<'a> {
         let mut cuts = Vec::with_capacity(n);
         let mut bounds = [u16::MAX, 0];
         let mut mask = 0;
-        let mut positions = 0;
+        let mut budget = resume::Budget::default();
         let mut prior = 0;
         let mut map = &[][..];
         let mut scratch = Vec::new();
@@ -146,17 +162,12 @@ impl<'a> History<'a> {
                     return Err((27, i));
                 }
                 map = selector;
-                phase::restore(map, &[0; 32], &mut scratch)?;
+                budget.select(map, &mut scratch)?;
             }
-            let plan = phase::Plan::embedded(&scratch, &[0; 32])?;
-            positions += plan.shape()[0];
-            if positions > POSITIONS {
-                return Err((4, i));
-            }
-            let [lo, hi] = plan.bounds();
+            let (reads, [lo, hi]) = budget.account(i)?;
             bounds[0] = bounds[0].min(lo);
             bounds[1] = bounds[1].max(hi);
-            mask |= map[0];
+            mask |= reads;
             prior = start + size;
             cuts.push(Cut {
                 start,
@@ -172,13 +183,18 @@ impl<'a> History<'a> {
             pick: None,
             expected: *expected,
             mask,
-            positions,
+            positions: budget.total,
+            has_windows: budget.mixed,
             bounds,
         })
     }
 
     pub fn scope(&self) -> (u8, [u16; 2]) {
         (self.mask, self.bounds)
+    }
+
+    pub fn window_positions(&self) -> Option<usize> {
+        self.has_windows.then_some(self.positions)
     }
 
     pub fn collect(
@@ -209,9 +225,9 @@ impl<'a> History<'a> {
             }
             stream.until(cut.start, doc, None)?;
             let pin: Revision = stream.hash.clone().finalize().into();
-            phase::restore(cut.map, &pin, &mut map)?;
+            let op = resume::restore(cut.map, &pin, &mut map)?;
             let [a, b] = (map.len() as u16).to_le_bytes();
-            let mut binding = post::Binding::new(events::OP, &pin, &[events::OP, 1, a, b]);
+            let mut binding = post::Binding::new(op, &pin, &[op, 1, a, b]);
             binding.extend(&map);
             let mut approved = Sha256::new();
             stream.until(cut.end, doc, Some((&mut binding, &mut approved)))?;
@@ -232,12 +248,22 @@ impl<'a> History<'a> {
             .map_err(|_| (13, i))?;
             key.update(&encoded);
             if !over {
-                let query = phase::Plan::embedded(&map, &pin)?;
-                if self.pick.as_ref().is_some_and(|s| !s.includes(i)) {
-                    doc.skip(&query)?;
-                    continue;
-                }
-                let result = doc.project(&query)?;
+                let keep = self.pick.as_ref().is_none_or(|s| s.includes(i));
+                let result = if op == windows::OP {
+                    let view = windows::View::open(&map, &pin)?;
+                    let data = doc.windows(&view, keep)?;
+                    if !keep {
+                        continue;
+                    }
+                    data
+                } else {
+                    let query = phase::Plan::embedded(&map, &pin)?;
+                    if !keep {
+                        doc.skip(&query)?;
+                        continue;
+                    }
+                    doc.project(&query)?
+                };
                 over = result.len() > cap - output.len();
                 if !over {
                     output.extend_from_slice(&result)

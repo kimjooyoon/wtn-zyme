@@ -110,6 +110,30 @@
       "claim_max",
       "positions",
       "view_B"
+    ],
+    [
+      120,
+      "dir",
+      "independent_host_key_117",
+      "current_head_sha256",
+      "ledger_B",
+      "max_output_B",
+      "read_mask",
+      "claim_lo",
+      "claim_hi",
+      "max_positions"
+    ],
+    [
+      121,
+      "dir",
+      "independent_host_selection_key",
+      "current_head_sha256",
+      "ledger_B",
+      "max_output_B",
+      "read_mask",
+      "claim_lo",
+      "claim_hi",
+      "max_positions"
     ]
   ],
   "balances":{
@@ -488,6 +512,86 @@
       "states":["unchanged","at_head","followed","unknown"],
       "stdin":"plan",
       "window":["before_B","append_B","pre_revision","seal114","approved_sha256"]
+    },
+    "event_resume":{
+      "authority":[],
+      "compile":[64,129,"before_B","host_approved_sha256","request114_or_128_cap0","max_hex_B"],
+      "costs":{
+        "pairs":[
+          "work",
+          ["pairs","event_resume","holdout",0]
+        ],
+        "parts":["train","holdout"],
+        "probe":[13,99],
+        "query":["work","event_resume"],
+        "raw":"/ledger/raw/phase/3/7",
+        "scope":"synthetic"
+      },
+      "dispatch":false,
+      "host":{
+        "ack":false,
+        "argv":[
+          120,
+          "dir",
+          "independent_host_key_117",
+          "current_head_sha256",
+          "ledger_B",
+          "max_output_B",
+          "read_mask",
+          "claim_lo",
+          "claim_hi",
+          "max_positions"
+        ],
+        "compile":1760,
+        "costs":1762,
+        "dispatch":false,
+        "out":"ordered_historical_phase_rows_jsonl",
+        "read_only":true,
+        "retry":false,
+        "stdin":"unhex(read120[4])"
+      },
+      "limits":{
+        "grant":"all_cuts_including_skipped",
+        "modes":[120,121],
+        "observe":1591,
+        "ordinary_114":1622,
+        "positions":[1,33554432],
+        "schema":"bridge/protocol.json#/matched/event_resume",
+        "selected":1645,
+        "selector":[128,"original_ranges"],
+        "unknown":"hold"
+      },
+      "output":[64,129,"ticket117","read120","positions_or_null",false],
+      "pick":{
+        "ack":false,
+        "argv":[
+          121,
+          "dir",
+          "independent_host_selection_key",
+          "current_head_sha256",
+          "ledger_B",
+          "max_output_B",
+          "read_mask",
+          "claim_lo",
+          "claim_hi",
+          "max_positions"
+        ],
+        "dispatch":false,
+        "out":"ordered_selected_phase_rows_jsonl",
+        "read_only":true,
+        "retry":false,
+        "stdin":"unhex(result[4])"
+      },
+      "replay":{
+        "authority":[],
+        "baseline":"WTN.snapshot_at_each_prefix",
+        "candidate":120,
+        "metrics":["sum_elapsed_ns","max_process_peak_B"],
+        "prepare":"separate",
+        "proof":"event_resume.smt2",
+        "retry":false
+      },
+      "retry":false
     },
     "event_windows":{
       "argv":[

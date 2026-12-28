@@ -1,7 +1,7 @@
 use super::*;
 use serde_json::Value;
 
-fn build(seed: &[u8], ranges: Value) -> (Vec<String>, Vec<u8>, Value) {
+pub(super) fn build(seed: &[u8], ranges: Value) -> (Vec<String>, Vec<u8>, Value) {
     let src = json!([2, [[0, 1, [112]], [1, 0], [5, 1, [0, 1]], [5, 17, []]]]);
     let mut agent = Agent::open(None).unwrap();
     let key = agent.request(&json!([45, src])).unwrap();
@@ -16,6 +16,18 @@ fn build(seed: &[u8], ranges: Value) -> (Vec<String>, Vec<u8>, Value) {
     let receipt = agent
         .request(&json!([64, 117, seed.len(), digest, q]))
         .unwrap();
+    let restart = agent
+        .request(&json!([64, 129, seed.len(), digest, q, 16384]))
+        .unwrap();
+    assert_eq!(restart[2], receipt);
+    assert_eq!(
+        restart[3],
+        agent
+            .request(&json!([64, 120, receipt, [128, q[6]], 16384]))
+            .unwrap()
+    );
+    assert_eq!(restart[4], info[2][2]);
+    assert_eq!(restart[5], false);
     let mut args = vec![pin, info[1][3].as_str().unwrap().to_owned(), digest];
     let s = &info[2];
     args.extend(

@@ -1,4 +1,5 @@
 use super::*;
+pub(in crate::native) mod resume;
 mod trial;
 use trial::Trial;
 use wtn_zyme::book::fused::history::{OP, OUTPUT, pick};
@@ -44,6 +45,18 @@ pub(in crate::native) const PICK: Series = Series {
     design: "6934106380b66b8444b9654aefbc60fc3f9426a541811f896cd7e326ba4b6315",
     slot: 5,
 };
+
+pub(in crate::native) fn slots() -> [(usize, &'static str); 3] {
+    [FULL, PICK, resume::ARM].map(|arm| (arm.slot, arm.key))
+}
+pub(in crate::native) fn links() -> [(&'static str, &'static str, &'static str, &'static str); 3] {
+    [
+        (FULL, "wtn-zyme#event_history", FILE),
+        (PICK, "wtn-zyme#event_pick", PICK_FILE),
+        (resume::ARM, "wtn-zyme#event_resume", resume::FILE),
+    ]
+    .map(|(arm, key, file)| (arm.key, key, arm.proof.0, file))
+}
 
 pub(in crate::native::duel) fn aggregate(data: &Value, count: usize) -> Result<Vec<Row>> {
     check(
@@ -276,7 +289,13 @@ pub(crate) fn history_query(g: &crate::Graph, label: &str, args: &[Value]) -> Op
 pub(in crate::native) fn probe(arm: Series) -> Result<Value> {
     crate::native::duel::rules::prove()?;
     let (wt, zy) = (path("WTN")?, path("ZYME_BRIDGE")?);
-    let (control, a) = corpus::controls(Some((&wt, &zy)))?;
+    let (control, a) = if arm.key == resume::KEY {
+        let mut log = windows::Log::default();
+        let (c, _) = corpus::exercise(Some((&wt, &zy)), Some(&mut log))?;
+        (c, log.recovered)
+    } else {
+        corpus::controls(Some((&wt, &zy)))?
+    };
     let raw = collect(arm, &a, &wt, &zy, &path("ZYME_METER")?)?;
     Ok(
         json!({"control":control,"pages":replay(arm,&a,&raw)?,"raw":raw,"dispatch":false,"retry":false,"authority":[]}),

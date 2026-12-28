@@ -1,4 +1,5 @@
 use super::*;
+include!("event_resume.rs");
 use sha2::{Digest, Sha256};
 use wtn_zyme::book::{
     fused::history::{History, OUTPUT, Projection, WIRE},

@@ -173,7 +173,7 @@ impl Index {
                         "add_snapshot_sum_ns_max_peak",
                     )?;
                 }
-                for (slot, name) in [(4, "event_history"), (5, "event_pick")] {
+                for (slot, name) in events::recovery::history::slots() {
                     let Some(h) = c.get(slot) else { continue };
                     let id = h[2][i][0].as_u64().ok_or("history_part")? as usize;
                     let count = h[1][id][0][4][0].as_u64().ok_or("history_arity")? as usize;

@@ -2,7 +2,9 @@ use super::*;
 use wtn_zyme::book::fused::{
     history::{History, OUTPUT, Projection, WIRE, pick},
     recovery::CAP,
+    windows::View,
 };
+use wtn_zyme::book::phase::sweep::MAX_READS;
 
 struct Reader(Ledger);
 impl Projection for Reader {
@@ -21,6 +23,14 @@ impl Projection for Reader {
         self.0.settle();
         render(query, &self.0)
     }
+    fn windows(&mut self, view: &View<'_>, keep: bool) -> R<Vec<u8>> {
+        self.0.settle();
+        if keep {
+            view.snapshot(self.0.day, sweep::lookup(&self.0))
+        } else {
+            Ok(Vec::new())
+        }
+    }
 }
 
 impl Host {
@@ -38,8 +48,18 @@ impl Host {
         selected: bool,
     ) -> R<()> {
         let limit = if selected { pick::WIRE } else { WIRE };
-        let [grant, head, ledger, answer, reads, lo, hi] = words else {
+        let [grant, head, ledger, answer, reads, lo, hi, extra @ ..] = words else {
             return Err((27, 2));
+        };
+        let positions = match extra {
+            [] => None,
+            [s] => Some(
+                s.parse::<usize>()
+                    .ok()
+                    .filter(|v| (1..=MAX_READS).contains(v) && v.to_string() == *s)
+                    .ok_or((18, 0))?,
+            ),
+            _ => return Err((27, 2)),
         };
         let approved = revision(grant)?;
         let head = revision(head)?;
@@ -70,6 +90,11 @@ impl Host {
             History::open(&buf, &approved)?
         };
         let (required, bounds) = plan.scope();
+        match (plan.window_positions(), positions) {
+            (None, None) => (),
+            (Some(n), Some(cap)) if n <= cap => (),
+            _ => return Err((18, 0)),
+        }
         if required & !reads != 0 {
             return Err((18, 0));
         }

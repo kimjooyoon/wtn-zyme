@@ -181,10 +181,14 @@ pub(super) fn encode(revision: &[u8; 32], mask: &Value, rows: &Value) -> R<Vec<u
 
 pub(super) fn selector(mask: &Value, spans: &Value, out: &mut Vec<u8>) -> R<()> {
     let map = encode(&[0; 32], mask, spans)?;
+    compact(&map, out);
+    Ok(())
+}
+
+pub(super) fn compact(map: &[u8], out: &mut Vec<u8>) {
     out.extend(((map.len() - HEAD + 1) as u16).to_le_bytes());
     out.push(map[2]);
     out.extend(&map[HEAD..]);
-    Ok(())
 }
 
 pub(super) fn restore(selector: &[u8], pin: &[u8; 32], map: &mut Vec<u8>) -> R<()> {

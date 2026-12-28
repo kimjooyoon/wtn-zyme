@@ -68,6 +68,7 @@ pub(crate) fn link_ledger(g: &mut crate::Graph, node: &str) {
     .into_iter()
     .chain(phase::sweep::LINKS)
     .chain(phase::events::windows::LINKS)
+    .chain(history::resume::LINKS)
     {
         if g.data.files.contains(file) {
             g.data.link(id, "observed_on", node);
@@ -75,20 +76,7 @@ pub(crate) fn link_ledger(g: &mut crate::Graph, node: &str) {
         }
     }
     if let Some(rows) = g.ledger.as_ref().and_then(Value::as_array) {
-        for (name, key, model, file) in [
-            (
-                "event_history",
-                "wtn-zyme#event_history",
-                history::PROOF.0,
-                history::FILE,
-            ),
-            (
-                "event_pick",
-                "wtn-zyme#event_pick",
-                history::PICK_PROOF.0,
-                history::PICK_FILE,
-            ),
-        ] {
+        for (name, key, model, file) in history::links() {
             for row in rows {
                 let Some((ticket, id)) = history::case(row, name) else {
                     continue;
@@ -391,6 +379,7 @@ pub(crate) fn link_ledger(g: &mut crate::Graph, node: &str) {
     .chain(phase::sweep::PATHS)
     .chain(phase::sweep::batch::PATHS)
     .chain(phase::events::windows::PATHS)
+    .chain(history::resume::PATHS)
     {
         let file = format!("wtn-zyme/{path}");
         if g.data.files.contains(&file) {

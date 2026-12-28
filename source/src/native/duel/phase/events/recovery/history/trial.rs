@@ -9,7 +9,8 @@ pub(super) struct Trial<'a> {
     sizes: [usize; 4],
     key: String,
     op: u8,
-    query: Vec<u8>,
+    query: Vec<Vec<u8>>,
+    positions: Option<usize>,
     frame: Vec<u8>,
     pub(super) prep: u64,
 }
@@ -29,10 +30,6 @@ impl<'a> Trial<'a> {
             })
             .collect::<Result<Vec<_>>>()?;
         check(ends.last() == Some(&case.ledger.len()), "history_extent")?;
-        let query = QUERIES
-            .map(|q| format!("{q} c8 c7 c6 c5 c4 c3 c2 c1 c0\n"))
-            .join("")
-            .into_bytes();
         check((3..=16).contains(&n), "history_domains")?;
         let picked = series.op == pick::OP;
         let ids = match (picked, index) {
@@ -46,7 +43,16 @@ impl<'a> Trial<'a> {
         let ends = ids.iter().map(|&i| ends[i]).collect();
         let mut a = Agent::open(None).map_err(|_| "history_agent")?;
         let ticket = json!([64, 117, case.joined.key, plan, false]);
-        let selector = json!([7, [[8, -1, 9, 1]]]);
+        let (selector, query, positions) = if series.key == resume::KEY {
+            resume::inputs(&case.windows, n)?
+        } else {
+            check(case.windows.is_empty(), "unexpected_window")?;
+            let q = QUERIES
+                .map(|q| format!("{q} c8 c7 c6 c5 c4 c3 c2 c1 c0\n"))
+                .join("")
+                .into_bytes();
+            (json!([7, [[8, -1, 9, 1]]]), vec![q], None)
+        };
         let request = if picked {
             json!([64, pick::OP, ticket, selector, ids, 2 * pick::WIRE])
         } else {
@@ -71,6 +77,11 @@ impl<'a> Trial<'a> {
             (
                 hash(&grant),
                 json!([n, ids.len(), 9 * n, 7, [0, 8], 0, width, frame.len()]),
+            )
+        } else if let Some(budget) = positions {
+            (
+                case.joined.key.clone(),
+                json!([n, budget, 1, [0, 9], frame.len()]),
             )
         } else {
             (
@@ -117,6 +128,7 @@ impl<'a> Trial<'a> {
             case,
             ends,
             query,
+            positions,
             frame,
             prep,
         })
@@ -130,16 +142,21 @@ impl<'a> Trial<'a> {
     }
 
     pub(super) fn spec(&self) -> Value {
+        let queries = self.query.concat();
         let mut row = json!([
             hash(&self.case.ledger),
             self.key,
-            hash(&self.query),
+            hash(&queries),
             hash(&self.frame),
             [
                 self.ends.len(),
                 self.ends.iter().sum::<usize>(),
                 self.case.ledger.len(),
-                self.query.len() * self.ends.len(),
+                if self.positions.is_some() {
+                    queries.len()
+                } else {
+                    queries.len() * self.ends.len()
+                },
                 self.frame.len()
             ]
         ]);
@@ -160,8 +177,12 @@ impl<'a> Trial<'a> {
             .arg(&self.key)
             .arg(hash(&self.case.ledger))
             .arg(self.case.ledger.len().to_string())
-            .arg(out.len().to_string())
-            .args(["7", "0", "8"]);
+            .arg(out.len().to_string());
+        if let Some(n) = self.positions {
+            cmd.args(["1", "0", "9"]).arg(n.to_string());
+        } else {
+            cmd.args(["7", "0", "8"]);
+        }
         let result = launch::isolated(cmd, &dir.0, &self.frame, out.len())?;
         check(result.stdout == out, "history_candidate")?;
         launch::image(&dir.0, &self.case.ledger)?;
@@ -174,7 +195,8 @@ impl<'a> Trial<'a> {
             let want = &self.case.views[id];
             let prefix = &self.case.ledger[..end];
             let d = launch::fresh(prefix)?;
-            let out = launch::measured(wt, 1, &d.0, &self.query, want.len())?;
+            let query = &self.query[if self.positions.is_some() { id } else { 0 }];
+            let out = launch::measured(wt, 1, &d.0, query, want.len())?;
             check(out.stdout == *want, "history_reference")?;
             launch::image(&d.0, prefix)?;
             costs.push(out.costs);

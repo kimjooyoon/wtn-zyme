@@ -106,7 +106,7 @@ pub(super) fn compare(
     ok: bool,
     unit: &corpus::Unit,
     ack: &[u8],
-) -> Result<()> {
+) -> Result<Vec<u8>> {
     let candidate = launch::fresh(seed)?;
     let output = launch::capture(
         unit.command(zy, &candidate.0),
@@ -115,7 +115,7 @@ pub(super) fn compare(
         16384,
     )?;
     check(output.stderr.is_empty(), "windows_stderr")?;
-    if ok {
+    let view = if ok {
         let view = launch::run(wt, 1, reference, &unit.queries, 8192)?;
         check(
             view.status.success()
@@ -125,15 +125,53 @@ pub(super) fn compare(
             "windows_poststate",
         )?;
         launch::image(reference, post)?;
+        view.stdout
     } else {
         check(
             output.status.code() == Some(1) && output.stdout == ack,
             "windows_rollback",
         )?;
-    }
+        Vec::new()
+    };
     launch::image(&candidate.0, post)?;
     recovery::single(zy, &candidate.0, post, &unit.ticket, ok)?;
-    launch::image(&candidate.0, post)
+    launch::image(&candidate.0, post)?;
+    Ok(view)
+}
+
+#[derive(Default)]
+pub(super) struct Log {
+    pub trace: Vec<Value>,
+    pub recovered: recovery::Audit,
+}
+
+pub(super) fn verify_resume(
+    a: &mut wtn_zyme::Agent,
+    at: usize,
+    digest: &str,
+    q: &Value,
+    ticket: &Value,
+) -> Result<()> {
+    let saved = a
+        .request(&json!([64, 129, at, digest, q, 16384]))
+        .map_err(|_| "resume_prepare")?;
+    let selector = if q[1] == 128 {
+        json!([128, q[6]])
+    } else {
+        json!([q[6], q[7]])
+    };
+    let read = a
+        .request(&json!([64, 120, ticket, selector, 16384]))
+        .map_err(|_| "resume_read")?;
+    let cap = if q[1] == 128 {
+        read[3][1].clone()
+    } else {
+        Value::Null
+    };
+    check(
+        read[4].is_string() && saved == json!([64, 129, ticket, read, cap, false]),
+        "resume_form",
+    )
 }
 
 fn binding(log: &[Value]) -> Result<Value> {
@@ -270,18 +308,19 @@ pub(super) fn replay(data: &Value, log: &[Value], control: &Value) -> Result<Vec
 pub(in crate::native) fn probe() -> Result<Value> {
     super::super::super::rules::prove()?;
     let (wt, zy, meter) = (path("WTN")?, path("ZYME_BRIDGE")?, path("ZYME_METER")?);
-    let mut log = vec![];
+    let mut log = Log::default();
     let (controls, _) = corpus::exercise(Some((&wt, &zy)), Some(&mut log))?;
-    let raw = collect(&wt, &zy, &meter, &log)?;
+    let raw = collect(&wt, &zy, &meter, &log.trace)?;
     Ok(
-        json!({"pages":replay(&raw,&log,&controls)?,"raw":raw,"control":controls,"dispatch":false,"authority":[],"promote":false,"retry":false}),
+        json!({"pages":replay(&raw,&log.trace,&controls)?,"raw":raw,"control":controls,"dispatch":false,"authority":[],"promote":false,"retry":false}),
     )
 }
 
 #[test]
 fn checks_do_not_cross_modes_or_cases() -> Result<()> {
-    let mut log = vec![];
+    let mut log = Log::default();
     let (c, _) = corpus::exercise(None, Some(&mut log))?;
+    let log = log.trace;
     let mut rows = vec![];
     for (i, t) in TRIALS.into_iter().enumerate() {
         let e = Episode::load(i, Some(t))?;

@@ -90,7 +90,7 @@ impl Episode {
 }
 
 pub(in crate::native::duel) fn collect(wt: &Path, zy: &Path, meter: &Path) -> Result<Value> {
-    let mut log = vec![];
+    let mut log = windows::Log::default();
     let (control, cuts) = corpus::exercise(Some((wt, zy)), Some(&mut log))?;
     let mut series = vec![];
     for part in 0..PARTS.len() {
@@ -110,7 +110,14 @@ pub(in crate::native::duel) fn collect(wt: &Path, zy: &Path, meter: &Path) -> Re
         witness,
         history,
         pick,
-        windows::collect(wt, zy, meter, &log)?
+        windows::collect(wt, zy, meter, &log.trace)?,
+        recovery::history::collect(
+            recovery::history::resume::ARM,
+            &log.recovered,
+            wt,
+            zy,
+            meter
+        )?
     ]))
 }
 
@@ -136,14 +143,14 @@ pub(super) fn replay(raw: &Value) -> Result<Vec<Value>> {
     else {
         return Err("events_raw".into());
     };
-    let mut log = vec![];
-    let (anchor, cuts) = if extra.len() == 4 {
+    let mut log = windows::Log::default();
+    let (anchor, cuts) = if extra.len() >= 4 {
         corpus::exercise(None, Some(&mut log))?
     } else {
         corpus::controls(None)?
     };
     check(
-        extra.len() <= 4 && *model == hash(PROOF.1) && *control == anchor,
+        extra.len() <= 5 && *model == hash(PROOF.1) && *control == anchor,
         "events_evidence",
     )?;
     check(
@@ -272,7 +279,14 @@ pub(super) fn replay(raw: &Value) -> Result<Vec<Value>> {
         }
     }
     if let Some(record) = extra.get(3) {
-        rows.extend(windows::replay(record, &log, control)?);
+        rows.extend(windows::replay(record, &log.trace, control)?);
+    }
+    if let Some(record) = extra.get(4) {
+        rows.extend(recovery::history::replay(
+            recovery::history::resume::ARM,
+            &log.recovered,
+            record,
+        )?);
     }
     Ok(rows)
 }

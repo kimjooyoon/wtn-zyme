@@ -121,6 +121,26 @@ fn main() -> io::Result<()> {
                                 .is_some_and(|s| s.parse::<u64>().is_ok_and(|v| v > 0))
                         })
                 }
+                [op, dir, tag, head, size, answer, mask, lo, hi, positions]
+                    if (op == "120" || op == "121") && dir == root.as_os_str() =>
+                {
+                    digest(tag)
+                        && digest(head)
+                        && mask == "1"
+                        && lo == "0"
+                        && hi == "9"
+                        && [
+                            (size, 67108864_u64),
+                            (answer, 4194304),
+                            (positions, 33554432),
+                        ]
+                        .into_iter()
+                        .all(|(arg, max)| {
+                            arg.to_str().is_some_and(|s| {
+                                s.parse::<u64>().is_ok_and(|v| (1..=max).contains(&v))
+                            })
+                        })
+                }
                 [op, dir, tag, cap] if op == "117" && dir == root.as_os_str() => {
                     digest(tag) && cap.to_str().is_some_and(|s| s.parse::<u64>().is_ok())
                 }

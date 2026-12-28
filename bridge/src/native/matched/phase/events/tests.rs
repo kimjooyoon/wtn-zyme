@@ -1,6 +1,7 @@
 use super::*;
 mod history;
 mod recovery;
+mod resume;
 mod windows;
 use crate::native::matched::check::{Interrupt, Scratch};
 use serde_json::json;

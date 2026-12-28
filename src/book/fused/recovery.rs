@@ -64,19 +64,28 @@ impl Prepared {
 
 pub(in crate::book) fn compile(args: &[Value], bank: &crate::library::Bank) -> R<Value> {
     match args {
-        [offset, approved, request] => {
+        [op, offset, approved, request, extra @ ..] => {
+            let cap = match extra {
+                [] if op == OP => None,
+                [v] if op == super::history::resume::OP => Some(v.as_u64().ok_or((27, 5))?),
+                _ => return Err((27, 2)),
+            };
             let parts = request.as_array().ok_or((27, 4))?;
-            let [op, mode, .., cap] = parts.as_slice() else {
+            let [op, mode, .., hex_limit] = parts.as_slice() else {
                 return Err((27, 4));
             };
-            if op != 64 || (mode != events::OP && mode != super::windows::OP) || cap != 0 {
+            if op != 64 || (mode != events::OP && mode != super::windows::OP) || hex_limit != 0 {
                 return Err((27, 4));
             }
             let start = offset.as_u64().ok_or((27, 2))?;
             let digest = post::revision(approved)?;
-            super::prepare(&parts[1..parts.len() - 1], bank)?.recovery(start, &digest)
+            let draft = super::prepare(&parts[1..parts.len() - 1], bank)?;
+            match cap {
+                None => draft.recovery(start, &digest),
+                Some(limit) => draft.resume(start, &digest, limit),
+            }
         }
-        [entries] => {
+        [op, entries] if op == OP => {
             let mut rows = Vec::new();
             for (i, entry) in entries.as_array().ok_or((27, 2))?.iter().enumerate() {
                 let [op, mode, id, plan, flag] = entry.as_array().ok_or((27, i))?.as_slice() else {
