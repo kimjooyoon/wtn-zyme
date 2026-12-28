@@ -111,14 +111,50 @@ fn root() -> Result<()> {
     Ok(())
 }
 
-fn digest(file: &Path, dir: &Path) -> Result<String> {
+fn digest(file: &Path, root: &Path, slot: usize) -> Result<String> {
+    use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
     let path = file.canonicalize()?;
+    let relative = path
+        .strip_prefix(root)
+        .map_err(|_| "claim_outside_target")?;
+    let dirs = relative.parent().ok_or("claim_parent")?;
+    let layout: Vec<u8> = dirs
+        .iter()
+        .take(9)
+        .map(|d| match d.to_str() {
+            Some("release") => 1,
+            Some("deps") => 2,
+            Some("build") => 3,
+            Some("debug") => 4,
+            _ => 0,
+        })
+        .collect();
+    let meta = file.symlink_metadata()?;
+    eprintln!(
+        "{}",
+        json!([13, 92, "layout", slot, layout, meta.is_file()])
+    );
     check(
-        path.parent() == Some(dir) && file.symlink_metadata()?.is_file(),
-        "claim_path",
+        (1..=8).contains(&layout.len())
+            && layout.contains(&1)
+            && !layout.contains(&4)
+            && (slot < 3 || layout == [1]),
+        "claim_profile_path",
     )?;
-    let mut fd = fs::File::open(&path)?;
-    let len = fd.metadata()?.len();
+    check(
+        meta.is_file() && file.file_name() == path.file_name(),
+        "claim_file",
+    )?;
+    let mut fd = fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW)
+        .open(&path)?;
+    let actual = fd.metadata()?;
+    check(
+        actual.is_file() && actual.dev() == meta.dev() && actual.ino() == meta.ino(),
+        "claim_changed",
+    )?;
+    let len = actual.len();
     check((1..=(128 << 20)).contains(&len), "claim_size")?;
     let mut sum = Sha256::new();
     let mut block = [0u8; 32768];
@@ -205,6 +241,12 @@ pub(super) fn entry(args: &[String]) -> Result<bool> {
                 proof::verify(true)?
             ]);
             verify(&data)?;
+            eprintln!(
+                "{}",
+                json!([
+                    13, 92, "observed", data[4][5], data[4][3], data[3][5], data[3][6], data[5]
+                ])
+            );
             data
         }
         [op, file] if op == "5" => {

@@ -76,3 +76,44 @@ fn an_early_plan_cannot_reopen_an_expired_target() {
     other[2] = json!(2);
     assert_eq!(prepare(before, other, 3).unwrap()[2][3], 1);
 }
+
+#[test]
+fn cargo_layout_is_rooted_and_does_not_choose_a_binary_by_basename() -> Result<()> {
+    let root = env::temp_dir().canonicalize()?.join(format!(
+        "zyme-cargo-{}-{}",
+        std::process::id(),
+        SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos()
+    ));
+    fs::create_dir(&root)?;
+    let target = root.join("target");
+    let name = "libwtn_zyme-0123.rlib";
+    for layout in ["release/deps", "build/release/deps", "release/deps/ab"] {
+        let dir = target.join(layout);
+        fs::create_dir_all(&dir)?;
+        let file = dir.join(name);
+        fs::write(&file, b"fixture")?;
+        assert_eq!(digest(&file, &target, 0)?, hash(b"fixture"));
+        assert!(digest(&file, &target, 3).is_err());
+    }
+    for dir in [
+        root.join("release"),
+        target.join("debug/deps"),
+        root.join("target-prefix/release"),
+    ] {
+        fs::create_dir_all(&dir)?;
+        let file = dir.join(name);
+        fs::write(&file, b"fixture")?;
+        assert!(digest(&file, &target, 0).is_err());
+    }
+    let exe = target.join("release/wtn-zyme-bridge");
+    fs::write(&exe, b"executable")?;
+    assert_eq!(digest(&exe, &target, 3)?, hash(b"executable"));
+    let link = target.join("release/indirect");
+    std::os::unix::fs::symlink(root.join("release"), &link)?;
+    assert!(digest(&link.join(name), &target, 0).is_err());
+    let symlink = target.join("release").join(name);
+    std::os::unix::fs::symlink(target.join("release/deps").join(name), &symlink)?;
+    assert!(digest(&symlink, &target, 0).is_err());
+    fs::remove_dir_all(root)?;
+    Ok(())
+}

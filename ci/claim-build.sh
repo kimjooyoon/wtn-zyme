@@ -13,7 +13,7 @@ case "${GITHUB_ACTIONS:-}/${GITHUB_REPOSITORY:-}/${GITHUB_EVENT_NAME:-}/${GITHUB
             0) ;;
             *) exit 1 ;;
         esac
-        sh ci/observe.sh 7 claim.compile "$d/claim.time" "$@" --target-dir "$out" --message-format=json-render-diagnostics >"$d/claim.rows"
+        CARGO_BUILD_BUILD_DIR="$out" sh ci/observe.sh 7 claim.compile "$d/claim.time" "$@" --target-dir "$out" --message-format=json-render-diagnostics >"$d/claim.rows"
         "$tool" 13 92 4 "$d/claim.plan" "$d/claim.rows" "$out" "$d/claim.time" >target/evidence/claim-build.json
         if [ "$out" != "$d/build" ]; then
             test ! -e "$dest" && test ! -L "$dest" || exit 1

@@ -54,6 +54,7 @@ fi
 phase 1 bridge.test cargo test -q --locked --manifest-path "$bridge" --target-dir "$target" --bin wtn-zyme-bridge native::matched >&2
 set -- cargo build -q --locked --release --manifest-path "$bridge" --target-dir "$target" --bin wtn-zyme-bridge
 if [ -n "$graph" ]; then set -- "$@" --example zyme-meter --example zyme-heap --message-format=json-render-diagnostics; fi
+if [ -n "$shared" ]; then set -- env CARGO_BUILD_BUILD_DIR="$target" "$@"; fi
 phase 2 bridge.meter "$@" >"$base/artifacts"
 if [ -n "$shared" ]; then "$tool" 13 92 1 "$base/artifacts" "$target" >"$shared"; fi
 phase 3 wtn.reference sh ci/ledger-reference.sh "$tool" "$base" "$target"
