@@ -2,6 +2,18 @@ use super::*;
 
 pub(super) fn describe(n: &Node) -> Option<[Value; 2]> {
     let spec = match n.key {
+        "check_runner" => {
+            use crate::actions::lane;
+            return Some([
+                json!({"wire":[55,10,["prior_check_sha","own_run","now_s"],"main_z0"],
+                    "main_z0":["sha","run","attempt","job","host","created_s","queued_s","started_s","finished_s"],
+                    "require":["native/check","main_push","latest_success","complete_job","bound_sha"],
+                    "out":[55,10,"reason","wait_s","age_s","host_or_null",false,false]}),
+                json!({"window_lt_s":lane::limit("window_s"),"queue_lt_s":lane::limit("queue_s"),
+                    "reason":["aligned","revision","clock","expired","platform","queue"],"fallback":"auto",
+                    "authority":[],"dispatch":false,"skip":[],"measurements_reused":false}),
+            ]);
+        }
         "claim_build" => {
             return Some([
                 json!({"wire":[55,9,"producer","clock_or_consumer"],"clock":[["sha","run","attempt","platform","toolchain"],"s"],

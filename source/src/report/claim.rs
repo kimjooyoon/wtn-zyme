@@ -126,6 +126,17 @@ pub(super) fn attach(g: &mut Graph, r: &Value, gate: &Value) -> Result<()> {
     Ok(())
 }
 
+fn state(refs: &Value) -> Value {
+    let lookup = &refs["lookup"][1];
+    let actual = &refs["actual"][1];
+    json!(["references",{
+        "compiled":refs["compiled"],"key":lookup[2],
+        "reason":lookup[3],"mismatch":lookup[4],
+        "actual_reason":actual[3],"actual_mismatch":actual[4],
+        "outputs_verified":actual[3]==0,"bits":["source_0","source_1","delivery","selected"]
+    }])
+}
+
 pub(crate) fn rows(g: &Graph, selector: Option<&Value>) -> Option<Vec<Value>> {
     let Some(report) = g.report.as_ref().filter(|r| r.get("claim_build").is_some()) else {
         return Some(vec![json!(["hold", "unmeasured", "claim_build"])]);
@@ -147,6 +158,7 @@ pub(crate) fn rows(g: &Graph, selector: Option<&Value>) -> Option<Vec<Value>> {
                 json!(["request", 55, 9, row[0], row[3]]),
                 json!(["reply", row[4]]),
                 json!(["proof", row[6]]),
+                json!(["outputs", refs["actual"]]),
             ]);
         }
         return Some(vec![json!(["hold", "unmeasured", "claim_build"])]);
@@ -157,7 +169,7 @@ pub(crate) fn rows(g: &Graph, selector: Option<&Value>) -> Option<Vec<Value>> {
         json!(["cargo", "total", "fresh", "fresh_mask", "binary_sha256"]),
         json!(["bridge", row[0][5], row[0][6], row[0][4], row[0][7]]),
         json!(["claim", row[3][5], row[3][6], row[3][4], row[3][7]]),
-        json!(["references",{"compiled":refs["compiled"],"key":refs["lookup"][1][2],"reason":refs["lookup"][1][3],"mismatch":refs["lookup"][1][4],"outputs_verified":refs["actual"][1][3]==0}]),
+        state(refs),
         json!(["phase", "ms", "peak_B"]),
         json!([row[5][1], row[5][3], row[5][4]]),
         json!([r[2][1], r[2][3], r[2][4]]),
@@ -202,6 +214,21 @@ fn replay_the_reference_scope_before_reporting_work() {
         *bad.pointer_mut(ptr).unwrap() = v;
         assert!(cache(&bad, host, files).is_err(), "{ptr}");
     }
+    let mut altered = files.clone();
+    altered[0] = json!("e".repeat(64));
+    altered[3] = json!("d".repeat(64));
+    let observed = json!([55, 4, scope, [4000, 4000, altered]]);
+    let stale = json!([55, 5, scope, [10, 4000, files], null]);
+    let answer = reply(&stale);
+    let q = json!({"v":2,"measurements_reused":0,"recent":stale,"compiled":4,
+        "lookup":[answer[2],answer[3]],"actual":[observed,reply(&observed)]});
+    cache(&q, host, &altered).unwrap();
+    let s = state(&q);
+    assert_eq!(s[1]["reason"], 4);
+    assert_eq!(s[1]["mismatch"], 0);
+    assert_eq!(s[1]["actual_reason"], 5);
+    assert_eq!(s[1]["actual_mismatch"], 9);
+    assert_eq!(s[1]["outputs_verified"], false);
     let g = Graph::default();
     assert_eq!(rows(&g, None).unwrap()[0][0], "hold");
 }

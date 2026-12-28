@@ -31,23 +31,16 @@ use std::{
     fs::OpenOptions,
     io::{self, Read, Write},
     process::{Command, ExitCode, Stdio},
-    sync::OnceLock,
     time::{SystemTime, UNIX_EPOCH},
 };
 
-const LINUX: &str = "ubuntu-24.04-arm";
+#[path = "../../src/actions/lane.rs"]
+mod lane;
+mod placement;
+use lane::{LINUX, limit as policy_number};
 const MAC: &str = "macos-15";
 const MAX: u64 = 4 << 20;
 type Decision = (Option<String>, String, String);
-
-fn policy_number(name: &str) -> u64 {
-    static COST: OnceLock<Value> = OnceLock::new();
-    let policy =
-        COST.get_or_init(|| serde_json::from_slice(include_bytes!("../cost.json")).expect("cost"));
-    policy["routing"]["auto"][name]
-        .as_u64()
-        .expect("route_limit")
-}
 
 fn choose(host: &str, reason: &str) -> Decision {
     (None, host.to_owned(), reason.to_owned())
@@ -67,7 +60,21 @@ fn decide(
     let Some(observations) = history::observations(history, branch, own, at, &ids) else {
         return (pin, LINUX.into(), "history_invalid".into());
     };
-    for history::Observation { id, pressure_only } in observations {
+    let mut available = policy_number("take") as usize;
+    if branch == "native/check"
+        && let Some(sha) = pin.as_deref()
+        && let Some(main) = placement::recent(history, sha, own, at)
+        && let Some(id) = main["id"].as_u64()
+    {
+        available = available.saturating_sub(1);
+        if let Some(jobs) = get(id)
+            && let Some(note) = placement::matched(main, sha, own, now(), &jobs)
+        {
+            println!("{note}");
+            return (pin, LINUX.into(), format!("verified_main.{id}"));
+        }
+    }
+    for history::Observation { id, pressure_only } in observations.into_iter().take(available) {
         let Some(payload) = get(id) else {
             return (pin, LINUX.into(), "jobs_unavailable".into());
         };

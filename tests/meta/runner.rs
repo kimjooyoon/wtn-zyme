@@ -1,0 +1,44 @@
+#[test]
+fn main_job_only_guides_runner_placement() {
+    let mut a = Agent::open(None).unwrap();
+    let flag=a.request(&json!([52,{"call":"find","args":["show","check_runner"],"remaining":8192,"tokens":512}])).unwrap();
+    assert_eq!(flag[1]["data"][0][1], "check_runner");
+    let rev = "b".repeat(40);
+    let sample = json!([rev, 32, 1, 125, "ubuntu-24.04-arm", 1, 5, 124, 136]);
+    let base = json!([55, 10, [rev, 40, 3600], sample]);
+    assert_eq!(
+        a.request(&base).unwrap(),
+        json!([55, 10, 0, 119, 3599, "ubuntu-24.04-arm", false, false])
+    );
+    for (ptr, value, reason) in [
+        ("/2/0", json!("c".repeat(40)), 1),
+        ("/2/1", json!(32), 2),
+        ("/2/2", json!(135), 2),
+        ("/2/2", json!(3601), 3),
+        ("/3/4", json!("macos-15"), 4),
+        ("/3/7", json!(125), 5),
+    ] {
+        let mut q = base.clone();
+        *q.pointer_mut(ptr).unwrap() = value;
+        let v = a.request(&q).unwrap();
+        assert_eq!(v[2], reason);
+        assert_eq!(
+            &v.as_array().unwrap()[5..],
+            &[Value::Null, json!(false), json!(false)]
+        );
+    }
+    for (ptr, value) in [
+        ("/2/0", json!("0".repeat(40))),
+        ("/3/4", json!("linux")),
+        ("/3/1", json!(0)),
+        ("/3/2", json!(0)),
+        ("/3/3", json!(0)),
+        ("/3/5", json!(6)),
+        ("/3/7", json!(4)),
+        ("/3/8", json!(123)),
+    ] {
+        let mut q = base.clone();
+        *q.pointer_mut(ptr).unwrap() = value;
+        assert!(a.request(&q).is_err(), "{ptr}");
+    }
+}

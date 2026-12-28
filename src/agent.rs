@@ -240,19 +240,10 @@ impl Agent {
                 let b = crate::compile(&crate::session::bytes(r)?)?;
                 Ok(json!([27, a.arity(), a.comparison(&b)?]))
             }
-            [op, v, windows] if op == 55 && v == 2 => crate::actions::place::select(windows),
-            [op, v, p, c] if op == 55 && v == 9 => crate::actions::claim::select(p, c),
-            [op, v, s, e] if op == 55 && v == 6 => crate::actions::index::select(s, e),
-            [op, v, s, e] if op == 55 && v == 7 => crate::actions::original::select(s, e),
-            [op, v, scope, observation] if op == 55 && v == 4 => {
-                crate::actions::references::review(scope, observation)
-            }
-            [op, v, scope, raw, receipt] if op == 55 && v == 5 => {
-                crate::actions::references::reuse(scope, raw, receipt)
-            }
-            [op, v, p, q] if op == 55 && v == 3 => crate::actions::phases::compare(p, q),
-            [op, v, s, e] if op == 55 && v == 8 => crate::span::select(s, e).ok_or((27, 2)),
-            [op, current, baseline] if op == 55 => crate::actions::cost::rank(current, baseline),
+            [op, args @ ..] if op == 55 => match crate::actions::query(args) {
+                Some(value) => value,
+                None => self.session.request(frame),
+            },
             [op, rows] if op == 71 => context::bundle(rows),
             [op, ..] if matches!(op.as_u64(), Some(72..=74)) => crate::recovery::wire(frame),
             [op, scope] if op == 70 => crate::checks::delivery::lookup(scope),

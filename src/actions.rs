@@ -8,11 +8,31 @@ use std::sync::OnceLock;
 pub(crate) mod claim;
 pub(crate) mod cost;
 pub(crate) mod index;
+pub(crate) mod lane;
 pub(crate) mod original;
 pub(crate) mod phases;
 pub(crate) mod place;
 pub(crate) mod references;
 pub mod span;
+
+pub(super) fn query(args: &[Value]) -> Option<R<Value>> {
+    Some(match args {
+        [v, windows] if v == 2 => place::select(windows),
+        [v, scope, raw, receipt] if v == 5 => references::reuse(scope, raw, receipt),
+        [v, x, y] => match v.as_u64()? {
+            3 => phases::compare(x, y),
+            4 => references::review(x, y),
+            6 => index::select(x, y),
+            7 => original::select(x, y),
+            8 => span::select(x, y).ok_or((27, 2)),
+            9 => claim::select(x, y),
+            10 => lane::select(x, y).ok_or((27, 2)),
+            _ => return None,
+        },
+        [current, baseline] => cost::rank(current, baseline),
+        _ => return None,
+    })
+}
 
 pub(super) fn ops() -> &'static Value {
     static TABLE: OnceLock<Value> = OnceLock::new();

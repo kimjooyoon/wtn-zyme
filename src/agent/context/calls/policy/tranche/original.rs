@@ -177,5 +177,55 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
     ] {
         g.link(snapshot, CheckedBy, file)?;
     }
+    let key = "check_runner";
+    g.add(
+        1670,
+        key,
+        Wire(55),
+        "check runner main revision queue delay ARM64 Linux placement wait CI release host routing",
+    )?;
+    for (a, r, b) in [
+        ("actions", Offers, key),
+        ("ci_place", Uses, key),
+        (key, Requires, "arm64"),
+        (key, Requires, "verify_before_commit"),
+        (key, Uses, "linux_arm64"),
+        (key, Alternative, "apple_silicon"),
+        (key, Excludes, "implicit_write"),
+    ] {
+        g.link(a, r, b)?;
+    }
+    for (i, file) in [
+        "src/actions/lane.rs",
+        "ci/route/placement.rs",
+        "ci/route/history.rs",
+        "ci/route/jobs.rs",
+        "ci/route/clock.rs",
+        "ci/cost.json",
+        "ci/route.sh",
+        "ci/route_test.sh",
+        "ci/route/decision_tests.rs",
+        "tests/meta/runner.rs",
+        "src/actions.rs",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        g.add(
+            1671 + i as u16,
+            file,
+            Check,
+            "run sha job age previous completion placement",
+        )?;
+        g.link(key, CheckedBy, file)?;
+    }
+    for file in [
+        "src/agent.rs",
+        "ci/route/main.rs",
+        "tests/meta.rs",
+        "src/agent/context/calls/capabilities/query/show/push.rs",
+    ] {
+        g.link(key, CheckedBy, file)?;
+    }
     Ok(())
 }
