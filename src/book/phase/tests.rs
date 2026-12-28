@@ -135,3 +135,91 @@ fn strict_compression_boundary_and_full_width_distinct_ids() {
         .fold((0, 0), |(i, n), (_, weight)| (i + 1, n + weight));
     assert_eq!(n, 6);
 }
+
+#[test]
+fn adaptive_expansion_covers_each_prefix_without_revisiting_labels() {
+    let names = [None, Some("paid"), Some("cancelled")];
+    for number in 0..729usize {
+        let mut word = number;
+        let mut data = vec![];
+        let mut dense = String::new();
+        let mut labels = vec![];
+        let mut legend = json!({});
+        let mut totals = json!({});
+        let mut compact = String::new();
+        let mut ends = Vec::new();
+        for i in 0..6 {
+            let idx = word % 3;
+            word /= 3;
+            let n = 1 + ((number + i * 11) % 12);
+            data.push([idx, 0, 1, n]);
+            let slot = labels.iter().position(|&s| s == idx).unwrap_or_else(|| {
+                let slot = labels.len();
+                labels.push(idx);
+                legend[(char::from(b'A' + slot as u8)).to_string()] = json!(names[idx]);
+                slot
+            });
+            let key = names[idx].unwrap_or("missing");
+            totals[key] = json!(totals[key].as_u64().unwrap_or(0) + n as u64);
+            let c = char::from(b'A' + slot as u8);
+            dense.extend(std::iter::repeat_n(c, n));
+            if !compact.ends_with(c) {
+                compact.push(c);
+                ends.push(0);
+            }
+            *ends.last_mut().unwrap() = dense.len();
+        }
+        let day = u64::MAX;
+        let full = json!({"codes":dense,"day":day,"legend":legend});
+        let packed = if 10 + 7 * ends.len() < dense.len() {
+            json!({"codes":compact,"day":day,"ends":ends,"legend":legend})
+        } else {
+            full.clone()
+        };
+        let counts = json!({"day":day,"counts":totals});
+        let mut bytes = code(1, json!(data));
+        for mask in 1..=7 {
+            bytes[2] = mask;
+            let plan = Plan::open(&bytes, &seal(&bytes)).unwrap();
+            let mut ids = data.iter();
+            let out = plan
+                .render(day, |id| {
+                    assert_eq!(ids.next().unwrap()[0], usize::from(id));
+                    names[id as usize]
+                })
+                .unwrap();
+            assert!(ids.next().is_none());
+            let mut expected = vec![];
+            for (i, row) in [&counts, &full, &packed].into_iter().enumerate() {
+                if mask & (1 << i) != 0 {
+                    serde_json::to_writer(&mut expected, row).unwrap();
+                    expected.push(10);
+                }
+            }
+            assert_eq!(out, expected, "{mask} {number}");
+            assert_eq!(out.capacity(), out.len());
+        }
+    }
+}
+
+#[test]
+fn escaping_and_symbol_cap_are_preserved() {
+    let frame = code(7, json!([[0, 1, 3, 11]]));
+    let names = [Some("a\n\""), None, Some("z\\")];
+    let x = Plan::open(&frame, &seal(&frame))
+        .unwrap()
+        .render(2, |id| names[id as usize])
+        .unwrap();
+    let mut rows = serde_json::Deserializer::from_slice(&x).into_iter::<Value>();
+    assert_eq!(rows.next().unwrap().unwrap()["counts"]["a\n\""], 11);
+    assert_eq!(rows.next().unwrap().unwrap()["legend"]["C"], "z\\");
+    assert_eq!(rows.next().unwrap().unwrap()["legend"]["B"], Value::Null);
+    let frame = code(4, json!([[0, 1, 13, 4]]));
+    let values: Vec<_> = (0..13).map(|i| i.to_string()).collect();
+    assert_eq!(
+        Plan::open(&frame, &seal(&frame))
+            .unwrap()
+            .render(1, |id| Some(&values[id as usize])),
+        Err((31, 0))
+    );
+}

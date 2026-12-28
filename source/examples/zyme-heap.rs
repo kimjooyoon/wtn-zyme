@@ -1,5 +1,7 @@
 #[path = "../../perf/src/meter.rs"]
 mod meter;
+#[path = "zyme-heap/phase.rs"]
+mod phase;
 use sha2::{Digest, Sha256};
 use std::io::{self, Read};
 use wtn_zyme::Agent;
@@ -42,7 +44,9 @@ fn point(row: &[u8], want: &[u8]) -> Result<[usize; 4]> {
 }
 
 fn main() -> Result<()> {
-    if cfg!(debug_assertions) || std::env::args_os().len() != 1 {
+    let layout =
+        std::env::args_os().len() == 2 && std::env::args_os().nth(1).is_some_and(|k| k == "115");
+    if cfg!(debug_assertions) || (!layout && std::env::args_os().len() != 1) {
         return Err("heap_mode".into());
     }
     let mut bytes = vec![];
@@ -54,6 +58,9 @@ fn main() -> Result<()> {
         return Err("heap_input".into());
     }
     control()?;
+    if layout {
+        return phase::compare(&bytes);
+    }
     let mut readings = vec![];
     let mut hash = Sha256::new();
     for row in bytes

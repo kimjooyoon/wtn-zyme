@@ -199,6 +199,9 @@ pub(super) fn issue(binding: &Value, platform: &str, raw: &Value) -> Result<Valu
         }
     }
     if let Some(p) = raw.get("phase") {
+        if let Some(layout) = p.get(4) {
+            check(layout[1] == raw["columns"][5][0], "layout_allocator")?;
+        }
         super::phase::replay(p)?;
     }
     Ok(result)

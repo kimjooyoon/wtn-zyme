@@ -5,6 +5,7 @@ use std::process::Command;
 mod access;
 pub(crate) mod bindings;
 const BINDING_DESIGN: &str = "bac2cbb3c37c8aea580a9c22e8430e9e86075b376e96dc8ac65b151d6db4a85f";
+pub(crate) mod delta;
 pub(crate) mod heap;
 pub(crate) mod lookup;
 mod program;
@@ -126,6 +127,7 @@ pub(super) fn pages(v: &Value) -> Result<Vec<Value>> {
         meta["shorter_selected"] = json!(n);
         meta["screen"] = s;
     }
+    delta::pages(v, &mut out)?;
     if let Some(ext) = v.get(3) {
         out[0][2]["access"] = ext.clone();
     }
@@ -254,6 +256,7 @@ pub(super) fn collect(meter: &Path) -> Result<Value> {
     rows.push(plan);
     rows.push(restart);
     rows.push(lookup::profile(discovery)?);
+    delta::compact(&mut v)?;
     Ok(v)
 }
 

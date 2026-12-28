@@ -6,6 +6,7 @@ use wtn_zyme::book::phase::QUERIES;
 pub(in crate::native) mod commit;
 pub(in crate::native) mod events;
 mod fixture;
+pub(in crate::native) mod layout;
 mod lifecycle;
 use fixture::Prepared;
 
@@ -45,22 +46,27 @@ pub(super) fn collect(wt: &Path, zy: &Path, meter: &Path) -> Result<Value> {
             p.task.run(wt, 0)?;
             p.task.run(zy, 72)?;
         }
-        let mut rows = Vec::with_capacity(PAIRS);
-        for j in 0..WARM + PAIRS {
-            let order = (j + WARM) % 2;
-            let ([a, b], [c, d]) = if order == 0 {
-                (p.task.run(wt, 1)?, p.run(zy, meter)?)
-            } else {
-                let next = p.run(zy, meter)?;
-                (p.task.run(wt, 1)?, next)
-            };
-            if j >= WARM {
-                rows.push([(j - WARM) as u64, order as u64, a, b, c, d]);
-            }
-        }
+        let rows = pairs(&p, wt, zy, meter)?;
         series.push(json!([hash(&serde_json::to_vec(&p.id)?), p.ns, rows]));
     }
     Ok(json!([proof, series]))
+}
+
+fn pairs(p: &Prepared, wt: &Path, zy: &Path, meter: &Path) -> Result<Vec<Row>> {
+    let mut rows = Vec::with_capacity(PAIRS);
+    for j in 0..WARM + PAIRS {
+        let order = (j + WARM) % 2;
+        let ([a, b], [c, d]) = if order == 0 {
+            (p.task.run(wt, 1)?, p.run(zy, meter)?)
+        } else {
+            let next = p.run(zy, meter)?;
+            (p.task.run(wt, 1)?, next)
+        };
+        if j >= WARM {
+            rows.push([(j - WARM) as u64, order as u64, a, b, c, d]);
+        }
+    }
+    Ok(rows)
 }
 
 fn route(op: u64, fallback: &str, results: &[Value]) -> Value {
@@ -84,7 +90,7 @@ fn choose(name: &str, results: &[Value]) -> Value {
 
 pub(super) fn replay(v: &Value) -> Result<Vec<Value>> {
     check(
-        v.as_array().is_some_and(|a| matches!(a.len(), 2..=4)) && v[0] == control(None)?,
+        v.as_array().is_some_and(|a| matches!(a.len(), 2..=5)) && v[0] == control(None)?,
         "phase_control",
     )?;
     let series = v[1].as_array().ok_or("phase_series")?;
@@ -181,6 +187,9 @@ pub(super) fn replay(v: &Value) -> Result<Vec<Value>> {
     }
     if let Some(series) = v.get(3) {
         pages.extend(events::replay(series)?);
+    }
+    if let Some(v) = v.get(4) {
+        pages.extend(layout::replay(v)?);
     }
     Ok(pages)
 }

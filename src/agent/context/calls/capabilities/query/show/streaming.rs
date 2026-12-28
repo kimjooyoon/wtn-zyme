@@ -75,6 +75,10 @@ pub(super) fn more(key: &str) -> Vec<Value> {
             emit(crate::book::fused::PHASE),
         ];
     }
+    if key == "phase_layout" {
+        return vec![json!({"example":[64,115,"a".repeat(64),4,[[0,0,1,32768]]],
+            "task":[1,3,[[64,115,{"1":[0]},{"1":[1]},{"1":[2]}]],[{"0":[0]}]]})];
+    }
     if key == "phase_scan" {
         return vec![json!({
             "mask":[[1,"phase_counts"],[2,"phases"],[4,"phase_runs"]],
@@ -210,6 +214,19 @@ pub(super) fn details(n: &Node) -> Option<Value> {
             "boundary":"prepared_frame","compile":"separate","pairs":31,"limit_bp":300,"dispatch":false,
             "compare":["wtn-zyme-source",13,80],"bins":["WTN","ZYME_BRIDGE","ZYME_METER"]})
         }
+        Wire(64) if n.key == "phase_layout" => json!({
+            "wire":[64,115,"rev_hex","mask","[first,step,n,weight]*"],
+            "out":[64,115,"seal","mask",["positions","visits"],["mode","run_cap","initial_dense_B"],false],
+            "modes":["counts","flat","runs","adaptive"],"compile":1510,"costs":1551,
+            "dispatch":false}),
+        Contract if n.key == "phase_layout_costs" => json!({
+            "query":["work","phase_layout"],"compare":["wtn-zyme-source",13,82],"bins":["WTN","ZYME_BRIDGE","ZYME_METER","ZYME_HEAP"],
+            "replay":"prepared_frame","pairs":31,"limit_bp":300,
+            "process":["wtn.snapshot",112],"heap":["2e15fda","current"],"dispatch":false}),
+        Contract if n.key == "pair_storage" => json!({
+            "query":["work","pair_storage"],"decode":["wtn-zyme-source",13,83,"receipt","table?","index?"],
+            "tables":["columns","resident"],"output":["index","order","a_ns","a_B","b_ns","b_B"],
+            "units":["ns","B"],"authority":[],"dispatch":false}),
         Wire(64) if n.key == "phase_scan" => json!({
             "wire":[64,112,"rev_hex","mask","[first,step,n,weight]*","frame_hex_budget_B"],
             "example":[64,112,"a".repeat(64),7,[[65535,-2,32768,1]],90],

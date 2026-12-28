@@ -12,15 +12,20 @@ pub(in crate::native::duel) fn index(series: &Value, id: &str) -> Option<usize> 
 
 pub(in crate::native::duel) fn points(entry: &Value) -> Result<Vec<Row>> {
     check(
-        entry.as_array().is_some_and(|a| a.len() == 2)
-            && entry[1].as_array().is_some_and(|a| a.len() == PAIRS),
+        entry.as_array().is_some_and(|a| a.len() == 2),
         "column_size",
     )?;
-    Ok(serde_json::from_value(entry[1].clone())?)
+    delta::decode(&entry[1])
 }
 
 pub(in crate::native::duel) fn version(g: &Value, v: &Value) -> Result<()> {
     let raw = &v["raw"];
+    delta::version(g, &raw["columns"])?;
+    check(
+        g["files"].get(super::super::phase::layout::FILE).is_some()
+            == raw["phase"].get(4).is_some(),
+        "phase_layout_version",
+    )?;
     check(
         g["files"].get(super::super::phase::FILE).is_some() == raw.get("phase").is_some(),
         "phase_version",

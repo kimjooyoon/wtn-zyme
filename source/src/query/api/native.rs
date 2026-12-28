@@ -1,0 +1,147 @@
+use crate::{Value, json};
+pub(super) fn append(entries: &mut Vec<Value>) {
+    entries.extend([
+        json!([
+            "native",
+            [
+                13,
+                60,
+                "graph",
+                "plan",
+                "run",
+                "attempt",
+                "graph_sha256",
+                "observations?"
+            ],
+            "verify gated graph stages",
+            "host_only"
+        ]),
+        json!([
+            "native",
+            [13, 61, "directory"],
+            "checkpoint model proof and task map",
+            "host_only"
+        ]),
+        json!([
+            "native",
+            [13, 62, "[graph,head]?"],
+            "pinned source refs",
+            "host_only"
+        ]),
+        json!(["native", [13, 63, "gate"], "decision proof", "host_only"]),
+        json!(["native", [13, 64], "restart proof", "host_only"]),
+        json!([
+            "native",
+            [13, 65, "run|emit", "directory"],
+            "synthetic fixture parity",
+            "host_only"
+        ]),
+        json!(["native", [13, 62, "wtn"], "pinned WTN source", "host_only"]),
+        json!([
+            "native",
+            [13, 66, "file", "append?"],
+            "original parity",
+            "host_only"
+        ]),
+        json!([
+            "native",
+            [13, 82],
+            "phase_layout WTN snapshot bytes measured heap paired release",
+            "temporary_only"
+        ]),
+        json!([
+            "native",
+            [13, 83, "receipt", "[0:columns|1:resident,entry]?"],
+            "replay exact ordered paired measurements",
+            "local_read_only"
+        ]),
+        json!([
+            "native",
+            [13, 67, "1?|2 graph run attempt receipt"],
+            "WTN ZYME delivery evidence and batch costs",
+            "temporary_only",
+            "no_promotion"
+        ]),
+        json!([
+            "native",
+            [13, 73, "1|step?"],
+            "design or single pair all or 31 paired prepared step",
+            "no_promotion"
+        ]),
+        json!([
+            "native",
+            [13, 74],
+            "WTN MCP retained grants original page seal",
+            "synthetic_sessions"
+        ]),
+        json!([
+            "native",
+            [13, 78],
+            "formal.find checks staged WTN file combinations",
+            "host_only"
+        ]),
+        json!([
+            "native",
+            [13, 77],
+            "paired payout positions WTN MCP read usage purchase replay_checks",
+            "no_promotion"
+        ]),
+        json!([
+            "native",
+            [13, 76],
+            "requested heap peak retained release",
+            "no_promotion"
+        ]),
+        json!([
+            "native",
+            [13, 75, "1|step?"],
+            "resident indexed preview pairs",
+            "no_promotion"
+        ]),
+        json!([
+            "native",
+            [
+                13,
+                68,
+                "graph",
+                "run",
+                "attempt",
+                "build_dir? local only if absent"
+            ],
+            "WTN ZYME ZYME_BRIDGE ZYME_METER ZYME_HEAP release matched ledger pairs",
+            "temporary_only"
+        ]),
+        json!([
+            "native",
+            [
+                13,
+                69,
+                "graph",
+                "run",
+                "attempt",
+                "receipt",
+                "previous_samples?"
+            ],
+            "replay paired ledger observations",
+            "no_dispatch"
+        ]),
+        json!([
+            "native",
+            [13, "71|22", "matrix=0|gate=1|proof=2"],
+            "batch stream",
+            "host_only"
+        ]),
+        json!([
+            "native",
+            [13, 18, "pairs=1..31"],
+            "queue enrollment paired timing identical pending snapshot",
+            "temporary_only"
+        ]),
+        json!([
+            "native",
+            [13, "53=trial|57=trial_grid|54=preview|58=join"],
+            "MCP synthetic verified protocol sessions",
+            "host_only"
+        ]),
+    ]);
+}

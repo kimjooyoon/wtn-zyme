@@ -229,6 +229,7 @@ pub(super) fn revision(rev: &Value) -> R<[u8; 32]> {
 
 pub(crate) fn dispatch(args: &[Value], bank: &crate::library::Bank) -> R<Value> {
     match args {
+        [mode, rev, mask, spans] if mode == 115 => super::phase::inspect(rev, mask, spans),
         [mode, rev, mask, spans, limit] if mode == 112 => {
             super::phase::compile(rev, mask, spans, limit)
         }

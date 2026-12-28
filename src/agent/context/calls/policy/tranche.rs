@@ -321,5 +321,6 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
     fused::attach(g)?;
     phase::attach(g)?;
     epochs::attach(g)?;
-    columns::attach(g)
+    columns::attach(g)?;
+    phase::attach_layout(g)
 }

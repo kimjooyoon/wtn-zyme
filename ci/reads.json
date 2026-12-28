@@ -114,6 +114,7 @@
   "src/book/period.rs",
   "src/book/period/prefix.rs",
   "src/book/phase.rs",
+  "src/book/phase/render.rs",
   "src/book/post.rs",
   "src/book/post/input.rs",
   "src/book/program.rs",

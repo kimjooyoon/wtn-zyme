@@ -234,3 +234,43 @@ fn event_commit_refuses_dangling_values_and_checks_the_entire_dag() {
         assert!(a.request(&json!([45, src])).is_err());
     }
 }
+
+#[test]
+fn layout_dry_run_binds_the_same_scan_without_any_ledger() {
+    let mut a = fresh();
+    let info = all(&mut a, json!(["show", "phase_layout"]));
+    let spec = &info[1];
+    assert_eq!(spec["dispatch"], false);
+    let mut req = info[2]["example"].clone();
+    let shape = a.request(&req).unwrap();
+    let task=a.tool(&json!({"call":"task","args":["run",info[2]["task"],[req[2],req[3],req[4]]],"tokens":512,"remaining":4096}));
+    assert_eq!(task["data"], json!([shape]));
+    assert_eq!(shape[5], json!([2, 1, 0]));
+    let scan = a
+        .request(&json!([64, 112, req[2], req[3], req[4], 0]))
+        .unwrap();
+    assert_eq!(scan[4], shape[2]);
+    assert_eq!(shape[6], false);
+    for (mask, span, expected) in [
+        (1, [0, 0, 1, 32768], [0, 0, 0]),
+        (4, [0, 0, 1, 17], [1, 0, 17]),
+        (4, [0, 0, 1, 18], [2, 1, 0]),
+        (4, [0, 1, 100, 1], [3, 12, 0]),
+        (6, [0, 1, 100, 1], [3, 12, 100]),
+        (7, [65535, -1, 1024, 32], [2, 1024, 32768]),
+    ] {
+        req[3] = json!(mask);
+        req[4] = json!([span]);
+        let view = a.request(&req).unwrap();
+        assert_eq!(view[5], json!(expected));
+        assert_ne!(view[2], shape[2]);
+    }
+    req[4] = json!([[65535, 1, 2, 1]]);
+    assert!(a.request(&req).is_err());
+    req[4] = json!([[0, 0, 1, 32769]]);
+    assert!(a.request(&req).is_err());
+    let costs = all(&mut a, json!(["show", spec["costs"]]));
+    assert_eq!(costs[1]["query"], json!(["work", "phase_layout"]));
+    let storage = all(&mut a, json!(["show", "pair_storage"]));
+    assert_eq!(storage[1]["decode"][2], 83);
+}

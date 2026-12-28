@@ -276,6 +276,8 @@ pub(super) fn entry(args: &[String]) -> Result<bool> {
         [op] if op == "79" => duel::phase::probe()?,
         [op] if op == "80" => duel::phase::commit::probe()?,
         [op] if op == "81" => duel::phase::events::probe()?,
+        [op] if op == "82" => duel::phase::layout::probe()?,
+        [op, file, args @ ..] if op == "83" => duel::columns::delta::read(file, args)?,
         [op] if op == "78" => duel::columns::lookup::host::collect(false)?,
         [op, mode] if op == "78" && mode == "1" => duel::columns::lookup::host::collect(true)?,
         [op, mode, file] if op == "78" && mode == "2" => duel::columns::lookup::host::probe(file)?,

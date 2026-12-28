@@ -10,6 +10,7 @@ pub(super) struct Prepared {
     pub ns: u64,
     pub request_bytes: usize,
     pub spans: Value,
+    pub last: u16,
 }
 
 fn ledger(last: u16) -> Result<String> {
@@ -37,6 +38,15 @@ impl Prepared {
                     [1, 2, 43, 3],
                 ],
             ),
+            3 => (1, vec![[0, 0, 1, 32768]]),
+            4 => (0, vec![[65535, 0, 1, 32768]]),
+            5 => (2, vec![[0, 0, 1, 11], [1, 0, 1, 13]]),
+            6 => (2, vec![[0, 0, 1, 11], [1, 0, 1, 14]]),
+            7 => (1024, vec![[0, 1, 1024, 4]]),
+            8 => (2, vec![[0, 0, 1, 1]; 512]),
+            9 => (2, vec![[0, 0, 1, 17]]),
+            10 => (2, vec![[0, 0, 1, 18]]),
+            11 => (3, vec![[0, 0, 1, 21000], [1, 0, 1, 7600], [0, 0, 1, 4168]]),
             _ => return Err("phase_trial".into()),
         };
         let batch = ledger(last)?;
@@ -120,6 +130,7 @@ impl Prepared {
             ns,
             request_bytes: request.len(),
             spans: q[4].clone(),
+            last,
         })
     }
 

@@ -182,3 +182,97 @@ fn attach_events(g: &mut Graph) -> R<()> {
     }
     Ok(())
 }
+
+pub(super) fn attach_layout(g: &mut Graph) -> R<()> {
+    let plan = "phase_layout";
+    let costs = "phase_layout_costs";
+    let storage = "pair_storage";
+    g.add(
+        1550,
+        plan,
+        Wire(64),
+        "phase snapshot compact adaptive run cap dense bounds preflight exact revision",
+    )?;
+    g.add(
+        1551,
+        costs,
+        Contract,
+        "phase layout WTN response bytes phase_runs paired time RSS heap proof",
+    )?;
+    g.add(
+        1552,
+        storage,
+        Contract,
+        "lossless replay resident column raw observations delta ordered memory time index",
+    )?;
+    g.link("task_graph", Offers, plan)?;
+    g.link(plan, Uses, "phase_scan")?;
+    for rule in ["bounded_context", "pure_runtime"] {
+        g.link(plan, Requires, rule)?;
+    }
+    g.link(plan, Excludes, "implicit_write")?;
+    for key in [plan, "phase_scan", "commit_phases", "commit_events"] {
+        g.link(key, MeasuredBy, costs)?;
+    }
+    for key in ["column_batch", "indexed_batch"] {
+        g.link(key, MeasuredBy, storage)?;
+    }
+    for key in ["column_costs", "resident_costs"] {
+        g.link(key, Uses, storage)?;
+    }
+    for (id, path) in [
+        (1553, "src/book/phase/render.rs"),
+        (1554, "proof/ledger/phase_layout.smt2"),
+        (1555, "source/examples/zyme-heap/phase.rs"),
+        (1556, "source/examples/zyme-heap/phase/reference.rs"),
+        (1557, "source/src/native/duel/phase/layout.rs"),
+        (1558, "source/src/native/duel/phase/layout/tests.rs"),
+        (1559, "source/src/native/duel/phase/fixture.rs"),
+        (1560, "src/book/post.rs"),
+    ] {
+        g.add(
+            id,
+            path,
+            Check,
+            "weighted phase layout output and retained bytes",
+        )?;
+        for key in [plan, costs] {
+            g.link(key, CheckedBy, path)?;
+        }
+    }
+    for path in [
+        "src/book/phase.rs",
+        "src/book/phase/tests.rs",
+        "tests/capabilities/phase.rs",
+        "source/examples/zyme-heap.rs",
+        "perf/src/meter.rs",
+    ] {
+        for key in [plan, costs] {
+            g.link(key, CheckedBy, path)?;
+        }
+    }
+    for (id, path) in [
+        (1561, "proof/ledger/pair_delta.smt2"),
+        (1562, "source/src/native/duel/columns/delta.rs"),
+        (1563, "source/src/native/duel/columns/schema.rs"),
+    ] {
+        g.add(
+            id,
+            path,
+            Check,
+            "ordered paired storage identity and bounds",
+        )?;
+        g.link(storage, CheckedBy, path)?;
+    }
+    for (id, path) in [
+        (1564, "source/src/query/api.rs"),
+        (1565, "source/src/query/api/native.rs"),
+    ] {
+        g.add(id, path, Check, "indexed graph operation discovery")?;
+        g.link("source_graph", CheckedBy, path)?;
+        for key in [costs, storage] {
+            g.link(key, CheckedBy, path)?;
+        }
+    }
+    Ok(())
+}
