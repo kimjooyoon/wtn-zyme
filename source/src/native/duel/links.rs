@@ -375,6 +375,7 @@ pub(crate) fn link_ledger(g: &mut crate::Graph, node: &str) {
         "bridge/src/native/matched/fold/gather.rs",
         "src/book/held.rs",
         "source/src/native/duel.rs",
+        "source/src/native/duel/receipt/wire.rs",
     ]
     .into_iter()
     .chain(phase::sweep::PATHS)

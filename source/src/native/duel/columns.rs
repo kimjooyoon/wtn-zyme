@@ -28,7 +28,6 @@ pub(super) const PROOF: (&str, &[u8]) = (
     include_bytes!("../../../../proof/ledger/columns.smt2"),
 );
 const DESIGN: &str = "4a788b185983758a805292671e7c975e1b07db8ec0712f0a961a03bbdada499f";
-pub(super) const LIMIT: u64 = 384 << 10;
 pub(super) fn uses_positions(family: &str) -> bool {
     matches!(
         family,

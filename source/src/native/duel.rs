@@ -20,6 +20,7 @@ pub(crate) mod original;
 pub(super) mod phase;
 mod race;
 mod receipt;
+pub(crate) use receipt::wire::LIMITS as RECEIPT_LIMITS;
 mod review;
 mod rules;
 mod scale;
@@ -300,10 +301,10 @@ pub(super) fn entry(op: &str, args: &[String]) -> Result<Value> {
             };
             rules::prove()?;
             let trial = tools(&binding, platform, tail.first().map(String::as_str))?;
-            receipt::issue(&binding, platform, &trial)
+            receipt::wire::encode(receipt::issue(&binding, platform, &trial)?)
         }
         ("67" | "69", [file, previous @ ..]) if previous.len() <= usize::from(op == "69") => {
-            let r = crate::record::record(&crate::gate::read(file, columns::LIMIT)?)?;
+            let r = receipt::wire::read(file)?;
             check(r["binding"] == binding, "pair_binding")?;
             columns::version(&data, &r)?;
             receipt::verify(&binding, &r)?;

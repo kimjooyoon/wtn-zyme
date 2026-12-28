@@ -173,12 +173,13 @@ pub(super) fn pages(v: &Value, out: &mut Vec<Value>) -> Result<()> {
 }
 
 pub(in crate::native) fn read(file: &str, args: &[String]) -> Result<Value> {
-    let doc = crate::record::record(&crate::gate::read(file, 1 << 20)?)?;
-    let receipt = doc.get("ledger").unwrap_or(&doc);
-    check(
-        serde_json::to_vec(receipt)?.len() <= super::LIMIT as usize,
-        "delta_limit",
-    )?;
+    let mut doc = crate::record::record(&crate::gate::read(file, 1 << 20)?)?;
+    let value = match doc.get_mut("ledger") {
+        Some(v) => v.take(),
+        None => doc,
+    };
+    let restored = super::super::receipt::wire::decode(value)?;
+    let receipt = &restored;
     let binding = &receipt["binding"];
     super::super::receipt::verify(binding, receipt)?;
     let v = &receipt["raw"]["columns"];

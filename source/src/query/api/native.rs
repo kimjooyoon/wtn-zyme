@@ -45,6 +45,14 @@ pub(super) fn append(entries: &mut Vec<Value>) {
         json!(["native", [13, 62, "wtn"], "pinned WTN source", "host_only"]),
         json!([
             "native",
+            [13, 68, "graph", "run", "attempt", "root?"],
+            ["receipt", [68, 1, "decoded_B", "sha256", "zlib_hex"]],
+            ["wire_B", "decoded_B", crate::native::duel::RECEIPT_LIMITS],
+            ["read", 67, 69, 83],
+            "temporary_only"
+        ]),
+        json!([
+            "native",
             [13, 66, "file", "append?"],
             "original parity",
             "host_only"

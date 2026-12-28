@@ -6,6 +6,7 @@ use super::{
 mod binding_tests;
 #[cfg(test)]
 mod route_tests;
+pub(super) mod wire;
 
 pub(super) fn binding(g: &Value, sha: &str, run: u64, attempt: u64) -> Result<Value> {
     check(

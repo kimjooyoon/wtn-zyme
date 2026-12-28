@@ -41,6 +41,7 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
             "src/agent/context/calls/policy/tranche/phase/program.rs",
         ),
         (1798, "tests/capabilities/phase/commit.rs"),
+        (1799, "source/src/native/duel/receipt/wire.rs"),
     ];
     for (id, path) in inputs {
         g.add(
@@ -76,6 +77,9 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         "source/examples/zyme-meter.rs",
         "source/src/native.rs",
         "source/src/native/duel.rs",
+        "source/src/native/duel/receipt.rs",
+        "source/src/native/duel/columns.rs",
+        "source/src/native/duel/columns/delta.rs",
         "source/src/native/duel/links.rs",
         "source/src/native/duel/phase/events.rs",
         "source/src/native/duel/phase/events/corpus.rs",
