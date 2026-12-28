@@ -312,6 +312,51 @@ pub(in crate::native::duel::phase::events) fn replay(a: &Audit, raw: &Value) -> 
     Ok(rows)
 }
 
+pub(in crate::native) fn case(row: &Value) -> Option<(&str, usize)> {
+    if row[0] != KEY || row[1] != "case" || !crate::record::digest(&row[3]) {
+        return None;
+    }
+    Some((row[3].as_str()?, usize::try_from(row[2].as_u64()?).ok()?))
+}
+
+pub(in crate::native) fn partition(id: usize) -> Option<&'static str> {
+    TRIALS.iter().position(|&v| v == id).map(|i| PARTS[i])
+}
+
+pub(crate) fn history_query(g: &crate::Graph, args: &[Value]) -> Option<Vec<Value>> {
+    let [key] = args else { return None };
+    if !crate::record::digest(key) {
+        return None;
+    }
+    let hold = || Some(vec![json!(["hold", "unmeasured", KEY])]);
+    let Some(rows) = g.ledger.as_ref().and_then(Value::as_array) else {
+        return hold();
+    };
+    let mut hits = rows.iter().filter_map(|row| {
+        let (ticket, id) = case(row)?;
+        (key == ticket).then_some((row, id))
+    });
+    let Some((row, id)) = hits.next() else {
+        return hold();
+    };
+    let source = rows.first()?;
+    if source[0] != "source" || hits.next().is_some() {
+        return None;
+    }
+    let next = if let Some(part) = partition(id) {
+        let mut bindings = rows
+            .iter()
+            .filter(|r| r[0] == KEY && r[1] == part && r[2] == id);
+        if bindings.next().is_none() || bindings.next().is_some() {
+            return None;
+        }
+        g.paired.next(KEY, part)?
+    } else {
+        json!(["hold", "untimed", KEY])
+    };
+    Some(vec![source.clone(), row.clone(), next])
+}
+
 pub(in crate::native) fn probe() -> Result<Value> {
     crate::native::duel::rules::prove()?;
     let (wt, zy) = (path("WTN")?, path("ZYME_BRIDGE")?);

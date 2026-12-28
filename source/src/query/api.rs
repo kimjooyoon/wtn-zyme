@@ -109,8 +109,8 @@ pub(super) fn catalog() -> Vec<(Value, String)> {
         ]),
         json!([
             "work",
-            "event_history",
-            "120 verified historical phase rows over approved appends vs WTN prefix snapshots"
+            "event_history|[event_history,117_key]",
+            "120 pinned WTN prefix snapshots, exact synthetic ticket to case and pairs or untimed"
         ]),
         json!([
             "work",

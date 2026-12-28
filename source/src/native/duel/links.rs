@@ -62,6 +62,20 @@ pub(crate) fn link_ledger(g: &mut crate::Graph, node: &str) {
         }
     }
     if let Some(rows) = g.ledger.as_ref().and_then(Value::as_array) {
+        for (ticket, id) in rows.iter().filter_map(history::case) {
+            g.data.nodes.insert(ticket.to_owned());
+            g.data.link("wtn-zyme#event_history", "observed_on", ticket);
+            g.data.link(ticket, "uses", "wtn-zyme#event_recovery");
+            g.data.link(
+                ticket,
+                "checked_by",
+                "wtn-zyme/proof/ledger/event_history.smt2",
+            );
+            g.data.link(ticket, "observed_on", node);
+            if history::partition(id).is_some() {
+                g.data.link(ticket, "measured_by", history::FILE);
+            }
+        }
         for r in rows
             .iter()
             .filter(|r| r[0] == "preview_group" && r[2].is_u64())

@@ -150,6 +150,7 @@ pub(super) fn query(g: &Graph, op: &str, args: &[Value]) -> Option<Vec<Value>> {
             }
             columns(g, op, Some(id))
         }
+        "event_history" => crate::native::duel::history_query(g, args),
         "preview_group" | "preview_window" => {
             let [family] = args else { return None };
             let name = family.as_str()?;

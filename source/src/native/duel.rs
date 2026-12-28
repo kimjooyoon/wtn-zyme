@@ -335,6 +335,7 @@ pub(super) fn entry(op: &str, args: &[String]) -> Result<Value> {
 
 mod links;
 pub(crate) use links::link_ledger;
+pub(crate) use phase::events::recovery::history::history_query;
 
 pub(crate) fn proof_files() -> impl Iterator<Item = (&'static str, &'static [u8])> {
     rules::MODELS.into_iter()
