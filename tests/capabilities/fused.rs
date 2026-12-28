@@ -124,12 +124,34 @@ fn fused_maximum_extent_and_exact_word_domains() {
     }
 }
 
-#[test]
-fn direct_frame_has_a_detached_seal_and_a_hard_output_budget() {
+fn direct_emit(args: &Value, frame: &Value, approved: &str, cap: usize) -> std::process::Output {
     use std::{
         io::Write,
         process::{Command, Stdio},
     };
+    let mut proc = Command::new(env!("CARGO_BIN_EXE_wtn-zyme"))
+        .args([
+            args[0].to_string(),
+            args[1].to_string(),
+            approved.to_owned(),
+            cap.to_string(),
+        ])
+        .env_clear()
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    proc.stdin
+        .take()
+        .unwrap()
+        .write_all(&serde_json::to_vec(frame).unwrap())
+        .unwrap();
+    proc.wait_with_output().unwrap()
+}
+
+#[test]
+fn direct_frame_has_a_detached_seal_and_a_hard_output_budget() {
     let mut a = fresh();
     let plan = all(&mut a, json!(["show", "commit_scatter"]));
     let mut q = plan[2]["example"].clone();
@@ -154,26 +176,11 @@ fn direct_frame_has_a_detached_seal_and_a_hard_output_budget() {
     );
     let emit = |frame: &Value, approved: &str, cap: usize| {
         let args = &plan[3]["emit"]["argv"];
-        let mut proc = Command::new(env!("CARGO_BIN_EXE_wtn-zyme"))
-            .args([
-                args[0].to_string(),
-                args[1].to_string(),
-                approved.to_owned(),
-                cap.to_string(),
-            ])
-            .env_clear()
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .unwrap();
-        proc.stdin
-            .take()
-            .unwrap()
-            .write_all(&serde_json::to_vec(frame).unwrap())
-            .unwrap();
-        proc.wait_with_output().unwrap()
+        direct_emit(args, frame, approved, cap)
     };
+    let other = all(&mut a, json!(["show", "commit_phases"]));
+    let omitted = direct_emit(&other[3]["emit"]["argv"], &q, seal, bytes.len());
+    assert!(!omitted.status.success() && omitted.stdout.is_empty());
     let ok = emit(&q, seal, bytes.len());
     assert!(ok.status.success() && ok.stderr.is_empty());
     assert_eq!(ok.stdout, bytes);

@@ -121,7 +121,12 @@ fn run() -> Result<(), Fault> {
     let mut out = io::BufWriter::new(io::stdout().lock());
     let ioerr = |_| (11, 0);
     match args.as_slice() {
-        [mode, op, tag, cap] if mode == "64" && op == "104" => {
+        [mode, op, tag, cap] if mode == "64" => {
+            let opcode = match op.as_str() {
+                "104" => wtn_zyme::book::fused::MODE,
+                "113" => wtn_zyme::book::fused::PHASE,
+                _ => return Err((12, 0)),
+            };
             let max = cap.parse::<usize>().map_err(|_| (27, 3))?;
             let mut expected = [0; 32];
             hex::decode_to_slice(tag, &mut expected).map_err(|_| (27, 2))?;
@@ -130,6 +135,9 @@ fn run() -> Result<(), Fault> {
                 return Err((4, LIMIT));
             }
             let frame: Value = serde_json::from_slice(&data).map_err(|_| (13, 0))?;
+            if frame.get(1) != Some(&Value::from(opcode)) {
+                return Err((27, 1));
+            }
             let compiled = Agent::open(None)?.prepare_commit(&frame)?;
             out.write_all(&compiled.release(&expected, max)?)
                 .map_err(ioerr)?;

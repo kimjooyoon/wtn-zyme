@@ -82,6 +82,21 @@ fn phase_commit_roundtrips_the_task_program_and_approved_binary() {
     assert!(direct().release(&tag, 66).is_err());
     assert!(direct().release(&[0; 32], 67).is_err());
     assert_eq!(direct().release(&tag, 67).unwrap(), frame);
+    let other = all(&mut a, json!(["show", "commit_scatter"]));
+    let approved = out[1][3].as_str().unwrap();
+    let wrong = direct_emit(&other[3]["emit"]["argv"], &q, approved, frame.len());
+    assert!(!wrong.status.success() && wrong.stdout.is_empty());
+    let args = &info[3]["emit"]["argv"];
+    assert_eq!(args[1], q[1]);
+    let wire = direct_emit(args, &q, approved, frame.len());
+    assert!(wire.status.success() && wire.stderr.is_empty());
+    assert_eq!(wire.stdout, frame);
+    for held in [
+        direct_emit(args, &q, approved, frame.len() - 1),
+        direct_emit(args, &q, &"0".repeat(64), frame.len()),
+    ] {
+        assert!(!held.status.success() && held.stdout.is_empty());
+    }
     let mut buf = Vec::new();
     let mut reader = fused::Pending::start_phase(&frame[..], &mut buf, &pin, &tag).unwrap();
     assert_eq!(

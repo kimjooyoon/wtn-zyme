@@ -27,6 +27,7 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
     g.link("commit_view", Alternative, plan)?;
     g.link("wtn_commit_view", Alternative, host)?;
     g.link(plan, Uses, "scatter_reads")?;
+    g.link(plan, CheckedBy, "src/main.rs")?;
     g.link(plan, Uses, "plan_writes")?;
     g.link(plan, Requires, "pure_runtime")?;
     g.link(host, Uses, plan)?;

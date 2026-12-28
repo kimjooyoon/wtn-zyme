@@ -101,6 +101,8 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         "bridge/src/native/matched/scatter/commit.rs",
         "tests/capabilities/phase.rs",
         "src/agent/commit.rs",
+        "src/main.rs",
+        "tests/capabilities/fused.rs",
     ]) {
         for k in [plan, host, costs] {
             g.link(k, CheckedBy, path)?;
