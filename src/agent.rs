@@ -242,6 +242,7 @@ impl Agent {
             }
             [op, v, windows] if op == 55 && v == 2 => crate::actions::place::select(windows),
             [op, v, s, e] if op == 55 && v == 6 => crate::actions::index::select(s, e),
+            [op, v, s, e] if op == 55 && v == 7 => crate::actions::original::select(s, e),
             [op, v, scope, observation] if op == 55 && v == 4 => {
                 crate::actions::references::review(scope, observation)
             }

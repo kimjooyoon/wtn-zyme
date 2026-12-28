@@ -20,6 +20,7 @@ pub(super) use fused::compare as compare_commits;
 mod gather;
 mod launch;
 mod meter;
+pub(crate) mod original;
 pub(super) mod phase;
 mod race;
 mod receipt;
@@ -44,7 +45,8 @@ pub(crate) use review::tickets::FILE as TABLE_FILE;
 pub(crate) use scale::FILE as SCALE_FILE;
 pub(crate) use scatter::FILE as SCATTER_FILE;
 pub(crate) use scatter::short::FILE as SHORT_FILE;
-pub(crate) const OPTIONAL_PROOFS: [(&str, (&str, &[u8])); 24] = [
+pub(crate) const OPTIONAL_PROOFS: [(&str, (&str, &[u8])); 25] = [
+    (original::FILE, original::MODEL),
     (REVIEW_FILE, REVIEW_PROOF),
     (GATHER_FILE, GATHER_PROOF),
     (FLIGHT_FILE, FLIGHT_PROOF),
@@ -365,6 +367,10 @@ pub(crate) fn replay(
     check(
         g["files"].get(TABLE_FILE).is_some() == v["raw"]["paired"].get(3).is_some(),
         "review_table_version",
+    )?;
+    check(
+        g["files"].get(original::FILE).is_some() == original::present(&v["raw"]["scale"][0]),
+        "original_version",
     )?;
     columns::version(&g, v)?;
     receipt::verify(&b, v)?;

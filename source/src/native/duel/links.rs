@@ -3,6 +3,7 @@ use super::*;
 pub(crate) fn link_ledger(g: &mut crate::Graph, node: &str) {
     for (id, file) in [
         (REVIEW_ID, REVIEW_FILE),
+        ("wtn-zyme#original_build", original::FILE),
         ("wtn-zyme#checked_plan", columns::optimize::FILE),
         ("wtn-zyme#resident_choice", columns::optimize::FILE),
         (GATHER_ID, GATHER_FILE),

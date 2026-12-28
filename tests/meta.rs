@@ -290,6 +290,20 @@ fn correctness_lane_is_compiled_and_cannot_import_cost_stages() {
     let j = &workflow["jobs"];
     assert_eq!(j["z0"]["steps"], j["l0"]["steps"]);
     let steps = j["z0"]["steps"].as_array().unwrap();
+    assert_eq!(
+        j["host"]["steps"][1]["env"]["ZYME_BEFORE"],
+        "${{ github.event.before }}"
+    );
+    assert_eq!(
+        j["host"]["outputs"]["original"],
+        "${{ steps.route.outputs.original }}"
+    );
+    for tag in ["z0", "l0"] {
+        assert_eq!(
+            j[tag]["steps"][10]["env"]["ZYME_ORIGINAL"],
+            "${{ needs.host.outputs.original }}"
+        );
+    }
     assert_eq!(steps[8]["id"], "index_slot");
     assert!(
         steps[8]["if"]

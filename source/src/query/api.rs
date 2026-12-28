@@ -5,6 +5,11 @@ pub(super) fn catalog() -> Vec<(Value, String)> {
     let mut entries = vec![
         json!([
             "work",
+            "original",
+            "WTN reference build checked pair cache age prior artifact pin proof time peak always remeasure"
+        ]),
+        json!([
+            "work",
             "optimize|[optimize,id]",
             "resident route held fallback 71 106 109 exact WTN input gate heap costs"
         ]),

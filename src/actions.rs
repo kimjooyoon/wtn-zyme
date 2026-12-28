@@ -7,6 +7,7 @@ use std::sync::OnceLock;
 
 pub(crate) mod cost;
 pub(crate) mod index;
+pub(crate) mod original;
 pub(crate) mod phases;
 pub(crate) mod place;
 pub(crate) mod references;
@@ -185,6 +186,7 @@ pub(super) fn emit(src: &Value, params: &Value, checks: bool) -> R<Value> {
             workflow["jobs"][j]["env"]["ZYME_VERIFIED"] =
                 json!("${{ needs.host.outputs.verified }}");
         }
+        original::wire(&mut workflow)?;
         workflow["name"] = json!("z7");
         workflow["on"] = json!({"push":{"branches":["native/check"]}});
         workflow["concurrency"]["group"] = json!("z7-${{ github.ref }}");
@@ -234,6 +236,7 @@ pub(super) fn main_flow(src: &Value, params: &Value) -> R<Value> {
             .ok_or((35, 0))?;
         steps.splice(at..=at, phases.iter().cloned());
     }
+    original::wire(&mut out[3])?;
     out[2] = json!(hash(&out[3]));
     Ok(out)
 }

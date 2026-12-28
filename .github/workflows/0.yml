@@ -17,6 +17,7 @@
   "jobs":{
     "host":{
       "outputs":{
+        "original":"${{ steps.route.outputs.original }}",
         "runner":"${{ steps.route.outputs.host }}"
       },
       "permissions":{
@@ -34,6 +35,7 @@
         {
           "env":{
             "GH_TOKEN":"${{ github.token }}",
+            "ZYME_BEFORE":"${{ github.event.before }}",
             "ZYME_HOST":"${{ inputs.runner || 'ubuntu-24.04-arm' }}"
           },
           "id":"route",
@@ -128,6 +130,9 @@
           }
         },
         {
+          "env":{
+            "ZYME_ORIGINAL":"${{ needs.host.outputs.original }}"
+          },
           "name":"test",
           "run":"sh ci/queue.sh"
         },
@@ -862,6 +867,9 @@
           }
         },
         {
+          "env":{
+            "ZYME_ORIGINAL":"${{ needs.host.outputs.original }}"
+          },
           "name":"test",
           "run":"sh ci/queue.sh"
         },

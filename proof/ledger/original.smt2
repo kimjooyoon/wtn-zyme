@@ -1,0 +1,41 @@
+(set-logic QF_LIA)
+(define-fun reason ((known Bool) (scope Bool) (issued Int) (now Int) (present Bool) (primary Bool) (trial Bool)) Int
+  (ite (not known) 1
+  (ite (not scope) 2
+  (ite (> issued now) 3
+  (ite (>= (- now issued) 3600) 4
+  (ite (not present) 5
+  (ite (not (and primary trial)) 6 0)))))))
+(declare-const known Bool)
+(declare-const scope Bool)
+(declare-const issued Int)
+(declare-const now Int)
+(declare-const present Bool)
+(declare-const primary Bool)
+(declare-const trial Bool)
+(assert (and (> issued 0) (> now 0)))
+(define-fun reuse () Bool (= 0 (reason known scope issued now present primary trial)))
+(define-fun valid () Bool
+  (and known scope (<= issued now) (< now (+ issued 3600)) present primary trial))
+(push)
+(assert reuse)
+(assert (not valid))
+(check-sat)
+(pop)
+(push)
+(assert valid)
+(assert (not reuse))
+(check-sat)
+(pop)
+(push)
+(assert (and reuse (= now (+ issued 3599))))
+(check-sat)
+(pop)
+(push)
+(assert (and known scope present primary trial (not reuse) (= now (+ issued 3600))))
+(check-sat)
+(pop)
+(push)
+(assert (and known scope present primary (not trial) (not reuse) (= now issued)))
+(check-sat)
+(pop)

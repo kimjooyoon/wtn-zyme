@@ -74,19 +74,20 @@ pub(in super::super) fn collect(base: Option<&str>, binaries: [&Path; 3]) -> Res
     let [expected, index] = capture.as_array().ok_or("index_capture")?.as_slice() else {
         return Err("index_capture".into());
     };
+    let reference = record(&read(&format!("{dir}/reference"), 8192)?)?;
     if costs.len() == 6 {
         let probe = record(&read(&format!("{dir}/reuse"), 8192)?)?;
         let [reply, repeat] = probe.as_array().ok_or("index_repeat")?.as_slice() else {
             return Err("index_repeat".into());
         };
         check(reply == expected, "index_equality")?;
-        return Ok(json!([costs, cache, index, repeat]));
+        return Ok(json!([costs, cache, index, repeat, reference]));
     }
     check(
         !Path::new(dir).join("reuse").try_exists()?,
         "index_trailing",
     )?;
-    Ok(json!([costs, cache, index]))
+    Ok(json!([costs, cache, index, reference]))
 }
 
 pub(in super::super) fn verify(data: &Value, run: u64) -> Result<Vec<Value>> {
@@ -95,6 +96,16 @@ pub(in super::super) fn verify(data: &Value, run: u64) -> Result<Vec<Value>> {
     }
     let [costs, cache, extra @ ..] = data.as_array().ok_or("build_rows")?.as_slice() else {
         return Err("build_rows".into());
+    };
+    let extra = if super::super::original::present(data) {
+        let (reference, rest) = extra.split_last().ok_or("original_missing")?;
+        check(
+            reference.as_array().is_some_and(|a| a.len() == 6) && !rest.is_empty(),
+            "original_shape",
+        )?;
+        rest
+    } else {
+        extra
     };
     let flags: Vec<bool> = serde_json::from_value(cache.clone())?;
     check(matches!(flags.len(), 3 | 4), "build_count")?;

@@ -45,9 +45,9 @@ phase 1 bridge.test cargo test -q --locked --manifest-path "$bridge" --target-di
 set -- cargo build -q --locked --release --manifest-path "$bridge" --target-dir "$target" --bin wtn-zyme-bridge
 if [ -n "$graph" ]; then set -- "$@" --example zyme-meter --example zyme-heap --message-format=json-render-diagnostics; fi
 phase 2 bridge.meter "$@" >"$base/artifacts"
-phase 3 wtn.reference cargo build -q --locked --release --manifest-path "$base/wtn/Cargo.toml" --target-dir "$target" --bin wtn --bin wtn-trial
+phase 3 wtn.reference sh ci/ledger-reference.sh "$tool" "$base" "$target"
 test "$(git hash-object --no-filters "$base/wtn/Cargo.lock")" = "$lock"
-export WTN="$target/release/wtn" ZYME_BRIDGE="$target/release/wtn-zyme-bridge"
+export WTN="$base/verified/wtn" ZYME_BRIDGE="$target/release/wtn-zyme-bridge"
 sh ci/arm.sh bin "$WTN"
 sh ci/arm.sh bin "$ZYME_BRIDGE"
 if [ -n "$graph" ]; then

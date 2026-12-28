@@ -8,7 +8,21 @@ mod jobs;
 #[cfg(test)]
 mod jobs_tests;
 
-use serde_json::Value;
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+type Bytes = std::collections::BTreeMap<String, Vec<u8>>;
+type Result<T, E = Box<dyn std::error::Error>> = std::result::Result<T, E>;
+fn hash(b: &[u8]) -> String {
+    hex::encode(Sha256::digest(b))
+}
+fn require(ok: bool, field: &'static str) -> Result<()> {
+    if ok { Ok(()) } else { Err(field.into()) }
+}
+#[path = "../../source/src/advance/archive.rs"]
+mod archive;
+mod original;
+#[path = "../../source/src/advance/endpoint.rs"]
+mod remote;
 use std::{
     env,
     fs::OpenOptions,
@@ -199,6 +213,9 @@ fn emit((verified, host, reason): Decision) -> io::Result<()> {
     let mut w = OpenOptions::new().create(true).append(true).open(output)?;
     if let Some(v) = verified {
         writeln!(w, "verified={v}")?;
+    }
+    if let Some(ticket) = original::read() {
+        writeln!(w, "original={ticket}")?;
     }
     writeln!(w, "host={host}\nreason={reason}")
 }

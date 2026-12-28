@@ -14,6 +14,7 @@ pub(super) fn series(name: Option<&str>) -> bool {
                 | "pair_storage"
                 | "phase_layout"
                 | "optimize"
+                | "original"
                 | "columns"
                 | "resident"
                 | "heap"
@@ -24,6 +25,25 @@ pub(super) fn series(name: Option<&str>) -> bool {
 }
 
 pub(super) fn ledger(g: &Graph, key: &Value) -> Option<Vec<Value>> {
+    if key == "original" {
+        let mut page = Vec::new();
+        if let Some(rows) = g.ledger.as_ref().and_then(Value::as_array)
+            && let Some(seal) = rows.iter().find(|r| r[0] == "scale" && r[1] == "original")
+        {
+            page.push(rows.first()?.clone());
+            page.push(seal.clone());
+            page.push(
+                rows.iter()
+                    .find(|r| r[0] == "scale" && r[1] == "build" && r[2] == "wtn.reference")?
+                    .clone(),
+            );
+        } else {
+            page.push(json!(["hold", "unmeasured", "original"]));
+        }
+        page.push(json!(["links", "wtn-zyme#original_build"]));
+        page.push(json!(["work", "scale"]));
+        return Some(page);
+    }
     if key == "optimize" {
         return crate::native::duel::columns::optimize::query(g, &[]);
     }

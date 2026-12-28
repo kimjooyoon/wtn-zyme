@@ -191,6 +191,18 @@ pub(super) fn issue(binding: &Value, platform: &str, raw: &Value) -> Result<Valu
     if let Some(scale) = raw.get("scale") {
         let run = binding["source"][1].as_u64().ok_or("scale_run")?;
         result["scale"] = super::scale::replay(scale, &measures, run)?.into();
+        if super::original::present(&scale[0]) {
+            let raw = scale[0]
+                .as_array()
+                .and_then(|a| a.last())
+                .ok_or("original_missing")?;
+            let row =
+                super::original::verify(raw, &binding["pins"][0][1], &bins[0], platform, run)?;
+            result["scale"]
+                .as_array_mut()
+                .ok_or("scale_rows")?
+                .push(row);
+        }
         if raw.get("scatter").is_some() {
             result["scatter"] = super::scatter::replay(raw, &result["scale"])?.into();
             if let Some(series) = raw.get("fused") {
