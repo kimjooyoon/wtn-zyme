@@ -48,3 +48,31 @@ fn evidence_matches_the_compile_and_scope() {
         assert!(verify(&changed).is_err(), "{path}");
     }
 }
+
+#[test]
+fn an_early_plan_cannot_reopen_an_expired_target() {
+    let key = json!(["a".repeat(40), 13, 1, "arm64_linux", "f".repeat(64)]);
+    let before = json!([
+        key,
+        2,
+        0,
+        ["1".repeat(64), "2".repeat(64), "3".repeat(64)],
+        0,
+        80,
+        63,
+        "4".repeat(64)
+    ]);
+    let early = prepare(before.clone(), key.clone(), 3).unwrap();
+    assert_eq!(early[2][3], 0);
+    assert!(prepare(early, key.clone(), 3602).is_err());
+    assert!(entry(&["3".to_string(), String::new()]).is_err());
+    for (clock, reason) in [(1, 2), (2, 0), (3601, 0), (3602, 3), (3603, 3)] {
+        let row = prepare(before.clone(), key.clone(), clock).unwrap();
+        assert_eq!(row[1], json!([key, clock]));
+        assert_eq!(row[2][3], reason);
+        assert_eq!(row[2][5], false);
+    }
+    let mut other = key;
+    other[2] = json!(2);
+    assert_eq!(prepare(before, other, 3).unwrap()[2][3], 1);
+}

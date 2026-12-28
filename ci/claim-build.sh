@@ -8,8 +8,7 @@ dest="$out/release/wtn-zyme-claim"
 set -- cargo build --locked --offline --release --manifest-path bridge/claim/Cargo.toml --bin wtn-zyme-claim
 case "${GITHUB_ACTIONS:-}/${GITHUB_REPOSITORY:-}/${GITHUB_EVENT_NAME:-}/${GITHUB_JOB:-}" in
     true/kimjooyoon/wtn-zyme/push/z0|true/kimjooyoon/wtn-zyme/push/l0)
-        "$tool" 13 92 2 "$stage" >"$d/claim.plan"
-        case $("$tool" 13 92 3 "$d/claim.plan") in
+        case $("$tool" 13 92 3 "$stage" "$d/claim.plan") in
             1) out="$PWD/target" ;;
             0) ;;
             *) exit 1 ;;

@@ -2,7 +2,7 @@ use crate::{Result, Value, gate::read, hash, json, record::record};
 use sha2::{Digest, Sha256};
 use std::{
     env, fs,
-    io::Read,
+    io::{Read, Write},
     path::Path,
     process::Command,
     time::{SystemTime, UNIX_EPOCH},
@@ -165,6 +165,12 @@ pub(crate) fn verify(data: &Value) -> Result<()> {
     )
 }
 
+fn prepare(before: Value, host: Value, clock: u64) -> Result<Value> {
+    let at = json!([host, clock]);
+    let plan = select(&before, &at)?;
+    Ok(json!([before, at, plan]))
+}
+
 pub(super) fn entry(args: &[String]) -> Result<bool> {
     let value = match args {
         [op] if op == "0" => {
@@ -172,24 +178,15 @@ pub(super) fn entry(args: &[String]) -> Result<bool> {
             return Ok(true);
         }
         [op, log, target] if op == "1" => artifacts::capture(log, target, 0)?,
-        [op, file] if op == "2" => {
+        [op, file] if op == "2" => prepare(record(&read(file, 4096)?)?, identity()?, now()?)?,
+        [op, file, ticket] if op == "3" => {
             let before = record(&read(file, 4096)?)?;
-            let at = json!([identity()?, now()?]);
-            let plan = select(&before, &at)?;
-            json!([before, at, plan])
-        }
-        [op, file] if op == "3" => {
-            let input = record(&read(file, 8192)?)?;
-            let [before, at, plan] = input.as_array().ok_or("claim_in")?.as_slice() else {
-                return Err("claim_in".into());
-            };
-            check(
-                at[0] == identity()?
-                    && at.as_array().is_some_and(|a| a.len() == 2)
-                    && plan == &select(before, at)?,
-                "claim_plan",
-            )?;
-            json!(u8::from(plan[3] == 0))
+            let host = identity()?;
+            let input = prepare(before, host, now()?)?;
+            let mut output = fs::File::create_new(ticket)?;
+            writeln!(output, "{input}")?;
+            output.flush()?;
+            json!(u8::from(input[2][3] == 0))
         }
         [op, file, log, target, time] if op == "4" => {
             let input = record(&read(file, 8192)?)?;
