@@ -4,6 +4,7 @@ use wtn_zyme::Agent;
 include!("meta/place.rs");
 include!("meta/phases.rs");
 include!("meta/references.rs");
+include!("meta/push_range.rs");
 
 #[test]
 fn workflows_are_compiled() {
@@ -298,7 +299,14 @@ fn correctness_lane_is_compiled_and_cannot_import_cost_stages() {
         j["host"]["outputs"]["original"],
         "${{ steps.route.outputs.original }}"
     );
+    let depth = wtn_zyme::span::MAX + 1;
+    assert_eq!(j["host"]["steps"][0]["with"]["fetch-depth"], depth);
     for tag in ["z0", "l0"] {
+        assert_eq!(j[tag]["steps"][10]["env"]["ZYME_DEPTH"], depth.to_string());
+        assert_eq!(
+            j[tag]["steps"][10]["env"]["ZYME_BEFORE"],
+            j["host"]["steps"][1]["env"]["ZYME_BEFORE"]
+        );
         assert_eq!(
             j[tag]["steps"][10]["env"]["ZYME_ORIGINAL"],
             "${{ needs.host.outputs.original }}"

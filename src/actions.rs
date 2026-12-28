@@ -11,6 +11,7 @@ pub(crate) mod original;
 pub(crate) mod phases;
 pub(crate) mod place;
 pub(crate) mod references;
+pub mod span;
 
 pub(super) fn ops() -> &'static Value {
     static TABLE: OnceLock<Value> = OnceLock::new();

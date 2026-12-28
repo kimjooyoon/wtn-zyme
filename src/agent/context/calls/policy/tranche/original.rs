@@ -6,7 +6,7 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         1577,
         id,
         Wire(55),
-        "WTN reference build cold parent binary reuse pair lock toolchain cpu integrity hour",
+        "WTN reference build cold verified push binary reuse pair lock toolchain cpu integrity hour",
     )?;
     for (key, rel) in [
         ("ci_reference", Offers),
@@ -49,6 +49,57 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
     }
     for file in ["ci/original.sh", "source/src/advance/archive.rs"] {
         g.link(id, CheckedBy, file)?;
+    }
+    let range = "push_range";
+    g.add(
+        1632,
+        range,
+        Wire(55),
+        "linear push range batch ancestry before after commit parent changes impact cache",
+    )?;
+    for node in ["task_graph", "source_graph", "actions"] {
+        g.link(node, Offers, range)?;
+    }
+    g.link(id, Uses, range)?;
+    for rule in ["pure_runtime", "bounded_context"] {
+        g.link(range, Requires, rule)?;
+    }
+    g.link(range, Excludes, "implicit_write")?;
+    for (i, file) in [
+        "src/actions/span.rs",
+        "ci/route/push.rs",
+        "source/src/change.rs",
+        "source/src/change/tests.rs",
+        "source/src/replay.rs",
+        "source/src/native/duel/receipt.rs",
+        "proof/ledger/push_range.smt2",
+        "tests/meta/push_range.rs",
+        "src/agent/context/calls/capabilities/query/show/push.rs",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        g.add(
+            1633 + i as u16,
+            file,
+            Check,
+            "push path evidence before reference and changed files",
+        )?;
+        for node in [id, range] {
+            g.link(node, CheckedBy, file)?;
+        }
+    }
+    for file in [
+        "ci/route/original.rs",
+        "src/actions/original.rs",
+        "ci/source.sh",
+        "source/src/main.rs",
+        "source/src/plan/work/request.rs",
+        "source/src/native/duel/original.rs",
+        "source/src/query/api.rs",
+        "tests/meta.rs",
+    ] {
+        g.link(range, CheckedBy, file)?;
     }
     Ok(())
 }

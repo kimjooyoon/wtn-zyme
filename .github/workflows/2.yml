@@ -29,6 +29,7 @@
         {
           "uses":"actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
           "with":{
+            "fetch-depth":33,
             "persist-credentials":false
           }
         },
@@ -110,6 +111,8 @@
         },
         {
           "env":{
+            "ZYME_BEFORE":"${{ github.event.before }}",
+            "ZYME_DEPTH":"33",
             "ZYME_ORIGINAL":"${{ needs.host.outputs.original }}"
           },
           "name":"test",
@@ -201,6 +204,8 @@
         },
         {
           "env":{
+            "ZYME_BEFORE":"${{ github.event.before }}",
+            "ZYME_DEPTH":"33",
             "ZYME_ORIGINAL":"${{ needs.host.outputs.original }}"
           },
           "name":"test",

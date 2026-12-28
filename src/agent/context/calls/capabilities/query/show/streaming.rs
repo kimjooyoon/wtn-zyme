@@ -5,13 +5,6 @@ fn emit(op: u8) -> Value {
 }
 
 pub(super) fn more(key: &str) -> Vec<Value> {
-    if key == "original_build" {
-        return vec![json!({
-           "ticket":[["parent_sha","run","attempt"],"artifact_id","zip_sha256","key","used_s",["wtn","wtn-trial"]],
-           "reason":["match","no_receipt","identity","clock","expired","missing","changed"],
-           "host":"verified_push_parent_only","dispatch":false
-        })];
-    }
     if matches!(key, "column_plan" | "column_batch") {
         let row = json!(["body_mode", [["2025-11-25", true], "read", "body"]]);
         return vec![json!({"example":[64,107,[row,row],512],"next":[3],
@@ -161,9 +154,6 @@ pub(super) fn more(key: &str) -> Vec<Value> {
 
 pub(super) fn details(n: &Node) -> Option<Value> {
     Some(match n.kind {
-        Wire(55) if n.key == "original_build" => json!({
-            "wire":[55,7,["wtn_sha","lock","tools","recipe","target"],["ticket|null","now_s","cached_pair|null"]],
-            "out":[55,7,"key","reason",false],"ttl_s":3600,"read":["work","original"],"measurement_reuse":false,"dispatch":false}),
         Wire(64) if n.key == "checked_plan" => json!({
             "wire":[64,116,"[name,args]*","max_frame_B","max_reply_B"],
             "out":[64,116,["step","frame_B","reply_B"],["frame_sha256","reply_sha256"],"program|null",false],

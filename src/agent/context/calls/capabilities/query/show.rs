@@ -1,6 +1,7 @@
 mod claims;
 mod group;
 mod history;
+mod push;
 mod streaming;
 use super::*;
 
@@ -13,6 +14,7 @@ impl Graph {
             .or_else(|| crate::tranche::describe(n.key))
             .or_else(|| group::describe(n))
             .or_else(|| history::describe(n))
+            .or_else(|| push::describe(n))
         {
             result.extend(value);
             return result;

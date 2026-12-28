@@ -1,0 +1,24 @@
+use super::*;
+
+pub(super) fn describe(n: &Node) -> Option<[Value; 2]> {
+    let spec = match n.key {
+        "push_range" => json!({
+            "wire":[55,8,["before","head"],["[child,parent]"]],"edges":[1,crate::span::MAX],"order":"head_first","reject":["gap","merge","cycle","unknown"],
+            "out":[55,8,"before","head","n","edges_sha256",false],"query":["work","push_range"],"cache":1577,"dispatch":false}),
+        "original_build" => json!({
+            "wire":[55,7,["wtn_sha","lock","tools","recipe","target"],["ticket|null","now_s","cached_pair|null"]],
+            "out":[55,7,"key","reason",false],"ttl_s":3600,"read":["work","original"],"measurement_reuse":false,"dispatch":false}),
+        _ => return None,
+    };
+    let detail = if n.key == "push_range" {
+        let [a, b, c] = ["1", "2", "3"].map(|k| k.repeat(40));
+        json!({"example":[55,8,[a,c],[[c,b],[b,a]]],"authority":[],"edge":["work",["push_range",0]]})
+    } else {
+        json!({
+           "ticket":[["before_sha","run","attempt"],"artifact_id","zip_sha256","key","used_s",["wtn","wtn-trial"]],
+           "reason":["match","no_receipt","identity","clock","expired","missing","changed"],
+           "host":"verified_push_before","range":1632,"dispatch":false
+        })
+    };
+    Some([spec, detail])
+}

@@ -318,6 +318,7 @@ mod synthesis;
 mod wasm;
 
 mod actions;
+pub use actions::span;
 pub mod author;
 mod casplan;
 pub mod checks;

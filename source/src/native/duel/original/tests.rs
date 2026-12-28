@@ -97,3 +97,26 @@ fn proof_receipt_binds_clock_run_policy_and_measured_wtn() -> Result<()> {
     assert!(replay(&expired).is_err());
     Ok(())
 }
+
+#[test]
+fn only_the_bounded_push_base_can_supply_an_earlier_artifact() -> Result<()> {
+    let [a, b, c] = ["1", "2", "3"].map(|s| s.repeat(40));
+    let seal = wtn_zyme::span::select(&json!([a, c]), &json!([[c, b], [b, a]])).unwrap();
+    let mut binding = json!({"pins":[null,null,null,["wtn-zyme",c]],"push":seal});
+    let mut row = json!(["scale","original",{"prior":[[a,1001,1]]}]);
+    bind(&mut row, &binding)?;
+    assert_eq!(row[2]["push"], seal);
+    for other in [b.clone(), c.clone(), "4".repeat(40)] {
+        row[2]["prior"][0][0] = json!(other);
+        assert!(bind(&mut row, &binding).is_err());
+    }
+    row[2]["prior"][0][0] = json!(a);
+    binding["pins"][3][1] = json!(b);
+    assert!(bind(&mut row, &binding).is_err());
+    binding["push"] = Value::Null;
+    assert!(bind(&mut row, &binding).is_err());
+    row[2]["prior"] = Value::Null;
+    bind(&mut row, &binding)?;
+    assert!(row[2]["push"].is_null());
+    Ok(())
+}

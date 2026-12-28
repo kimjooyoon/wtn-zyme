@@ -5,6 +5,7 @@ pub(crate) fn link_ledger(g: &mut crate::Graph, node: &str) {
     for (id, file) in [
         (REVIEW_ID, REVIEW_FILE),
         ("wtn-zyme#original_build", original::FILE),
+        ("wtn-zyme#push_range", crate::change::FILE),
         ("wtn-zyme#checked_plan", columns::optimize::FILE),
         ("wtn-zyme#preview_group_plan", columns::group::FILE),
         ("wtn-zyme#preview_window", columns::group::window::FILE),
@@ -278,6 +279,10 @@ pub(crate) fn link_ledger(g: &mut crate::Graph, node: &str) {
         phase::events::PROOF.0,
         phase::events::recovery::PROOF.0,
         history::PROOF.0,
+        crate::change::MODEL.0,
+        "ci/route/push.rs",
+        "source/src/change.rs",
+        "source/src/change/tests.rs",
         "src/book/fused/history.rs",
         "bridge/src/native/matched/phase/history.rs",
         "bridge/src/native/matched/phase/events/tests/history.rs",

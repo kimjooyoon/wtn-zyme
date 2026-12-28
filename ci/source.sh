@@ -6,7 +6,7 @@ case "$mode" in ''|original) ;; *) exit 2 ;; esac
 base=$(git --no-replace-objects cat-file -p HEAD | awk '$1=="parent" && !p {p=$2} /^$/ {exit} END{print p}')
 printf '%s\n' "$base" | grep -Eq '^[0-9a-f]{40}$'
 if ! git --no-replace-objects rev-parse --verify HEAD^ >/dev/null 2>&1; then
-    git fetch --quiet --no-tags --no-write-fetch-head --depth=2 https://github.com/kimjooyoon/wtn-zyme.git "$(git rev-parse HEAD)"
+    git fetch --quiet --no-tags --no-write-fetch-head --depth="${ZYME_DEPTH:-2}" https://github.com/kimjooyoon/wtn-zyme.git "$(git rev-parse HEAD)"
 fi
 test "$(git --no-replace-objects rev-parse HEAD^)" = "$base"
 stage=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/zyme-source.XXXXXXXX")

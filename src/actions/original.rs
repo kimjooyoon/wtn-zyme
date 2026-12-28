@@ -5,7 +5,9 @@ use super::{
 };
 
 pub(super) fn wire(w: &mut Value) -> R<()> {
+    let depth = super::span::MAX + 1;
     let host = &mut w["jobs"]["host"];
+    host["steps"][0]["with"]["fetch-depth"] = json!(depth);
     host["steps"][1]["env"]["ZYME_BEFORE"] = json!("${{ github.event.before }}");
     host["outputs"]["original"] = json!("${{ steps.route.outputs.original }}");
     for job in ["z0", "l0"] {
@@ -15,6 +17,8 @@ pub(super) fn wire(w: &mut Value) -> R<()> {
             .iter_mut()
             .find(|s| s["name"] == "test" && s["run"] == "sh ci/queue.sh")
             .ok_or((35, 0))?;
+        step["env"]["ZYME_BEFORE"] = json!("${{ github.event.before }}");
+        step["env"]["ZYME_DEPTH"] = json!(depth.to_string());
         step["env"]["ZYME_ORIGINAL"] = json!("${{ needs.host.outputs.original }}");
     }
     Ok(())

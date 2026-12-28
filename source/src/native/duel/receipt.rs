@@ -24,7 +24,11 @@ pub(super) fn binding(g: &Value, sha: &str, run: u64, attempt: u64) -> Result<Va
         )?;
         pins.push((repo, id));
     }
-    Ok(json!({"source":[sha,run,attempt,crate::plan::catalog().anchor],"pins":pins}))
+    let mut binding = json!({"source":[sha,run,attempt,crate::plan::catalog().anchor],"pins":pins});
+    if let Some(push) = crate::change::binding(g)? {
+        binding["push"] = push;
+    }
+    Ok(binding)
 }
 
 pub(super) fn select(
@@ -196,8 +200,9 @@ pub(super) fn issue(binding: &Value, platform: &str, raw: &Value) -> Result<Valu
                 .as_array()
                 .and_then(|a| a.last())
                 .ok_or("original_missing")?;
-            let row =
+            let mut row =
                 super::original::verify(raw, &binding["pins"][0][1], &bins[0], platform, run)?;
+            super::original::bind(&mut row, binding)?;
             result["scale"]
                 .as_array_mut()
                 .ok_or("scale_rows")?

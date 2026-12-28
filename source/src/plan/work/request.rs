@@ -13,6 +13,7 @@ pub(super) fn series(name: Option<&str>) -> bool {
                 | "event_commit"
                 | "event_recovery"
                 | "event_history"
+                | "push_range"
                 | "preview_group"
                 | "preview_window"
                 | "pair_storage"
@@ -29,6 +30,9 @@ pub(super) fn series(name: Option<&str>) -> bool {
 }
 
 pub(super) fn ledger(g: &Graph, key: &Value) -> Option<Vec<Value>> {
+    if key == "push_range" {
+        return g.push_rows(None);
+    }
     if key == "original" {
         let mut page = Vec::new();
         if let Some(rows) = g.ledger.as_ref().and_then(Value::as_array)
@@ -150,6 +154,7 @@ pub(super) fn query(g: &Graph, op: &str, args: &[Value]) -> Option<Vec<Value>> {
             }
             columns(g, op, Some(id))
         }
+        "push_range" if args.len() == 1 => g.push_rows(args.first()),
         "event_history" => crate::native::duel::history_query(g, args),
         "preview_group" | "preview_window" => {
             let [family] = args else { return None };

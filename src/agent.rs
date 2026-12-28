@@ -249,9 +249,8 @@ impl Agent {
             [op, v, scope, raw, receipt] if op == 55 && v == 5 => {
                 crate::actions::references::reuse(scope, raw, receipt)
             }
-            [op, v, pair, policy] if op == 55 && v == 3 => {
-                crate::actions::phases::compare(pair, policy)
-            }
+            [op, v, p, q] if op == 55 && v == 3 => crate::actions::phases::compare(p, q),
+            [op, v, s, e] if op == 55 && v == 8 => crate::span::select(s, e).ok_or((27, 2)),
             [op, current, baseline] if op == 55 => crate::actions::cost::rank(current, baseline),
             [op, rows] if op == 71 => context::bundle(rows),
             [op, ..] if matches!(op.as_u64(), Some(72..=74)) => crate::recovery::wire(frame),

@@ -61,6 +61,10 @@ pub(crate) fn decode(bytes: &[u8], pin: &str) -> Result<Graph> {
     g.data.defs = serde_json::from_value(v["defines"].clone())?;
     g.data.dupes = serde_json::from_value(v["copies"].clone())?;
     g.data.unresolved = serde_json::from_value(v["unresolved"].clone())?;
+    if let Some(proof) = v.get("push") {
+        crate::change::binding(&v)?;
+        g.push = Some(proof.clone());
+    }
     g.baseline = serde_json::from_value(v["before"].clone())?;
     g.inventory = crate::inventory::Inventory::collect(&g);
     g.changed = g.baseline.keys().cloned().collect();

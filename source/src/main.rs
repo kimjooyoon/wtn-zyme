@@ -1,5 +1,9 @@
 mod adapters;
 mod advance;
+mod change;
+#[path = "../../ci/route/push.rs"]
+mod push;
+use wtn_zyme::span;
 mod gate;
 mod git;
 mod inventory;
@@ -59,6 +63,7 @@ struct Graph {
     data: Data,
     changed: BTreeSet<String>,
     baseline: BTreeMap<String, usize>,
+    push: Option<Value>,
     epoch: String,
     inventory: inventory::Inventory,
     report: Option<Value>,
@@ -136,10 +141,14 @@ impl Graph {
             }
             summary.insert(name, json!([rev, rows, long, max]));
         }
-        json!({"v":1,"epoch":self.epoch,"limit":LIMIT,"repo":summary,"files":files,"before":self.baseline,
+        let mut out = json!({"v":1,"epoch":self.epoch,"limit":LIMIT,"repo":summary,"files":files,"before":self.baseline,
             "nodes":self.data.nodes,"edges":self.data.edges,"defines":self.data.defs,"copies":self.data.dupes,
             "hold":self.data.faults,"unresolved":self.data.unresolved,
-            "review":self.impact(&self.changed),"ok":self.data.faults.is_empty()})
+            "review":self.impact(&self.changed),"ok":self.data.faults.is_empty()});
+        if let Some(push) = &self.push {
+            out["push"] = push.clone();
+        }
+        out
     }
 }
 
@@ -214,7 +223,11 @@ fn run() -> Result<bool> {
     let mut g = Graph::build(&roots, &mode)?;
     if mode == "1" || mode == "2" {
         for root in roots.iter().take(if mode == "1" { roots.len() } else { 1 }) {
-            g.compare(root, if mode == "1" { "HEAD" } else { "HEAD^" })?;
+            if mode == "1" {
+                g.compare(root, "HEAD")?;
+            } else {
+                g.compare_push(root, change::before(root)?.as_deref())?;
+            }
         }
     }
     if mode == "2" || mode == "3" {

@@ -21,8 +21,11 @@ fn require(ok: bool, field: &'static str) -> Result<()> {
 #[path = "../../source/src/advance/archive.rs"]
 mod archive;
 mod original;
+mod push;
 #[path = "../../source/src/advance/endpoint.rs"]
 mod remote;
+#[path = "../../src/actions/span.rs"]
+mod span;
 use std::{
     env,
     fs::OpenOptions,

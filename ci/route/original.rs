@@ -1,4 +1,4 @@
-use super::{Command, Value, archive, json, remote};
+use super::{Value, archive, json, remote};
 use std::{env, time::Duration};
 
 fn hex(v: &Value, n: usize) -> Option<&str> {
@@ -77,29 +77,8 @@ fn host() -> Option<(usize, String, u64)> {
         .iter()
         .position(|b| branch == format!("refs/heads/{b}"))?;
     let previous = env::var("ZYME_BEFORE").ok()?;
-    hex(&json!(previous), 40)?;
-    let git = |args: &[&str]| -> Option<String> {
-        let out = Command::new("git")
-            .arg("--no-replace-objects")
-            .args(args)
-            .env_remove("GH_TOKEN")
-            .output()
-            .ok()?;
-        out.status
-            .success()
-            .then(|| String::from_utf8(out.stdout).ok())?
-    };
-    if git(&["rev-parse", "HEAD"])?.trim() != env::var("GITHUB_SHA").ok()? {
-        return None;
-    }
-    let head = git(&["cat-file", "-p", "HEAD"])?;
-    let mut parents = head
-        .lines()
-        .take_while(|s| !s.is_empty())
-        .filter_map(|s| s.strip_prefix("parent "));
-    if parents.next() != Some(&previous) || parents.next().is_some() {
-        return None;
-    }
+    let head = env::var("GITHUB_SHA").ok()?;
+    super::push::capture(std::path::Path::new("."), &previous, &head)?;
     Some((
         lane,
         previous,

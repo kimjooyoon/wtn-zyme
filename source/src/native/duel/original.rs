@@ -111,6 +111,8 @@ fn scope(base: &Path) -> Result<Value> {
         hash(include_bytes!("../../../../ci/ledger-reference.sh")),
         hash(include_bytes!("../../../../ci/ledger-pairs.sh")),
         hash(include_bytes!("original.rs")),
+        hash(include_bytes!("../../../../ci/route/push.rs")),
+        hash(include_bytes!("../../../../src/actions/span.rs")),
         hash(include_bytes!("../../../../src/actions/original.rs")),
     ))?);
     Ok(json!([
@@ -151,14 +153,10 @@ fn prior() -> Option<Value> {
         return None;
     }
     let proof = serde_json::from_str::<Value>(&input).ok()?;
-    let parent = pipe::exchange(
-        Command::new("git").args(["--no-replace-objects", "rev-parse", "HEAD^"]),
-        b"",
-        64,
-        "original_parent",
-    )
-    .ok()?;
-    (proof[0][0] == std::str::from_utf8(&parent).ok()?.trim()).then_some(proof)
+    let base = env::var("ZYME_BEFORE").ok()?;
+    let head = env::var("GITHUB_SHA").ok()?;
+    let span = crate::push::capture(Path::new("."), &base, &head)?;
+    (proof[0][0] == span[1][2]).then_some(proof)
 }
 
 fn select(scope: &Value, obs: &Value) -> Result<Value> {
@@ -292,4 +290,18 @@ pub(super) fn verify(
         "observed":obs[1],"prior":obs[0],"used":reused,"compiled":if reused{0}else{2},"stored":saved,
         "reason":rule[3],"proof":proof,"measurement_reuse":false,"retest":true,"dispatch":false}]),
     )
+}
+
+pub(super) fn bind(row: &mut Value, binding: &Value) -> Result<()> {
+    let Some(seal) = binding.get("push") else {
+        return Ok(());
+    };
+    let prior = &row[2]["prior"];
+    check(
+        prior.is_null()
+            || (!seal.is_null() && seal[2] == prior[0][0] && seal[3] == binding["pins"][3][1]),
+        "original_range",
+    )?;
+    row[2]["push"] = seal.clone();
+    Ok(())
 }

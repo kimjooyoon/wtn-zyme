@@ -5,6 +5,11 @@ pub(super) fn catalog() -> Vec<(Value, String)> {
     let mut entries = vec![
         json!([
             "work",
+            "push_range|[push_range,index0]",
+            "55 8 verified push before to exact head, ordered parents, changed files and original build"
+        ]),
+        json!([
+            "work",
             "original",
             "WTN reference build checked pair cache age prior artifact pin proof time peak always remeasure"
         ]),
