@@ -12,6 +12,21 @@ fn example() -> Option<Value> {
 
 pub(super) fn describe(n: &Node) -> Option<[Value; 2]> {
     let rows = match n.key {
+        "phase_pack" => [
+            json!({"wire":[64,123,"parts","max_rows_json_B"],"parts":"[claim_u16|[first,step,n,weight]]+",
+            "spans":[123,"parts"],"at":[112,113,114,115,120,121],"max":[32768,512],"dispatch":false,
+            "out":[64,123,["positions","visits_in","visits_out","spans","folded"],"B","rows|null",false]}),
+            json!({"example":[64,123,[9,9,6,6,3,3],64],
+            "task":[1,2,[[64,123,{"1":[0]},{"1":[1]}]],[{"0":[0]}]],
+            "inline":[64,112,"a".repeat(64),7,[123,[9,9,[6,-3,2,2]]],90],
+            "reuse":"original_114_frame_only","null":"budget","costs":1683}),
+        ],
+        "phase_pack_costs" => [
+            json!({"query":["work","phase_pack"],"probe":[13,93],"pairs":["work",["pairs","phase_pack","holdout",0]],
+            "arms":["WTN.snapshot",112],"compile":"separate","dispatch":false}),
+            json!({"ordered":true,"rank":["visits","spans"],"limits":["max_source_spans",512,32768],
+            "baseline":"ordered_ids","proof":"phase_pack.smt2","authority":[],"retry":false}),
+        ],
         "event_history" => [
             json!({"wire":[64,OP,"saved_117","selector_or_ordered_selectors","max_hex_B"],
               "selector":["original_mask","original_spans"],"same_for_all":"selector",

@@ -53,7 +53,7 @@ impl Case {
             .collect::<std::result::Result<Vec<_>, _>>()?;
         let n = writes.len();
         task.ack = format!("{{\"added\":{n}}}\n").into_bytes();
-        let req = json!([64, 113, pin, writes, 7, scan.spans, 0]);
+        let req = json!([64, 113, pin, writes, 7, pack::selector(trial)?, 0]);
         let agent = Agent::open(None).map_err(|_| "phase_agent")?;
         let start = Instant::now();
         let approved = agent.prepare_commit(&req).map_err(|_| "phase_prepare")?;

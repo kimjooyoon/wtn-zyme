@@ -38,6 +38,7 @@ pub(in crate::book) fn compile(args: &[Value]) -> R<Value> {
     let mut bytes = vec![OP, 1];
     bytes.extend((entries.len() as u16).to_le_bytes());
     let mut previous = None;
+    let mut last = None;
     for (i, entry) in entries.iter().enumerate() {
         let selector = if shared { selectors } else { &list[i] };
         for v in &entry.as_array().ok_or((27, i))?[..2] {
@@ -49,7 +50,17 @@ pub(in crate::book) fn compile(args: &[Value]) -> R<Value> {
             let [mask, spans] = selector.as_array().ok_or((27, i))?.as_slice() else {
                 return Err((27, i));
             };
+            let at = bytes.len();
             phase::selector(mask, spans, &mut bytes)?;
+            if last
+                .as_ref()
+                .is_some_and(|r: &std::ops::Range<usize>| bytes[r.clone()] == bytes[at..])
+            {
+                bytes.truncate(at);
+                bytes.extend([0, 0]);
+            } else {
+                last = Some(at..bytes.len());
+            }
             previous = Some(selector);
         }
         if bytes.len() > WIRE {

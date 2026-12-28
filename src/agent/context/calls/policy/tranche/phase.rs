@@ -111,6 +111,82 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
     attach_events(g)
 }
 
+pub(super) fn attach_pack(g: &mut Graph) -> R<()> {
+    let plan = "phase_pack";
+    let costs = "phase_pack_costs";
+    g.add(1682,plan,Wire(64),"compile ordered claim IDs phase spans repeated claim lookup automatic stride weight coalesce")?;
+    g.add(
+        1683,
+        costs,
+        Contract,
+        "phase_pack ordered WTN snapshot matched queries parity lookup count bytes memory time",
+    )?;
+    g.link("task_graph", Offers, plan)?;
+    g.link(plan, MeasuredBy, costs)?;
+    g.link(plan, Requires, "pure_runtime")?;
+    g.link(plan, Requires, "bounded_context")?;
+    g.link(plan, Excludes, "implicit_write")?;
+    g.link(plan, Excludes, "retry_uncertain_write")?;
+    for op in [
+        "phase_scan",
+        "phase_layout",
+        "commit_phases",
+        "commit_events",
+        "event_history",
+        "event_pick",
+    ] {
+        g.link(op, Uses, plan)?;
+    }
+    for (id, file) in [
+        (1684, "src/book/phase/pack.rs"),
+        (1685, "src/book/phase/pack/tests.rs"),
+        (1686, "proof/ledger/phase_pack.smt2"),
+        (1687, "source/src/native/duel/phase/pack.rs"),
+        (
+            1688,
+            "src/agent/context/calls/capabilities/query/show/streaming.rs",
+        ),
+        (1689, "src/agent/context/calls/policy/tranche/phase.rs"),
+    ] {
+        g.add(
+            id,
+            file,
+            Check,
+            "ordered claim selection phase span encoding nonexpansion",
+        )?;
+        for key in [plan, costs] {
+            g.link(key, CheckedBy, file)?;
+        }
+    }
+    for file in [
+        "src/book/phase.rs",
+        "src/agent/context/calls/capabilities/query/show/history.rs",
+        "src/book/phase/render.rs",
+        "src/book/post.rs",
+        "src/book/fused.rs",
+        "src/book/fused/events.rs",
+        "src/book/fused/history.rs",
+        "tests/capabilities/phase.rs",
+        "tests/capabilities/event_history.rs",
+        "source/src/native.rs",
+        "source/src/native/duel.rs",
+        "source/src/native/duel/links.rs",
+        "source/src/native/duel/phase.rs",
+        "source/src/native/duel/phase/fixture.rs",
+        "source/src/native/duel/phase/commit.rs",
+        "source/src/native/duel/phase/events/corpus.rs",
+        "source/src/native/duel/columns/samples.rs",
+        "source/src/native/duel/columns/schema.rs",
+        "source/src/plan/work/request.rs",
+        "source/src/query/api.rs",
+        "source/src/query/api/native.rs",
+    ] {
+        g.link(plan, CheckedBy, file)?;
+        g.link(costs, CheckedBy, file)?;
+    }
+    Ok(())
+}
+
 fn attach_events(g: &mut Graph) -> R<()> {
     let plan = "commit_events";
     let host = "wtn_commit_events";

@@ -59,6 +59,62 @@ fn history_graph_names_original_seals_receipts_and_host_scope() {
 }
 
 #[test]
+fn phase_pack_history_interns_equal_maps_and_rejects_a_changed_selector() {
+    let mut a = fresh();
+    let mut req = all(&mut a, json!(["show", "event_recovery"]))[2]["example"].clone();
+    req[4][7] = json!([123, [3, 3, 1, 1, 0, 0]]);
+    let mut log = Vec::new();
+    let mut list = vec![];
+    for _ in 0..3 {
+        let (ticket, bytes) = vector(&mut a, &req, &log);
+        log.extend(bytes);
+        list.push(ticket);
+    }
+    let group = a.request(&json!([64, 117, list])).unwrap();
+    let grant = hex::decode(group[2].as_str().unwrap())
+        .unwrap()
+        .try_into()
+        .unwrap();
+    let head = Sha256::digest(&log).into();
+    let mask = &req[4][6];
+    let row = json!([mask, [[3, -2, 2, 2], [0, 0, 1, 2]]]);
+    let direct = a.request(&json!([64, 120, group, row, 1024])).unwrap();
+    let inferred = json!([mask, req[4][7]]);
+    let mixed = a
+        .request(&json!([64, 120, group, [row, inferred, row], 1024]))
+        .unwrap();
+    assert_eq!(mixed, direct);
+    let chosen = a
+        .request(&json!([64, 121, group, inferred, [0, -1], 1024]))
+        .unwrap();
+    assert_eq!(
+        chosen,
+        a.request(&json!([64, 121, group, row, [0, -1], 1024]))
+            .unwrap()
+    );
+    let reordered = json!([mask, [123, [3, 1, 3, 1, 0, 0]]]);
+    let wrong = a
+        .request(&json!([64, 120, group, reordered, 1024]))
+        .unwrap();
+    for reply in [mixed, wrong] {
+        let bytes = hex::decode(reply[4].as_str().unwrap()).unwrap();
+        let history = History::open(&bytes, &grant).unwrap();
+        let answer = history.collect(
+            log.as_slice(),
+            log.len() as u64,
+            &head,
+            3,
+            &mut Counter(0, 0),
+        );
+        if reply == direct {
+            assert_eq!(answer.unwrap(), vec![6, 6, 6]);
+        } else {
+            assert_eq!(answer.unwrap_err(), (31, 0));
+        }
+    }
+}
+
+#[test]
 fn approved_projection_is_bound_to_bytes_order_and_whole_head() {
     let mut a = fresh();
     let request = all(&mut a, json!(["show", "event_recovery"]))[2]["example"].clone();

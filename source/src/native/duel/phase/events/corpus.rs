@@ -287,7 +287,12 @@ pub(super) fn fixture(part: usize) -> Result<(Vec<u8>, Unit, Task)> {
     }
     let step = &steps[index];
     let src = lifecycle::source(&array(step)?[3..], ids, &schema)?;
-    let unit = Unit::build(src, &seed, &spans)?;
+    let q = super::super::pack::selector(part)?;
+    let inferred = agent
+        .request(&json!([64, 123, q[1], 512]))
+        .map_err(|_| "events_pack")?;
+    check(inferred[4] == spans, "events_pack_frame")?;
+    let unit = Unit::build(src, &seed, &q)?;
     let mut batch = seed.clone();
     batch.extend(&unit.statements);
     let opened = Batch::open(

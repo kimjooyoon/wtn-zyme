@@ -45,7 +45,7 @@ pub(crate) use review::tickets::FILE as TABLE_FILE;
 pub(crate) use scale::FILE as SCALE_FILE;
 pub(crate) use scatter::FILE as SCATTER_FILE;
 pub(crate) use scatter::short::FILE as SHORT_FILE;
-pub(crate) const OPTIONAL_PROOFS: [(&str, (&str, &[u8])); 31] = [
+pub(crate) const OPTIONAL_PROOFS: [(&str, (&str, &[u8])); 32] = [
     (original::FILE, original::MODEL),
     (crate::change::FILE, crate::change::MODEL),
     (REVIEW_FILE, REVIEW_PROOF),
@@ -65,6 +65,7 @@ pub(crate) const OPTIONAL_PROOFS: [(&str, (&str, &[u8])); 31] = [
         phase::events::recovery::PROOF,
     ),
     (phase::layout::FILE, phase::layout::PROOF),
+    (phase::pack::FILE, phase::pack::PROOF),
     (columns::delta::FILE, columns::delta::PROOF),
     (columns::optimize::FILE, columns::optimize::PROOF),
     (columns::group::FILE, columns::group::PROOF),
@@ -252,11 +253,12 @@ fn tools(binding: &Value, platform: &str, base: Option<&str>) -> Result<Value> {
     let fused = fused::collect(&wt, &zy)?;
     let epochs = epochs::collect(&meter, [&wt, &zy])?;
     let columns = columns::collect(&meter)?;
-    let mut phase = phase::collect(&wt, &zy, &meter)?;
+    let (mut phase, packed) = phase::collect(&wt, &zy, &meter)?;
     let records = phase.as_array_mut().ok_or("phase_series")?;
     records.push(phase::commit::collect(&wt, &zy, &meter)?);
     records.push(phase::events::collect(&wt, &zy, &meter)?);
     records.push(phase::layout::collect(&wt, &zy, &meter, &heap)?);
+    records.push(packed);
     check(
         columns[5][0] == allocator && allocator == digests(&heap)?,
         "pair_heap_changed",

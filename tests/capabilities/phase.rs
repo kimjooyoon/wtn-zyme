@@ -277,5 +277,57 @@ fn layout_dry_run_binds_the_same_scan_without_any_ledger() {
 
 #[path = "event_recovery.rs"]
 mod event_recovery;
-#[path="event_history.rs"]
+
+#[test]
+fn phase_pack_compiles_the_same_approved_request_as_explicit_spans() {
+    let mut a = fresh();
+    let scan = all(&mut a, json!(["show", "phase_scan"]));
+    let pack = all(&mut a, scan[2]["infer_spans"].clone());
+    assert_eq!(pack[0][1], "phase_pack");
+    let q = &pack[2]["example"];
+    let v = a.request(q).unwrap();
+    assert_eq!(v[4], json!([[9, -3, 3, 2]]));
+    assert_eq!(v[2], json!([6, 6, 3, 1, true]));
+    let task=a.tool(&json!({"call":"task","args":["run",pack[2]["task"],[q[2],q[3]]],"tokens":512,"remaining":4096}));
+    assert_eq!(task["data"], json!([v]));
+    let mut auto = pack[2]["inline"].clone();
+    let prepared = a.request(&auto).unwrap();
+    auto[4] = v[4].clone();
+    assert_eq!(a.request(&auto).unwrap(), prepared);
+    let cost = all(&mut a, json!(["show", pack[2]["costs"]]));
+    assert_eq!(cost[1]["query"], json!(["work", "phase_pack"]));
+    for (key, index) in [
+        ("commit_phases", 5),
+        ("commit_events", 7),
+        ("phase_layout", 4),
+    ] {
+        let mut original = all(&mut a, json!(["show", key]))[2]["example"].clone();
+        original[index] = v[4].clone();
+        let expected = a.request(&original).unwrap();
+        original[index] = json!([123, q[2]]);
+        assert_eq!(a.request(&original).unwrap(), expected);
+        if index != 4 {
+            let last = original.as_array().unwrap().len() - 1;
+            original[last] = json!(0);
+            let seal = hex::decode(expected[1][3].as_str().unwrap())
+                .unwrap()
+                .try_into()
+                .unwrap();
+            let bytes = a
+                .prepare_commit(&original)
+                .unwrap()
+                .release(&seal, usize::MAX)
+                .unwrap();
+            assert_eq!(hex::encode(bytes), expected[3]);
+            original[index][1][5] = json!(4);
+            assert!(
+                a.prepare_commit(&original)
+                    .unwrap()
+                    .release(&seal, usize::MAX)
+                    .is_err()
+            );
+        }
+    }
+}
+#[path = "event_history.rs"]
 mod event_history;

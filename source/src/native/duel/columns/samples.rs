@@ -92,6 +92,16 @@ impl Index {
         }
         let p = &raw["phase"];
         for (i, part) in ["train", "holdout"].into_iter().enumerate() {
+            if p.get(5).is_some() {
+                let rows: Vec<Row> = serde_json::from_value(p[1][i][2].clone())?;
+                table.insert(
+                    "phase_pack",
+                    part,
+                    format!("/ledger/raw/phase/1/{i}/2"),
+                    &rows,
+                    "snapshot_cold_process",
+                )?;
+            }
             if let Some(c) = p.get(3) {
                 let rows = super::super::phase::events::aggregate(&c[2][i][2])?;
                 table.insert(

@@ -99,6 +99,17 @@ pub(super) fn append(entries: &mut Vec<Value>) {
         ]),
         json!([
             "native",
+            [13, 93],
+            "phase_pack 123 ordered claims compiler selection WTN snapshot train holdout",
+            "temporary_only"
+        ]),
+        json!([
+            "work",
+            "phase_pack",
+            "phase_pack 123 ordered IDs inferred phase selectors WTN exact frame parity"
+        ]),
+        json!([
+            "native",
             [13, 83, "receipt", "[0:columns|1:resident,entry]?"],
             "replay exact ordered paired measurements",
             "local_read_only"

@@ -8,6 +8,7 @@ pub(in crate::native) mod events;
 mod fixture;
 pub(in crate::native) mod layout;
 mod lifecycle;
+pub(in crate::native) mod pack;
 use fixture::Prepared;
 
 pub(crate) const FILE: &str = "wtn-zyme/source/src/native/duel/phase.rs";
@@ -37,19 +38,15 @@ fn control(bins: Option<(&Path, &Path, &Path)>) -> Result<Value> {
     ]))
 }
 
-pub(super) fn collect(wt: &Path, zy: &Path, meter: &Path) -> Result<Value> {
+pub(super) fn collect(wt: &Path, zy: &Path, meter: &Path) -> Result<(Value, Value)> {
     let proof = control(Some((wt, zy, meter)))?;
-    let mut series = vec![];
-    for i in 0..QUERIES.len() * 2 {
+    let (mut series, packed) = pack::collect(wt, zy, meter)?;
+    for i in 2..QUERIES.len() * 2 {
         let p = Prepared::new(1 << (i / 2), i % 2)?;
-        if i < 2 {
-            p.task.run(wt, 0)?;
-            p.task.run(zy, 72)?;
-        }
         let rows = pairs(&p, wt, zy, meter)?;
         series.push(json!([hash(&serde_json::to_vec(&p.id)?), p.ns, rows]));
     }
-    Ok(json!([proof, series]))
+    Ok((json!([proof, series]), packed))
 }
 
 fn pairs(p: &Prepared, wt: &Path, zy: &Path, meter: &Path) -> Result<Vec<Row>> {
@@ -90,7 +87,7 @@ fn choose(name: &str, results: &[Value]) -> Value {
 
 pub(super) fn replay(v: &Value) -> Result<Vec<Value>> {
     check(
-        v.as_array().is_some_and(|a| matches!(a.len(), 2..=5)) && v[0] == control(None)?,
+        v.as_array().is_some_and(|a| matches!(a.len(), 2..=6)) && v[0] == control(None)?,
         "phase_control",
     )?;
     let series = v[1].as_array().ok_or("phase_series")?;
@@ -191,17 +188,23 @@ pub(super) fn replay(v: &Value) -> Result<Vec<Value>> {
     if let Some(v) = v.get(4) {
         pages.extend(layout::replay(v)?);
     }
+    if let Some(v) = v.get(5) {
+        pages.extend(pack::replay(v, &series[..2])?);
+    }
     Ok(pages)
 }
 
 pub(in crate::native) fn probe() -> Result<Value> {
     super::rules::prove()?;
-    let raw = collect(
+    let (raw, packed) = collect(
         &super::path("WTN")?,
         &super::path("ZYME_BRIDGE")?,
         &super::path("ZYME_METER")?,
     )?;
-    Ok(json!({"pages":replay(&raw)?,"raw":raw,"authority":[],"dispatch":false,"promote":false}))
+    let extra = pack::replay(&packed, &raw[1].as_array().ok_or("phase_series")?[..2])?;
+    Ok(
+        json!({"pages":replay(&raw)?,"raw":raw,"phase_pack":extra,"packed":packed,"authority":[],"dispatch":false,"promote":false}),
+    )
 }
 
 #[cfg(test)]

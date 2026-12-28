@@ -1,4 +1,4 @@
-use super::{Event, MAX_EVENTS, R, Value, held, json};
+use super::{Event, MAX_EVENTS, R, Value, held, json, phase::pack};
 use sha2::{Digest, Sha256};
 use std::fmt::Write;
 pub mod input;
@@ -229,6 +229,7 @@ pub(super) fn revision(rev: &Value) -> R<[u8; 32]> {
 
 pub(crate) fn dispatch(args: &[Value], bank: &crate::library::Bank) -> R<Value> {
     match args {
+        [mode, parts, cap] if mode == pack::OP => pack::plan(parts, cap),
         [mode, ..] if matches!(mode.as_u64(), Some(120..=122)) => {
             super::fused::history::compile(args)
         }

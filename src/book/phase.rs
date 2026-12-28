@@ -1,4 +1,5 @@
 use super::{R, Value, json, post};
+pub(super) mod pack;
 mod render;
 pub(super) use render::inspect;
 
@@ -18,6 +19,16 @@ struct Span {
 }
 
 impl Span {
+    fn parse(row: &Value, i: usize) -> R<Self> {
+        let (start, step, len, weight) =
+            <(u16, i32, u16, u16) as serde::Deserialize>::deserialize(row).map_err(|_| (27, i))?;
+        Ok(Self {
+            start,
+            step,
+            len,
+            weight,
+        })
+    }
     fn end(self, i: usize) -> R<u16> {
         if self.len == 0 || self.weight == 0 || (self.len == 1) != (self.step == 0) {
             return Err((27, i));
@@ -142,6 +153,11 @@ pub(super) fn encode(revision: &[u8; 32], mask: &Value, rows: &Value) -> R<Vec<u
         .filter(|v| (1..=7).contains(v))
         .ok_or((27, 3))? as u8;
     let rows = rows.as_array().ok_or((27, 4))?;
+    if let [code, parts] = rows.as_slice()
+        && code == pack::OP
+    {
+        return pack::frame(parts, revision, mask);
+    }
     if !(1..=512).contains(&rows.len()) {
         return Err((4, 4));
     }
@@ -149,15 +165,7 @@ pub(super) fn encode(revision: &[u8; 32], mask: &Value, rows: &Value) -> R<Vec<u
     frame.extend([OP, 1, mask]);
     frame.extend(revision);
     for (i, row) in rows.iter().enumerate() {
-        let (start, step, len, weight) =
-            serde_json::from_value::<(u16, i32, u16, u16)>(row.clone()).map_err(|_| (27, i))?;
-        Span {
-            start,
-            step,
-            len,
-            weight,
-        }
-        .write(&mut frame);
+        Span::parse(row, i)?.write(&mut frame);
     }
     Ok(frame)
 }

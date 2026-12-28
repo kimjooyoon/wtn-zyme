@@ -103,6 +103,7 @@ pub(super) fn more(key: &str) -> Vec<Value> {
     }
     if key == "phase_scan" {
         return vec![json!({
+            "infer_spans":["show",1682],
             "mask":[[1,"phase_counts"],[2,"phases"],[4,"phase_runs"]],
             "span":"c(first+step*i) repeated weight, i=0..n-1",
             "singleton":"n=1 iff step=0","out":[64,112,["mask","positions","visits",["min","max"]],"frame_B","seal","frame_hex|null",false]})];

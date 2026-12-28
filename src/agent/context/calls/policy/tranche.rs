@@ -333,6 +333,7 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
     recovery::attach(g)?;
     group::attach(g)?;
     history::attach(g)?;
+    phase::attach_pack(g)?;
     for (id, file) in [
         (1644, "src/agent/context/calls/capabilities/query.rs"),
         (1642, "src/agent/context/calls.rs"),

@@ -20,6 +20,7 @@ pub(super) fn series(name: Option<&str>) -> bool {
                 | "preview_window"
                 | "pair_storage"
                 | "phase_layout"
+                | "phase_pack"
                 | "optimize"
                 | "original"
                 | "columns"
