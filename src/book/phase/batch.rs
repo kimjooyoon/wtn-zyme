@@ -1,0 +1,216 @@
+use super::{PhaseBook, R, Span, Value, json, post, render, sweep};
+
+mod evaluate;
+#[cfg(test)]
+mod tests;
+
+const HEAD: usize = 38;
+const WIDTH: usize = 4;
+pub const MAX_FRAME: usize = HEAD + WIDTH * sweep::MAX_ROWS;
+const OP: u8 = 127;
+const SHIFT: u32 = 11;
+const _: () = assert!(2 * sweep::MAX_ROWS == 1 << SHIFT);
+
+#[derive(Debug)]
+pub struct Batch<'a> {
+    frame: &'a [u8],
+    revision: [u8; 32],
+    bounds: [u16; 2],
+    limit: usize,
+    cost: [usize; 5],
+    edges: Vec<u32>,
+}
+
+pub fn seal(frame: &[u8]) -> [u8; 32] {
+    post::seal(OP, &[0; 32], frame)
+}
+
+fn ranges(frame: &[u8]) -> impl ExactSizeIterator<Item = (usize, usize)> + '_ {
+    frame[HEAD..].as_chunks::<WIDTH>().0.iter().map(|r| {
+        let word = |i| usize::from(u16::from_le_bytes([r[i], r[i + 1]]));
+        (word(0), word(2))
+    })
+}
+
+fn words(lo: usize, end: usize) -> usize {
+    end.div_ceil(64) - lo / 64
+}
+
+impl<'a> Batch<'a> {
+    pub fn open(frame: &'a [u8], grant: &[u8; 32]) -> R<Self> {
+        if !(HEAD + WIDTH..=MAX_FRAME).contains(&frame.len())
+            || !(frame.len() - HEAD).is_multiple_of(WIDTH)
+            || frame[..2] != [OP, 1]
+        {
+            return Err((27, 0));
+        }
+        if seal(frame) != *grant {
+            return Err((31, 0));
+        }
+        let limit = u32::from_le_bytes(frame[34..HEAD].try_into().unwrap()) as usize;
+        if !(1..=sweep::MAX_REPLY).contains(&limit) {
+            return Err((27, 4));
+        }
+        let rows = ranges(frame);
+        let mut edges = Vec::with_capacity(rows.len() * 2);
+        let mut direct = 0;
+        let mut positions = 0;
+        for (i, (lo, len)) in rows.enumerate() {
+            let end = lo + len;
+            if !(1..=super::LIMIT).contains(&len) || end > 65536 {
+                return Err((27, i));
+            }
+            direct += words(lo, end);
+            positions += len;
+            let code = (i as u32) << 1;
+            edges.extend([
+                ((lo as u32) << SHIFT) | code,
+                ((end as u32) << SHIFT) | code | 1,
+            ]);
+        }
+        edges.sort_unstable();
+        let bounds = [
+            (edges[0] >> SHIFT) as u16,
+            ((edges.last().unwrap() >> SHIFT) - 1) as u16,
+        ];
+        let mut plan = Self {
+            frame,
+            revision: frame[2..34].try_into().unwrap(),
+            bounds,
+            limit,
+            cost: [direct, 0, positions, 0, 0],
+            edges,
+        };
+        let mut segmented = 0;
+        let mut ids = 0;
+        let mut segments = 0;
+        for (lo, end, _, _) in plan.steps() {
+            if lo != end {
+                segmented += words(lo, end);
+                ids += end - lo;
+                segments += 1;
+            }
+        }
+        plan.cost = [direct, segmented.min(direct), positions, ids, segments];
+        Ok(plan)
+    }
+
+    fn steps(&self) -> impl Iterator<Item = (usize, usize, usize, bool)> + '_ {
+        let (mut live, mut last) = (0usize, 0);
+        self.edges.iter().map(move |&edge| {
+            let end = (edge >> SHIFT) as usize;
+            let lo = if live > 0 { last } else { end };
+            let close = edge & 1 != 0;
+            if close {
+                live -= 1
+            } else {
+                live += 1
+            }
+            last = end;
+            (lo, end, (edge as usize >> 1) & (sweep::MAX_ROWS - 1), close)
+        })
+    }
+
+    pub fn revision(&self) -> [u8; 32] {
+        self.revision
+    }
+    pub fn bounds(&self) -> [u16; 2] {
+        self.bounds
+    }
+    pub fn limit(&self) -> usize {
+        self.limit
+    }
+    pub fn cost(&self) -> [usize; 5] {
+        self.cost
+    }
+    pub fn positions(&self) -> usize {
+        self.cost[2]
+    }
+
+    fn affine(&self) -> Option<[i32; 4]> {
+        if self.frame.len() <= sweep::FRAME {
+            return None;
+        }
+        let mut rows = ranges(self.frame);
+        let n = rows.len();
+        let (first, width) = rows.next()?;
+        let (second, w) = rows.next()?;
+        let step = second as i32 - first as i32;
+        if step == 0
+            || w != width
+            || !rows
+                .enumerate()
+                .all(|(i, (at, w))| width == w && first as i32 + step * (i as i32 + 2) == at as i32)
+        {
+            return None;
+        }
+        Some([first as i32, width as i32, step, n as i32])
+    }
+}
+
+fn expand(out: &mut Vec<u8>, row: &Value, i: usize) -> R<()> {
+    use serde::Deserialize;
+    let (first, width, step, n) = match row.as_array().map(Vec::len) {
+        Some(2) => {
+            let (a, b) = <(u16, u16)>::deserialize(row).map_err(|_| (27, i))?;
+            (a, b, 0, 1)
+        }
+        Some(4) => <(u16, u16, i32, u16)>::deserialize(row).map_err(|_| (27, i))?,
+        _ => return Err((27, i)),
+    };
+    if n == 0 || (n == 1 && step != 0) || !(1..=super::LIMIT).contains(&usize::from(width)) {
+        return Err((27, i));
+    }
+    if out.len() + usize::from(n) * WIDTH > MAX_FRAME {
+        return Err((4, i));
+    }
+    let last = i64::from(first) + i64::from(step) * i64::from(n - 1);
+    let end = u16::try_from(last).map_err(|_| (27, i))?;
+    first.max(end).checked_add(width - 1).ok_or((27, i))?;
+    for k in 0..n {
+        let at = (i64::from(first) + i64::from(step) * i64::from(k)) as u16;
+        out.extend(at.to_le_bytes());
+        out.extend(width.to_le_bytes());
+    }
+    Ok(())
+}
+
+pub(in crate::book) fn compile(pin: &Value, input: &Value, cap: &Value) -> R<Value> {
+    let rev = post::revision(pin)?;
+    let rows = input.as_array().ok_or((27, 3))?;
+    if !(1..=sweep::MAX_ROWS).contains(&rows.len()) {
+        return Err((4, 3));
+    }
+    let limit = cap
+        .as_u64()
+        .filter(|n| (1..=sweep::MAX_REPLY as u64).contains(n))
+        .ok_or((27, 4))? as u32;
+    let mut frame = Vec::with_capacity(HEAD + rows.len() * WIDTH);
+    frame.extend([OP, 1]);
+    frame.extend(rev);
+    frame.extend(limit.to_le_bytes());
+    for (i, row) in rows.iter().enumerate() {
+        expand(&mut frame, row, i)?;
+    }
+    let tag = seal(&frame);
+    let plan = Batch::open(&frame, &tag)?;
+    if let Some(spec) = plan.affine() {
+        let choice = sweep::compile(pin, &json!(spec), cap)?;
+        let [_, bits, _, ids, rolled]: [usize; 5] =
+            serde::Deserialize::deserialize(&choice[2][2]).map_err(|_| (31, 3))?;
+        if bits <= plan.cost[1]
+            && ids.checked_sub(rolled * spec[2].unsigned_abs() as usize) == Some(plan.cost[3])
+        {
+            return Ok(choice);
+        }
+    }
+    Ok(json!([
+        64,
+        OP,
+        [plan.edges.len() / 2, plan.bounds, plan.cost, limit],
+        frame.len(),
+        hex::encode(tag),
+        hex::encode(&frame),
+        false
+    ]))
+}

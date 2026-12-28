@@ -68,8 +68,20 @@ pub(super) fn code(batch: &[u8], spec: [i32; 4]) -> Result<(Value, Vec<u8>, u64)
 impl Input {
     pub fn new(index: usize) -> Result<Self> {
         let spec = *SPECS.get(index).ok_or("sweep_subject")?;
+        Self::prepare(index, &[spec], false)
+    }
+
+    pub fn mixed(index: usize) -> Result<Self> {
+        Self::prepare(index, super::batch::spec(index)?, true)
+    }
+
+    fn prepare(index: usize, runs: &[[i32; 4]], mixed: bool) -> Result<Self> {
         let (batch, sums) = ledger(index)?;
-        let (compiled, frame, compile_ns) = code(&batch, spec)?;
+        let (compiled, frame, compile_ns) = if mixed {
+            super::batch::compile(&batch, runs)?
+        } else {
+            code(&batch, runs[0])?
+        };
         let mut dictionary = String::with_capacity(7 * 65536);
         let mut offsets = Vec::with_capacity(65537);
         for i in 0..65536 {
@@ -81,24 +93,27 @@ impl Input {
         let mut answers = Vec::new();
         let mut min = 65536;
         let mut max = 0;
-        let [start, width, step, rows] = spec;
-        for i in 0..rows {
-            let lo = usize::try_from(start + i * step)?;
-            let end = lo + width as usize;
-            min = min.min(lo);
-            max = max.max(end - 1);
-            windows.push(offsets[lo]..offsets[end]);
-            let offered = sums[end][0] - sums[lo][0];
-            let cancelled = sums[end][1] - sums[lo][1];
-            let missing = width as usize - offered - cancelled;
-            check(offered > 0 && cancelled > 0 && missing > 0, "sweep_buckets")?;
-            serde_json::to_writer(
-                &mut answers,
-                &json!({"counts":{"cancelled":cancelled,"missing":missing,"offered":offered},"day":0}),
-            )?;
-            answers.push(10);
+        for &[start, width, step, rows] in runs {
+            for i in 0..rows {
+                let lo = usize::try_from(start + i * step)?;
+                let end = lo + width as usize;
+                min = min.min(lo);
+                max = max.max(end - 1);
+                windows.push(offsets[lo]..offsets[end]);
+                let offered = sums[end][0] - sums[lo][0];
+                let cancelled = sums[end][1] - sums[lo][1];
+                let missing = width as usize - offered - cancelled;
+                check(offered > 0 && cancelled > 0 && missing > 0, "sweep_buckets")?;
+                serde_json::to_writer(
+                    &mut answers,
+                    &json!({"counts":{"cancelled":cancelled,"missing":missing,"offered":offered},"day":0}),
+                )?;
+                answers.push(10);
+            }
         }
-        let expected = if index == 0 {
+        let expected = if mixed {
+            super::batch::cost(runs)
+        } else if index == 0 {
             [7744, 1984, 495616, 126976, 120]
         } else {
             [262656, 1536, 16809984, 98304, 512]
@@ -107,7 +122,8 @@ impl Input {
             compiled[2][1] == json!([min, max]) && compiled[2][2] == json!(expected),
             "sweep_cost",
         )?;
-        let tag = hex::encode(seal(&frame));
+        let tag = compiled[4].as_str().ok_or("sweep_tag")?.to_string();
+        let spec = if mixed { json!(runs) } else { json!(runs[0]) };
         let mut job = Self {
             batch,
             frame,

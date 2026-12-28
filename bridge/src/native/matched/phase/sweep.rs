@@ -1,4 +1,5 @@
 use super::*;
+use wtn_zyme::book::phase::batch::{self, Batch};
 use wtn_zyme::book::phase::sweep::{FRAME, MAX_READS, MAX_REPLY, Sweep};
 
 fn claim(id: u16, buf: &mut [u8; 6]) -> &str {
@@ -17,6 +18,7 @@ fn claim(id: u16, buf: &mut [u8; 6]) -> &str {
 
 impl Host {
     pub fn phase_sweep(
+        mode: &str,
         root: &Path,
         grant: &[String],
         input: impl Read,
@@ -38,32 +40,51 @@ impl Host {
         if hex::encode(approved) != *tag {
             return Err((27, 2));
         }
+        let max = match mode {
+            "126" => FRAME,
+            "127" => batch::MAX_FRAME,
+            _ => return Err((27, 2)),
+        };
         let mut frame = Vec::with_capacity(FRAME + 1);
         input
-            .take((FRAME + 1) as u64)
+            .take((max + 1) as u64)
             .read_to_end(&mut frame)
             .map_err(|_| (11, 0))?;
-        let sweep = Sweep::open(&frame, &approved)?;
-        scope.permit_phases(sweep.bounds())?;
-        if sweep.positions() > reads || sweep.limit() > bytes {
-            return Err((18, 0));
-        }
-        let mut host = Self::access(root, scope, false)?;
-        let (answer, _) = host.phase_view(
-            sweep.revision(),
-            true,
-            |book| sweep.indexed(book),
-            |doc| {
-                let mut name = [0; 6];
-                let mut phase = doc.phase_labels();
-                sweep.snapshot(doc.day, |id| phase(claim(id, &mut name)))
-            },
-        )?;
+        let open = |bounds, positions, limit| {
+            scope.permit_phases(bounds)?;
+            if positions > reads || limit > bytes {
+                return Err((18, 0));
+            }
+            Self::access(root, scope, false)
+        };
+        let (answer, _) = if mode == "127" {
+            let batch = Batch::open(&frame, &approved)?;
+            open(batch.bounds(), batch.positions(), batch.limit())?.phase_view(
+                batch.revision(),
+                true,
+                |book| batch.indexed(book),
+                |doc| batch.snapshot(doc.day, lookup(doc)),
+            )?
+        } else {
+            let sweep = Sweep::open(&frame, &approved)?;
+            open(sweep.bounds(), sweep.positions(), sweep.limit())?.phase_view(
+                sweep.revision(),
+                true,
+                |book| sweep.indexed(book),
+                |doc| sweep.snapshot(doc.day, lookup(doc)),
+            )?
+        };
         output
             .write_all(&answer)
             .and_then(|_| output.flush())
             .map_err(|_| (11, 0))
     }
+}
+
+fn lookup(doc: &Ledger) -> impl FnMut(u16) -> Option<&'static str> + '_ {
+    let mut phase = doc.phase_labels();
+    let mut name = [0; 6];
+    move |id| phase(claim(id, &mut name))
 }
 
 #[cfg(test)]
@@ -105,6 +126,92 @@ mod tests {
         (raw, auth.to_vec())
     }
 
+    fn irregular(data: &[u8], limit: usize) -> (Vec<u8>, Vec<String>) {
+        let req = json!([
+            64,
+            127,
+            hex::encode(Sha256::digest(data)),
+            [[5, 3], [11, 1], [4, 2, 0, 2], [6, 3]],
+            limit
+        ]);
+        let reply = wtn_zyme::Agent::open(None).unwrap().request(&req).unwrap();
+        assert_eq!(reply[1], 127);
+        let raw = hex::decode(reply[5].as_str().unwrap()).unwrap();
+        let tag = reply[4].as_str().unwrap().to_owned();
+        (
+            raw,
+            vec![tag, "4".into(), "11".into(), "11".into(), limit.to_string()],
+        )
+    }
+
+    #[test]
+    fn mixed_requires_host_budget_before_open_and_exact_snapshot_before_any_reply() {
+        let root = Scratch::new();
+        let file = root.0.join("market.deals");
+        let (f, a) = irregular(b"", 2048);
+        let deny = |op: &str, raw: &[u8], args: &[String], code| {
+            let mut output = vec![];
+            assert_eq!(
+                Host::phase_sweep(op, &root.0, args, raw, &mut output)
+                    .unwrap_err()
+                    .0,
+                code
+            );
+            assert!(output.is_empty())
+        };
+        for (index, bad) in [(1, "5"), (2, "10"), (3, "10"), (4, "2047")] {
+            let mut args = a.clone();
+            args[index] = bad.into();
+            deny("127", &f, &args, 18)
+        }
+        for n in 0..f.len() {
+            let code = if n >= 42 && (n - 38).is_multiple_of(4) {
+                31
+            } else {
+                27
+            };
+            deny("127", &f[..n], &a, code)
+        }
+        deny("126", &f, &a, 27);
+        let (prior, args) = issue(b"", 4096);
+        deny("127", &prior, &args, 27);
+        assert!(!file.exists());
+        fs::write(
+            &file,
+            "deposit a0 100\ndeposit a1 50\noffer c5 a0 20\nclaim c5 a1\nday\n",
+        )
+        .unwrap();
+        deny("127", &f, &a, 10);
+        for text in [
+            "deposit a0 100\noffer c5 a0 20\noffer c11 a0 20\ncancel c11 a0\n",
+            "deposit a0 100\ndeposit a1 80\noffer c5 a0 20\nclaim c5 a1\nday\n",
+        ] {
+            fs::write(&file, text).unwrap();
+            let mut host =
+                Host::access(&root.0, Scope::read_claims(&a[1..3]).unwrap(), false).unwrap();
+            let (ledger, _) = host.store.read_versioned().unwrap();
+            deny("127", &f, &a, 19);
+            let (bad, args) = irregular(text.as_bytes(), 62);
+            deny("127", &bad, &args, 4);
+            let (bytes, grant) = irregular(text.as_bytes(), 2048);
+            let mut actual = vec![];
+            Host::phase_sweep("127", &root.0, &grant, &bytes[..], &mut actual).unwrap();
+            let mut expected = vec![];
+            for (lo, len) in [(5, 3), (11, 1), (4, 2), (4, 2), (6, 3)] {
+                let mut counts = std::collections::BTreeMap::new();
+                for id in lo..lo + len {
+                    let label = ledger.phase_labels()(&format!("c{id}")).unwrap_or("missing");
+                    *counts.entry(label).or_insert(0) += 1;
+                }
+                serde_json::to_writer(&mut expected, &json!({"counts":counts,"day":ledger.day}))
+                    .unwrap();
+                expected.push(10)
+            }
+            assert_eq!(actual, expected);
+            assert_eq!(fs::read_to_string(&file).unwrap(), text)
+        }
+    }
+
     #[test]
     fn approval_limits_and_bytes_are_checked_before_open() {
         let root = Scratch::new();
@@ -112,7 +219,7 @@ mod tests {
         let (bytes, auth) = issue(b"", 4096);
         let mut out = Vec::new();
         let mut ask = |frame: &[u8], args: &[String]| {
-            Host::phase_sweep(&root.0, args, frame, &mut out)
+            Host::phase_sweep("126", &root.0, args, frame, &mut out)
                 .unwrap_err()
                 .0
         };
@@ -155,7 +262,7 @@ mod tests {
             fs::write(&file, text).unwrap();
             let (raw, auth) = issue(text.as_bytes(), 4096);
             let mut out = Vec::new();
-            Host::phase_sweep(&root.0, &auth, &raw[..], &mut out).unwrap();
+            Host::phase_sweep("126", &root.0, &auth, &raw[..], &mut out).unwrap();
             let mut want = Vec::new();
             let mut host =
                 Host::access(&root.0, Scope::read_claims(&auth[1..3]).unwrap(), false).unwrap();

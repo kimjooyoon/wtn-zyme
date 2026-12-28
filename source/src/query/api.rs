@@ -47,7 +47,7 @@ pub(super) fn catalog() -> Vec<(Value, String)> {
             "work",
             [
                 "pairs",
-                "phase_layout|phase_pack|phase_wire|phase_reuse|phase_reduce|phase_index|phase_sweep|event_commit|event_recovery|event_history|event_pick",
+                "phase_layout|phase_pack|phase_wire|phase_reuse|phase_reduce|phase_index|phase_sweep|phase_batch|event_commit|event_recovery|event_history|event_pick",
                 "train|holdout",
                 "index0?"
             ],

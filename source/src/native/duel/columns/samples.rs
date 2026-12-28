@@ -113,15 +113,20 @@ impl Index {
             }
         }
         for (i, part) in ["train", "holdout"].into_iter().enumerate() {
-            if let Some(sweep) = p.get(8) {
-                let rows: Vec<Row> = serde_json::from_value(sweep[1][i][2].clone())?;
-                table.insert(
-                    "phase_sweep",
-                    part,
-                    format!("/ledger/raw/phase/8/1/{i}/2"),
-                    &rows,
-                    "wtn_snapshot_vs_sweep_126",
-                )?;
+            for (slot, key, scope) in [
+                (8, "phase_sweep", "wtn_snapshot_vs_sweep_126"),
+                (9, "phase_batch", "wtn_snapshot_vs_batch_127"),
+            ] {
+                if let Some(value) = p.get(slot) {
+                    let rows: Vec<Row> = serde_json::from_value(value[1][i][2].clone())?;
+                    table.insert(
+                        key,
+                        part,
+                        format!("/ledger/raw/phase/{slot}/1/{i}/2"),
+                        &rows,
+                        scope,
+                    )?;
+                }
             }
             if let Some(r) = p.get(7) {
                 let points = super::super::phase::reduce::rows(&p[1][i], &r[1][i])?;

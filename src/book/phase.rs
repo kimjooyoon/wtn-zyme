@@ -1,4 +1,5 @@
 use super::{R, Value, json, post};
+pub mod batch;
 pub(super) mod pack;
 mod reduce;
 mod residual;

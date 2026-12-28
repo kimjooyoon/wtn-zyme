@@ -22,6 +22,13 @@ pub(in crate::native::duel) fn version(g: &Value, v: &Value) -> Result<()> {
     let raw = &v["raw"];
     delta::version(g, &raw["columns"])?;
     check(
+        g["files"]
+            .get(super::super::phase::sweep::batch::FILE)
+            .is_some()
+            == raw["phase"].get(9).is_some(),
+        "phase_batch_version",
+    )?;
+    check(
         g["files"].get(super::super::phase::sweep::FILE).is_some() == raw["phase"].get(8).is_some(),
         "phase_sweep_version",
     )?;

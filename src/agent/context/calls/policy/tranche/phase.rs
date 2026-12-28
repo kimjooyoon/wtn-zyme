@@ -1,4 +1,5 @@
 use super::*;
+mod batch;
 mod reduce;
 mod sweep;
 mod wire;
@@ -189,7 +190,8 @@ pub(super) fn attach_pack(g: &mut Graph) -> R<()> {
     }
     wire::attach(g)?;
     reduce::attach(g)?;
-    sweep::attach(g)
+    sweep::attach(g)?;
+    batch::attach(g)
 }
 
 fn attach_events(g: &mut Graph) -> R<()> {

@@ -1,3 +1,5 @@
+include!("phase/batch.rs");
+
 #[test]
 fn phase_sweep_compiles_scoped_windows_without_acquiring_authority() {
     let mut a = fresh();

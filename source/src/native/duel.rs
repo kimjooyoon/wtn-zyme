@@ -40,7 +40,8 @@ pub(crate) use review::tickets::FILE as TABLE_FILE;
 pub(crate) use scale::FILE as SCALE_FILE;
 pub(crate) use scatter::FILE as SCATTER_FILE;
 pub(crate) use scatter::short::FILE as SHORT_FILE;
-pub(crate) const OPTIONAL_PROOFS: [(&str, (&str, &[u8])); 36] = [
+pub(crate) const OPTIONAL_PROOFS: [(&str, (&str, &[u8])); 37] = [
+    (phase::sweep::batch::FILE, phase::sweep::batch::PROOF),
     (original::FILE, original::MODEL),
     (crate::change::FILE, crate::change::MODEL),
     (REVIEW_FILE, REVIEW_PROOF),
@@ -256,6 +257,7 @@ fn tools(binding: &Value, platform: &str, base: Option<&str>) -> Result<Value> {
         wire,
         reduced,
         phase::sweep::collect(&wt, &zy, &meter)?,
+        phase::sweep::series(&wt, &zy, &meter, true)?,
     ]);
     check(
         columns[5][0] == allocator && allocator == digests(&heap)?,

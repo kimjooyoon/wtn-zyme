@@ -47,9 +47,6 @@ pub(crate) fn link_ledger(g: &mut crate::Graph, node: &str) {
         ("wtn-zyme#phase_reduce", phase::reduce::FILE),
         ("wtn-zyme#phase_index", phase::reduce::FILE),
         ("wtn-zyme#phase_reduce_costs", phase::reduce::FILE),
-        ("wtn-zyme#phase_sweep", phase::sweep::FILE),
-        ("wtn-zyme#wtn_phase_sweep", phase::sweep::FILE),
-        ("wtn-zyme#phase_sweep_costs", phase::sweep::FILE),
         ("wtn-zyme#commit_scatter", fused::FILE),
         ("wtn-zyme#wtn_commit_scatter", fused::FILE),
         ("wtn-zyme#commit_scatter_costs", fused::FILE),
@@ -68,7 +65,10 @@ pub(crate) fn link_ledger(g: &mut crate::Graph, node: &str) {
         ("wtn-zyme#resident_costs", columns::resident::FILE),
         ("wtn-zyme#heap_costs", columns::heap::FILE),
         ("wtn-zyme#payout_positions", columns::bindings::FILE),
-    ] {
+    ]
+    .into_iter()
+    .chain(phase::sweep::LINKS)
+    {
         if g.data.files.contains(file) {
             g.data.link(id, "observed_on", node);
             g.data.link(node, "measured_by", file);
@@ -389,6 +389,7 @@ pub(crate) fn link_ledger(g: &mut crate::Graph, node: &str) {
     ]
     .into_iter()
     .chain(phase::sweep::PATHS)
+    .chain(phase::sweep::batch::PATHS)
     {
         let file = format!("wtn-zyme/{path}");
         if g.data.files.contains(&file) {

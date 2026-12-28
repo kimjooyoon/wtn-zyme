@@ -12,6 +12,28 @@ fn example() -> Option<Value> {
 
 pub(super) fn describe(n: &Node) -> Option<[Value; 2]> {
     let rows = match n.key {
+        "phase_batch" => [
+            json!({"wire":[64,127,"revision","ranges","reply_B"],
+                "ranges":[["start","width"],["start","width","step","rows"]],
+                "out":[64,127,["rows","bounds",["words_full","words_read","ids_full","ids_union","segments"],"reply_B"],"frame_B","seal","frame_hex",false],
+                "host":1741,"alternative":[126,1720,1721],"costs":1742,"dispatch":false,"authority":[]}),
+            json!({"example":[64,127,"a".repeat(64),[[15,2],[0,8,2,3],[5,1,0,2]],4096],
+                "task":[1,3,[[64,127,{"1":[0]},{"1":[1]},{"1":[2]}]],[{"0":[0]}]],
+                "max":[65535,32768,1024,1048576],"select":"shorter_frame_nonincreasing_words_same_lookup_count","retry":false}),
+        ],
+        "wtn_phase_batch" => [
+            json!({"bridge":127,"argv":[127,"dir","seal","claim_min","claim_max","positions","reply_B"],
+                "compile":1740,"stdin":"unhex(frame_hex)","out":"wtn.snapshot.jsonl","stale":19,
+                "schema":"bridge/protocol.json#/matched/phase_batch","dispatch":false,"retry":false}),
+            json!({"costs":1742,"positions":"sum(width*rows)","labels":12,"grant":"fresh_host_claim_range",
+                "read":"union_only","result":"request_order","write":false,"stale_fallback":false}),
+        ],
+        "phase_batch_costs" => [
+            json!({"query":["work","phase_batch"],"probe":[13,97],"pairs":["work",["pairs","phase_batch","holdout",0]],
+                "scope":"phase_counts_prepared_cold_process","compile":"separate_ns"}),
+            json!({"baseline":"WTN.snapshot","candidate":127,"gate":"both","parts":["train","holdout"],
+                "proof":"phase_batch.smt2","dispatch":false,"retry":false,"authority":[]}),
+        ],
         "phase_sweep" => [
             json!({"wire":[64,126,"revision",["first","width","step","rows"],"reply_B"],
                 "out":[64,126,["spec","bounds",["words_full","words_read","ids_full","ids_read","rolled"],"reply_B"],48,"seal","frame_hex",false],

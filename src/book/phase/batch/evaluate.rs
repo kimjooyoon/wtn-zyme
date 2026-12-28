@@ -1,0 +1,104 @@
+use super::*;
+
+fn count(book: &PhaseBook, low: usize, width: usize) -> [usize; 2] {
+    book.sum(Span {
+        start: low as u16,
+        len: width as u16,
+        step: i32::from(width > 1),
+        weight: 1,
+    })
+}
+
+impl Batch<'_> {
+    fn fold<const N: usize>(
+        &self,
+        mut visit: impl FnMut(usize, usize, &mut [usize; N]) -> R<()>,
+    ) -> R<Vec<[u16; N]>> {
+        let mut rows = vec![[0; N]; self.edges.len() / 2];
+        let mut totals = [0; N];
+        for (lo, end, index, close) in self.steps() {
+            if lo < end {
+                visit(lo, end, &mut totals)?;
+            }
+            for (slot, value) in rows[index].iter_mut().zip(totals) {
+                let base = if close { usize::from(*slot) } else { 0 };
+                *slot = value
+                    .checked_sub(base)
+                    .and_then(|v| u16::try_from(v).ok())
+                    .ok_or((31, index))?;
+            }
+        }
+        Ok(rows)
+    }
+
+    fn emit(
+        &self,
+        mut append: impl FnMut(usize, usize, usize, &mut Vec<u8>) -> R<()>,
+    ) -> R<Vec<u8>> {
+        let mut output = Vec::with_capacity((self.edges.len() * 40).min(self.limit));
+        for (i, (lo, width)) in ranges(self.frame).enumerate() {
+            append(i, lo, width, &mut output)?;
+            if output.len() > self.limit {
+                return Err((4, i));
+            }
+        }
+        Ok(output)
+    }
+
+    pub fn indexed(&self, book: &PhaseBook) -> R<Vec<u8>> {
+        let table = if self.cost[1] < self.cost[0] {
+            Some(self.fold::<2>(|lo, end, total| {
+                let [a, b] = count(book, lo, end - lo);
+                total[0] += a;
+                total[1] += b;
+                Ok(())
+            })?)
+        } else {
+            None
+        };
+        self.emit(|i, lo, width, out| {
+            let [a, b] = table
+                .as_ref()
+                .map_or_else(|| count(book, lo, width), |t| t[i].map(usize::from));
+            render::append_counts(out, width.checked_sub(a + b).ok_or((31, i))?, a, b)
+        })
+    }
+
+    pub fn snapshot(
+        &self,
+        day: u64,
+        mut phase: impl FnMut(u16) -> Option<&'static str>,
+    ) -> R<Vec<u8>> {
+        let mut names = [None; render::LABELS];
+        let mut used = 0;
+        let rows = self.fold::<{ render::LABELS }>(|lo, end, prefix| {
+            for id in lo..end {
+                let name = phase(id as u16).filter(|n| *n != "missing");
+                let k = match names[..used].iter().position(|&s| s == name) {
+                    Some(k) => k,
+                    None => {
+                        *names.get_mut(used).ok_or((31, id))? = name;
+                        used += 1;
+                        used - 1
+                    }
+                };
+                prefix[k] += 1;
+            }
+            Ok(())
+        })?;
+        let mut order = Default::default();
+        self.emit(|i, _, width, out| {
+            let mut table = render::Labels::default();
+            let mut total = 0;
+            for (key, &name) in names[..used].iter().enumerate() {
+                let n = usize::from(rows[i][key]);
+                table.push(name, n)?;
+                total += n;
+            }
+            if total != width {
+                return Err((31, i));
+            }
+            table.ordered(out, day, &mut order)
+        })
+    }
+}

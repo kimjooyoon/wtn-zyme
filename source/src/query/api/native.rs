@@ -115,6 +115,17 @@ pub(super) fn append(entries: &mut Vec<Value>) {
         ]),
         json!([
             "native",
+            [13, 97],
+            "phase_batch 127 WTN snapshot mixed range union",
+            "temporary_only"
+        ]),
+        json!([
+            "work",
+            "phase_batch",
+            "phase_counts mixed widths ordered duplicates WTN cold time RSS compile bytes"
+        ]),
+        json!([
+            "native",
             [13, 96],
             "phase_sweep 126 WTN snapshot paired ordered windows",
             "temporary_only"

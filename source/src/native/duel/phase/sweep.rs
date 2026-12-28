@@ -2,10 +2,19 @@ use super::super::path;
 use super::*;
 use std::collections::BTreeMap;
 
+pub(in crate::native) mod batch;
 mod input;
 use input::Input;
 
 pub(crate) const FILE: &str = "wtn-zyme/source/src/native/duel/phase/sweep.rs";
+pub(crate) const LINKS: [(&str, &str); 6] = [
+    ("wtn-zyme#phase_sweep", FILE),
+    ("wtn-zyme#wtn_phase_sweep", FILE),
+    ("wtn-zyme#phase_sweep_costs", FILE),
+    ("wtn-zyme#phase_batch", batch::FILE),
+    ("wtn-zyme#wtn_phase_batch", batch::FILE),
+    ("wtn-zyme#phase_batch_costs", batch::FILE),
+];
 pub(crate) const WINDOW: &str = "wtn-zyme/src/book/phase/sweep/window.rs";
 pub(crate) const MODEL: (&str, &[u8]) = (
     "proof/ledger/phase_window.smt2",
@@ -30,7 +39,7 @@ const SCOPE: [&str; 4] = ["0", "65535", "33554432", "1048576"];
 const KEY: &str = "phase_sweep";
 const PARTS: [&str; 2] = ["train", "holdout"];
 
-fn header() -> Value {
+pub(super) fn header() -> Value {
     json!([
         hash(PROOF.1),
         hash(include_bytes!("../../../../../src/book/phase/sweep.rs")),
@@ -88,20 +97,17 @@ pub(super) fn control(
     check(
         out.status.success() && out.stderr.is_empty() && out.stdout == answers,
         "sweep_ledger_native",
-    )
+    )?;
+    batch::control(wt, zy, dir, ledger, day, names)
 }
 
-fn pairs(job: &Input, wt: &Path, zy: &Path, meter: &Path) -> Result<Vec<Row>> {
+fn pairs(job: &Input, wt: &Path, zy: &Path, meter: &Path, op: &str) -> Result<Vec<Row>> {
     let parts = job.parts();
     let run = |native: bool| -> Result<[u64; 2]> {
         let root = launch::fresh(&job.batch)?;
         let mut cmd = Command::new(meter);
         let m = if native {
-            cmd.arg(zy)
-                .arg("126")
-                .arg(&root.0)
-                .arg(&job.tag)
-                .args(SCOPE);
+            cmd.arg(zy).arg(op).arg(&root.0).arg(&job.tag).args(SCOPE);
             launch::isolated(cmd, &root.0, &job.frame, job.answer.len())?
         } else {
             cmd.arg(wt).arg(&root.0).args(["snapshot", "-"]);
@@ -136,35 +142,64 @@ fn pairs(job: &Input, wt: &Path, zy: &Path, meter: &Path) -> Result<Vec<Row>> {
 }
 
 pub(in crate::native::duel) fn collect(wt: &Path, zy: &Path, meter: &Path) -> Result<Value> {
+    series(wt, zy, meter, false)
+}
+
+pub(in crate::native::duel) fn series(
+    wt: &Path,
+    zy: &Path,
+    meter: &Path,
+    mixed: bool,
+) -> Result<Value> {
     let mut trials = Vec::new();
     for i in 0..2 {
-        let job = Input::new(i)?;
-        let rows = pairs(&job, wt, zy, meter)?;
+        let job = if mixed {
+            Input::mixed(i)?
+        } else {
+            Input::new(i)?
+        };
+        let rows = pairs(&job, wt, zy, meter, if mixed { "127" } else { "126" })?;
         trials.push(json!([job.identity, job.compile_ns, rows]));
     }
-    Ok(json!([header(), trials]))
+    let proof = if mixed { batch::header() } else { header() };
+    Ok(json!([proof, trials]))
 }
 
 pub(super) fn replay(raw: &Value, history: &Value) -> Result<Vec<Value>> {
+    verify(raw, history, false)
+}
+
+pub(super) fn verify(raw: &Value, history: &Value, mixed: bool) -> Result<Vec<Value>> {
     let [proof, data] = raw.as_array().ok_or("sweep_raw")?.as_slice() else {
         return Err("sweep_fields".into());
     };
     let prior = proof.as_array().is_some_and(|p| p.len() == 8)
         && hash(&serde_json::to_vec(proof)?)
             == "8b80467fe18bf777f85e8775f40a96c941ba9d2ae7be64b9cfa7bd5f47457797";
-    check(
-        (prior || *proof == header()) && *history == lifecycle::verify(None)?,
-        "sweep_bind",
-    )?;
+    let prior = prior
+        || (proof.as_array().is_some_and(|p| p.len() == 10)
+            && hash(&serde_json::to_vec(proof)?)
+                == "0e1f01f36b6687491b56e6c4d2bacd58ba5ab6da5f51234d599b59db20b57b1a");
+    let valid = if mixed {
+        *proof == batch::header()
+    } else {
+        prior || *proof == header()
+    };
+    check(valid && *history == lifecycle::verify(None)?, "sweep_bind")?;
     let trials = data
         .as_array()
         .filter(|v| v.len() == 2)
         .ok_or("sweep_trials")?;
+    let (key, op, slot, model) = if mixed {
+        (batch::KEY, 127, 9, batch::PROOF.0)
+    } else {
+        (KEY, 126, 8, PROOF.0)
+    };
     let mut pages = vec![
         json!([
-            KEY,
+            key,
             "scope",
-            ["WTN.snapshot", 126],
+            ["WTN.snapshot", op],
             "phase_counts",
             "one_process_per_batch",
             "warm_file",
@@ -177,28 +212,46 @@ pub(super) fn replay(raw: &Value, history: &Value) -> Result<Vec<Value>> {
             choice::LIMIT_BP
         ]),
         json!([
-            KEY,
+            key,
             "fields",
-            ["first", "width", "step", "rows"],
-            ["words_full", "words_read", "ids_full", "ids_read", "rolled"],
+            if mixed {
+                json!([["first", "width", "step", "rows"]])
+            } else {
+                json!(["first", "width", "step", "rows"])
+            },
+            if mixed {
+                [
+                    "words_full",
+                    "words_read",
+                    "ids_full",
+                    "ids_union",
+                    "segments",
+                ]
+            } else {
+                ["words_full", "words_read", "ids_full", "ids_read", "rolled"]
+            },
             ["WTN_B", "frame_B", "reply_B", "ledger_B"],
             ["min", "p50", "p95", "p99", "max", "spread_bp"],
             "floor_milli"
         ]),
         json!([
-            KEY,
+            key,
             "proof",
-            PROOF.0,
+            model,
             proof[0],
-            "/ledger/raw/phase/8/0",
+            format!("/ledger/raw/phase/{slot}/0"),
             SCOPE
         ]),
         json!([
-            KEY,
+            key,
             "lifecycle",
             "/ledger/raw/phase/2/1",
             history,
-            [8, 256, -1, 9]
+            if mixed {
+                json!(batch::CONTROL)
+            } else {
+                json!([8, 256, -1, 9])
+            }
         ]),
     ];
     let mut decisions = vec![];
@@ -206,20 +259,25 @@ pub(super) fn replay(raw: &Value, history: &Value) -> Result<Vec<Value>> {
         let [id, ns, rows] = trials[i].as_array().ok_or("sweep_entry")?.as_slice() else {
             return Err("sweep_size".into());
         };
+        let expected = if mixed {
+            batch::identity(i)?
+        } else {
+            input::identity(i)?
+        };
         check(
-            id == input::identity(i)? && ns.as_u64().is_some_and(|v| v > 0),
+            id == expected && ns.as_u64().is_some_and(|v| v > 0),
             "sweep_identity",
         )?;
         let rows: Vec<Row> = serde_json::from_value(rows.clone())?;
         check(rows.len() == PAIRS, "sweep_pair_count")?;
         let m = choice::assess(&rows).ok_or("sweep_series")?;
-        pages.push(json!([KEY, part, "batch", id[0], id[1], id[2], id[3], ns]));
+        pages.push(json!([key, part, "batch", id[0], id[1], id[2], id[3], ns]));
         pages.push(json!([
-            KEY, part, "bindings", id[4], id[5], id[6], id[7], id[8]
+            key, part, "bindings", id[4], id[5], id[6], id[7], id[8]
         ]));
         for k in 0..2 {
             pages.push(json!([
-                KEY,
+                key,
                 part,
                 m["metrics"][k],
                 m["baseline"][k],
@@ -228,19 +286,19 @@ pub(super) fn replay(raw: &Value, history: &Value) -> Result<Vec<Value>> {
             ]));
         }
         pages.push(json!([
-            KEY,
+            key,
             part,
             "pairs",
-            format!("/ledger/raw/phase/8/1/{i}/2"),
+            format!("/ledger/raw/phase/{slot}/1/{i}/2"),
             m["reasons"],
             m["eligible"]
         ]));
         decisions.push(m);
     }
     pages.push(json!([
-        KEY,
+        key,
         "route",
-        route(126, "wtn.snapshot", &decisions),
+        route(op, "wtn.snapshot", &decisions),
         "explicit_grant",
         "logical_positions",
         "fresh_process"
