@@ -12,6 +12,7 @@ pub(super) fn series(name: Option<&str>) -> bool {
                 | "phase_commit"
                 | "event_commit"
                 | "event_recovery"
+                | "preview_group"
                 | "pair_storage"
                 | "phase_layout"
                 | "optimize"
@@ -146,6 +147,19 @@ pub(super) fn query(g: &Graph, op: &str, args: &[Value]) -> Option<Vec<Value>> {
                 return None;
             }
             columns(g, op, Some(id))
+        }
+        "preview_group" => {
+            let [family] = args else { return None };
+            let name = family.as_str()?;
+            let rows: Vec<_> = g
+                .ledger
+                .as_ref()?
+                .as_array()?
+                .iter()
+                .filter(|r| r[0] == op && r[1] == name)
+                .cloned()
+                .collect();
+            (!rows.is_empty()).then_some(rows)
         }
         "optimize" => crate::native::duel::columns::optimize::query(g, args),
         "screen" => g.screen(args),

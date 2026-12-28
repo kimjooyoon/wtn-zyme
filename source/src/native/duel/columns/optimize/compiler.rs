@@ -86,7 +86,10 @@ fn audit(bin: &Path, dir: &str, receipt: &str, source: &Value) -> Result<bool> {
     let mut value: Value = serde_json::from_slice(&data)?;
     let columns = &mut value["ledger"]["raw"]["columns"];
     let a = columns.as_array_mut().ok_or("opt_columns")?;
-    check(matches!(a.len(), 10 | 11), "opt_schema")?;
+    check(matches!(a.len(), 10..=12), "opt_schema")?;
+    if a.len() == 12 {
+        a.pop();
+    }
     let prior = (a.len() == 11).then(|| a.pop().unwrap());
     let batch = super::super::program::build(bin)?;
     super::collect(&batch.cases, columns)?;

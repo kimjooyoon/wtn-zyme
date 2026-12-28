@@ -45,7 +45,7 @@ pub(crate) use review::tickets::FILE as TABLE_FILE;
 pub(crate) use scale::FILE as SCALE_FILE;
 pub(crate) use scatter::FILE as SCATTER_FILE;
 pub(crate) use scatter::short::FILE as SHORT_FILE;
-pub(crate) const OPTIONAL_PROOFS: [(&str, (&str, &[u8])); 26] = [
+pub(crate) const OPTIONAL_PROOFS: [(&str, (&str, &[u8])); 27] = [
     (original::FILE, original::MODEL),
     (REVIEW_FILE, REVIEW_PROOF),
     (GATHER_FILE, GATHER_PROOF),
@@ -66,6 +66,7 @@ pub(crate) const OPTIONAL_PROOFS: [(&str, (&str, &[u8])); 26] = [
     (phase::layout::FILE, phase::layout::PROOF),
     (columns::delta::FILE, columns::delta::PROOF),
     (columns::optimize::FILE, columns::optimize::PROOF),
+    (columns::group::FILE, columns::group::PROOF),
     (columns::FILE, columns::PROOF),
     (columns::ACCESS_FILE, columns::ACCESS_PROOF),
     (columns::resident::FILE, columns::resident::PROOF),

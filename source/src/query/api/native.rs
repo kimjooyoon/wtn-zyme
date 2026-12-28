@@ -45,6 +45,29 @@ pub(super) fn append(entries: &mut Vec<Value>) {
         ]),
         json!([
             "native",
+            [13, 87],
+            "preview_group probe pinned synthetic inputs and paired prepared programs",
+            "temporary_only"
+        ]),
+        json!([
+            "native",
+            [
+                13,
+                88,
+                "dir",
+                "graph_sha256",
+                "gate_sha256",
+                "platform",
+                "family",
+                "program_B",
+                "reply_B",
+                "1?"
+            ],
+            "preview_group verified code from exact 71 JSONL stdin or fixture 1",
+            "no_dispatch"
+        ]),
+        json!([
+            "native",
             [13, 86],
             "event_recovery WTN add snapshot controls and paired read only observation windows",
             "temporary_only"

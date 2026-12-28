@@ -4,6 +4,7 @@ mod checked;
 mod columns;
 mod epochs;
 mod fused;
+mod group;
 mod original;
 mod period;
 mod phase;
@@ -328,5 +329,6 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
     phase::attach_layout(g)?;
     checked::attach(g)?;
     original::attach(g)?;
-    recovery::attach(g)
+    recovery::attach(g)?;
+    group::attach(g)
 }

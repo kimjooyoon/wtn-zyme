@@ -43,10 +43,57 @@ fn point(row: &[u8], want: &[u8]) -> Result<[usize; 4]> {
     Ok([row.len(), want.len(), peak, held])
 }
 
+fn group(bytes: &[u8]) -> Result<()> {
+    let rows: Vec<_> = bytes
+        .strip_suffix(b"\n")
+        .ok_or("group_lf")?
+        .split(|c| *c == 10)
+        .collect();
+    if !(1..=16).contains(&rows.len()) {
+        return Err("group_count".into());
+    }
+    let sample = || -> Result<_> {
+        let base = meter::reset();
+        let mut out = Vec::with_capacity(rows.len());
+        for row in &rows {
+            out.push(run(std::hint::black_box(row))?);
+        }
+        let peak = meter::peak(base);
+        let held = meter::reset().checked_sub(base).ok_or("group_debt")?;
+        if held
+            != out.capacity() * std::mem::size_of::<Vec<u8>>()
+                + out.iter().map(Vec::capacity).sum::<usize>()
+            || peak < held
+        {
+            return Err("group_held".into());
+        }
+        let mut digest = Sha256::new();
+        for reply in out {
+            digest.update(&reply);
+            digest.update([10]);
+        }
+        if meter::reset() != base {
+            return Err("group_leak".into());
+        }
+        Ok((hex::encode(digest.finalize()), peak, held))
+    };
+    let result = sample()?;
+    if result != sample()? {
+        return Err("group_repeat".into());
+    }
+    serde_json::to_writer(
+        io::stdout().lock(),
+        &(hex::encode(Sha256::digest(bytes)), result),
+    )?;
+    Ok(())
+}
+
 fn main() -> Result<()> {
     let layout =
         std::env::args_os().len() == 2 && std::env::args_os().nth(1).is_some_and(|k| k == "115");
-    if cfg!(debug_assertions) || (!layout && std::env::args_os().len() != 1) {
+    let grouped =
+        std::env::args_os().len() == 2 && std::env::args_os().nth(1).is_some_and(|k| k == "118");
+    if cfg!(debug_assertions) || (!layout && !grouped && std::env::args_os().len() != 1) {
         return Err("heap_mode".into());
     }
     let mut bytes = vec![];
@@ -58,6 +105,9 @@ fn main() -> Result<()> {
         return Err("heap_input".into());
     }
     control()?;
+    if grouped {
+        return group(&bytes);
+    }
     if layout {
         return phase::compare(&bytes);
     }

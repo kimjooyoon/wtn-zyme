@@ -308,7 +308,7 @@ fn select(source: &Value, limit: usize) -> Option<Value> {
 
 impl Agent {
     pub fn stream_columns(wire: &[u8]) -> Option<Vec<u8>> {
-        if wire.starts_with(b"[64,109,") {
+        if wire.starts_with(b"[64,109,") || wire.starts_with(b"[64,118,") {
             return indexed::stream(wire);
         }
         if !wire.starts_with(b"[64,106,") || wire.len() > BYTES + 64 {
@@ -345,7 +345,7 @@ impl Agent {
                 length(&result, cap as usize).ok_or(no)?;
                 Ok(result)
             }
-            [op, ..] if op == 109 || op == 110 => indexed::request(args),
+            [op, ..] if op == 109 || op == 110 || op == 118 || op == 119 => indexed::request(args),
             [op, rows, cap] if op == 107 => Self::pack_columns(
                 rows,
                 usize::try_from(cap.as_u64().ok_or((27, 3))?).map_err(|_| (27, 3))?,

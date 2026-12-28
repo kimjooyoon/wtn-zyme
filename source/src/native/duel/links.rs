@@ -5,6 +5,9 @@ pub(crate) fn link_ledger(g: &mut crate::Graph, node: &str) {
         (REVIEW_ID, REVIEW_FILE),
         ("wtn-zyme#original_build", original::FILE),
         ("wtn-zyme#checked_plan", columns::optimize::FILE),
+        ("wtn-zyme#preview_group_plan", columns::group::FILE),
+        ("wtn-zyme#preview_group", columns::group::FILE),
+        ("wtn-zyme#preview_group_costs", columns::group::FILE),
         ("wtn-zyme#resident_choice", columns::optimize::FILE),
         (GATHER_ID, GATHER_FILE),
         ("wtn-zyme#scatter_reads", SCATTER_FILE),
@@ -54,6 +57,36 @@ pub(crate) fn link_ledger(g: &mut crate::Graph, node: &str) {
         }
     }
     if let Some(rows) = g.ledger.as_ref().and_then(Value::as_array) {
+        for r in rows
+            .iter()
+            .filter(|r| r[0] == "preview_group" && r[2].is_u64())
+        {
+            if let (Some(name), Some(subject)) = (r[1].as_str(), r[5].as_str()) {
+                g.data.nodes.insert(subject.to_owned());
+                let family = format!("wtn-zyme#{name}");
+                for id in &crate::plan::catalog().order {
+                    if crate::plan::catalog().items[id].family == family {
+                        g.data.link(id, "compiled_as", subject);
+                    }
+                }
+                g.data.link(
+                    subject,
+                    "checked_by",
+                    "wtn-zyme/proof/ledger/preview_group.smt2",
+                );
+                g.data.link(subject, "observed_on", node);
+                g.data.link(subject, "measured_by", columns::group::FILE);
+                g.data.link(
+                    subject,
+                    "uses",
+                    if r[2] == 118 {
+                        "wtn-zyme#preview_group"
+                    } else {
+                        "wtn-zyme#checked_plan"
+                    },
+                );
+            }
+        }
         for r in rows.iter().filter(|r| r[0] == "heap" && r[1] != "summary") {
             if let Some(subject) = r[5].as_str() {
                 g.data.link(subject, "measured_by", columns::heap::FILE);
@@ -197,6 +230,11 @@ pub(crate) fn link_ledger(g: &mut crate::Graph, node: &str) {
         "proof/ledger/Tickets.smt2",
         phase::layout::PROOF.0,
         columns::delta::PROOF.0,
+        columns::group::PROOF.0,
+        "source/src/native/duel/columns/group/compile.rs",
+        "source/src/native/duel/columns/group/tests.rs",
+        "src/agent/context/tasks/bundle/stream/columns/indexed/group.rs",
+        "tests/capabilities/group.rs",
         phase::events::PROOF.0,
         phase::events::recovery::PROOF.0,
         "src/book/fused/recovery.rs",

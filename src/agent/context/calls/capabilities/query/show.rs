@@ -1,4 +1,5 @@
 mod claims;
+mod group;
 mod streaming;
 use super::*;
 
@@ -9,6 +10,7 @@ impl Graph {
         if let Some(value) = crate::recovery::describe(n.key)
             .or_else(|| crate::grants::describe(n.key))
             .or_else(|| crate::tranche::describe(n.key))
+            .or_else(|| group::describe(n))
         {
             result.extend(value);
             return result;

@@ -44,6 +44,11 @@ pub(super) fn catalog() -> Vec<(Value, String)> {
             "paired WTN original order ns peak_B"
         ]),
         json!([
+            "work",
+            ["pairs", "preview_group", "family", "index0?"],
+            "resident prepared Zyme pages vs 118 block ns peak_B"
+        ]),
+        json!([
             "jsonl",
             ["op", "key|null", "128..4096 B?", "next?"],
             ["query", "n", "next", "rows"]
@@ -91,6 +96,11 @@ pub(super) fn catalog() -> Vec<(Value, String)> {
             "work",
             "pair_storage",
             "observed pair min delta lossless peaks timing column_costs resident_costs source 13 83"
+        ]),
+        json!([
+            "work",
+            "preview_group|[preview_group,family]",
+            "119 ordered preview pages prepared vs 118 timing RSS heap wire no grant"
         ]),
         json!([
             "work",

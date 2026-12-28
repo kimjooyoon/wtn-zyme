@@ -64,6 +64,19 @@ impl Index {
                 )?;
             }
         }
+        if let Some(groups) = v[11][2].as_array() {
+            for (i, e) in groups.iter().enumerate() {
+                if !e[2].is_null() {
+                    table.insert(
+                        "preview_group",
+                        e[0][0].as_str().ok_or("group_name")?,
+                        format!("/ledger/raw/columns/11/2/{i}/2"),
+                        &delta::decode(&e[2])?,
+                        "resident_shortest_pages_vs_group_block",
+                    )?;
+                }
+            }
+        }
         let p = &raw["phase"];
         for (i, part) in ["train", "holdout"].into_iter().enumerate() {
             if let Some(c) = p.get(3) {

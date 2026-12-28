@@ -49,6 +49,11 @@ struct Batch<K = Box<[u8]>> {
 
 impl<K> Batch<K> {
     fn new(limit: usize) -> Self {
+        Self::start(limit, Vec::with_capacity(7))
+    }
+
+    fn start(limit: usize, mut output: Vec<u8>) -> Self {
+        output.extend_from_slice(b"[71,0,[");
         Self {
             rows: 0,
             unshared: 0,
@@ -56,7 +61,7 @@ impl<K> Batch<K> {
             limit,
             key: Vec::new(),
             memo: HashMap::new(),
-            output: b"[71,0,[".to_vec(),
+            output,
         }
     }
 
@@ -91,12 +96,16 @@ impl<K> Batch<K> {
         }
     }
 
-    fn finish(mut self) -> Option<Reply> {
+    fn finish(self) -> Option<Reply> {
+        self.finish_at(0)
+    }
+
+    fn finish_at(mut self, base: usize) -> Option<Reply> {
         let count = (self.memo.len() + self.unshared).to_string();
         if self.rows == 0 || self.output.len() + count.len() + 1 > self.limit {
             return None;
         }
-        self.output.splice(4..5, count.bytes());
+        self.output.splice(base + 4..base + 5, count.bytes());
         self.output.extend_from_slice(b"]]");
         Some(Reply(self.output))
     }

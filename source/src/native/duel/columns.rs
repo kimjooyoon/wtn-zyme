@@ -6,6 +6,7 @@ mod access;
 pub(crate) mod bindings;
 const BINDING_DESIGN: &str = "bac2cbb3c37c8aea580a9c22e8430e9e86075b376e96dc8ac65b151d6db4a85f";
 pub(crate) mod delta;
+pub(crate) mod group;
 pub(crate) mod heap;
 pub(crate) mod lookup;
 pub(crate) mod optimize;
@@ -155,6 +156,9 @@ pub(super) fn pages(v: &Value) -> Result<Vec<Value>> {
     if v.get(10).is_some() {
         out.extend(optimize::pages(v)?);
     }
+    if v.get(11).is_some() {
+        out.extend(group::pages(v)?);
+    }
     Ok(out)
 }
 
@@ -263,6 +267,9 @@ pub(super) fn collect(meter: &Path) -> Result<Value> {
     rows.push(lookup::profile(discovery)?);
     delta::compact(&mut v)?;
     optimize::collect(&cases, &mut v)?;
+    v.as_array_mut()
+        .ok_or("group_shape")?
+        .push(group::collect(&cases, meter)?);
     Ok(v)
 }
 

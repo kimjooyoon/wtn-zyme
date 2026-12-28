@@ -5,39 +5,41 @@ use serde::{
 };
 use std::{collections::HashMap, fmt};
 
+mod group;
 mod keys;
+
+fn unit(n: usize) -> usize {
+    if n <= 256 { 1 } else { 2 }
+}
+
+enum Pages {
+    One((Kernel, usize)),
+    Group(Vec<(Kernel, usize)>),
+}
+
+impl Pages {
+    fn entries(&self) -> &[(Kernel, usize)] {
+        match self {
+            Self::One(entry) => std::slice::from_ref(entry),
+            Self::Group(entries) => entries,
+        }
+    }
+}
 
 const MAX: usize = 512 * FIELDS;
 
 pub(super) fn encode(source: &Value, code: &Value) -> Option<(Value, usize)> {
-    let mut bank = vec![];
-    let mut indices = Vec::new();
-    let mut dict = HashMap::new();
+    let mut fields = group::Bank::default();
     for row in rows(source)? {
-        for value in row[1].as_array()? {
-            let bytes = serde_json::to_vec(value).ok()?;
-            let id = *dict.entry(bytes).or_insert_with(|| {
-                let pos = bank.len();
-                bank.push(value);
-                pos as u16
-            });
-            indices.push(id);
-        }
+        fields.add(row[1].as_array()?)?;
     }
-    if bank.is_empty() {
-        return None;
-    }
-    let raw: Vec<u8> = if bank.len() <= 256 {
-        indices.into_iter().map(|n| n as u8).collect()
-    } else {
-        indices.into_iter().flat_map(u16::to_le_bytes).collect()
-    };
+    let (bank, raw) = fields.finish()?;
     let frame = json!([64, 109, code, bank.len(), hex::encode(raw), bank, BYTES]);
     let size = length(&frame, BYTES + 64)?;
     Some((frame, size))
 }
 
-struct Frame<'a>(usize, &'a [u8]);
+struct Frame<'a>(usize, &'a [u8], bool);
 
 struct Field {
     last: u16,
@@ -48,7 +50,7 @@ struct Field {
 const _: () = assert!(MAX <= u16::MAX as usize);
 
 struct Index {
-    k: Kernel,
+    pages: Pages,
     unit: usize,
     raw: Vec<u8>,
     fields: Vec<Field>,
@@ -66,15 +68,24 @@ fn id(cell: &[u8]) -> usize {
 impl Index {
     fn new(code: u16, n: usize, text: &str, cap: usize) -> Option<Self> {
         let k = Kernel::find(|id, _| id == code)?;
-        let unit = if n <= 256 { 1 } else { 2 };
-        let width = k.width * unit;
-        if !(1..=FIELDS).contains(&k.width)
-            || !(1..=MAX).contains(&n)
+        if !(1..=FIELDS).contains(&k.width) {
+            return None;
+        }
+        let count = text.len() / (2 * k.width * unit(n));
+        if !(1..=512).contains(&count) {
+            return None;
+        }
+        Self::layout(Pages::One((k, count)), n, text, cap)
+    }
+
+    fn layout(pages: Pages, n: usize, text: &str, cap: usize) -> Option<Self> {
+        let unit = unit(n);
+        let cells: usize = pages.entries().iter().map(|(k, rows)| k.width * rows).sum();
+        if !(1..=MAX).contains(&n)
             || !(9..=BYTES).contains(&cap)
-            || text.is_empty()
-            || !text.len().is_multiple_of(2 * width)
-            || text.len() > 512 * 2 * width
-            || n > text.len() / (2 * unit)
+            || cells > 32768
+            || n > cells
+            || text.len() != cells * unit * 2
             || text.as_bytes().iter().any(u8::is_ascii_uppercase)
         {
             return None;
@@ -97,7 +108,7 @@ impl Index {
             return None;
         }
         Some(Self {
-            k,
+            pages,
             unit,
             raw,
             fields,
@@ -109,48 +120,77 @@ impl Index {
         let mut values = Vec::new();
         let mut free = Vec::new();
         let mut keys = keys::Keys::new(wire, self.fields.len());
-        let mut batch = Batch::new(self.cap);
-        let width = self.k.width;
         let mut ids = [0; FIELDS];
-        for (i, row) in self.raw.chunks_exact(width * self.unit).enumerate() {
-            let mut unique = false;
-            let mut cost = self.k.name.len() + 6 + width;
-            for (slot, raw) in ids.iter_mut().zip(row.chunks_exact(self.unit)) {
-                *slot = id(raw);
-                let entry = &mut self.fields[*slot];
-                if entry.size == 0 {
-                    unique |= (entry.last as usize) < (i + 1) * width;
-                    let cell = take()?;
-                    plain(std::slice::from_ref(&cell))?;
-                    entry.size = keys.insert(&cell)?;
-                    entry.slot = if let Some(pos) = free.pop() {
-                        values[pos as usize] = cell;
-                        pos
-                    } else {
-                        let pos = values.len() as u16;
-                        values.push(cell);
-                        pos
-                    };
-                }
-                cost = cost.checked_add(entry.size as usize)?;
+        let multi = matches!(&self.pages, Pages::Group(_));
+        let mut out = if multi {
+            b"[64,118,[".to_vec()
+        } else {
+            Vec::with_capacity(7)
+        };
+        let limit = self.cap - if multi { 2 } else { 0 };
+        let mut pos = 0;
+        let mut remaining = group::EXPANDED;
+        for (part, (k, n)) in self.pages.entries().iter().enumerate() {
+            if part > 0 {
+                out.reserve_exact(8);
+                out.push(b',');
             }
-            batch.charge(cost)?;
-            batch.indexed(row, unique, || {
-                let mut args = [&Value::Null; FIELDS];
-                for j in 0..width {
-                    args[j] = &values[self.fields[ids[j]].slot as usize];
-                }
-                self.k.preview(&args[..width])
-            })?;
-            for (j, &slot) in ids[..width].iter().enumerate() {
-                let entry = &self.fields[slot];
-                if entry.last as usize == i * width + j {
-                    values[entry.slot as usize] = Value::Null;
-                    free.push(entry.slot);
-                }
+            let begin = out.len();
+            if begin + 9 > limit {
+                return None;
             }
+            let mut batch = Batch::start(limit, out);
+            let allowance = remaining.min(BYTES + 5);
+            batch.remaining = allowance.checked_sub(7)?;
+            let width = k.width;
+            let end = pos + width * n;
+            for row in self.raw[pos * self.unit..end * self.unit].chunks_exact(width * self.unit) {
+                let mut unique = false;
+                let mut cost = k.name.len() + 6 + width;
+                for (slot, raw) in ids.iter_mut().zip(row.chunks_exact(self.unit)) {
+                    *slot = id(raw);
+                    let entry = &mut self.fields[*slot];
+                    if entry.size == 0 {
+                        unique |= (entry.last as usize) < pos + width;
+                        let cell = take()?;
+                        plain(std::slice::from_ref(&cell))?;
+                        entry.size = keys.insert(&cell)?;
+                        entry.slot = if let Some(pos) = free.pop() {
+                            values[pos as usize] = cell;
+                            pos
+                        } else {
+                            let pos = values.len() as u16;
+                            values.push(cell);
+                            pos
+                        };
+                    }
+                    cost = cost.checked_add(entry.size as usize)?;
+                }
+                batch.charge(cost)?;
+                batch.indexed(row, unique, || {
+                    let mut args = [&Value::Null; FIELDS];
+                    for j in 0..width {
+                        args[j] = &values[self.fields[ids[j]].slot as usize];
+                    }
+                    k.preview(&args[..width])
+                })?;
+                for (j, &slot) in ids[..width].iter().enumerate() {
+                    let entry = &self.fields[slot];
+                    if entry.last as usize == pos + j {
+                        values[entry.slot as usize] = Value::Null;
+                        free.push(entry.slot);
+                    }
+                }
+                pos += width;
+            }
+            remaining -= allowance - batch.remaining;
+            out = batch.finish_at(begin)?.0;
         }
-        Some(batch.finish()?.0)
+        if multi {
+            out.reserve_exact(2);
+            out.extend_from_slice(b"]]");
+        }
+        Some(out)
     }
 }
 
@@ -185,14 +225,23 @@ impl<'de> Visitor<'de> for Frame<'_> {
     }
     fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
         let bad = || A::Error::custom("index");
-        if seq.next_element::<u8>()? != Some(64) || seq.next_element::<u8>()? != Some(109) {
+        if seq.next_element::<u8>()? != Some(64)
+            || seq.next_element::<u8>()? != Some(if self.2 { 118 } else { 109 })
+        {
             return Err(bad());
         }
-        let code = seq.next_element()?.ok_or_else(bad)?;
-        let count = seq.next_element()?.ok_or_else(bad)?;
-        let data = seq.next_element::<String>()?.ok_or_else(bad)?;
-        let plan = Index::new(code, count, &data, self.0).ok_or_else(bad)?;
-        drop(data);
+        let plan = if self.2 {
+            let header = seq.next_element::<String>()?.ok_or_else(bad)?;
+            let count = seq.next_element()?.ok_or_else(bad)?;
+            let data = seq.next_element::<String>()?.ok_or_else(bad)?;
+            Index::layout(group::parse(&header).ok_or_else(bad)?, count, &data, self.0)
+        } else {
+            let code = seq.next_element()?.ok_or_else(bad)?;
+            let count = seq.next_element()?.ok_or_else(bad)?;
+            let data = seq.next_element::<String>()?.ok_or_else(bad)?;
+            Index::new(code, count, &data, self.0)
+        }
+        .ok_or_else(bad)?;
         let bytes = seq
             .next_element_seed(Input(plan, self.1))?
             .ok_or_else(bad)?;
@@ -206,7 +255,9 @@ impl<'de> Visitor<'de> for Frame<'_> {
 }
 
 pub(super) fn stream(wire: &[u8]) -> Option<Vec<u8>> {
-    if wire.len() > BYTES + 64 {
+    if wire.len() > BYTES + 64
+        || (wire.starts_with(b"[64,118,") && wire.trim_ascii_end().len() > BYTES)
+    {
         return None;
     }
     let body = wire.trim_ascii_end().strip_suffix(b"]")?;
@@ -218,7 +269,9 @@ pub(super) fn stream(wire: &[u8]) -> Option<Vec<u8>> {
         .nth(5)
         .and_then(|v| v.strip_prefix(b"["))
         .unwrap_or_default();
-    let out = d.deserialize_seq(Frame(cap, bank)).ok()?;
+    let out = d
+        .deserialize_seq(Frame(cap, bank, wire.starts_with(b"[64,118,")))
+        .ok()?;
     d.end().ok()?;
     Some(out)
 }
@@ -250,6 +303,20 @@ fn select(source: &Value, limit: usize) -> Option<Value> {
 pub(super) fn request(args: &[Value]) -> R<Value> {
     let no = (27, 2);
     match args {
+        [op, pages, input, output] if op == 119 => group::compile(pages, input, output),
+        [op, head, count, text, bank, limit] if op == 118 => {
+            length(args, BYTES - 3).ok_or(no)?;
+            let pages = group::parse(head.as_str().ok_or(no)?).ok_or(no)?;
+            let count = count.as_u64().ok_or(no)? as usize;
+            let index = Index::layout(
+                pages,
+                count,
+                text.as_str().ok_or(no)?,
+                limit.as_u64().ok_or(no)? as usize,
+            )
+            .ok_or(no)?;
+            run(index, bank, count)
+        }
         [op, source, max] if op == 110 => {
             Agent::pack_indexed(source, max.as_u64().ok_or(no)? as usize)
         }
@@ -263,14 +330,7 @@ pub(super) fn request(args: &[Value]) -> R<Value> {
                 limit.as_u64().ok_or(no)? as usize,
             )
             .ok_or(no)?;
-            let mut cells = bank
-                .as_array()
-                .filter(|v| v.len() == count)
-                .ok_or(no)?
-                .iter()
-                .cloned();
-            let bytes = index.evaluate(&[], || cells.next()).ok_or(no)?;
-            serde_json::from_slice(&bytes).map_err(|_| no)
+            run(index, bank, count)
         }
         _ => Err(no),
     }
@@ -285,4 +345,16 @@ impl Agent {
     pub fn pack_indexed(source: &Value, limit: usize) -> R<Value> {
         select(source, limit).ok_or((27, 2))
     }
+}
+
+fn run(index: Index, bank: &Value, count: usize) -> R<Value> {
+    let no = (27, 2);
+    let mut cells = bank
+        .as_array()
+        .filter(|v| v.len() == count)
+        .ok_or(no)?
+        .iter()
+        .cloned();
+    let bytes = index.evaluate(&[], || cells.next()).ok_or(no)?;
+    serde_json::from_slice(&bytes).map_err(|_| no)
 }

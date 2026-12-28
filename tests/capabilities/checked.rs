@@ -68,3 +68,6 @@ fn no_mixed_actions_handles_or_partial_programs() {
         assert!(a.request(&json!([64, 116, [row], x, y])).is_err());
     }
 }
+
+#[path = "group.rs"]
+mod group;
