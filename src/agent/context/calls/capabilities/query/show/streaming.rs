@@ -48,6 +48,24 @@ pub(super) fn more(key: &str) -> Vec<Value> {
             "step":[960,969],"on_error":"reject_all"
         })];
     }
+    if key == "commit_events" {
+        let src = json!([2, [[0, 1, [112]], [1, 0], [5, 1, [0, 1]], [5, 17, []]]]);
+        let Ok(crate::agent::Reply::Json(spec)) = crate::target::lower(&src, None) else {
+            return vec![];
+        };
+        return vec![
+            json!({"example":[64,114,"a".repeat(64),spec[1],src,[30],7,[[0,1,3,1]],256],"plan":[45,"src2"]}),
+            json!({"task":[1,7,[[64,114,{"1":[0]},{"1":[1]},{"1":[2]},{"1":[3]},{"1":[4]},{"1":[5]},{"1":[6]}]],[{"0":[0]}]],
+                "approval":"host_sha256_exact_events_46","queries":["show",1510],"events":["show","lower_events"]}),
+            emit(crate::book::fused::events::OP),
+        ];
+    }
+    if key == "wtn_commit_events" {
+        return vec![
+            json!({"host":["existing_unsigned_ledger","independent_sha256(events46)","verb_subset","row_cap","byte_cap","read_subset","claim_range","bit8_single_clear_refute_receipt","bit16_statement_fault","known_names"],
+            "schema":"bridge/protocol.json#/matched/event_commit","verb_bit":"1<<id","commands":"streams/target.json","authority":[]}),
+        ];
+    }
     if key == "commit_phases" {
         return vec![
             json!({
@@ -164,6 +182,20 @@ pub(super) fn details(n: &Node) -> Option<Value> {
             "out":["added_lf","balance_jsonl"],"scope":"retained_after_commit","stale":19,
             "uncertain":[21,"reconcile"],"schema":"bridge/protocol.json#/matched/fused",
             "evidence":["work","fused"],"dispatch":false,"retry":false}),
+        Wire(64) if n.key == "commit_events" => json!({
+            "wire":[64,114,"pre_revision","key45","src2","params","mask","spans","frame_hex_budget_B"],
+            "out":[64,[114,3,"pre_revision","seal"],["writes","verbs","positions","visits","frame_B"],"frame_hex|null",false],
+            "max":[4096,1048576,512,32768],"host":1531,"dispatch":false,"retry":false}),
+        Bridge(114, 3) => {
+            json!({"argv":[114,"dir","pre_revision","seal","approved_sha256","verbs","row_cap","byte_cap","read_mask","claim_min","claim_max"],
+            "compile":1530,"costs":1532,"stdout":["wtn.add_lf","phase.stdout"],
+            "stale":19,"refused":[26,"statement_1based","bit16:wtn.fault_lf"],"uncertain":[21,"reconcile"],"dispatch":false,"retry":false})
+        }
+        Contract if n.key == "event_commit_costs" => {
+            json!({"query":["work","event_commit"],"arms":["wtn.add+snapshot",114],
+            "boundary":"prepared_frame","compile":"separate","pairs":31,"limit_bp":300,"dispatch":false,
+            "compare":["wtn-zyme-source",13,81],"bins":["WTN","ZYME_BRIDGE","ZYME_METER"]})
+        }
         Wire(64) if n.key == "commit_phases" => json!({
             "wire":[64,113,"pre_revision","job?","events_or_inputs","mask","[first,step,n,weight]*","frame_hex_budget_B"],
             "out":[64,[113,3,"pre_revision","seal"],["writes","debit","positions","visits","frame_B"],"frame_hex|null",false],

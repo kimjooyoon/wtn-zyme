@@ -125,6 +125,7 @@ fn run() -> Result<(), Fault> {
             let opcode = match op.as_str() {
                 "104" => wtn_zyme::book::fused::MODE,
                 "113" => wtn_zyme::book::fused::PHASE,
+                "114" => wtn_zyme::book::fused::events::OP,
                 _ => return Err((12, 0)),
             };
             let max = cap.parse::<usize>().map_err(|_| (27, 3))?;

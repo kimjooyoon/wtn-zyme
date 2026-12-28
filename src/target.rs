@@ -46,6 +46,61 @@ fn commands() -> &'static [Command] {
     })
 }
 
+fn encoded_field(kind: u8, data: &[u8]) -> bool {
+    let lower_hex = |s: &[u8]| {
+        !s.is_empty()
+            && s.len().is_multiple_of(2)
+            && s.iter().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+    };
+    match kind {
+        0 => {
+            !data.is_empty()
+                && data.len() <= 20
+                && (data.len() == 1 || data[0] != b'0')
+                && data.iter().all(u8::is_ascii_digit)
+                && std::str::from_utf8(data).is_ok_and(|s| s.parse::<u64>().is_ok())
+        }
+        1 | 2 => {
+            !data.is_empty() && data.len() <= if kind == 1 { 100 } else { 500 } && name(data, false)
+        }
+        3 => lower_hex(data),
+        4 | 5 => data
+            .strip_prefix(if kind == 4 {
+                b"sha256-".as_slice()
+            } else {
+                b"check-"
+            })
+            .is_some_and(|bytes| bytes.len() == 64 && lower_hex(bytes)),
+        _ => false,
+    }
+}
+
+pub(crate) fn statement_id(line: &[u8]) -> Option<usize> {
+    let mut fields = line.split(|b| *b == b' ');
+    let word = fields.next()?;
+    let (id, command) = commands()
+        .iter()
+        .enumerate()
+        .find(|(_, cmd)| cmd.word == word)?;
+    let mut values: [&[u8]; 7] = [&[]; 7];
+    let mut n = 0;
+    for part in fields {
+        *values.get_mut(n)? = part;
+        n += 1;
+    }
+    command
+        .signatures
+        .iter()
+        .any(|sig| {
+            sig.len() == n
+                && sig
+                    .iter()
+                    .zip(values)
+                    .all(|(&ty, value)| encoded_field(ty, value))
+        })
+        .then_some(id)
+}
+
 fn key(body: &[u8]) -> String {
     key_parts([body])
 }

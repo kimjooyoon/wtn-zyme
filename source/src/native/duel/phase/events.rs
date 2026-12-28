@@ -1,0 +1,237 @@
+use super::*;
+use crate::native::duel::path;
+
+mod corpus;
+#[cfg(test)]
+mod tests;
+
+pub(crate) const FILE: &str = "wtn-zyme/source/src/native/duel/phase/events.rs";
+pub(crate) const PROOF: (&str, &[u8]) = (
+    "proof/ledger/event_commit.smt2",
+    include_bytes!("../../../../../proof/ledger/event_commit.smt2"),
+);
+const KEY: &str = "event_commit";
+const PARTS: [&str; 2] = ["train", "holdout"];
+type Sample = (usize, usize, [[u64; 2]; 3]);
+
+struct Episode {
+    seed: Vec<u8>,
+    unit: corpus::Unit,
+    task: Task,
+    id: String,
+}
+
+impl Episode {
+    fn new(part: usize) -> Result<Self> {
+        let (seed, unit, task) = corpus::fixture(part)?;
+        let id = hash(&serde_json::to_vec(&(
+            KEY,
+            part,
+            hash(&seed),
+            hash(&task.batch),
+            hash(&task.reads),
+            hash(&task.ack),
+            hash(&task.answers),
+            hash(&unit.frame),
+            &unit.words,
+        ))?);
+        Ok(Self {
+            seed,
+            unit,
+            task,
+            id,
+        })
+    }
+
+    fn run(&self, zy: &Path, meter: &Path) -> Result<[u64; 2]> {
+        let d = launch::fresh(&self.seed)?;
+        let c = self.unit.command(zy, &d.0);
+        let mut m = Command::new(meter);
+        m.arg(c.get_program()).args(c.get_args());
+        let answer = launch::isolated(
+            m,
+            &d.0,
+            &self.unit.frame,
+            self.task.ack.len() + self.task.answers.len(),
+        )?;
+        launch::image(&d.0, &self.task.batch)?;
+        check(
+            answer.stdout.strip_prefix(self.task.ack.as_slice())
+                == Some(self.task.answers.as_slice()),
+            "events_bytes",
+        )?;
+        Ok(answer.costs)
+    }
+
+    fn pairs(&self, wt: &Path, zy: &Path, meter: &Path) -> Result<Vec<Sample>> {
+        let mut rows = Vec::with_capacity(PAIRS);
+        for j in 0..WARM + PAIRS {
+            let order = (j + WARM) % 2;
+            let (a, b) = if order == 0 {
+                (
+                    launch::original(wt, &self.seed, &self.task)?,
+                    self.run(zy, meter)?,
+                )
+            } else {
+                let candidate = self.run(zy, meter)?;
+                (launch::original(wt, &self.seed, &self.task)?, candidate)
+            };
+            if j >= WARM {
+                rows.push((j - WARM, order, [a[0], a[1], b]));
+            }
+        }
+        Ok(rows)
+    }
+}
+
+pub(in crate::native::duel) fn collect(wt: &Path, zy: &Path, meter: &Path) -> Result<Value> {
+    let control = corpus::controls(Some((wt, zy)))?;
+    let mut series = vec![];
+    for part in 0..PARTS.len() {
+        let e = Episode::new(part)?;
+        let pairs = e
+            .pairs(wt, zy, meter)
+            .map_err(|err| format!("{err}/events_{part}"))?;
+        series.push(json!([e.id, e.unit.msr, pairs]));
+    }
+    Ok(json!([hash(PROOF.1), control, series]))
+}
+
+pub(super) fn replay(raw: &Value) -> Result<Vec<Value>> {
+    let [model, control, series] = raw.as_array().ok_or("events_raw")?.as_slice() else {
+        return Err("events_raw".into());
+    };
+    check(
+        *model == hash(PROOF.1) && *control == corpus::controls(None)?,
+        "events_evidence",
+    )?;
+    check(
+        series.as_array().is_some_and(|v| v.len() == 2),
+        "events_trials",
+    )?;
+    let mut rows = vec![
+        json!([
+            KEY,
+            "contract",
+            "wtn.add+snapshot",
+            114,
+            "prepared_input",
+            "sum_elapsed_ns",
+            "max_process_peak_B",
+            "compile_separate",
+            "equal_ack_rows_files",
+            PAIRS,
+            choice::LIMIT_BP,
+            PROOF.0,
+            model
+        ]),
+        json!([
+            KEY,
+            "corpus",
+            [
+                "batches",
+                "accepted",
+                "refused",
+                "appended",
+                "accepted_verb_bits",
+                "trace"
+            ],
+            control
+        ]),
+        json!([
+            KEY,
+            "layout",
+            [
+                "seed_B",
+                "append_B",
+                "wt_read_B",
+                "frame_B",
+                "out_B",
+                "prepare_ns",
+                "writes",
+                "positions",
+                "visits"
+            ],
+            ["metric", "wtn", "candidate", "floor_milli"],
+            ["min", "p50", "p95", "p99", "max", "spread_bp"]
+        ]),
+    ];
+    let mut stages = vec![];
+    for (part, name) in PARTS.into_iter().enumerate() {
+        let e = Episode::new(part)?;
+        let record = &series[part];
+        check(
+            record.as_array().is_some_and(|a| a.len() == 3)
+                && record[0] == e.id
+                && record[1].as_u64().is_some_and(|ns| ns > 0)
+                && record[2].as_array().is_some_and(|a| a.len() == PAIRS),
+            "events_case",
+        )?;
+        let samples: Vec<Sample> = serde_json::from_value(record[2].clone())?;
+        let mut values = Vec::with_capacity(PAIRS);
+        for (i, slot, [a, b, c]) in samples {
+            check(!a.contains(&0) && !b.contains(&0), "events_cost")?;
+            values.push([
+                i as u64,
+                slot as u64,
+                a[0].checked_add(b[0]).ok_or("events_time")?,
+                a[1].max(b[1]),
+                c[0],
+                c[1],
+            ]);
+        }
+        let m = choice::assess(&values).ok_or("events_pairs")?;
+        let [positions, visits] = e.unit.shape;
+        rows.push(json!([
+            KEY,
+            name,
+            e.id,
+            [
+                e.seed.len(),
+                e.unit.statements.len(),
+                e.task.reads.len(),
+                e.unit.frame.len(),
+                e.task.ack.len() + e.task.answers.len(),
+                record[1],
+                e.unit.writes,
+                positions,
+                visits
+            ],
+            format!("/ledger/raw/phase/3/2/{part}/2")
+        ]));
+        for i in 0..2 {
+            rows.push(json!([
+                KEY,
+                name,
+                114,
+                m["metrics"][i],
+                m["baseline"][i],
+                m["candidate"][i],
+                m["ratio_milli"][i]
+            ]));
+        }
+        rows.push(json!([
+            KEY,
+            name,
+            114,
+            m["eligible"],
+            m["reasons"],
+            m["speed_1000x"],
+            m["memory_1000x"]
+        ]));
+        stages.push(m);
+    }
+    rows.insert(
+        0,
+        json!([KEY, "route", route(114, "wtn.add+snapshot", &stages)]),
+    );
+    Ok(rows)
+}
+
+pub(in crate::native) fn probe() -> Result<Value> {
+    super::super::rules::prove()?;
+    let raw = collect(&path("WTN")?, &path("ZYME_BRIDGE")?, &path("ZYME_METER")?)?;
+    Ok(
+        json!({"pages":replay(&raw)?,"raw":raw,"dispatch":false,"retry":false,"authority":[],"promote":false}),
+    )
+}

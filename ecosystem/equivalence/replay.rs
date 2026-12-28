@@ -1,4 +1,6 @@
-use deals::{Ledger, Phase, Place, TOOL};
+#[path = "../../bridge/src/judgment.rs"]
+mod judgment;
+use deals::{Ledger, TOOL};
 use lines::Store;
 use serde_json::{Value, json};
 use std::{
@@ -73,43 +75,12 @@ fn observe(doc: &Ledger, (op, words): Query) -> Value {
     }
 }
 
-fn balance(ledger: &Ledger, who: &str) -> u64 {
-    ledger.purse(&Place::Person(who.into())).sum()
-}
-
 fn commit(store: &mut Store<Ledger>, data: &str) -> Result<Value, String> {
     let (before, revision) = store.read_versioned()?;
-    let mut people = BTreeMap::new();
-    let mut decision = None;
-    if data.lines().count() == 1 {
-        let parts = data.split_whitespace().collect::<Vec<_>>();
-        if let ["refute" | "clear", id, judge] = parts.as_slice()
-            && let Some(c) = before.find(id)
-        {
-            for name in [*judge, &c.payer, &c.by, &c.disputed_by] {
-                people.insert(name.to_owned(), balance(before, name));
-            }
-            decision = Some((id.to_string(), c.by));
-        }
-    }
     let added = data.lines().count();
+    let decision = judgment::capture(before, data);
     let (_, reply) = store.add_parts_at_with(&[data], &revision, |doc| {
-        let Some((id, by)) = decision else {
-            return json!({"added":added});
-        };
-        let claim = match doc.find(&id).unwrap().phase {
-            Phase::Disputed => "another_judge",
-            Phase::Refuted => "not_paid",
-            _ => "paid_later",
-        };
-        let mut gains = BTreeMap::new();
-        for (who, was) in people {
-            let gain = balance(doc, &who).saturating_sub(was);
-            if gain > 0 {
-                gains.insert(who, gain);
-            }
-        }
-        json!({"added":added,"claim":claim,"by":by,"gets":gains})
+        judgment::receipt(doc, added, decision)
     })?;
     Ok(reply)
 }

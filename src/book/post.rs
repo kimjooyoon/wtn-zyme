@@ -242,7 +242,7 @@ pub(crate) fn dispatch(args: &[Value], bank: &crate::library::Bank) -> R<Value> 
         [kind, count, pattern] if kind == 77 => super::cycle::compile(count, pattern),
         [kind, count, pattern] if kind == 98 => super::cycle::route(count, pattern),
         [mode, rev, queries, limit] if mode == 103 => super::scatter::compile(rev, queries, limit),
-        [mode, .., limit] if mode == 104 || mode == 113 => {
+        [mode, .., limit] if mode == 104 || mode == 113 || mode == super::fused::events::OP => {
             let limit = limit.as_u64().ok_or((27, 5))?;
             Ok(super::fused::prepare(&args[..args.len() - 1], bank)?.view(limit))
         }

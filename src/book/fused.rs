@@ -1,5 +1,6 @@
 use super::{Event, MAX_EVENTS, R, Value, held, json, phase, post, scatter, series::Word};
 
+pub mod events;
 pub const MODE: u8 = 104;
 pub const PHASE: u8 = 113;
 pub const PHASE_PREFIX: usize = 6;
@@ -261,6 +262,9 @@ impl Prepared {
 
 pub(crate) fn prepare(args: &[Value], bank: &crate::library::Bank) -> R<Prepared> {
     match args {
+        [mode, rev, key, src, inputs, mask, spans] if mode == events::OP => {
+            events::compile(rev, key, src, inputs, mask, spans)
+        }
         [mode, rev, rows, queries] if mode == MODE => {
             compile(rev, rows, Directory::Balances(queries), None)
         }

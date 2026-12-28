@@ -23,17 +23,22 @@ impl Host {
             return Err((19, 0));
         }
         drop(guard);
-        let mut label = doc.phase_labels();
-        let mut name = String::with_capacity(6);
-        let answer = plan.render(doc.day, |id| {
-            use std::fmt::Write as _;
-            name.clear();
-            write!(&mut name, "c{id}").expect("string");
-            label(&name)
-        })?;
+        let answer = render(&plan, doc)?;
         output
             .write_all(&answer)
             .and_then(|_| output.flush())
             .map_err(|_| (11, 0))
     }
 }
+
+fn render(plan: &Plan<'_>, doc: &Ledger) -> R<Vec<u8>> {
+    let mut label = doc.phase_labels();
+    let mut name = String::with_capacity(6);
+    plan.render(doc.day, |id| {
+        use std::fmt::Write as _;
+        name.clear();
+        write!(&mut name, "c{id}").expect("string");
+        label(&name)
+    })
+}
+mod events;

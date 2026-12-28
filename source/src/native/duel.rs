@@ -44,7 +44,7 @@ pub(crate) use review::tickets::FILE as TABLE_FILE;
 pub(crate) use scale::FILE as SCALE_FILE;
 pub(crate) use scatter::FILE as SCATTER_FILE;
 pub(crate) use scatter::short::FILE as SHORT_FILE;
-pub(crate) const OPTIONAL_PROOFS: [(&str, (&str, &[u8])); 20] = [
+pub(crate) const OPTIONAL_PROOFS: [(&str, (&str, &[u8])); 21] = [
     (REVIEW_FILE, REVIEW_PROOF),
     (GATHER_FILE, GATHER_PROOF),
     (FLIGHT_FILE, FLIGHT_PROOF),
@@ -56,6 +56,7 @@ pub(crate) const OPTIONAL_PROOFS: [(&str, (&str, &[u8])); 20] = [
     (EPOCH_FILE, epochs::PROOF),
     (phase::FILE, phase::PROOF),
     (phase::commit::FILE, phase::commit::PROOF),
+    (phase::events::FILE, phase::events::PROOF),
     (columns::FILE, columns::PROOF),
     (columns::ACCESS_FILE, columns::ACCESS_PROOF),
     (columns::resident::FILE, columns::resident::PROOF),
@@ -238,10 +239,9 @@ fn tools(binding: &Value, platform: &str, base: Option<&str>) -> Result<Value> {
     let epochs = epochs::collect(&meter, [&wt, &zy])?;
     let columns = columns::collect(&meter)?;
     let mut phase = phase::collect(&wt, &zy, &meter)?;
-    phase
-        .as_array_mut()
-        .ok_or("phase_series")?
-        .push(phase::commit::collect(&wt, &zy, &meter)?);
+    let records = phase.as_array_mut().ok_or("phase_series")?;
+    records.push(phase::commit::collect(&wt, &zy, &meter)?);
+    records.push(phase::events::collect(&wt, &zy, &meter)?);
     check(
         columns[5][0] == allocator && allocator == digests(&heap)?,
         "pair_heap_changed",

@@ -135,3 +135,102 @@ fn phase_commit_checks_the_entire_stream_and_bounds_before_returning() {
     let reader = fused::Pending::start_phase(&bad[..], &mut header, &pin, &tag).unwrap();
     assert!(matches!(reader.verify_phase(), Err((31, 0))));
 }
+
+#[test]
+fn event_commit_joins_admission_graph_exact_bytes_and_results() {
+    use sha2::{Digest, Sha256};
+    use wtn_zyme::book::fused::events;
+    let mut a = fresh();
+    let graph = all(&mut a, json!(["show", "wtn-zyme#commit_events"]));
+    let host = all(&mut a, json!(["show", graph[1]["host"]]));
+    let costs = all(&mut a, json!(["show", host[1]["costs"]]));
+    assert_eq!(costs[1]["query"], json!(["work", "event_commit"]));
+    let protocol: Value = serde_json::from_str(include_str!("../../bridge/protocol.json")).unwrap();
+    let spec = &protocol["matched"]["event_commit"];
+    assert_eq!(graph[1]["wire"], spec["compile"]);
+    for key in ["max", "out"] {
+        assert_eq!(graph[1][key], spec[key]);
+    }
+    assert_eq!(host[0][2], "needs_bridge");
+    assert_eq!(host[1]["compile"], graph[0][0]);
+    for key in [
+        "argv",
+        "stale",
+        "refused",
+        "uncertain",
+        "stdout",
+        "dispatch",
+        "retry",
+    ] {
+        assert_eq!(host[1][key], spec[key]);
+    }
+    assert_eq!(host[2]["host"], spec["host"]);
+    assert!(
+        protocol["argv"]
+            .as_array()
+            .unwrap()
+            .contains(&host[1]["argv"])
+    );
+    let mut q = graph[2]["example"].clone();
+    assert_eq!(q[3], a.request(&json!([45, q[4]])).unwrap()[1]);
+    let events = a.request(&json!([46, q[3], q[4], q[5]])).unwrap();
+    let plain: Vec<u8> = serde_json::from_value(events[1].clone()).unwrap();
+    assert_eq!(plain, b"deposit p 30\nday\n");
+    let approved = Sha256::digest(&plain).into();
+    let reply = a.request(&q).unwrap();
+    let task=a.tool(&json!({"call":"task","args":["run",graph[3]["task"],&q.as_array().unwrap()[2..]],"tokens":512,"remaining":8192}));
+    assert_eq!(task["data"], json!([reply]), "{task}");
+    let frame = hex::decode(reply[3].as_str().unwrap()).unwrap();
+    let tag = reply[1][3].as_str().unwrap();
+    let seal = hex::decode(tag).unwrap().try_into().unwrap();
+    assert_eq!(reply[2], json!([2, 131074, 3, 3, frame.len()]));
+    assert_eq!(reply[4], false);
+    let order = events::Batch::open(&frame, &[0xaa; 32], &seal, &approved).unwrap();
+    assert_eq!(order.statements.as_bytes(), plain);
+    assert_eq!(order.verbs, 131074);
+    assert_eq!(order.reads.bounds(), [0, 2]);
+    assert_eq!(order.count, 2);
+    assert!(a.prepare_commit(&q).is_err());
+    q[8] = 0.into();
+    let emit = &graph[4]["emit"]["argv"];
+    let bytes = direct_emit(emit, &q, tag, frame.len());
+    assert!(bytes.status.success());
+    assert_eq!(bytes.stdout, frame);
+    let wrong = direct_emit(&json!([64, 113]), &q, tag, frame.len());
+    assert!(!wrong.status.success() && wrong.stdout.is_empty());
+    q[5][0] = 31.into();
+    let altered = a.prepare_commit(&q).unwrap();
+    assert!(altered.release(&seal, frame.len()).is_err());
+    q[3] = json!("0".repeat(64));
+    assert!(a.prepare_commit(&q).is_err());
+    q[4][0] = json!(1);
+    q[3] = a.request(&json!([45, q[4]])).unwrap()[1].clone();
+    assert!(a.prepare_commit(&q).is_err());
+}
+
+#[test]
+fn event_commit_refuses_dangling_values_and_checks_the_entire_dag() {
+    let mut a = fresh();
+    let src = json!([2, vec![json!([5, 17, []]); 4096]]);
+    let spec = a.request(&json!([45, src])).unwrap();
+    let q = json!([
+        64,
+        114,
+        "0".repeat(64),
+        spec[1],
+        src,
+        [],
+        1,
+        [[0, 0, 1, 1]],
+        0
+    ]);
+    let compiled = a.prepare_commit(&q).unwrap();
+    assert_eq!(compiled.header()[2], json!([4096, 131072, 1, 1, 16433]));
+    for src in [
+        json!([2, [[0, 0, 1], [5, 17, []]]]),
+        json!([2, [[5, 1, [0]]]]),
+        json!([2, vec![json!([5, 17, []]); 4097]]),
+    ] {
+        assert!(a.request(&json!([45, src])).is_err());
+    }
+}

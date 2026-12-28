@@ -58,6 +58,7 @@ impl Graph {
                 json!(["work","ledger","paired WTN add snapshot latency peak RSS thresholds read-only"]),
                 json!(["work","columns|[columns,id]|resident|[resident,id]|heap|[heap,id]","cold 71 vs selected 106 or 110, warm min 71+106 vs min 71+106+109"]),
                 json!(["work","scale","WTN add snapshot adaptive paired 18432 24576 cargo peak RSS phases no dispatch"]),
+                json!(["work","event_commit","commit_events 114 typed statements full WTN lifecycle atomic approval retained phase cost"]),
                 json!(["work","phase_commit","commit_phases 113 vs 72 + 112 vs WTN add snapshot retained atomic ledger revision"]),
                 json!(["work","phase","phase_scan 112 phase_counts phases phase_runs claim range paired WTN snapshot peak RSS"]),
                 json!(["work","scatter","compiled irregular snapshot 103 ordered balance revision paired WTN 73 75"]),

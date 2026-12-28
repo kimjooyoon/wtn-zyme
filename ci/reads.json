@@ -106,6 +106,7 @@
   "src/book/cycle.rs",
   "src/book/draft.rs",
   "src/book/fused.rs",
+  "src/book/fused/events.rs",
   "src/book/held.rs",
   "src/book/index.rs",
   "src/book/index/sparse.rs",

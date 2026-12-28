@@ -94,6 +94,26 @@ fn main() -> io::Result<()> {
                     digest(tag) && lo == "0" && hi == "65535"
                 }
                 [op, dir, tag] if op == "103" && dir == root.as_os_str() => digest(tag),
+                [
+                    op,
+                    dir,
+                    rev,
+                    seal,
+                    approved,
+                    verbs,
+                    rows,
+                    bytes,
+                    reads,
+                    lo,
+                    hi,
+                ] if op == "114" && dir == root.as_os_str() => {
+                    digest(rev)
+                        && digest(seal)
+                        && digest(approved)
+                        && [verbs, rows, bytes, reads, lo, hi]
+                            .iter()
+                            .all(|arg| arg.to_str().is_some_and(|s| s.parse::<u64>().is_ok()))
+                }
                 [op, dir, rev, seal, scope @ ..]
                     if dir == root.as_os_str() && (op == "76" || op == "104" || op == "113") =>
                 {

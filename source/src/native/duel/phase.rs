@@ -4,6 +4,7 @@ use super::{
 use std::process::Command;
 use wtn_zyme::book::phase::QUERIES;
 pub(in crate::native) mod commit;
+pub(in crate::native) mod events;
 mod fixture;
 mod lifecycle;
 use fixture::Prepared;
@@ -62,7 +63,7 @@ pub(super) fn collect(wt: &Path, zy: &Path, meter: &Path) -> Result<Value> {
     Ok(json!([proof, series]))
 }
 
-fn choose(name: &str, results: &[Value]) -> Value {
+fn route(op: u64, fallback: &str, results: &[Value]) -> Value {
     let decision = if results[0]["eligible"] != true {
         "train"
     } else if results[1]["eligible"] != true {
@@ -72,14 +73,18 @@ fn choose(name: &str, results: &[Value]) -> Value {
     };
     let accepted = decision == "validated";
     let claim = |key: &str| accepted && results.iter().all(|v| v[key] == true);
-    json!(["phase",name,"route",{"selected":accepted.then_some(112),"fallback":"wtn.snapshot",
+    json!({"selected":accepted.then_some(op),"fallback":fallback,
         "decision":decision,"speed_1000x":claim("speed_1000x"),"memory_1000x":claim("memory_1000x"),
-        "dispatch":false,"authority":[],"retry":false,"promote":false}])
+        "dispatch":false,"authority":[],"retry":false,"promote":false})
+}
+
+fn choose(name: &str, results: &[Value]) -> Value {
+    json!(["phase", name, "route", route(112, "wtn.snapshot", results)])
 }
 
 pub(super) fn replay(v: &Value) -> Result<Vec<Value>> {
     check(
-        v.as_array().is_some_and(|a| matches!(a.len(), 2 | 3)) && v[0] == control(None)?,
+        v.as_array().is_some_and(|a| matches!(a.len(), 2..=4)) && v[0] == control(None)?,
         "phase_control",
     )?;
     let series = v[1].as_array().ok_or("phase_series")?;
@@ -173,6 +178,9 @@ pub(super) fn replay(v: &Value) -> Result<Vec<Value>> {
     }
     if let Some(series) = v.get(2) {
         pages.extend(commit::replay(series)?);
+    }
+    if let Some(series) = v.get(3) {
+        pages.extend(events::replay(series)?);
     }
     Ok(pages)
 }

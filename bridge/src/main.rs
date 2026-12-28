@@ -1,3 +1,4 @@
+mod judgment;
 mod native;
 mod packet;
 mod scope;
@@ -103,20 +104,36 @@ fn serve(
     }
 }
 
-fn run() -> R<()> {
+fn entry() -> R<bool> {
     let opts: Vec<_> = env::args().skip(1).collect();
+    if env!("CARGO_BIN_NAME") == "wtn-zyme-bridge"
+        && let [mode, dir, words @ ..] = opts.as_slice()
+        && mode == "114"
+    {
+        return Host::commit_events(
+            Path::new(dir),
+            words,
+            io::stdin().lock(),
+            io::BufWriter::new(io::stdout().lock()),
+        );
+    }
+    run(&opts)?;
+    Ok(true)
+}
+
+fn run(opts: &[String]) -> R<()> {
     if env!("CARGO_BIN_NAME") == "wtn-zyme-bridge"
         && opts
             .first()
             .is_some_and(|s| matches!(s.as_str(), "99" | "100"))
     {
         return Host::expand_cycle(
-            &opts,
+            opts,
             io::stdin().lock(),
             io::BufWriter::new(io::stdout().lock()),
         );
     }
-    let [mode, dir, rest @ ..] = opts.as_slice() else {
+    let [mode, dir, rest @ ..] = opts else {
         return Err((27, 0));
     };
     let program = env!("CARGO_BIN_NAME") == "wtn-zyme-program";
@@ -313,8 +330,9 @@ fn run() -> R<()> {
 }
 
 fn main() -> ExitCode {
-    match run() {
-        Ok(()) => ExitCode::SUCCESS,
+    match entry() {
+        Ok(true) => ExitCode::SUCCESS,
+        Ok(false) => ExitCode::FAILURE,
         Err((code, i)) => {
             eprintln!("[-1,{code},{i}]");
             ExitCode::FAILURE

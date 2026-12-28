@@ -10,6 +10,7 @@ pub(super) fn series(name: Option<&str>) -> bool {
                 | "fused"
                 | "phase"
                 | "phase_commit"
+                | "event_commit"
                 | "columns"
                 | "resident"
                 | "heap"

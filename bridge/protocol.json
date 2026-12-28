@@ -56,7 +56,20 @@
     [103,"dir","seal","actor_min","actor_max"],
     [104,"dir","rev_hex","seal","scope3..."],
     [112,"dir","seal","claim_min","claim_max"],
-    [113,"dir","pre_revision","seal","scope3..."]
+    [113,"dir","pre_revision","seal","scope3..."],
+    [
+      114,
+      "dir",
+      "pre_revision",
+      "seal",
+      "approved_sha256",
+      "verbs",
+      "row_cap",
+      "byte_cap",
+      "read_mask",
+      "claim_min",
+      "claim_max"
+    ]
   ],
   "balances":{
     "argv":[5,"dir"],
@@ -208,6 +221,55 @@
     },
     "delimiter":10,
     "encoding":"decimal_canonical",
+    "event_commit":{
+      "argv":[
+        114,
+        "dir",
+        "pre_revision",
+        "seal",
+        "approved_sha256",
+        "verbs",
+        "row_cap",
+        "byte_cap",
+        "read_mask",
+        "claim_min",
+        "claim_max"
+      ],
+      "commands":"streams/target.json",
+      "compile":[64,114,"pre_revision","key45","src2","params","mask","spans","frame_hex_budget_B"],
+      "dispatch":false,
+      "frame":[114,1,"directory_B:u16le","phase.frame(pre_revision)","events46:ascii_lf"],
+      "host":[
+        "existing_unsigned_ledger",
+        "independent_sha256(events46)",
+        "verb_subset",
+        "row_cap",
+        "byte_cap",
+        "read_subset",
+        "claim_range",
+        "bit8_single_clear_refute_receipt",
+        "bit16_statement_fault",
+        "known_names"
+      ],
+      "max":[4096,1048576,512,32768],
+      "out":[
+        64,
+        [114,3,"pre_revision","seal"],
+        ["writes","verbs","positions","visits","frame_B"],
+        "frame_hex|null",
+        false
+      ],
+      "queries":"phase.mask",
+      "refused":[26,"statement_1based","bit16:wtn.fault_lf"],
+      "retry":false,
+      "seal":"post.seal(114,pre_revision,frame)",
+      "snapshot":"retained_after_commit",
+      "stale":19,
+      "stdin":"frame",
+      "stdout":["wtn.add_lf","phase.stdout"],
+      "uncertain":[21,"reconcile"],
+      "verb_bit":"1<<id"
+    },
     "fold":{
       "authority":"read_only",
       "cap":65536,

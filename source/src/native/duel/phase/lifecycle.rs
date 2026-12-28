@@ -5,10 +5,11 @@ use wtn_zyme::{
     book::phase::{Plan, seal},
 };
 
-const HISTORY: &[u8] = include_bytes!("../../../../../ecosystem/equivalence/boundaries.json");
-const SCHEMA: &[u8] = include_bytes!("../../../../../streams/target.json");
+pub(super) const HISTORY: &[u8] =
+    include_bytes!("../../../../../ecosystem/equivalence/boundaries.json");
+pub(super) const SCHEMA: &[u8] = include_bytes!("../../../../../streams/target.json");
 
-fn events(agent: &mut Agent, tx: &[Value], ids: &[Value], schema: &Value) -> Result<Vec<u8>> {
+pub(super) fn source(tx: &[Value], ids: &[Value], schema: &Value) -> Result<Value> {
     let mut code = vec![];
     for event in tx {
         let [op, args @ ..] = event.as_array().ok_or("history_event")?.as_slice() else {
@@ -45,30 +46,43 @@ fn events(agent: &mut Agent, tx: &[Value], ids: &[Value], schema: &Value) -> Res
                 code.push(json!([0, types[i], key.as_bytes()]));
             } else if v.is_number() {
                 code.push(json!([0, 0, v]));
+            } else if types[i] == 0 {
+                let spec: Value = serde_json::from_slice(include_bytes!(
+                    "../../../../../ecosystem/equivalence/protocol.json"
+                ))?;
+                let at = code.len();
+                code.push(json!([0, 0, v[1]]));
+                code.push(json!([0, 0, v[2]]));
+                code.push(json!([4, spec["kernel"], [at, at + 1]]));
             } else {
-                check(types[i] == 4, "history_kind")?;
+                check(matches!(types[i].as_u64(), Some(3..=5)), "history_kind")?;
                 code.push(json!([
                     0,
                     3,
                     hex::decode(v[1].as_str().ok_or("history_data")?)?
                 ]));
-                code.push(json!([2, code.len() - 1]));
+                if types[i] != 3 {
+                    code.push(json!([if types[i] == 4 { 2 } else { 3 }, code.len() - 1]));
+                }
             }
             inputs.push(code.len() - 1);
         }
         code.push(json!([5, op, inputs]));
     }
-    let src = json!([2, code]);
+    Ok(json!([2, code]))
+}
+
+pub(super) fn prepare(agent: &mut Agent, src: &Value) -> Result<(Value, Vec<u8>)> {
     let spec = agent
         .request(&json!([45, src]))
         .map_err(|_| "history_plan")?;
     let emitted = agent
         .request(&json!([46, spec[1], src, []]))
         .map_err(|_| "history_emit")?;
-    Ok(serde_json::from_value(emitted[1].clone())?)
+    Ok((spec[1].clone(), serde_json::from_value(emitted[1].clone())?))
 }
 
-fn snapshot(bin: &Path, dir: &Path, frame: &[u8], cap: usize) -> Result<launch::Output> {
+pub(super) fn snapshot(bin: &Path, dir: &Path, frame: &[u8], cap: usize) -> Result<launch::Output> {
     let mut c = Command::new(bin);
     c.arg("112")
         .arg(dir)
@@ -112,7 +126,7 @@ pub(super) fn verify(bins: Option<(&Path, &Path)>) -> Result<Value> {
         };
         let day = day.as_u64().ok_or("history_day")?;
         let ok = reject == 0;
-        let batch = events(&mut agent, tx, ids, &schema)?;
+        let (_, batch) = prepare(&mut agent, &source(tx, ids, &schema)?)?;
         if ok {
             ledger.extend_from_slice(&batch);
             accepted += tx.len();
