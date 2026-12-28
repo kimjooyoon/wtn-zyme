@@ -1,6 +1,9 @@
-use super::{Event, MAX_EVENTS, R, Value, held, json, post, scatter, series::Word};
+use super::{Event, MAX_EVENTS, R, Value, held, json, phase, post, scatter, series::Word};
 
 pub const MODE: u8 = 104;
+pub const PHASE: u8 = 113;
+pub const PHASE_PREFIX: usize = 6;
+pub const PHASE_LIMIT: usize = PHASE_PREFIX + phase::MAX_FRAME + 8 * MAX_EVENTS;
 pub const PREFIX: usize = 4 + scatter::PREFIX;
 pub const MAX_BYTES: usize = 4 + scatter::MAX_BYTES + 8 * MAX_EVENTS;
 
@@ -56,7 +59,7 @@ fn directory<'a>(bytes: &'a [u8], pin: &[u8; 32]) -> R<scatter::Map<'a>> {
     Ok(map)
 }
 
-pub struct Pending<'a, T> {
+pub struct Pending<'a, T, const OP: u8 = MODE> {
     src: T,
     pin: &'a [u8; 32],
     tag: &'a [u8; 32],
@@ -93,10 +96,57 @@ impl<'a, T: std::io::Read> Pending<'a, T> {
         buf.resize(cut, 0);
         buf[..PREFIX].copy_from_slice(&p);
         exact(&mut src, &mut buf[PREFIX..], 25)?;
-        let digest = post::Binding::new(MODE, pin, buf);
-        Ok(Self {
+        Ok(Self::body(src, buf, pin, tag, n, 4))
+    }
+
+    pub fn verify_directory(self) -> R<scatter::Map<'a>> {
+        let pin = self.pin;
+        directory(self.verify()?, pin)
+    }
+}
+
+impl<'a, T: std::io::Read> Pending<'a, T, PHASE> {
+    pub fn start_phase(
+        mut src: T,
+        buf: &'a mut Vec<u8>,
+        pin: &'a [u8; 32],
+        tag: &'a [u8; 32],
+    ) -> R<Self> {
+        let mut p = [0; PHASE_PREFIX];
+        exact(&mut src, &mut p, 4)?;
+        let [PHASE, 1, lo, hi, x, y] = p else {
+            return Err((9, 0));
+        };
+        let n = usize::from(u16::from_le_bytes([lo, hi])) + 1;
+        let size = usize::from(u16::from_le_bytes([x, y]));
+        if !(1..=phase::MAX_FRAME).contains(&size) {
+            return Err((4, 0));
+        }
+        buf.resize(PHASE_PREFIX + size, 0);
+        buf[..PHASE_PREFIX].copy_from_slice(&p);
+        exact(&mut src, &mut buf[PHASE_PREFIX..], 25)?;
+        Ok(Self::body(src, buf, pin, tag, n, PHASE_PREFIX))
+    }
+
+    pub fn verify_phase(self) -> R<phase::Plan<'a>> {
+        let pin = self.pin;
+        phase::Plan::embedded(self.verify()?, pin)
+    }
+}
+
+impl<'a, T: std::io::Read, const OP: u8> Pending<'a, T, OP> {
+    fn body(
+        src: T,
+        buf: &'a [u8],
+        pin: &'a [u8; 32],
+        tag: &'a [u8; 32],
+        n: usize,
+        skip: usize,
+    ) -> Self {
+        let digest = post::Binding::new(OP, pin, buf);
+        Self {
             src,
-            header: &buf[4..],
+            header: &buf[skip..],
             pin,
             tag,
             left: n,
@@ -106,7 +156,7 @@ impl<'a, T: std::io::Read> Pending<'a, T> {
             at: 0,
             end: 0,
             error: None,
-        })
+        }
     }
 
     pub fn count_words(&self) -> usize {
@@ -123,7 +173,7 @@ impl<'a, T: std::io::Read> Pending<'a, T> {
         Ok(())
     }
 
-    pub fn verify_directory(mut self) -> R<scatter::Map<'a>> {
+    fn verify(mut self) -> R<&'a [u8]> {
         if let Some(fault) = self.error {
             return Err(fault);
         }
@@ -142,11 +192,11 @@ impl<'a, T: std::io::Read> Pending<'a, T> {
         if &self.digest.finish() != self.tag {
             return Err((31, 0));
         }
-        directory(self.header, self.pin)
+        Ok(self.header)
     }
 }
 
-impl<T: std::io::Read> Iterator for Pending<'_, T> {
+impl<T: std::io::Read, const OP: u8> Iterator for Pending<'_, T, OP> {
     type Item = R<Event>;
     fn next(&mut self) -> Option<Self::Item> {
         if self.error.is_some() {
@@ -196,7 +246,12 @@ impl Prepared {
         let wire = (n as u64 * 2 <= limit).then(|| hex::encode(&self.bytes));
         json!([
             64,
-            [MODE, 3, hex::encode(self.pin), hex::encode(self.tag)],
+            [
+                self.bytes[0],
+                3,
+                hex::encode(self.pin),
+                hex::encode(self.tag)
+            ],
             [writes, debit, reads, keys, n],
             wire,
             false
@@ -206,29 +261,66 @@ impl Prepared {
 
 pub(crate) fn prepare(args: &[Value], bank: &crate::library::Bank) -> R<Prepared> {
     match args {
-        [mode, rev, rows, queries] if mode == 104 => compile(rev, rows, queries, None),
-        [mode, rev, job, rows, queries] if mode == 104 => {
+        [mode, rev, rows, queries] if mode == MODE => {
+            compile(rev, rows, Directory::Balances(queries), None)
+        }
+        [mode, rev, job, rows, queries] if mode == MODE => {
             let product = bank.product(job)?;
-            compile(rev, rows, queries, Some(&product.plan))
+            compile(rev, rows, Directory::Balances(queries), Some(&product.plan))
+        }
+        [mode, rev, rows, mask, spans] if mode == PHASE => {
+            compile(rev, rows, Directory::Phases(mask, spans), None)
+        }
+        [mode, rev, job, rows, mask, spans] if mode == PHASE => {
+            let product = bank.product(job)?;
+            compile(
+                rev,
+                rows,
+                Directory::Phases(mask, spans),
+                Some(&product.plan),
+            )
         }
         _ => Err((27, 1)),
     }
 }
 
-fn compile(rev: &Value, rows: &Value, queries: &Value, plan: Option<&crate::Plan>) -> R<Prepared> {
+enum Directory<'a> {
+    Balances(&'a Value),
+    Phases(&'a Value, &'a Value),
+}
+
+fn compile(
+    rev: &Value,
+    rows: &Value,
+    queries: Directory<'_>,
+    plan: Option<&crate::Plan>,
+) -> R<Prepared> {
     let pin = post::revision(rev)?;
     let rows = rows
         .as_array()
         .filter(|s| (1..=MAX_EVENTS).contains(&s.len()))
         .ok_or((4, 3))?;
-    let asks = queries.as_array().ok_or((27, 4))?;
-    let map = scatter::encode(
-        &pin,
-        asks.iter().enumerate().map(|(i, v)| held::query(v, i)),
-    )?;
-    let keys = usize::from(map[4]) + 1;
-    let mut frame = Vec::with_capacity(4 + map.len() + 8 * rows.len());
-    frame.extend([MODE, 1, 0, 0]);
+    let (mode, map, reads, keys) = match queries {
+        Directory::Balances(asks) => {
+            let asks = asks.as_array().ok_or((27, 4))?;
+            let map = scatter::encode(
+                &pin,
+                asks.iter().enumerate().map(|(i, v)| held::query(v, i)),
+            )?;
+            let keys = usize::from(map[4]) + 1;
+            (MODE, map, asks.len(), keys)
+        }
+        Directory::Phases(mask, spans) => {
+            let raw = phase::encode(&pin, mask, spans)?;
+            let [positions, visits] = phase::Plan::embedded(&raw, &pin)?.shape();
+            (PHASE, raw, positions, visits)
+        }
+    };
+    let mut frame = Vec::with_capacity(PHASE_PREFIX + map.len() + 8 * rows.len());
+    frame.extend([mode, 1, 0, 0]);
+    if mode == PHASE {
+        frame.extend((map.len() as u16).to_le_bytes());
+    }
     frame.extend_from_slice(&map);
     drop(map);
     let mut n = 0usize;
@@ -244,11 +336,11 @@ fn compile(rev: &Value, rows: &Value, queries: &Value, plan: Option<&crate::Plan
     })?;
     let last = n.checked_sub(1).ok_or((4, 3))? as u16;
     frame[2..4].copy_from_slice(&last.to_le_bytes());
-    let tag = post::seal(MODE, &pin, &frame);
+    let tag = post::seal(mode, &pin, &frame);
     Ok(Prepared {
         bytes: frame,
         tag,
         pin,
-        counts: [n as u64, debit, asks.len() as u64, keys as u64],
+        counts: [n as u64, debit, reads as u64, keys as u64],
     })
 }

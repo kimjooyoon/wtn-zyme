@@ -318,8 +318,8 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
     period::attach(g)?;
     retained::attach(g)?;
     scatter::attach(g)?;
-    phase::attach(g)?;
     fused::attach(g)?;
+    phase::attach(g)?;
     epochs::attach(g)?;
     columns::attach(g)
 }

@@ -15,9 +15,7 @@ impl Host {
             .read_to_end(&mut frame)
             .map_err(|_| (11, 0))?;
         let plan = Plan::open(&frame, &tag)?;
-        for (i, id) in plan.bounds().into_iter().enumerate() {
-            scope.permit([1, 0, id.into(), 0], 0, i)?;
-        }
+        scope.permit_phases(plan.bounds())?;
         let mut host = Self::access(root, scope, false)?;
         let (guard, _) = host.lock(false)?;
         let (doc, version) = host.store.read_versioned().map_err(|_| (10, 0))?;

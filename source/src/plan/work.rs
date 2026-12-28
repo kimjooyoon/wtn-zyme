@@ -133,22 +133,7 @@ impl Graph {
         if key == "gaps" {
             return gaps::rows(self, &[]);
         }
-        if matches!(
-            key.as_str(),
-            Some(
-                "ledger"
-                    | "gather"
-                    | "scale"
-                    | "scatter"
-                    | "fused"
-                    | "phase"
-                    | "columns"
-                    | "resident"
-                    | "heap"
-                    | "restart"
-                    | "lookup"
-            )
-        ) {
+        if key == "ledger" || request::series(key.as_str()) {
             return request::ledger(self, key);
         }
         if key == "advance" {

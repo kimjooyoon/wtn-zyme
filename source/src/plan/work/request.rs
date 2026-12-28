@@ -1,5 +1,24 @@
 use super::{BTreeMap, Graph, Value, checks, groups, hash, json, observe, pack, refill, speed};
 
+pub(super) fn series(name: Option<&str>) -> bool {
+    matches!(
+        name,
+        Some(
+            "scale"
+                | "gather"
+                | "scatter"
+                | "fused"
+                | "phase"
+                | "phase_commit"
+                | "columns"
+                | "resident"
+                | "heap"
+                | "restart"
+                | "lookup",
+        )
+    )
+}
+
 pub(super) fn ledger(g: &Graph, key: &Value) -> Option<Vec<Value>> {
     if let Some(op @ ("columns" | "resident" | "heap" | "restart" | "lookup")) = key.as_str() {
         return columns(g, op, None);
@@ -10,10 +29,7 @@ pub(super) fn ledger(g: &Graph, key: &Value) -> Option<Vec<Value>> {
         if base || rows.iter().any(|r| &r[0] == key) {
             let include = |r: &&Value| match r[0].as_str() {
                 Some("source" | "pins") => true,
-                Some(
-                    "scale" | "gather" | "scatter" | "fused" | "phase" | "columns" | "resident"
-                    | "heap" | "restart" | "lookup",
-                ) => &r[0] == key,
+                key_name if series(key_name) => &r[0] == key,
                 _ => base,
             };
             return Some(rows.iter().filter(include).cloned().collect());

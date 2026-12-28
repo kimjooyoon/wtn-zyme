@@ -44,6 +44,12 @@ pub(super) fn more(key: &str) -> Vec<Value> {
             "step":[960,969],"on_error":"reject_all"
         })];
     }
+    if key == "commit_phases" {
+        return vec![json!({
+            "example":[64,113,"a".repeat(64),[[2,9,0,6],[5,9,20,3]],7,[[19,1,3,1]],134],
+            "task":[1,5,[[64,113,{"1":[0]},{"1":[1]},{"1":[2]},{"1":[3]},{"1":[4]}]],[{"0":[0]}]],
+            "queries":["show",1510],"events":["show","plan_writes"],"host_scope":["write_set","claim_range","mask[1]"]})];
+    }
     if key == "phase_scan" {
         return vec![json!({
             "mask":[[1,"phase_counts"],[2,"phases"],[4,"phase_runs"]],
@@ -151,6 +157,20 @@ pub(super) fn details(n: &Node) -> Option<Value> {
             "out":["added_lf","balance_jsonl"],"scope":"retained_after_commit","stale":19,
             "uncertain":[21,"reconcile"],"schema":"bridge/protocol.json#/matched/fused",
             "evidence":["work","fused"],"dispatch":false,"retry":false}),
+        Wire(64) if n.key == "commit_phases" => json!({
+            "wire":[64,113,"pre_revision","job?","events_or_inputs","mask","[first,step,n,weight]*","frame_hex_budget_B"],
+            "out":[64,[113,3,"pre_revision","seal"],["writes","debit","positions","visits","frame_B"],"frame_hex|null",false],
+            "max":[65536,512,32768],"host":1521,"dispatch":false,"retry":false}),
+        Bridge(113, 3) => json!({"bridge":113,"argv":[113,"dir","pre_revision","seal","scope3..."],
+            "compile":1520,"stdin":"unhex(frame_hex)","out":["added_lf","phase.stdout"],
+            "snapshot":"retained_post","writes":[2,3,4,5,6,7],"ids":"a|c+decimal_u16","unsupported":26,
+            "stale":19,"uncertain":[21,"reconcile"],
+            "schema":"bridge/protocol.json#/matched/phase_commit","costs":1522,"dispatch":false,"retry":false}),
+        Contract if n.key == "phase_commit_costs" => {
+            json!({"query":["work","phase_commit"],"arms":["wtn.add+snapshot",[72,112],113],
+            "boundary":"prepared_frame","compile":"separate","pairs":31,"limit_bp":300,"dispatch":false,
+            "compare":["wtn-zyme-source",13,80],"bins":["WTN","ZYME_BRIDGE","ZYME_METER"]})
+        }
         Wire(64) if n.key == "phase_scan" => json!({
             "wire":[64,112,"rev_hex","mask","[first,step,n,weight]*","frame_hex_budget_B"],
             "example":[64,112,"a".repeat(64),7,[[65535,-2,32768,1]],90],

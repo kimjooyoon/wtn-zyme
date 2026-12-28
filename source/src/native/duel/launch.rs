@@ -94,7 +94,13 @@ pub(super) fn capture(mut cmd: Command, root: &Path, input: &[u8], limit: usize)
     })
 }
 
-fn scoped(bin: &Path, mode: u8, root: &Path, revision: &str, scope: &[u64; 10]) -> Command {
+pub(super) fn scoped(
+    bin: &Path,
+    mode: u8,
+    root: &Path,
+    revision: &str,
+    scope: &[u64; 10],
+) -> Command {
     let mut cmd = Command::new(bin);
     cmd.arg(mode.to_string())
         .arg(root)
@@ -219,4 +225,20 @@ fn inner_time_cannot_exceed_the_parent_or_include_stderr() {
     assert!(reading(&[0; 16], 93).is_err());
     b.push(10);
     assert!(reading(&b, 93).is_err());
+}
+
+pub(super) fn original(bin: &Path, seed: &[u8], task: &super::Task) -> Result<[[u64; 2]; 2]> {
+    let delta = task.batch.strip_prefix(seed).ok_or("pair_prefix")?;
+    let dir = fresh(seed)?;
+    let mut costs = [[0; 2]; 2];
+    for (i, (input, expected)) in [(delta, &task.ack), (task.reads.as_slice(), &task.answers)]
+        .into_iter()
+        .enumerate()
+    {
+        let result = measured(bin, i as u8, &dir.0, input, expected.len())?;
+        image(&dir.0, &task.batch)?;
+        super::check(result.stdout == *expected, "fused_reference")?;
+        costs[i] = result.costs;
+    }
+    Ok(costs)
 }

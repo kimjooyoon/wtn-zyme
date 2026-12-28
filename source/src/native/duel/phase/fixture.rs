@@ -9,6 +9,7 @@ pub(super) struct Prepared {
     pub id: Value,
     pub ns: u64,
     pub request_bytes: usize,
+    pub spans: Value,
 }
 
 fn ledger(last: u16) -> Result<String> {
@@ -118,19 +119,23 @@ impl Prepared {
             id,
             ns,
             request_bytes: request.len(),
+            spans: q[4].clone(),
         })
     }
 
     pub fn run(&self, bridge: &Path, meter: &Path) -> Result<[u64; 2]> {
         let root = launch::fresh(&self.task.batch)?;
+        self.run_at(bridge, meter, &root.0)
+    }
+    pub fn run_at(&self, bridge: &Path, meter: &Path, dir: &Path) -> Result<[u64; 2]> {
         let mut cmd = Command::new(meter);
         cmd.arg(bridge)
             .arg("112")
-            .arg(&root.0)
+            .arg(dir)
             .arg(&self.tag)
             .args(["0", "65535"]);
-        let out = launch::isolated(cmd, &root.0, &self.frame, self.task.answers.len())?;
-        launch::image(&root.0, &self.task.batch)?;
+        let out = launch::isolated(cmd, dir, &self.frame, self.task.answers.len())?;
+        launch::image(dir, &self.task.batch)?;
         check(out.stdout == self.task.answers, "phase_reply")?;
         Ok(out.costs)
     }

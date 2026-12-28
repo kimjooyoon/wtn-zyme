@@ -52,6 +52,16 @@ pub fn seal(frame: &[u8]) -> [u8; 32] {
 }
 impl<'a> Plan<'a> {
     pub fn open(frame: &'a [u8], digest: &[u8; 32]) -> R<Self> {
+        Self::decode(frame, Some(digest))
+    }
+    pub(super) fn embedded(frame: &'a [u8], pin: &[u8; 32]) -> R<Self> {
+        let plan = Self::decode(frame, None)?;
+        if &plan.revision != pin {
+            return Err((19, 0));
+        }
+        Ok(plan)
+    }
+    fn decode(frame: &'a [u8], digest: Option<&[u8; 32]>) -> R<Self> {
         if !(HEAD + WIDTH..=MAX_FRAME).contains(&frame.len())
             || !(frame.len() - HEAD).is_multiple_of(WIDTH)
             || frame[..2] != [OP, 1]
@@ -59,7 +69,7 @@ impl<'a> Plan<'a> {
         {
             return Err((27, 0));
         }
-        if seal(frame) != *digest {
+        if digest.is_some_and(|tag| seal(frame) != *tag) {
             return Err((31, 0));
         }
         let mut result = Self {
@@ -81,6 +91,19 @@ impl<'a> Plan<'a> {
             result.bounds[1] = result.bounds[1].max(s.start.max(last));
         }
         Ok(result)
+    }
+    pub fn shape(&self) -> [usize; 2] {
+        [self.positions, self.visits]
+    }
+    pub fn projected<const N: usize, const COMPACT: bool>(
+        &self,
+        book: &super::Book<N, COMPACT>,
+    ) -> R<Vec<u8>> {
+        self.render(0, |id| match book.claim(id as usize).phase {
+            1 => Some("offered"),
+            2 => Some("cancelled"),
+            _ => None,
+        })
     }
     pub fn revision(&self) -> [u8; 32] {
         self.revision
@@ -110,10 +133,10 @@ impl<'a> Plan<'a> {
                 })
             })
     }
-    pub fn render(
+    pub fn render<'label>(
         &self,
         day: u64,
-        mut read: impl FnMut(u16) -> Option<&'static str>,
+        mut read: impl FnMut(u16) -> Option<&'label str>,
     ) -> R<Vec<u8>> {
         let mask = self.frame[2];
         let mut labels = Vec::with_capacity(12);
@@ -181,8 +204,7 @@ impl<'a> Plan<'a> {
     }
 }
 
-pub(super) fn compile(rev: &Value, mask: &Value, rows: &Value, limit: &Value) -> R<Value> {
-    let revision = post::revision(rev)?;
+pub(super) fn encode(revision: &[u8; 32], mask: &Value, rows: &Value) -> R<Vec<u8>> {
     let mask = mask
         .as_u64()
         .filter(|v| (1..=7).contains(v))
@@ -191,7 +213,6 @@ pub(super) fn compile(rev: &Value, mask: &Value, rows: &Value, limit: &Value) ->
     if !(1..=512).contains(&rows.len()) {
         return Err((4, 4));
     }
-    let limit = limit.as_u64().ok_or((27, 5))?;
     let mut frame = Vec::with_capacity(HEAD + WIDTH * rows.len());
     frame.extend([OP, 1, mask]);
     frame.extend(revision);
@@ -206,8 +227,15 @@ pub(super) fn compile(rev: &Value, mask: &Value, rows: &Value, limit: &Value) ->
         }
         .write(&mut frame);
     }
+    Ok(frame)
+}
+
+pub(super) fn compile(rev: &Value, mask: &Value, rows: &Value, limit: &Value) -> R<Value> {
+    let revision = post::revision(rev)?;
+    let frame = encode(&revision, mask, rows)?;
+    let limit = limit.as_u64().ok_or((27, 5))?;
     let digest = seal(&frame);
-    let plan = Plan::open(&frame, &digest)?;
+    let plan = Plan::embedded(&frame, &revision)?;
     Ok(json!([
         64,
         OP,

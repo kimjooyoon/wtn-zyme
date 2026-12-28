@@ -76,7 +76,7 @@ pub(super) fn collect(wt: &Path, zy: &Path) -> Result<Value> {
     Ok(json!([hash(PROOF.1), atomic, subjects]))
 }
 
-fn summarize(samples: &[Sample]) -> Result<[Value; 2]> {
+pub(super) fn summarize(samples: &[Sample]) -> Result<[Value; 2]> {
     check(samples.len() == PAIRS, "fused_pairs")?;
     let mut arms: [Vec<Row>; 2] = std::array::from_fn(|_| Vec::with_capacity(PAIRS));
     for (i, (n, slot, paid)) in samples.iter().enumerate() {

@@ -55,7 +55,8 @@
     [103,"dir","seal"],
     [103,"dir","seal","actor_min","actor_max"],
     [104,"dir","rev_hex","seal","scope3..."],
-    [112,"dir","seal","claim_min","claim_max"]
+    [112,"dir","seal","claim_min","claim_max"],
+    [113,"dir","pre_revision","seal","scope3..."]
   ],
   "balances":{
     "argv":[5,"dir"],
@@ -311,6 +312,40 @@
       "snapshot":"exact_revision",
       "stdin":"frame",
       "stdout":"wtn.snapshot.jsonl"
+    },
+    "phase_commit":{
+      "argv":[113,"dir","pre_revision","seal","scope3..."],
+      "compile":[
+        64,
+        113,
+        "pre_revision",
+        "job?",
+        "events_or_inputs",
+        "mask",
+        "[first,step,n,weight]*",
+        "frame_hex_budget_B"
+      ],
+      "dispatch":false,
+      "domain":"a|c+decimal_u16",
+      "frame":[113,1,"writes-1:u16le","directory_B:u16le","phase.frame(pre_revision)","word:u64le*writes"],
+      "grant":["write_set","claim_range","mask[1]"],
+      "max":[65536,512,32768],
+      "out":[
+        64,
+        [113,3,"pre_revision","seal"],
+        ["writes","debit","positions","visits","frame_B"],
+        "frame_hex|null",
+        false
+      ],
+      "queries":"phase.mask",
+      "retry":false,
+      "seal":"post.seal(113,pre_revision,frame)",
+      "snapshot":"retained_after_commit",
+      "stale":19,
+      "stdin":"frame",
+      "stdout":["added_lf","phase.stdout"],
+      "uncertain":[21,"reconcile"],
+      "writes":[2,3,4,5,6,7]
     },
     "program":{
       "bin":["wtn-zyme-program",78,"perf/protocol.json#/program"],

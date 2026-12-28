@@ -25,6 +25,11 @@ pub(in crate::native::duel) fn version(g: &Value, v: &Value) -> Result<()> {
         g["files"].get(super::super::phase::FILE).is_some() == raw.get("phase").is_some(),
         "phase_version",
     )?;
+    check(
+        g["files"].get(super::super::phase::commit::FILE).is_some()
+            == raw["phase"].get(2).is_some(),
+        "phase_commit_version",
+    )?;
     if let Some(w) = raw["columns"].get(9) {
         let pins = &w[0]["reference"]["pins"];
         check(

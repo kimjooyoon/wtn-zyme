@@ -151,22 +151,7 @@ impl Case {
     }
 
     pub(super) fn original(&self, wt: &Path) -> Result<[[u64; 2]; 2]> {
-        let dir = launch::fresh(&self.seed)?;
-        let t = &self.task;
-        let mut costs = [[0; 2]; 2];
-        for (i, (input, output)) in [
-            (&t.batch[self.seed.len()..], &t.ack),
-            (t.reads.as_slice(), &t.answers),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            let result = launch::measured(wt, i as u8, &dir.0, input, output.len())?;
-            launch::image(&dir.0, &t.batch)?;
-            check(result.stdout == *output, "fused_reference")?;
-            costs[i] = result.costs;
-        }
-        Ok(costs)
+        launch::original(wt, &self.seed, &self.task)
     }
 
     pub(super) fn measure(&self, wt: &Path, zy: &Path) -> Result<Vec<Sample>> {

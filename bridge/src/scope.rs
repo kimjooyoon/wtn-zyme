@@ -79,6 +79,15 @@ impl Scope {
         })
     }
 
+    pub fn permit_phases(&self, bounds: [u16; 2]) -> R<()> {
+        for (i, id) in bounds.into_iter().enumerate() {
+            if self.mask & (1 << 1) == 0 || !self.claims.contains(&u64::from(id)) {
+                return Err((18, i));
+            }
+        }
+        Ok(())
+    }
+
     pub fn writable(&self) -> bool {
         self.mask & !3 != 0 && self.writes > 0
     }

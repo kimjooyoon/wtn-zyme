@@ -3,7 +3,9 @@ use super::{
 };
 use std::process::Command;
 use wtn_zyme::book::phase::QUERIES;
+pub(in crate::native) mod commit;
 mod fixture;
+mod lifecycle;
 use fixture::Prepared;
 
 pub(crate) const FILE: &str = "wtn-zyme/source/src/native/duel/phase.rs";
@@ -77,7 +79,7 @@ fn choose(name: &str, results: &[Value]) -> Value {
 
 pub(super) fn replay(v: &Value) -> Result<Vec<Value>> {
     check(
-        v.as_array().is_some_and(|a| a.len() == 2) && v[0] == control(None)?,
+        v.as_array().is_some_and(|a| matches!(a.len(), 2 | 3)) && v[0] == control(None)?,
         "phase_control",
     )?;
     let series = v[1].as_array().ok_or("phase_series")?;
@@ -168,6 +170,9 @@ pub(super) fn replay(v: &Value) -> Result<Vec<Value>> {
             pair.push(m);
         }
         pages.push(choose(name, &pair));
+    }
+    if let Some(series) = v.get(2) {
+        pages.extend(commit::replay(series)?);
     }
     Ok(pages)
 }

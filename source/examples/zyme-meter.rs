@@ -95,7 +95,7 @@ fn main() -> io::Result<()> {
                 }
                 [op, dir, tag] if op == "103" && dir == root.as_os_str() => digest(tag),
                 [op, dir, rev, seal, scope @ ..]
-                    if dir == root.as_os_str() && (op == "76" || op == "104") =>
+                    if dir == root.as_os_str() && (op == "76" || op == "104" || op == "113") =>
                 {
                     scope.len() == 10 && digest(rev) && digest(seal)
                 }
