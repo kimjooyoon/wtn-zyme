@@ -3,12 +3,14 @@ use super::*;
 use std::collections::BTreeMap;
 
 pub(in crate::native) mod batch;
+pub(in crate::native) mod cursor;
 mod input;
 pub(in crate::native) mod program;
 use input::Input;
 
 pub(crate) const FILE: &str = "wtn-zyme/source/src/native/duel/phase/sweep.rs";
-pub(crate) const LINKS: [(&str, &str); 9] = [
+pub(crate) const LINKS: [(&str, &str); 10] = [
+    ("wtn-zyme#phase_cursor", cursor::FILE),
     ("wtn-zyme#phase_program", program::FILE),
     ("wtn-zyme#wtn_phase_program", program::FILE),
     ("wtn-zyme#phase_program_costs", program::FILE),

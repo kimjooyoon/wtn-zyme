@@ -26,7 +26,7 @@ impl Batch<'_> {
         &self,
         mut visit: impl FnMut(usize, usize, &mut [usize; N]) -> R<()>,
     ) -> R<Vec<[u16; N]>> {
-        let mut rows = vec![[0; N]; self.edges.len() / 2];
+        let mut rows = vec![[0; N]; self.rows()];
         let mut totals = [0; N];
         for (lo, end, index, close) in self.steps() {
             if lo < end {
@@ -47,8 +47,8 @@ impl Batch<'_> {
         &self,
         mut append: impl FnMut(usize, usize, usize, &mut Vec<u8>) -> R<()>,
     ) -> R<Vec<u8>> {
-        let mut output = Vec::with_capacity((self.edges.len() * 40).min(self.limit));
-        for (i, (lo, width)) in ranges(self.frame).enumerate() {
+        let mut output = Vec::with_capacity((self.rows() * 80).min(self.limit));
+        for (i, (lo, width)) in self.storage.ranges().enumerate() {
             append(i, lo, width, &mut output)?;
             if output.len() > self.limit {
                 return Err((4, i));
@@ -58,14 +58,14 @@ impl Batch<'_> {
     }
 
     pub fn indexed(&self, book: &PhaseBook) -> R<Vec<u8>> {
-        if self.edges.is_empty() {
-            let (lo, width) = ranges(self.frame).next().unwrap();
+        if self.repeat {
+            let (lo, width) = self.storage.ranges().next().unwrap();
             let [a, b] = count(book, lo, width);
             let mut row = Vec::with_capacity(80);
             render::append_counts(&mut row, width.checked_sub(a + b).ok_or((31, 0))?, a, b)?;
             return self.replicate(row);
         }
-        let table = if self.cost[1] < self.cost[0] {
+        let table = if self.prefer_fold() {
             Some(self.fold::<2>(|lo, end, total| {
                 let [a, b] = count(book, lo, end - lo);
                 total[0] += a;
@@ -83,12 +83,24 @@ impl Batch<'_> {
         })
     }
 
+    pub(super) fn prefer_fold(&self) -> bool {
+        let [lo, hi] = self.bounds.map(usize::from);
+        if self.cost.is_none()
+            && let Storage::Packed(t) = self.storage
+            && t.fold_cheaper(words(lo, hi + 1))
+        {
+            return true;
+        }
+        let cost = self.cost();
+        cost[1] < cost[0]
+    }
+
     pub fn snapshot(
         &self,
         day: u64,
         mut phase: impl FnMut(u16) -> Option<&'static str>,
     ) -> R<Vec<u8>> {
-        if self.edges.is_empty() {
+        if self.repeat {
             let mut table = render::Labels::default();
             for id in self.bounds[0]..=self.bounds[1] {
                 table

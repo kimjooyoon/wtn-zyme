@@ -13,11 +13,25 @@ pub(super) fn compact(map: &[u8], out: &mut Vec<u8>) {
     out.extend(&map[HEADER..]);
 }
 
+pub(super) fn packed<'a>(
+    selector: &'a [u8],
+    pin: &Revision,
+) -> R<Option<(runs::Tape<'a>, windows::View<'a>)>> {
+    let [runs::OP, body @ ..] = selector else {
+        return Ok(None);
+    };
+    let tape = runs::Tape::parse(body)?;
+    let plan = tape.batch(*pin)?;
+    let limit = plan.limit();
+    let view = windows::View::Batch(plan);
+    if limit != view.view_bound() {
+        return Err((31, 0));
+    }
+    Ok(Some((tape, view)))
+}
+
 pub(super) fn restore(selector: &[u8], pin: &Revision, buf: &mut Vec<u8>) -> R<u8> {
-    if let [runs::OP, body @ ..] = selector {
-        runs::restore(pin, body, buf)?;
-        Ok(windows::OP)
-    } else if let [code @ (126 | 127), rest @ ..] = selector {
+    if let [code @ (126 | 127), rest @ ..] = selector {
         if rest.len() + HEADER > phase::batch::MAX_FRAME {
             return Err((4, 0));
         }
@@ -32,11 +46,10 @@ pub(super) fn restore(selector: &[u8], pin: &Revision, buf: &mut Vec<u8>) -> R<u
     }
 }
 
-pub(super) fn alias(previous: &[u8], selector: &[u8], loaded: &[u8]) -> bool {
-    match (previous.first(), selector.first()) {
-        (Some(127), Some(&runs::OP)) => previous[1..] == loaded[HEADER..],
-        (Some(&runs::OP), Some(127)) => {
-            runs::pack(loaded).is_some_and(|v| previous[1..] == v[HEADER..])
+pub(super) fn alias(previous: &[u8], selector: &[u8]) -> bool {
+    match (previous, selector) {
+        ([127, raw @ ..], [runs::OP, body @ ..]) | ([runs::OP, body @ ..], [127, raw @ ..]) => {
+            runs::Tape::parse(body).is_ok_and(|t| t.matches(raw))
         }
         _ => false,
     }
@@ -53,6 +66,10 @@ pub(super) struct Budget {
 impl Budget {
     pub fn select(&mut self, selector: &[u8], buf: &mut Vec<u8>) -> R<()> {
         let pin = [0; 32];
+        if let Some((_, windows::View::Batch(view))) = packed(selector, &pin)? {
+            self.step = Some((windows::OP, view.positions(), 1, view.bounds()));
+            return Ok(());
+        }
         let op = restore(selector, &pin, buf)?;
         let (n, mask, bounds) = if op == windows::OP {
             let view = windows::View::open(buf, &pin)?;

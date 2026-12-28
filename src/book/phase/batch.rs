@@ -12,13 +12,40 @@ const OP: u8 = 127;
 const SHIFT: u32 = 11;
 const _: () = assert!(2 * sweep::MAX_ROWS == 1 << SHIFT);
 
+#[derive(Debug, Clone, Copy)]
+enum Storage<'a> {
+    Frame(&'a [u8]),
+    Packed(runs::Tape<'a>),
+}
+
+impl<'a> Storage<'a> {
+    fn len(self) -> usize {
+        match self {
+            Self::Frame(f) => (f.len() - HEAD) / WIDTH,
+            Self::Packed(t) => t.count,
+        }
+    }
+    fn ranges(self) -> impl Iterator<Item = (usize, usize)> + Clone + 'a {
+        let (frame, tape) = match self {
+            Self::Frame(f) => (Some(f), None),
+            Self::Packed(t) => (None, Some(t)),
+        };
+        frame
+            .into_iter()
+            .flat_map(ranges)
+            .chain(tape.into_iter().flat_map(|t| t.ranges()))
+    }
+}
+
 #[derive(Debug)]
 pub struct Batch<'a> {
-    frame: &'a [u8],
+    storage: Storage<'a>,
+    repeat: bool,
     revision: [u8; 32],
     bounds: [u16; 2],
     limit: usize,
-    cost: [usize; 5],
+    positions: usize,
+    cost: Option<[usize; 5]>,
     edges: Vec<u32>,
 }
 
@@ -53,11 +80,25 @@ impl<'a> Batch<'a> {
 
     fn parse(frame: &'a [u8]) -> R<Self> {
         let limit = u32::from_le_bytes(frame[34..HEAD].try_into().unwrap()) as usize;
+        Self::build(
+            Storage::Frame(frame),
+            frame[2..34].try_into().unwrap(),
+            limit,
+        )
+    }
+
+    fn build(storage: Storage<'a>, revision: [u8; 32], limit: usize) -> R<Self> {
         if !(1..=sweep::MAX_REPLY).contains(&limit) {
             return Err((27, 4));
         }
-        let rows = ranges(frame);
-        if rows.len() > 1 {
+        if let Storage::Packed(t) = storage
+            && t.streaming()
+        {
+            return Ok(t.bounded(revision, limit));
+        }
+        let n = storage.len();
+        let rows = storage.ranges();
+        if n > 1 {
             let (lo, len) = rows.clone().next().unwrap();
             if rows.clone().skip(1).all(|pair| pair == (lo, len)) {
                 let end = lo + len;
@@ -66,16 +107,19 @@ impl<'a> Batch<'a> {
                 }
                 let read = words(lo, end);
                 return Ok(Self {
-                    frame,
-                    revision: frame[2..34].try_into().unwrap(),
+                    storage,
+                    repeat: true,
+                    revision,
                     bounds: [lo as u16, (end - 1) as u16],
                     limit,
-                    cost: [read * rows.len(), read, len * rows.len(), len, 1],
+                    positions: len * n,
+                    cost: Some([read * n, read, len * n, len, 1]),
                     edges: Vec::new(),
                 });
             }
         }
-        let mut edges = Vec::with_capacity(rows.len() * 2);
+        let mut edges = Vec::with_capacity(n * 2);
+        let mut bounds = [u16::MAX, 0];
         let mut direct = 0;
         let mut positions = 0;
         for (i, (lo, len)) in rows.enumerate() {
@@ -85,6 +129,8 @@ impl<'a> Batch<'a> {
             }
             direct += words(lo, end);
             positions += len;
+            bounds[0] = bounds[0].min(lo as u16);
+            bounds[1] = bounds[1].max((end - 1) as u16);
             let code = (i as u32) << 1;
             edges.extend([
                 ((lo as u32) << SHIFT) | code,
@@ -92,46 +138,56 @@ impl<'a> Batch<'a> {
             ]);
         }
         edges.sort_unstable();
-        let bounds = [
-            (edges[0] >> SHIFT) as u16,
-            ((edges.last().unwrap() >> SHIFT) - 1) as u16,
-        ];
         let mut plan = Self {
-            frame,
-            revision: frame[2..34].try_into().unwrap(),
+            storage,
+            repeat: false,
+            revision,
             bounds,
             limit,
-            cost: [direct, 0, positions, 0, 0],
+            positions,
+            cost: None,
             edges,
         };
+        plan.cost = Some(plan.measure(direct));
+        Ok(plan)
+    }
+
+    fn measure(&self, direct: usize) -> [usize; 5] {
         let mut segmented = 0;
         let mut ids = 0;
         let mut segments = 0;
-        for (lo, end, _, _) in plan.steps() {
+        for (lo, end, _, _) in self.steps() {
             if lo != end {
                 segmented += words(lo, end);
                 ids += end - lo;
                 segments += 1;
             }
         }
-        plan.cost = [direct, segmented.min(direct), positions, ids, segments];
-        Ok(plan)
+        [direct, segmented.min(direct), self.positions, ids, segments]
     }
 
     fn steps(&self) -> impl Iterator<Item = (usize, usize, usize, bool)> + '_ {
         let (mut live, mut last) = (0usize, 0);
-        self.edges.iter().map(move |&edge| {
-            let end = (edge >> SHIFT) as usize;
-            let lo = if live > 0 { last } else { end };
-            let close = edge & 1 != 0;
-            if close {
-                live -= 1
-            } else {
-                live += 1
-            }
-            last = end;
-            (lo, end, (edge as usize >> 1) & (sweep::MAX_ROWS - 1), close)
-        })
+        let compact = match self.storage {
+            Storage::Packed(t) if !self.repeat && t.streaming() => Some(t),
+            _ => None,
+        };
+        self.edges
+            .iter()
+            .copied()
+            .chain(compact.into_iter().flat_map(|t| t.edges()))
+            .map(move |edge| {
+                let end = (edge >> SHIFT) as usize;
+                let lo = if live > 0 { last } else { end };
+                let close = edge & 1 != 0;
+                if close {
+                    live -= 1
+                } else {
+                    live += 1
+                }
+                last = end;
+                (lo, end, (edge as usize >> 1) & (sweep::MAX_ROWS - 1), close)
+            })
     }
 
     pub fn revision(&self) -> [u8; 32] {
@@ -144,20 +200,38 @@ impl<'a> Batch<'a> {
         self.limit
     }
     pub fn cost(&self) -> [usize; 5] {
-        self.cost
+        self.cost.unwrap_or_else(|| {
+            let direct = self
+                .storage
+                .ranges()
+                .map(|(lo, width)| words(lo, lo + width))
+                .sum();
+            self.measure(direct)
+        })
     }
     pub fn positions(&self) -> usize {
-        self.cost[2]
+        self.positions
     }
     pub(in crate::book) fn rows(&self) -> usize {
-        (self.frame.len() - HEAD) / WIDTH
+        self.storage.len()
+    }
+
+    #[cfg(test)]
+    fn frame(&self) -> &[u8] {
+        let Storage::Frame(f) = self.storage else {
+            panic!()
+        };
+        f
     }
 
     fn affine(&self) -> Option<[i32; 4]> {
-        if self.frame.len() <= sweep::FRAME {
+        let Storage::Frame(frame) = self.storage else {
+            return None;
+        };
+        if frame.len() <= sweep::FRAME {
             return None;
         }
-        let mut rows = ranges(self.frame);
+        let mut rows = ranges(frame);
         let n = rows.len();
         let (first, width) = rows.next()?;
         let (second, w) = rows.next()?;
@@ -290,14 +364,15 @@ fn lower(rev: [u8; 32], rows: &[Value], limit: Option<u32>) -> R<Selection> {
     frame[HEAD - 4..HEAD].copy_from_slice(&limit.to_le_bytes());
     let tag = seal(&frame);
     let plan = Batch::parse(&frame)?;
+    let priced = plan.cost();
     if let Some(spec) = plan.affine() {
         let [a, w, d, n] = spec;
         let (bytes, s) = sweep::encode(rev, (a as u16, w as u16, d, n as u16), limit)?;
         let cost = s.cost();
-        if cost[1] <= plan.cost[1] && s.lookups(cost) == plan.cost[3] {
+        if cost[1] <= priced[1] && s.lookups(cost) == priced[3] {
             return Ok(Selection::Slide(bytes, s, spec, cost));
         }
     }
-    let (bounds, cost) = (plan.bounds, plan.cost);
-    Ok(Selection::Union(frame, tag, bounds, cost))
+    let bounds = plan.bounds;
+    Ok(Selection::Union(frame, tag, bounds, priced))
 }

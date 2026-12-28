@@ -144,7 +144,7 @@ fn no_gaps_or_duplicates_accessed_and_each_row_matches_independent_counts() {
             }
             let bytes = raw(json!(rows), sweep::MAX_REPLY);
             let b = Batch::open(&bytes, &seal(&bytes)).unwrap();
-            paths[usize::from(b.cost[0] == b.cost[1])] = true;
+            paths[usize::from(b.cost()[0] == b.cost()[1])] = true;
             let mut expected = Vec::new();
             let mut pending = [false; 4096];
             for [first, len] in rows {
@@ -156,7 +156,7 @@ fn no_gaps_or_duplicates_accessed_and_each_row_matches_independent_counts() {
                 serde_json::to_writer(&mut expected, &json!({"counts":counts,"day":0})).unwrap();
                 expected.push(10)
             }
-            assert_eq!(b.cost[3], pending.iter().filter(|&&x| x).count());
+            assert_eq!(b.cost()[3], pending.iter().filter(|&&x| x).count());
             assert_eq!(
                 b.snapshot(0, |id| {
                     let n = usize::from(id);

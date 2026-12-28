@@ -147,6 +147,7 @@
   "src/book/phase/batch.rs",
   "src/book/phase/batch/evaluate.rs",
   "src/book/phase/batch/runs.rs",
+  "src/book/phase/batch/runs/cursor.rs",
   "src/book/phase/pack.rs",
   "src/book/phase/pack/stream.rs",
   "src/book/phase/reduce.rs",

@@ -1,4 +1,17 @@
 #[test]
+fn cursor_is_a_bounded_heap_comparison_without_authority(){
+    let mut agent=fresh();
+    let v=all(&mut agent,json!(["show","phase_cursor"]));
+    assert_eq!(v[1]["query"],json!(["work","phase_cursor"]));
+    assert_eq!(v[1]["probe"],json!([13,101]));
+    assert_eq!(v[1]["timing"],1772);
+    assert_eq!(v[2]["groups_max"],8);
+    assert_eq!(v[2]["fallback"],"sort_edges");
+    assert_eq!(v[2]["authority"],json!([]));
+    assert_eq!(v[2]["dispatch"],false);
+}
+
+#[test]
 fn program_task_adapts_the_ir_and_names_the_required_host_without_dispatch() {
     let mut a = fresh();
     let plan = all(&mut a, json!(["show","phase_program"]));

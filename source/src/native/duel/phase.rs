@@ -115,7 +115,7 @@ fn choose(name: &str, results: &[Value]) -> Value {
 
 pub(super) fn replay(v: &Value) -> Result<Vec<Value>> {
     check(
-        v.as_array().is_some_and(|a| matches!(a.len(), 2..=11)) && v[0] == control(None)?,
+        v.as_array().is_some_and(|a| matches!(a.len(), 2..=12)) && v[0] == control(None)?,
         "phase_control",
     )?;
     let series = v[1].as_array().ok_or("phase_series")?;
@@ -234,6 +234,13 @@ pub(super) fn replay(v: &Value) -> Result<Vec<Value>> {
                 pages.extend(self::sweep::verify(batch, &v[2][1], true)?);
                 if let Some(program) = v.get(10) {
                     pages.extend(self::sweep::program::replay(batch, program, &v[2][1])?);
+                    if let Some(cursor) = v.get(11) {
+                        pages.extend(self::sweep::cursor::replay(
+                            cursor,
+                            &v[4][1],
+                            Some(program),
+                        )?);
+                    }
                 }
             }
         } else {

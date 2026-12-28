@@ -72,11 +72,11 @@ fn chosen_runs_restore_exact_legacy_bytes_and_order() {
         let mut buf = vec![0; MAX_FRAME];
         let b = open(&encoded, &seal(&encoded), &mut buf).unwrap();
         let original = Batch::open(&legacy, &batch::seal(&legacy)).unwrap();
-        assert_eq!(b.frame, legacy);
+        assert_eq!(b.frame(), legacy);
         assert_eq!(b.cost(), original.cost());
         assert_eq!(b.bounds(), original.bounds());
         assert_eq!(b.revision(), [0xa5; 32]);
-        assert_eq!(pack(b.frame).unwrap(), encoded);
+        assert_eq!(pack(b.frame()).unwrap(), encoded);
         let lookup = |id: u16| (id % 7 == 2).then_some("cancelled");
         assert_eq!(b.snapshot(7, lookup), original.snapshot(7, lookup));
         assert!(open(&encoded, &batch::seal(&legacy), &mut buf).is_err());
@@ -84,7 +84,7 @@ fn chosen_runs_restore_exact_legacy_bytes_and_order() {
             assert!(open(&encoded[..i], &seal(&encoded), &mut buf).is_err());
             if let Ok(plan) = open(&encoded[..i], &seal(&encoded[..i]), &mut buf) {
                 assert!(plan.rows() < (legacy.len() - HEAD) / 4);
-                assert_eq!(pack(plan.frame).unwrap(), &encoded[..i]);
+                assert_eq!(pack(plan.frame()).unwrap(), &encoded[..i]);
             }
         }
     }
@@ -119,6 +119,18 @@ fn exhaustive_small_programs_match_independent_minimum_and_unique_decoding() {
             let mut buf = Vec::new();
             restore(&[0; 32], &packed, &mut buf).unwrap();
             assert_eq!(buf[HEAD..], raw);
+            let tape = Tape::parse(&packed).unwrap();
+            let mut emitted = Vec::new();
+            tape.original(&[0; 32], |part| emitted.extend_from_slice(part));
+            assert_eq!(buf, emitted);
+            assert!(tape.matches(&buf[34..]));
+            let a = Batch::parse(&buf).unwrap();
+            let b = tape.batch([0; 32]).unwrap();
+            assert_eq!(a.cost(), b.cost());
+            assert!(a.steps().eq(b.steps()));
+            assert_eq!(a.prefer_fold(), b.prefer_fold());
+        } else {
+            assert!(Tape::parse(&packed).is_err());
         }
     }
 }
@@ -155,7 +167,10 @@ fn repeats_serialize_once_without_lowering_logical_cost_or_partial_results() {
 #[test]
 fn refuse_noncanonical_aliases_counts_and_ranges_before_read() {
     let (_, frame) = plan(json!([[1, 8, 0, 6]]), 512);
-    let reject = |input: &[u8]| assert!(open(input, &seal(input), &mut vec![]).is_err());
+    let reject = |input: &[u8]| {
+        let err = open(input, &seal(input), &mut vec![]).unwrap_err();
+        assert_eq!(direct(input, &seal(input)).unwrap_err(), err);
+    };
     for (i, w) in [
         (38, 65535u16),
         (42, 65535),
@@ -180,4 +195,123 @@ fn refuse_noncanonical_aliases_counts_and_ranges_before_read() {
     let mut extra = frame;
     extra.extend([1, 0, 7, 0]);
     reject(&extra);
+}
+
+#[test]
+fn cursor_orders_ties_at_both_extremes_and_falls_back_only_above_the_limit() {
+    let book = PhaseBook::default();
+    for groups in [1, 2, 3, 7, 8, 9, 64] {
+        let mut rows = vec![];
+        for i in 0..groups {
+            let n = if i == 0 { 1024 - (groups - 1) * 5 } else { 5 };
+            rows.push(match i % 4 {
+                0 => [65535, 1, -1, n],
+                1 => [0, 2, 1, n],
+                2 => [65533, 3, 0, n],
+                _ => [7, 4, -1, n],
+            });
+        }
+        let mut raw = vec![127, 1];
+        raw.extend([93; 32]);
+        raw.extend((sweep::MAX_REPLY as u32).to_le_bytes());
+        for (i, row) in rows.iter().enumerate() {
+            batch::expand(&mut raw, &json!(row), i).unwrap();
+        }
+        let encoded = pack(&raw).unwrap();
+        let tag = seal(&encoded);
+        let a = Batch::parse(&raw).unwrap();
+        let b = direct(&encoded, &tag).unwrap();
+        assert_eq!(b.rows(), 1024);
+        assert_eq!(b.edges.capacity(), if groups <= 8 { 0 } else { 2048 });
+        assert_eq!(b.revision(), a.revision());
+        assert_eq!(b.bounds(), a.bounds());
+        assert_eq!(b.cost(), a.cost());
+        assert_eq!(a.prefer_fold(), b.prefer_fold());
+        assert!(a.steps().eq(b.steps()));
+        let label = |id: u16| [Some("cancelled"), Some("offered"), None][id as usize % 3];
+        assert_eq!(b.snapshot(71, label), a.snapshot(71, label));
+        assert_eq!(b.indexed(&book), a.indexed(&book));
+        assert_eq!(direct(&encoded, &batch::seal(&raw)).unwrap_err(), (31, 0));
+        let mut small = encoded;
+        small[34..HEAD].copy_from_slice(&128u32.to_le_bytes());
+        let mut buf = vec![];
+        let a = open(&small, &seal(&small), &mut buf).unwrap();
+        let b = direct(&small, &seal(&small)).unwrap();
+        assert_eq!(
+            b.snapshot(71, label).unwrap_err(),
+            a.snapshot(71, label).unwrap_err()
+        );
+    }
+}
+
+#[test]
+fn bounded_fold_elides_duplicate_endpoints_but_charges_every_position() {
+    let rows = json!([
+        [0, 512, 1, 128],
+        [32, 32, 0, 128],
+        [10, 256, 1, 128],
+        [16, 16, 0, 128],
+        [20, 1, 1, 128],
+        [64, 64, 0, 128],
+        [65535, 1, -1, 128],
+        [404, 128, 0, 128]
+    ]);
+    let (raw, encoded) = plan(rows, sweep::MAX_REPLY);
+    let original = Batch::parse(&raw).unwrap();
+    let new = direct(&encoded, &seal(&encoded)).unwrap();
+    assert!(Tape::parse(&encoded[34..]).unwrap().fold_cheaper(1024));
+    assert!(new.prefer_fold());
+    assert_eq!(new.prefer_fold(), original.prefer_fold());
+    assert_eq!(new.positions(), 129280);
+    assert_eq!(new.cost(), original.cost());
+    let book = PhaseBook::default();
+    assert_eq!(new.indexed(&book), original.indexed(&book));
+}
+
+#[test]
+fn cursor_refusals_match_independent_expansion_including_nonmaximal_tokens() {
+    let (_, mut bytes) = plan(
+        json!([
+            [0, 1, 1, 9],
+            [3, 2],
+            [7, 2],
+            [0, 1, 0, 5],
+            [65535, 1, -3, 5]
+        ]),
+        384 * 21,
+    );
+    let mut buf = vec![];
+    for i in 0..bytes.len() {
+        let save = bytes[i];
+        for b in [0, 1, 2, 3, 7, 31, 127, 128, 254, 255, save] {
+            bytes[i] = b;
+            let tag = seal(&bytes);
+            let a = open(&bytes, &tag, &mut buf);
+            let b = direct(&bytes, &tag);
+            match (a, b) {
+                (Ok(a), Ok(b)) => {
+                    assert!(a.steps().eq(b.steps()));
+                    assert_eq!(a.cost(), b.cost());
+                }
+                (a, b) => assert_eq!(a.unwrap_err(), b.unwrap_err()),
+            }
+        }
+        bytes[i] = save;
+        let sub = &bytes[..i];
+        let tag = seal(sub);
+        assert_eq!(direct(sub, &tag).err(), open(sub, &tag, &mut buf).err());
+    }
+    for tail in [
+        vec![0, 0, 0, 0, 1, 0, 0, 128, 1, 0, 3, 0],
+        vec![0, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0],
+    ] {
+        let mut bad = bytes[..HEAD].to_vec();
+        bad.extend([0, 0, 7, 128, 0, 0, 8, 0]);
+        bad.extend(tail);
+        let tag = seal(&bad);
+        assert_eq!(
+            direct(&bad, &tag).unwrap_err(),
+            open(&bad, &tag, &mut buf).unwrap_err()
+        );
+    }
 }

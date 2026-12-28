@@ -90,6 +90,13 @@ pub(super) fn describe(n: &Node) -> Option<[Value; 2]> {
                 "shape":1740,"read":"union_only","result":"request_order","write":false,
                 "resume":"restore_127_before_128_seal","wire":[1,4,8,"u16le","width_minus_one","bit15_run","i16le_step","u16le_count>=3"]}),
         ],
+        "phase_cursor" => [
+            json!({"query":["work","phase_cursor"],"probe":[13,101],"host":1771,"timing":1772,
+                "arms":["expand_127_sort","borrow_130"],"heap_B":["open_peak","snapshot_peak_including_plan","indexed_peak_including_plan","output_capacity"],
+                "exclude":["input","labels","index","stack","RSS"],"parts":["train","holdout"]}),
+            json!({"groups_max":8,"lanes":16,"fallback":"sort_edges","repeat":"one_row","rows_max":1024,
+                "scope":"phase_counts_synthetic","proof":"phase_cursor.smt2","dispatch":false,"retry":false,"authority":[]}),
+        ],
         "phase_program_costs" => [
             json!({"query":["work","phase_program"],"probe":[13,100],"pairs":["work",["pairs","phase_program","holdout",0]],
                 "scope":"phase_counts_prepared_cold_process","compile":"separate_ns"}),

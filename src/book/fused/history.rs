@@ -162,7 +162,7 @@ impl<'a> History<'a> {
                     return Err((27, i));
                 }
                 budget.select(selector, &mut scratch)?;
-                if resume::alias(map, selector, &scratch) {
+                if resume::alias(map, selector) {
                     return Err((27, i));
                 }
                 map = selector;
@@ -228,10 +228,19 @@ impl<'a> History<'a> {
             }
             stream.until(cut.start, doc, None)?;
             let pin: Revision = stream.hash.clone().finalize().into();
-            let op = resume::restore(cut.map, &pin, &mut map)?;
-            let [a, b] = (map.len() as u16).to_le_bytes();
+            let packed = resume::packed(cut.map, &pin)?;
+            let (op, size) = if let Some((t, _)) = &packed {
+                (windows::OP, t.size())
+            } else {
+                (resume::restore(cut.map, &pin, &mut map)?, map.len() as u16)
+            };
+            let [a, b] = size.to_le_bytes();
             let mut binding = post::Binding::new(op, &pin, &[op, 1, a, b]);
-            binding.extend(&map);
+            if let Some((t, _)) = &packed {
+                t.original(&pin, |bytes| binding.extend(bytes));
+            } else {
+                binding.extend(&map);
+            }
             let mut approved = Sha256::new();
             stream.until(cut.end, doc, Some((&mut binding, &mut approved)))?;
             if i != 0 {
@@ -253,7 +262,10 @@ impl<'a> History<'a> {
             if !over {
                 let keep = self.pick.as_ref().is_none_or(|s| s.includes(i));
                 let result = if op == windows::OP {
-                    let view = windows::View::open(&map, &pin)?;
+                    let view = match packed {
+                        Some((_, view)) => view,
+                        None => windows::View::open(&map, &pin)?,
+                    };
                     let data = doc.windows(&view, keep)?;
                     if !keep {
                         continue;

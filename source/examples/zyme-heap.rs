@@ -1,3 +1,5 @@
+#[path = "zyme-heap/cursor.rs"]
+mod cursor;
 #[path = "../../perf/src/meter.rs"]
 mod meter;
 #[path = "zyme-heap/phase.rs"]
@@ -98,6 +100,7 @@ fn main() -> Result<()> {
     let layout =
         std::env::args_os().len() == 2 && std::env::args_os().nth(1).is_some_and(|k| k == "115");
     let compile = std::env::args_os().nth(1).is_some_and(|k| k == "112");
+    let cursor = std::env::args_os().nth(1).is_some_and(|k| k == "130");
     let grouped = match std::env::args_os()
         .nth(1)
         .as_deref()
@@ -110,7 +113,8 @@ fn main() -> Result<()> {
     };
     if cfg!(debug_assertions)
         || (std::env::args_os().len() != 1
-            && (std::env::args_os().len() != 2 || !layout && !compile && grouped.is_none()))
+            && (std::env::args_os().len() != 2
+                || !layout && !compile && !cursor && grouped.is_none()))
     {
         return Err("heap_mode".into());
     }
@@ -123,6 +127,9 @@ fn main() -> Result<()> {
         return Err("heap_input".into());
     }
     control()?;
+    if cursor {
+        return cursor::compare(&bytes);
+    }
     if compile {
         return wire::measure(&bytes);
     }

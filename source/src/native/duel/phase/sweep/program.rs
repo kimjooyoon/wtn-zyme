@@ -24,6 +24,9 @@ pub(super) fn header() -> Value {
             "../../../../../../src/book/phase/batch/runs.rs"
         )),
         hash(include_bytes!(
+            "../../../../../../src/book/phase/batch/runs/cursor.rs"
+        )),
+        hash(include_bytes!(
             "../../../../../../src/book/fused/history/resume.rs"
         )),
         hash(include_bytes!(
@@ -78,7 +81,7 @@ pub(super) struct Candidate {
 }
 
 impl Candidate {
-    fn new(input: &Input, i: usize) -> Result<Self> {
+    pub(super) fn new(input: &Input, i: usize) -> Result<Self> {
         let (compiled, frame, ns) = compile(&input.batch, batch::spec(i)?, &input.frame)?;
         let mut id = input.identity.clone();
         id[3][1] = json!(frame.len());

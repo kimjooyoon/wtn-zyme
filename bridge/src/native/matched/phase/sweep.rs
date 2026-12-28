@@ -61,9 +61,8 @@ impl Host {
             Self::access(root, scope, false)
         };
         let (answer, _) = if mode != "126" {
-            let mut buf = Vec::new();
             let batch = if mode == "130" {
-                batch::runs::open(&frame, &approved, &mut buf)?
+                batch::runs::direct(&frame, &approved)?
             } else {
                 Batch::open(&frame, &approved)?
             };

@@ -159,6 +159,17 @@ pub(super) fn append(entries: &mut Vec<Value>) {
         ]),
         json!([
             "native",
+            [13, 101],
+            "phase_cursor 130 bounded merge vs expanded frame heap",
+            "temporary_only"
+        ]),
+        json!([
+            "work",
+            "phase_cursor",
+            "plan and snapshot peak allocator bytes excludes prepared input and RSS"
+        ]),
+        json!([
+            "native",
             [13, 96],
             "phase_sweep 126 WTN snapshot paired ordered windows",
             "temporary_only"
