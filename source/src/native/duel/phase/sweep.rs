@@ -6,11 +6,15 @@ pub(in crate::native) mod batch;
 pub(in crate::native) mod cursor;
 mod input;
 pub(in crate::native) mod lowering;
+pub(in crate::native) mod minimize;
 pub(in crate::native) mod program;
 use input::Input;
 
 pub(crate) const FILE: &str = "wtn-zyme/source/src/native/duel/phase/sweep.rs";
-pub(crate) const LINKS: [(&str, &str); 12] = [
+pub(crate) const LINKS: [(&str, &str); 15] = [
+    ("wtn-zyme#phase_minimize", minimize::FILE),
+    ("wtn-zyme#phase_pipeline", minimize::FILE),
+    ("wtn-zyme#phase_minimize_costs", minimize::FILE),
     ("wtn-zyme#phase_lowering", lowering::FILE),
     ("wtn-zyme#phase_lowering_costs", lowering::FILE),
     ("wtn-zyme#phase_cursor", cursor::FILE),

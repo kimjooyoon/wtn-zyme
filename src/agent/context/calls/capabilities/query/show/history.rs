@@ -108,6 +108,27 @@ pub(super) fn describe(n: &Node) -> Option<[Value; 2]> {
             json!({"baseline":"WTN.add+snapshot","candidate":128,"gate":"both","parts":["train","holdout"],
                 "proof":"event_windows.smt2","dispatch":false,"retry":false,"authority":[]}),
         ],
+        "phase_minimize" => [
+            json!({"wire":[64,133,"ranges_or_receipt","ranges_B"],"schema":1770,"receipts":[126,127,130],
+                "out":[64,133,["origin_op_or_0","rows","groups","input_B","minimum_B"],"selector_sha256","ranges|null",false],
+                "costs":1821,"pipeline":1822,"authority":[],"dispatch":false}),
+            json!({"example":[64,133,[[0,4],[2,4],[4,4],[7,1],[7,1]],32],"task":"phase_minimize","args":"example[2..]",
+                "objective":"canonical_json_bytes","max":[1024,14337],"quote_only":0,"preserve":["order","overlap","multiplicity"],"retry":false}),
+        ],
+        "phase_minimize_costs" => [
+            json!({"query":["work","phase_minimize"],"pairs":["work",["pairs","phase_minimize","holdout",0]],
+                "probe":[13,104],"arms":["expanded_130","minimum_130"],"units":["request_ns","peak_heap_B"],"setup":133}),
+            json!({"exclude":["agent","input","stack","RSS","setup"],"parts":["train","holdout"],"pairs":31,"block":64,
+                "host_costs":1772,"proof":"phase_minimize.smt2","authority":[],"dispatch":false,"retry":false}),
+        ],
+        "phase_pipeline" => [
+            json!({"call":"task","read":["run","phase_read_min",["ranges_or_receipt","revision","reply_B"]],
+                "quote":["run","phase_quote_min",["ranges_or_receipt","pre_revision","key45","src2","params"]],
+                "out":["shape","fresh_plan"],"selector":1820}),
+            json!({"read":1811,"query":["work","phase_pipeline"],"quote":1790,"quote_hex_B":0,
+                "reuse":["scoped","phase_read_min",[{"2":["ref",1]},"revision","reply_B"],[[0,["ref",1]]]],"save":1760,"before_submit":"host_approved_sha256",
+                "authority":[],"dispatch":false,"retry":false}),
+        ],
         "phase_lowering" => [
             json!({"wire":[64,132,"revision","ranges","reply_B"],"schema":1770,
                 "same_reply_as":130,"costs":1812,"tile_B":512,"groups_max":8,

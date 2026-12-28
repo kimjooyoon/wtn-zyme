@@ -161,6 +161,23 @@ pub(super) fn verify_resume(
         .request(&json!([64, 129, at, digest, q, 16384]))
         .map_err(|_| "resume_prepare")?;
     let selector = if q[1] == 128 || q[1] == 131 {
+        let select = a
+            .request(&json!([64, 133, q[6], 14337]))
+            .map_err(|_| "resume_selector")?;
+        let mut minimized = q.clone();
+        minimized[6] = select[4].clone();
+        let replay = a
+            .request(&json!([64, 129, at, digest, minimized, 16384]))
+            .map_err(|_| "resume_minimum")?;
+        let mut full = q.clone();
+        full[7] = json!(16384);
+        minimized[7] = full[7].clone();
+        let old = a.request(&full).map_err(|_| "resume_original")?;
+        let new = a.request(&minimized).map_err(|_| "resume_compact")?;
+        check(
+            saved == replay && old == new && old[3].is_string(),
+            "resume_preserve",
+        )?;
         json!([q[1], q[6]])
     } else {
         json!([q[6], q[7]])

@@ -19,17 +19,11 @@ impl Index {
         scope: &'static str,
     ) -> Result<()> {
         let data = serde_json::to_vec(&delta::encode(rows)?)?.into_boxed_slice();
-        let entry = Series {
-            data,
-            ptr: ptr.into(),
-            scope,
-        };
+        let ptr = ptr.into();
+        let entry = Series { data, ptr, scope };
+        let series = self.0.entry(key).or_default();
         check(
-            self.0
-                .entry(key)
-                .or_default()
-                .insert(id.into(), entry)
-                .is_none(),
+            series.insert(id.into(), entry).is_none(),
             "sample_duplicate",
         )
     }
@@ -111,18 +105,20 @@ impl Index {
             }
         }
         for (i, part) in ["train", "holdout"].into_iter().enumerate() {
-            for (slot, key, scope) in [
-                (8, "phase_sweep", "wtn_snapshot_vs_sweep_126"),
-                (9, "phase_batch", "wtn_snapshot_vs_batch_127"),
-                (10, "phase_program", "wtn_snapshot_vs_program_130"),
-                (12, "phase_lowering", "compiler_130_vs_132_ns_heap_B"),
+            for (slot, arm, key, scope) in [
+                (8, 2, "phase_sweep", "wtn_snapshot_vs_sweep_126"),
+                (9, 2, "phase_batch", "wtn_snapshot_vs_batch_127"),
+                (10, 2, "phase_program", "wtn_snapshot_vs_program_130"),
+                (12, 2, "phase_lowering", "compiler_130_vs_132_ns_heap_B"),
+                (13, 2, "phase_minimize", "compiler_130_vs_min_130_ns_heap_B"),
+                (13, 4, "phase_pipeline", "compiler_130_vs_min_132_ns_heap_B"),
             ] {
                 if let Some(value) = p.get(slot) {
-                    let rows: Vec<Row> = serde_json::from_value(value[1][i][2].clone())?;
+                    let rows: Vec<Row> = serde_json::from_value(value[1][i][arm].clone())?;
                     table.insert(
                         key,
                         part,
-                        format!("/ledger/raw/phase/{slot}/1/{i}/2"),
+                        format!("/ledger/raw/phase/{slot}/1/{i}/{arm}"),
                         &rows,
                         scope,
                     )?;

@@ -1,5 +1,6 @@
 use super::{PhaseBook, R, Span, Value, json, post, render, sweep};
 
+pub(crate) mod compact;
 mod evaluate;
 pub mod runs;
 #[cfg(test)]

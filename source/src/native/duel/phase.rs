@@ -125,12 +125,13 @@ pub(super) fn suite(wt: &Path, zy: &Path, meter: &Path, heap: &Path) -> Result<V
     records.extend(sweep::program::dual(wt, zy, meter)?);
     records.push(sweep::cursor::collect(heap)?);
     records.push(sweep::lowering::collect(heap)?);
+    records.push(sweep::minimize::collect(heap)?);
     Ok(phase)
 }
 
 pub(super) fn replay(v: &Value) -> Result<Vec<Value>> {
     check(
-        v.as_array().is_some_and(|a| matches!(a.len(), 2..=13)) && v[0] == control(None)?,
+        v.as_array().is_some_and(|a| matches!(a.len(), 2..=14)) && v[0] == control(None)?,
         "phase_control",
     )?;
     let series = v[1].as_array().ok_or("phase_series")?;
@@ -249,6 +250,13 @@ pub(super) fn replay(v: &Value) -> Result<Vec<Value>> {
                 pages.extend(self::sweep::verify(batch, &v[2][1], true)?);
                 if let Some(program) = v.get(10) {
                     pages.extend(self::sweep::program::replay(batch, program, &v[2][1])?);
+                    if let Some(record) = v.get(13) {
+                        pages.extend(self::sweep::minimize::replay(
+                            record,
+                            &v[4][1],
+                            Some(program),
+                        )?);
+                    }
                     if let Some(lower) = v.get(12) {
                         pages.extend(self::sweep::lowering::replay(
                             lower,

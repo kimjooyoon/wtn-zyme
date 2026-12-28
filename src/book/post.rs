@@ -1,4 +1,4 @@
-use super::{Event, MAX_EVENTS, R, Value, held, json, phase};
+use super::{Event, MAX_EVENTS, R, Value, held, json, phase, phase::batch::compact};
 use sha2::{Digest, Sha256};
 use std::fmt::Write;
 pub mod input;
@@ -213,15 +213,14 @@ pub(super) fn question(text: &mut String, (id, from): (u16, Option<u16>)) -> std
     }
 }
 
+pub(super) fn lower_hex(s: &str) -> bool {
+    s.bytes().all(|b| matches!(b, b'0'..=b'9'|b'a'..=b'f'))
+}
 pub(super) fn revision(rev: &Value) -> R<[u8; 32]> {
     let mut pin = [0; 32];
     let hex = rev
         .as_str()
-        .filter(|s| {
-            s.len() == 64
-                && s.bytes()
-                    .all(|b| b.is_ascii_digit() || matches!(b, b'a'..=b'f'))
-        })
+        .filter(|s| s.len() == 64 && lower_hex(s))
         .ok_or((27, 2))?;
     hex::decode_to_slice(hex, &mut pin).map_err(|_| (27, 2))?;
     Ok(pin)
@@ -233,6 +232,7 @@ pub(crate) fn dispatch(args: &[Value], bank: &crate::library::Bank) -> R<Value> 
         [mode, rev, rows, cap] if mode == 130 => phase::batch::runs::compile(rev, rows, cap),
         [mode, rev, rows, cap] if mode == 132 => phase::batch::runs::lower(rev, rows, cap),
         [mode, rev, window, cap] if mode == 126 => phase::sweep::compile(rev, window, cap),
+        [mode, src, cap] if mode == compact::OP => compact::compile(src, cap),
         [mode, parts, cap] if mode == phase::pack::OP => phase::pack::plan(parts, cap),
         [mode, tag, raw, cap] if mode == 124 => phase::residual(tag, raw, cap),
         [mode, tag, raw] if mode == 125 => phase::reduction(tag, raw),

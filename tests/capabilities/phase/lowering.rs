@@ -1,3 +1,5 @@
+include!("minimize.rs");
+
 #[test]
 fn phase_lowering_query_binds_exact_task_and_shared_costs() {
     let mut a = fresh();

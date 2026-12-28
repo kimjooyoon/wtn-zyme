@@ -19,7 +19,8 @@ fn catalog() -> &'static Value {
         value["catalog"].as_array_mut().unwrap().extend(
             crate::recovery::templates()
                 .chain(crate::grants::templates())
-                .chain(crate::tranche::templates()),
+                .chain(crate::tranche::templates())
+                .chain(crate::book::phase::batch::compact::templates()),
         );
         value
     })

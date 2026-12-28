@@ -64,13 +64,22 @@ fn identity(i: usize) -> Result<Value> {
 }
 
 pub(in crate::native::duel) fn collect(heap: &Path) -> Result<Value> {
+    measure(heap, "132", header(), |i| request(i, 130))
+}
+
+pub(super) fn measure(
+    heap: &Path,
+    op: &str,
+    header: Value,
+    input: impl Fn(usize) -> Result<Vec<u8>>,
+) -> Result<Value> {
     let digest = hash(&std::fs::read(heap)?);
     let mut data = vec![];
     for i in 0..2 {
         let dir = launch::fresh(b"")?;
         let mut cmd = Command::new(heap);
-        cmd.arg("132");
-        let raw = launch::capture(cmd, &dir.0, &request(i, 130)?, 8192)?;
+        cmd.arg(op);
+        let raw = launch::capture(cmd, &dir.0, &input(i)?, 8192)?;
         check(
             raw.status.success() && raw.stderr.is_empty(),
             "lowering_meter",
@@ -79,7 +88,7 @@ pub(in crate::native::duel) fn collect(heap: &Path) -> Result<Value> {
         data.push(crate::record::record(&raw.stdout)?);
     }
     check(hash(&std::fs::read(heap)?) == digest, "lowering_binary")?;
-    Ok(json!([header(), data, digest]))
+    Ok(json!([header, data, digest]))
 }
 
 pub(in crate::native::duel::phase) fn replay(

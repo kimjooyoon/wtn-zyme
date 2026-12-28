@@ -178,6 +178,22 @@ pub(super) fn append(entries: &mut Vec<Value>) {
         ]),
         json!([
             "native",
+            [13, 104],
+            "phase_minimize minimum selector bytes and same compiler output",
+            "temporary_only"
+        ]),
+        json!([
+            "work",
+            "phase_minimize",
+            "expanded vs minimum 130 paired compiler time and peak heap with one-time 133 separate"
+        ]),
+        json!([
+            "work",
+            "phase_pipeline",
+            "shared expanded 130 vs minimum 132 excludes setup and task envelope"
+        ]),
+        json!([
+            "native",
             [13, 103],
             "phase_lowering 130 vs 132 compiler same IR and seal",
             "temporary_only"

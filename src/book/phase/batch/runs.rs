@@ -42,7 +42,7 @@ fn value(row: &[u8]) -> u16 {
     u16::from_le_bytes([row[0], row[1]])
 }
 
-fn encode(data: &[u8]) -> impl Iterator<Item = u8> + '_ {
+pub(super) fn encode(data: &[u8]) -> impl Iterator<Item = u8> + '_ {
     let mut rows = data.as_chunks::<WIDTH>().0;
     std::iter::from_fn(move || {
         let head = rows.first()?;
