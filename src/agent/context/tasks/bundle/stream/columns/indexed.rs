@@ -9,7 +9,7 @@ mod keys;
 
 const MAX: usize = 512 * FIELDS;
 
-fn encode(source: &Value, code: &Value) -> Option<(Value, usize)> {
+pub(super) fn encode(source: &Value, code: &Value) -> Option<(Value, usize)> {
     let mut bank = vec![];
     let mut indices = Vec::new();
     let mut dict = HashMap::new();

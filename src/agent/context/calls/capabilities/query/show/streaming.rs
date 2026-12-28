@@ -10,12 +10,17 @@ pub(super) fn more(key: &str) -> Vec<Value> {
         return vec![json!({"example":[64,107,[row,row],512],"next":[3],
             "if_null":"increase_cap_or_partition","implicit_execution":false})];
     }
-    if matches!(key, "indexed_plan" | "indexed_batch") {
+    if matches!(key, "indexed_plan" | "indexed_batch" | "checked_plan") {
         let a = [1, 2, 1, 1];
         let b = [1, 2, 1, 2];
         let rows = (0..3)
             .map(|i| json!(["reader_reset", if i % 2 == 0 { [a, b] } else { [b, a] }]))
             .collect::<Vec<_>>();
+        if key == "checked_plan" {
+            return vec![
+                json!({"example":[64,116,rows,128,2048],"next":[4],"over_cap":"null","compile_only":true}),
+            ];
+        }
         return vec![
             json!({"example":[64,110,rows,128],"next":[3],"if_null":"partition",
             "wire":"lower_hex","cells":"row_major_first_use","width_B":"1_if_bank_le_256_else_2_LE","expand_limit_B":262144}),
@@ -132,6 +137,16 @@ pub(super) fn more(key: &str) -> Vec<Value> {
 
 pub(super) fn details(n: &Node) -> Option<Value> {
     Some(match n.kind {
+        Wire(64) if n.key == "checked_plan" => json!({
+            "wire":[64,116,"[name,args]*","max_frame_B","max_reply_B"],
+            "out":[64,116,["step","frame_B","reply_B"],["frame_sha256","reply_sha256"],"program|null",false],
+            "max":[512,262208,262144],"rule":"min_71_106_109_same_reply","bytes":"canonical_without_lf",
+            "costs":1567,"authority":[],"dispatch":false}),
+        Contract if n.key == "resident_choice" => json!({
+            "query":["work","optimize"],"step_query":["work",["optimize","id"]],
+            "compiler":[13,84,"dir","graph_sha256","gate_sha256","cpu_target","id","frame_B","reply_B"],
+            "wire":"71_jsonl","append_1":"synthetic_rebuild","omit_id_caps":"replay_all","bytes":"including_lf","scope":"exact_resident_preview",
+            "heap":1488,"cost":1482,"promote":false,"dispatch":false}),
         Wire(64) if n.key == "payout_positions" => json!({
             "wire":[64,111,"snapshot","names","receipts","claims","cap_B"],
             "out":[64,111,"snapshot","slots",false],"max":[256,262144],

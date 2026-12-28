@@ -377,6 +377,8 @@ include!("capabilities/fdelta.rs");
 include!("capabilities/dindex.rs");
 include!("capabilities/isolate.rs");
 include!("capabilities/epochs.rs");
+#[path = "capabilities/checked.rs"]
+mod checked;
 #[path = "capabilities/columns.rs"]
 mod columns;
 #[path = "capabilities/indexed.rs"]

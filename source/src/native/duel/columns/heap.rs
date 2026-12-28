@@ -79,7 +79,7 @@ fn check_arm(spec: &Value, arm: usize, rows: &Value) -> Result<([u64; 3], Vec<u6
     Ok((maximum, lengths))
 }
 
-fn summarize(spec: &Value, data: &Value) -> Result<[[u64; 3]; 2]> {
+pub(super) fn summarize(spec: &Value, data: &Value) -> Result<[[u64; 3]; 2]> {
     let [a, b] = data.as_array().ok_or("heap_pair")?.as_slice() else {
         return Err("heap_arms".into());
     };

@@ -3,6 +3,8 @@ use super::*;
 pub(crate) fn link_ledger(g: &mut crate::Graph, node: &str) {
     for (id, file) in [
         (REVIEW_ID, REVIEW_FILE),
+        ("wtn-zyme#checked_plan", columns::optimize::FILE),
+        ("wtn-zyme#resident_choice", columns::optimize::FILE),
         (GATHER_ID, GATHER_FILE),
         ("wtn-zyme#scatter_reads", SCATTER_FILE),
         ("wtn-zyme#wtn_snapshot_scatter", SCATTER_FILE),
@@ -106,6 +108,13 @@ pub(crate) fn link_ledger(g: &mut crate::Graph, node: &str) {
                 }
                 if r[0] == "resident" {
                     g.data.link(subject, "uses", "wtn-zyme#indexed_plan");
+                    if g.data.files.contains(columns::optimize::FILE) {
+                        g.data
+                            .link(subject, "checked_by", "wtn-zyme/proof/ledger/optimize.smt2");
+                        g.data.link(subject, "measured_by", columns::optimize::FILE);
+                        g.data.link(subject, "uses", "wtn-zyme#checked_plan");
+                        g.data.link(subject, "uses", "wtn-zyme#resident_choice");
+                    }
                     if !r[3].is_null() {
                         g.data.link(subject, "measured_by", columns::resident::FILE);
                         g.data.link(subject, "uses", "wtn-zyme#indexed_batch");

@@ -24,26 +24,81 @@ fn definition() -> Value {
     })
 }
 
+fn evidence(dir: &std::path::Path, id: u64) -> Result<Option<Value>, Fault> {
+    let path = dir.join(format!("{id}.json"));
+    let m = match path.symlink_metadata() {
+        Ok(m) => m,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(_) => return Err((11, 0)),
+    };
+    if !m.is_file() || m.len() > rpc::LIMIT as u64 {
+        return Err((31, 0));
+    }
+    if m.len() == 0 {
+        return Ok(None);
+    }
+    let data = bounded(std::fs::File::open(path).map_err(|_| (11, 0))?)?;
+    serde_json::from_slice(&data).map(Some).map_err(|_| (13, 0))
+}
+
+fn bounded(reader: impl Read) -> Result<Vec<u8>, Fault> {
+    let mut data = Vec::new();
+    reader
+        .take(rpc::LIMIT as u64 + 1)
+        .read_to_end(&mut data)
+        .map_err(|_| (11, 0))?;
+    if data.len() > rpc::LIMIT {
+        return Err((31, 0));
+    }
+    Ok(data)
+}
+
+fn impact(dir: &str, rev: &str, run: &str, job: &str) -> Result<Option<Value>, Fault> {
+    use sha2::{Digest, Sha256};
+    let dir = std::path::Path::new(dir);
+    let mut agent = Agent::open(None)?;
+    let schema = agent.request(&json!([60]))?;
+    let mut rows = Vec::new();
+    for id in schema[2].as_array().ok_or((31, 0))? {
+        if let Some(row) = evidence(dir, id.as_u64().ok_or((31, 0))?)? {
+            rows.push(json!([id, row]));
+        }
+    }
+    if rows.is_empty() {
+        return Ok(None);
+    }
+    let mut hash = Sha256::new();
+    let mut file = std::env::current_exe()
+        .and_then(std::fs::File::open)
+        .map_err(|_| (11, 0))?;
+    let mut buf = [0; 16384];
+    loop {
+        let n = file.read(&mut buf).map_err(|_| (11, 0))?;
+        if n == 0 {
+            break;
+        }
+        hash.update(&buf[..n]);
+    }
+    let meta = json!([
+        rev,
+        hex::encode(hash.finalize()),
+        evidence(dir, 21)?.ok_or((11, 21))?,
+        run,
+        job
+    ]);
+    let receipt = agent.request(&json!([60, meta, rows]))?;
+    if receipt[0] != 60 || receipt[1].as_str().map(str::len) != Some(64) {
+        return Err((31, 0));
+    }
+    Ok(Some(receipt))
+}
+
 fn managed() -> Result<Agent, Fault> {
     let mut agent = Agent::managed()?;
     let Some(dir) = std::env::var_os("ZYME_IMPACT") else {
         return Ok(agent);
     };
-    let file = |id: u64| -> Result<Value, Fault> {
-        let path = std::path::Path::new(&dir).join(format!("{id}.json"));
-        let m = path.symlink_metadata().map_err(|_| (11, 0))?;
-        if !m.is_file() || m.len() > rpc::LIMIT as u64 {
-            return Err((31, 0));
-        }
-        let mut buf = Vec::new();
-        std::fs::File::open(path)
-            .and_then(|f| f.take(rpc::LIMIT as u64 + 1).read_to_end(&mut buf))
-            .map_err(|_| (11, 0))?;
-        if buf.len() > rpc::LIMIT {
-            return Err((31, 0));
-        }
-        serde_json::from_slice(&buf).map_err(|_| (13, 0))
-    };
+    let file = |id| evidence(std::path::Path::new(&dir), id)?.ok_or((11, 0));
     let receipt = file(35)?;
     let schema = agent.request(&json!([60]))?;
     let body = &receipt[2];
@@ -121,6 +176,24 @@ fn run() -> Result<(), Fault> {
     let mut out = io::BufWriter::new(io::stdout().lock());
     let ioerr = |_| (11, 0);
     match args.as_slice() {
+        [mode, kind, rev] if mode == "60" && kind == "ordered_reuse" => {
+            let input = bounded(stdin)?;
+            let rows = serde_json::Deserializer::from_slice(&input)
+                .into_iter::<Value>()
+                .take(4097)
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|_| (13, 0))?;
+            let receipt = Agent::open(None)?.request(&json!([60, kind, rev, rows]))?;
+            if receipt[0] != 60 || receipt[1][0] != 189 {
+                return Err((31, 0));
+            }
+            writeln!(out, "{receipt}").map_err(ioerr)?;
+        }
+        [mode, dir, rev, run, job] if mode == "60" => {
+            if let Some(receipt) = impact(dir, rev, run, job)? {
+                writeln!(out, "{receipt}").map_err(ioerr)?;
+            }
+        }
         [mode, op, tag, cap] if mode == "64" => {
             let opcode = match op.as_str() {
                 "104" => wtn_zyme::book::fused::MODE,

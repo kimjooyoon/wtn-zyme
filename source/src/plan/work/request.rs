@@ -13,6 +13,7 @@ pub(super) fn series(name: Option<&str>) -> bool {
                 | "event_commit"
                 | "pair_storage"
                 | "phase_layout"
+                | "optimize"
                 | "columns"
                 | "resident"
                 | "heap"
@@ -23,6 +24,9 @@ pub(super) fn series(name: Option<&str>) -> bool {
 }
 
 pub(super) fn ledger(g: &Graph, key: &Value) -> Option<Vec<Value>> {
+    if key == "optimize" {
+        return crate::native::duel::columns::optimize::query(g, &[]);
+    }
     if let Some(op @ ("columns" | "resident" | "heap" | "restart" | "lookup")) = key.as_str() {
         return columns(g, op, None);
     }
@@ -122,6 +126,7 @@ pub(super) fn query(g: &Graph, op: &str, args: &[Value]) -> Option<Vec<Value>> {
             }
             columns(g, op, Some(id))
         }
+        "optimize" => crate::native::duel::columns::optimize::query(g, args),
         "screen" => g.screen(args),
         "spread" => g.spread(args),
         "pairs" => g.paired.query(args, g.ledger.as_ref()),

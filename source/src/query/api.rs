@@ -5,7 +5,27 @@ pub(super) fn catalog() -> Vec<(Value, String)> {
     let mut entries = vec![
         json!([
             "work",
-            ["pairs", "columns|resident", "id", "index0?"],
+            "optimize|[optimize,id]",
+            "resident route held fallback 71 106 109 exact WTN input gate heap costs"
+        ]),
+        json!([
+            "native",
+            [
+                13,
+                84,
+                "dir",
+                "graph_sha256",
+                "gate_sha256",
+                "target",
+                "id",
+                "code_B",
+                "reply_B"
+            ],
+            "optimize compile bound 71 JSONL, append 1 to rebuild synthetic source, omit id+caps to replay all"
+        ]),
+        json!([
+            "work",
+            ["pairs", "columns|resident|trial", "id", "index0?"],
             "paired source raw ns peak_B"
         ]),
         json!([

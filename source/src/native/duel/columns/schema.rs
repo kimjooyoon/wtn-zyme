@@ -80,6 +80,7 @@ pub(in crate::native::duel) fn version(g: &Value, v: &Value) -> Result<()> {
         (schedule::FILE, 7, "screen_version"),
         (restart::FILE, 8, "restart_version"),
         (lookup::FILE, 9, "lookup_version"),
+        (optimize::FILE, 10, "optimizer_version"),
     ] {
         check(
             g["files"].get(file).is_some() == v["raw"]["columns"].get(pos).is_some(),
@@ -99,7 +100,7 @@ pub(in crate::native::duel) fn verify(v: &Value, binding: &Value) -> Result<()> 
     let valid = match extra {
         [] => base == DESIGN,
         [ext] => access_design(&base, ext)? == ACCESS_DESIGN,
-        [ext, hot, more @ ..] if more.len() <= 5 => {
+        [ext, hot, more @ ..] if more.len() <= 6 => {
             let positions = more.get(1);
             let restart = more.get(3);
             resident::pages(
@@ -144,6 +145,9 @@ pub(in crate::native::duel) fn verify(v: &Value, binding: &Value) -> Result<()> 
     let planned = v.get(7).is_some();
     if planned {
         schedule::verify(v, entries)?;
+    }
+    if v.get(10).is_some() {
+        optimize::pages(v)?;
     }
     let mut seen = std::collections::BTreeSet::new();
     let catalog = crate::plan::catalog();

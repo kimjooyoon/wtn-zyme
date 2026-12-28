@@ -208,7 +208,11 @@ impl Graph {
         ];
         out.extend(range[2].as_array()?.iter().cloned());
         out.push(json!(["plan-observations.json", range[1]]));
-        if let Some(next) = self.paired.next("columns", id.as_str()?) {
+        if let Some(next) = self
+            .paired
+            .next("columns", id.as_str()?)
+            .or_else(|| self.paired.next("trial", id.as_str()?))
+        {
             out.push(next);
         }
         Some(out)

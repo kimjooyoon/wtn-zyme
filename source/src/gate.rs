@@ -148,6 +148,7 @@ pub(crate) fn capture(
                 crate::native::duel::replay(source, run, attempt, proof, rows)?;
             if let Some(dst) = samples {
                 *dst = duel::columns::samples::Index::build(&proof["raw"])?;
+                dst.bind(&trials)?;
             }
         }
         check((targets.is_some() || !rows.is_empty()) && rows.len() <= 90)?;
@@ -349,6 +350,7 @@ pub(crate) fn bind_review(g: &mut crate::Graph, gate: &V, digest: &str) -> Resul
         g.data.link(id, "state", "state/done");
         g.data.link(id, "verified_by", &node);
     }
+    g.review_digest = Some(digest.to_owned());
     g.epoch = hash(format!("{}:{}", g.epoch, digest).as_bytes());
     Ok(())
 }

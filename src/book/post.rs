@@ -234,7 +234,7 @@ pub(crate) fn dispatch(args: &[Value], bank: &crate::library::Bank) -> R<Value> 
             super::phase::compile(rev, mask, spans, limit)
         }
         [mode, rest @ ..] if mode == 108 => crate::grants::retained(rest).ok_or((27, 1)),
-        [mode, ..] if mode == 106 || mode == 107 || mode == 109 || mode == 110 || mode == 111 => {
+        [mode, ..] if matches!(mode.as_u64(), Some(106 | 107 | 109..=111 | 116)) => {
             crate::Agent::column_request(args)
         }
         [mode, roots, steps, cap] if mode == 105 => crate::Epochs::open(roots)?.run(steps, cap),

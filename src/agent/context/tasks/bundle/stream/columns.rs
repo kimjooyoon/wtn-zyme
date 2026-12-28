@@ -8,6 +8,7 @@ use serde::{
 use serde_json::json;
 use std::{fmt, io};
 
+mod checked;
 mod indexed;
 const FIELDS: usize = 16;
 
@@ -332,6 +333,7 @@ impl Agent {
 
     pub(crate) fn column_request(args: &[Value]) -> R<Value> {
         match args {
+            [op, rows, input, output] if op == 116 => checked::request(rows, input, output),
             [op, pin, names, payouts, claims, cap] if op == 111 => {
                 let no = (27, 2);
                 let cap = cap

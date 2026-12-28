@@ -1,5 +1,6 @@
 use super::*;
 use std::collections::BTreeSet;
+mod checked;
 mod columns;
 mod epochs;
 mod fused;
@@ -322,5 +323,6 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
     phase::attach(g)?;
     epochs::attach(g)?;
     columns::attach(g)?;
-    phase::attach_layout(g)
+    phase::attach_layout(g)?;
+    checked::attach(g)
 }

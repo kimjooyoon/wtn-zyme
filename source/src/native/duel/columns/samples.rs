@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 
 struct Series {
     data: Box<[u8]>,
-    ptr: String,
+    ptr: Value,
     scope: &'static str,
 }
 
@@ -15,12 +15,16 @@ impl Index {
         &mut self,
         key: &'static str,
         id: &str,
-        ptr: String,
+        ptr: impl Into<Value>,
         rows: &[Row],
         scope: &'static str,
     ) -> Result<()> {
         let data = serde_json::to_vec(&delta::encode(rows)?)?.into_boxed_slice();
-        let entry = Series { data, ptr, scope };
+        let entry = Series {
+            data,
+            ptr: ptr.into(),
+            scope,
+        };
         check(
             self.0
                 .entry(key)
@@ -86,7 +90,56 @@ impl Index {
         Ok(table)
     }
 
+    pub(crate) fn bind(&mut self, trials: &[crate::plan::Trial]) -> Result<()> {
+        for t in trials {
+            let id = t.batch[0].as_str().ok_or("sample_target")?;
+            let Some(spread) = t.detail.get("spread") else {
+                continue;
+            };
+            let paths = spread[1][0].as_array().ok_or("sample_pointers")?;
+            let rows = t.batch[7]
+                .as_array()
+                .ok_or("sample_pairs")?
+                .iter()
+                .map(|r| {
+                    let n = |v: &Value| v.as_u64().ok_or("sample_cost");
+                    Ok([
+                        n(&r[0])?,
+                        n(&r[1])?,
+                        n(&r[3][2])?,
+                        n(&r[3][3])?,
+                        n(&r[4][2])?,
+                        n(&r[4][3])?,
+                    ])
+                })
+                .collect::<Result<Vec<Row>>>()?;
+            if let Some(series) = self.get("columns", id) {
+                check(
+                    paths.len() == 1
+                        && paths[0] == series.ptr
+                        && delta::decode(&serde_json::from_slice(&series.data)?)? == rows,
+                    "sample_binding",
+                )?;
+                continue;
+            }
+            let (ptr, scope) = match paths.as_slice() {
+                [p] if p.is_string() => (p.clone(), "cold_process_max_worker_or_host"),
+                [_, _] if id == super::super::GATHER_ID => {
+                    (spread[1][0].clone(), "two_heads_sum_ns_max_peak")
+                }
+                _ => return Err("sample_pointer_count".into()),
+            };
+            self.insert("trial", id, ptr, &rows, scope)?;
+        }
+        Ok(())
+    }
+
     fn get(&self, table: &str, id: &str) -> Option<&Series> {
+        if table == "trial"
+            && let Some(s) = self.0.get("columns").and_then(|m| m.get(id))
+        {
+            return Some(s);
+        }
         self.0.get(table)?.get(id)
     }
 
@@ -134,6 +187,53 @@ impl Index {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn trial_path_is_an_alias_only_when_the_costs_and_source_match() -> Result<()> {
+        let rows: Vec<Row> = (0..31)
+            .map(|i| [i, i % 2, 200 + i, 2048, 80, 256])
+            .collect();
+        let pair: Vec<_> = rows
+            .iter()
+            .map(|[i, o, a, b, c, d]| json!([i, o, 0, [1, 1, a, b, 0], [1, 1, c, d, 0]]))
+            .collect();
+        let trial = |id: &str, path: &str| crate::plan::Trial {
+            batch: json!([id, 0, 0, 0, 0, 0, 0, pair]),
+            detail: json!({"spread":[300,[[path]],[]]}),
+            blocked: vec![],
+        };
+        let mut index = Index::default();
+        index.insert(
+            "columns",
+            "a",
+            "/ledger/raw/columns/2/1/1",
+            &rows,
+            "cold_process",
+        )?;
+        let mut wrong = trial("a", "/ledger/raw/columns/2/1/1");
+        wrong.batch[7][6][3][2] = json!(211);
+        assert!(index.bind(&[wrong]).is_err());
+        assert!(
+            index
+                .bind(&[trial("a", "/ledger/raw/columns/2/0/1")])
+                .is_err()
+        );
+        index.bind(&[
+            trial("a", "/ledger/raw/columns/2/1/1"),
+            trial("b", "/ledger/raw/paired/2"),
+        ])?;
+        let head = json!([["source", ["hash", 17, 1], "arm64_linux", "ledger"]]);
+        for (id, path) in [
+            ("a", "/ledger/raw/columns/2/1/1"),
+            ("b", "/ledger/raw/paired/2"),
+        ] {
+            let q = json!(["trial", id, 12]);
+            let answer = index.query(q.as_array().unwrap(), Some(&head)).unwrap();
+            assert_eq!(answer[1][4], path);
+            assert_eq!(answer[3], json!(rows[12]));
+        }
+        Ok(())
+    }
 
     #[test]
     fn identities_bind_to_their_own_record_even_when_orders_differ() {

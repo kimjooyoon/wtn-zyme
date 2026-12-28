@@ -127,6 +127,32 @@ fn ordered_evidence_keeps_ties_and_does_not_assign_credit() {
     let after = json!([3, 0, true, false, 1, 2, 1, [9, 10, 10, 11, 13, 13], true]);
     let rows = json!([before, tie, after]);
     let result = a.request(&json!([60, "ordered_reuse", r, rows])).unwrap();
+    let invoke = |data: &str| {
+        let mut child = Command::new("sh")
+            .args(["ci/impact.sh", "ordered_reuse", r.as_str().unwrap()])
+            .env("ZYME", env!("CARGO_BIN_EXE_wtn-zyme"))
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(data.as_bytes())
+            .unwrap();
+        child.wait_with_output().unwrap()
+    };
+    let input = format!("{before}\n{tie}\n{after}\n");
+    let reply = invoke(&input);
+    assert!(reply.status.success());
+    assert_eq!(
+        serde_json::from_slice::<Value>(&reply.stdout).unwrap(),
+        result
+    );
+    let bad = invoke(&(input + "["));
+    assert!(!bad.status.success() && bad.stdout.is_empty());
     assert_eq!(result[1][5], json!([1, 1, 1]));
     assert_eq!(result[1][6], "unattributed");
     assert_eq!(ask(&mut a, json!([189, r, rows]))[0], result[1]);
@@ -162,14 +188,21 @@ fn existing_ci_outputs_feed_managed_lookup_and_fail_closed_on_drift() {
     write("21.json", meta()[2].clone());
     write("16.json", json!({"totals":[0,0,4]}));
     write("34.json", pattern());
-    let status = Command::new("sh")
-        .arg("ci/impact.sh")
-        .arg(&tmp)
-        .env("ZYME", bin)
-        .env("GITHUB_SHA", "a".repeat(40))
-        .status()
-        .unwrap();
-    assert!(status.success());
+    let collect = || {
+        Command::new("sh")
+            .arg("ci/impact.sh")
+            .arg(&tmp)
+            .env("ZYME", bin)
+            .env("GITHUB_SHA", "a".repeat(40))
+            .status()
+            .unwrap()
+    };
+    assert!(collect().success());
+    let receipt = fs::read(tmp.join("35.json")).unwrap();
+    fs::write(tmp.join("16.json"), "{}{}").unwrap();
+    assert!(!collect().success());
+    assert_eq!(fs::read(tmp.join("35.json")).unwrap(), receipt);
+    write("16.json", json!({"totals":[0,0,4]}));
     let start = || {
         Command::new(bin)
             .arg("17")

@@ -8,6 +8,7 @@ const BINDING_DESIGN: &str = "bac2cbb3c37c8aea580a9c22e8430e9e86075b376e96dc8ac6
 pub(crate) mod delta;
 pub(crate) mod heap;
 pub(crate) mod lookup;
+pub(crate) mod optimize;
 mod program;
 pub(crate) mod resident;
 pub(crate) mod restart;
@@ -151,6 +152,9 @@ pub(super) fn pages(v: &Value) -> Result<Vec<Value>> {
     if let Some(s) = v.get(9) {
         lookup::view::pages(&mut out, s)?;
     }
+    if v.get(10).is_some() {
+        out.extend(optimize::pages(v)?);
+    }
     Ok(out)
 }
 
@@ -258,6 +262,7 @@ pub(super) fn collect(meter: &Path) -> Result<Value> {
     rows.push(restart);
     rows.push(lookup::profile(discovery)?);
     delta::compact(&mut v)?;
+    optimize::collect(&cases, &mut v)?;
     Ok(v)
 }
 

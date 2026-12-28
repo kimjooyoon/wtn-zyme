@@ -88,7 +88,7 @@ pub(super) fn cost(v: &Value) -> Result<[u64; 5]> {
     Ok(c)
 }
 
-fn comparison(row: &Value, check: super::Check) -> Result<Option<&'static str>> {
+pub(crate) fn comparison(row: &Value, check: super::Check) -> Result<Option<&'static str>> {
     let (metric, op, threshold, unit) = check;
     let measure = &row[3];
     if !row.as_array().is_some_and(|v| v.len() == 8)
