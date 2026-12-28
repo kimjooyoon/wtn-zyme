@@ -178,6 +178,17 @@ pub(super) fn append(entries: &mut Vec<Value>) {
         ]),
         json!([
             "native",
+            [13, 103],
+            "phase_lowering 130 vs 132 compiler same IR and seal",
+            "temporary_only"
+        ]),
+        json!([
+            "work",
+            "phase_lowering",
+            "paired request ns and live heap only shared phase_program oracle"
+        ]),
+        json!([
+            "native",
             [13, 101],
             "phase_cursor 130 bounded merge vs expanded frame heap",
             "temporary_only"

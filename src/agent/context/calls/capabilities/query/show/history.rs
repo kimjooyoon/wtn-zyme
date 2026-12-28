@@ -108,6 +108,19 @@ pub(super) fn describe(n: &Node) -> Option<[Value; 2]> {
             json!({"baseline":"WTN.add+snapshot","candidate":128,"gate":"both","parts":["train","holdout"],
                 "proof":"event_windows.smt2","dispatch":false,"retry":false,"authority":[]}),
         ],
+        "phase_lowering" => [
+            json!({"wire":[64,132,"revision","ranges","reply_B"],"schema":1770,
+                "same_reply_as":130,"costs":1812,"tile_B":512,"groups_max":8,
+                "fallback":"legacy_or_edge_stream","out_op":[126,127,130],"dispatch":false,"authority":[]}),
+            json!({"example":[64,132,"a".repeat(64),[[2048,1024,0,16],[4096,128,-64,33]],65536],
+                "task":task(132,3),"args":"example[2..]","max":[65535,32768,1024,1048576],"retry":false}),
+        ],
+        "phase_lowering_costs" => [
+            json!({"query":["work","phase_lowering"],"pairs":["work",["pairs","phase_lowering","holdout",0]],
+                "probe":[13,103],"arms":[130,132],"units":["request_ns","peak_heap_B"],"exclude":["agent","input","stack","RSS"]}),
+            json!({"block":64,"warm":3,"pairs":31,"parts":["train","holdout"],"gate":"both",
+                "host_costs":1772,"proof":"phase_lowering.smt2","dispatch":false,"retry":false,"authority":[]}),
+        ],
         "phase_program" => [
             json!({"wire":[64,130,"revision","ranges","reply_B"],
                 "ranges":[["start","width"],["start","width","step","rows"]],

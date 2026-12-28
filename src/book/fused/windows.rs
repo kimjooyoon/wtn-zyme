@@ -59,7 +59,7 @@ impl<'a> View<'a> {
     pub fn shape(&self) -> [usize; 2] {
         match self {
             Self::Sweep(s) => [s.positions(), s.lookups(s.cost())],
-            Self::Batch(b) => [b.positions(), b.cost()[3]],
+            Self::Batch(b) => [b.positions(), b.lookups()],
         }
     }
     pub fn snapshot(

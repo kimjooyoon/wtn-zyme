@@ -41,8 +41,9 @@ pub(crate) use review::tickets::FILE as TABLE_FILE;
 pub(crate) use scale::FILE as SCALE_FILE;
 pub(crate) use scatter::FILE as SCATTER_FILE;
 pub(crate) use scatter::short::FILE as SHORT_FILE;
-pub(crate) const OPTIONAL_PROOFS: [(&str, (&str, &[u8])); 42] = [
+pub(crate) const OPTIONAL_PROOFS: [(&str, (&str, &[u8])); 43] = [
     (phase::events::program::FILE, phase::events::program::PROOF),
+    (phase::sweep::lowering::FILE, phase::sweep::lowering::PROOF),
     (phase::sweep::cursor::FILE, phase::sweep::cursor::PROOF),
     (phase::sweep::program::FILE, phase::sweep::program::PROOF),
     (history::resume::FILE, history::resume::PROOF),
@@ -249,16 +250,7 @@ fn tools(binding: &Value, platform: &str, base: Option<&str>) -> Result<Value> {
     let fused = fused::collect(&wt, &zy)?;
     let epochs = epochs::collect(&meter, [&wt, &zy])?;
     let columns = columns::collect(&meter)?;
-    let (mut phase, packed, reduced) = phase::collect::<true>(&wt, &zy, &meter)?;
-    let records = phase.as_array_mut().ok_or("phase_series")?;
-    records.push(phase::commit::collect(&wt, &zy, &meter)?);
-    records.push(phase::events::collect(&wt, &zy, &meter)?);
-    records.push(phase::layout::collect(&wt, &zy, &meter, &heap)?);
-    let wire = phase::wire::collect(&heap, &packed)?;
-    records.extend([packed, wire, reduced]);
-    records.push(phase::sweep::collect(&wt, &zy, &meter)?);
-    records.extend(phase::sweep::program::dual(&wt, &zy, &meter)?);
-    records.push(phase::sweep::cursor::collect(&heap)?);
+    let phase = phase::suite(&wt, &zy, &meter, &heap)?;
     check(
         columns[5][0] == allocator && allocator == digests(&heap)?,
         "pair_heap_changed",

@@ -113,9 +113,24 @@ fn choose(name: &str, results: &[Value]) -> Value {
     json!(["phase", name, "route", route(112, "wtn.snapshot", results)])
 }
 
+pub(super) fn suite(wt: &Path, zy: &Path, meter: &Path, heap: &Path) -> Result<Value> {
+    let (mut phase, packed, reduced) = collect::<true>(wt, zy, meter)?;
+    let records = phase.as_array_mut().ok_or("phase_series")?;
+    records.push(commit::collect(wt, zy, meter)?);
+    records.push(events::collect(wt, zy, meter)?);
+    records.push(layout::collect(wt, zy, meter, heap)?);
+    let wire = wire::collect(heap, &packed)?;
+    records.extend([packed, wire, reduced]);
+    records.push(sweep::collect(wt, zy, meter)?);
+    records.extend(sweep::program::dual(wt, zy, meter)?);
+    records.push(sweep::cursor::collect(heap)?);
+    records.push(sweep::lowering::collect(heap)?);
+    Ok(phase)
+}
+
 pub(super) fn replay(v: &Value) -> Result<Vec<Value>> {
     check(
-        v.as_array().is_some_and(|a| matches!(a.len(), 2..=12)) && v[0] == control(None)?,
+        v.as_array().is_some_and(|a| matches!(a.len(), 2..=13)) && v[0] == control(None)?,
         "phase_control",
     )?;
     let series = v[1].as_array().ok_or("phase_series")?;
@@ -234,6 +249,13 @@ pub(super) fn replay(v: &Value) -> Result<Vec<Value>> {
                 pages.extend(self::sweep::verify(batch, &v[2][1], true)?);
                 if let Some(program) = v.get(10) {
                     pages.extend(self::sweep::program::replay(batch, program, &v[2][1])?);
+                    if let Some(lower) = v.get(12) {
+                        pages.extend(self::sweep::lowering::replay(
+                            lower,
+                            &v[4][1],
+                            Some(program),
+                        )?);
+                    }
                     if let Some(cursor) = v.get(11) {
                         pages.extend(self::sweep::cursor::replay(
                             cursor,

@@ -35,8 +35,7 @@ impl Index {
     }
 
     pub(crate) fn build(raw: &Value) -> Result<Self> {
-        let mut table = Self::default();
-        let v = &raw["columns"];
+        let (mut table, v) = (Self::default(), &raw["columns"]);
         for (key, group, scope) in [
             ("columns", "/2", "cold_process"),
             ("resident", "/4/2", "resident_block"),
@@ -116,6 +115,7 @@ impl Index {
                 (8, "phase_sweep", "wtn_snapshot_vs_sweep_126"),
                 (9, "phase_batch", "wtn_snapshot_vs_batch_127"),
                 (10, "phase_program", "wtn_snapshot_vs_program_130"),
+                (12, "phase_lowering", "compiler_130_vs_132_ns_heap_B"),
             ] {
                 if let Some(value) = p.get(slot) {
                     let rows: Vec<Row> = serde_json::from_value(value[1][i][2].clone())?;

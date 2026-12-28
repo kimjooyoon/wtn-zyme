@@ -1,4 +1,5 @@
 include!("phase/batch.rs");
+include!("phase/lowering.rs");
 include!("phase/windows.rs");
 include!("phase/commit.rs");
 

@@ -3,6 +3,7 @@ mod cursor;
 mod directory;
 pub(in crate::book) use cursor::Tape;
 pub use cursor::direct;
+pub(in crate::book) use cursor::lower::compile as lower;
 pub(in crate::book) use directory::compile as directory;
 
 pub const OP: u8 = 130;
@@ -16,6 +17,25 @@ pub fn seal(frame: &[u8]) -> [u8; 32] {
 
 pub(in crate::book) fn compile(pin: &Value, input: &Value, cap: &Value) -> R<Value> {
     request(pin, input, cap, true)
+}
+
+pub(super) fn quote(
+    bytes: &[u8],
+    tag: [u8; 32],
+    n: usize,
+    bounds: [u16; 2],
+    cost: [usize; 5],
+    limit: u32,
+) -> Value {
+    super::json!([
+        64,
+        bytes[0],
+        [n, bounds, cost, limit],
+        bytes.len(),
+        hex::encode(tag),
+        hex::encode(bytes),
+        false
+    ])
 }
 
 fn value(row: &[u8]) -> u16 {

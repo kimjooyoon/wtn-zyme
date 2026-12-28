@@ -1,4 +1,5 @@
 use super::super::{SHIFT, Storage};
+pub(in crate::book) mod lower;
 use super::{Batch, HEAD, MAX_FRAME, OP, R, REPEAT, WIDTH, seal, sweep, value};
 
 const LANES: usize = 16;

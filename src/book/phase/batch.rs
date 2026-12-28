@@ -285,12 +285,7 @@ pub(in crate::book) fn compile(pin: &Value, input: &Value, cap: &Value) -> R<Val
 }
 
 fn request(pin: &Value, input: &Value, cap: &Value, compact: bool) -> R<Value> {
-    let rev = post::revision(pin)?;
-    let rows = validate(input)?;
-    let limit = cap
-        .as_u64()
-        .filter(|n| (1..=sweep::MAX_REPLY as u64).contains(n))
-        .ok_or((27, 4))? as u32;
+    let (rev, rows, limit) = preflight(pin, input, cap)?;
     let chosen = lower(rev, rows, Some(limit))?;
     Ok(match chosen {
         Selection::Slide(bytes, s, spec, cost) => sweep::reply(&json!(spec), &bytes, &s, cost),
@@ -303,17 +298,19 @@ fn request(pin: &Value, input: &Value, cap: &Value, compact: bool) -> R<Value> {
             } else {
                 (bytes, tag)
             };
-            json!([
-                64,
-                bytes[0],
-                [n, bounds, cost, limit],
-                bytes.len(),
-                hex::encode(tag),
-                hex::encode(bytes),
-                false
-            ])
+            runs::quote(&bytes, tag, n, bounds, cost, limit)
         }
     })
+}
+
+fn preflight<'a>(pin: &Value, input: &'a Value, cap: &Value) -> R<([u8; 32], &'a [Value], u32)> {
+    let rev = post::revision(pin)?;
+    let rows = validate(input)?;
+    let limit = cap
+        .as_u64()
+        .filter(|n| (1..=sweep::MAX_REPLY as u64).contains(n))
+        .ok_or((27, 4))?;
+    Ok((rev, rows, limit as u32))
 }
 
 pub(in crate::book) const ROW_BYTES: usize = 384;
@@ -370,14 +367,26 @@ fn lower(rev: [u8; 32], rows: &[Value], limit: Option<u32>) -> R<Selection> {
     let tag = seal(&frame);
     let plan = Batch::parse(&frame)?;
     let priced = plan.cost();
-    if let Some(spec) = plan.affine() {
+    if let Some(choice) = slide(rev, plan.affine(), limit, priced)? {
+        return Ok(choice);
+    }
+    let bounds = plan.bounds;
+    Ok(Selection::Union(frame, tag, bounds, priced))
+}
+
+fn slide(
+    rev: [u8; 32],
+    spec: Option<[i32; 4]>,
+    limit: u32,
+    priced: [usize; 5],
+) -> R<Option<Selection>> {
+    if let Some(spec) = spec {
         let [a, w, d, n] = spec;
         let (bytes, s) = sweep::encode(rev, (a as u16, w as u16, d, n as u16), limit)?;
         let cost = s.cost();
         if cost[1] <= priced[1] && s.lookups(cost) == priced[3] {
-            return Ok(Selection::Slide(bytes, s, spec, cost));
+            return Ok(Some(Selection::Slide(bytes, s, spec, cost)));
         }
     }
-    let bounds = plan.bounds;
-    Ok(Selection::Union(frame, tag, bounds, priced))
+    Ok(None)
 }
