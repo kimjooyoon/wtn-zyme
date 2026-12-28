@@ -12,6 +12,27 @@ fn example() -> Option<Value> {
 
 pub(super) fn describe(n: &Node) -> Option<[Value; 2]> {
     let rows = match n.key {
+        "phase_sweep" => [
+            json!({"wire":[64,126,"revision",["first","width","step","rows"],"reply_B"],
+                "out":[64,126,["spec","bounds",["words_full","words_read","ids_full","ids_read","rolled"],"reply_B"],48,"seal","frame_hex",false],
+                "host":1721,"costs":1722,"authority":[],"dispatch":false}),
+            json!({"example":[64,126,"a".repeat(64),[256,256,-64,5],4096],
+                "task":[1,3,[[64,126,{"1":[0]},{"1":[1]},{"1":[2]}]],[{"0":[0]}]],
+                "max":[65535,32768,1024,1048576],"zero_step":"single_row_only","retry":false}),
+        ],
+        "wtn_phase_sweep" => [
+            json!({"bridge":126,"argv":[126,"dir","seal","claim_min","claim_max","positions","reply_B"],
+                "compile":1720,"stdin":"unhex(frame_hex)","out":"wtn.snapshot.jsonl","stale":19,
+                "schema":"bridge/protocol.json#/matched/phase_sweep","dispatch":false,"retry":false}),
+            json!({"costs":1722,"positions":"width*rows","max":[33554432,1048576],"grant":"fresh_host_claim_range",
+                "fallback":"deals.Ledger","stale_fallback":false,"write":false}),
+        ],
+        "phase_sweep_costs" => [
+            json!({"query":["work","phase_sweep"],"probe":[13,96],"pairs":["work",["pairs","phase_sweep","holdout",0]],
+                "scope":"phase_counts_prepared_cold_process","compile":"separate_ns"}),
+            json!({"baseline":"WTN.snapshot","candidate":126,"gate":"both","parts":["train","holdout"],
+                "proof":"phase_sweep.smt2","dispatch":false,"retry":false,"authority":[]}),
+        ],
         "phase_reduce" => {
             let frame = crate::Agent::open(None)
                 .ok()?

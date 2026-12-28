@@ -90,6 +90,17 @@ impl<'a> Labels<'a> {
 }
 
 pub(super) fn counts(missing: usize, offered: usize, cancelled: usize) -> R<Vec<u8>> {
+    let mut out = Vec::with_capacity(80);
+    append_counts(&mut out, missing, offered, cancelled)?;
+    Ok(out)
+}
+
+pub(super) fn append_counts(
+    out: &mut Vec<u8>,
+    missing: usize,
+    offered: usize,
+    cancelled: usize,
+) -> R<()> {
     let mut table = Labels::default();
     for (name, n) in [
         (None, missing),
@@ -100,9 +111,7 @@ pub(super) fn counts(missing: usize, offered: usize, cancelled: usize) -> R<Vec<
             table.push(name, n)?;
         }
     }
-    let mut out = Vec::with_capacity(80);
-    table.counts(&mut out, 0)?;
-    Ok(out)
+    table.counts(out, 0)
 }
 
 struct Runs {

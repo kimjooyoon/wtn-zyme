@@ -1,5 +1,5 @@
 use super::*;
-use wtn_zyme::book::phase::{MAX_FRAME, Plan};
+use wtn_zyme::book::phase::{MAX_FRAME, PhaseBook, Plan};
 
 impl Host {
     pub fn phase_snapshot(
@@ -26,9 +26,24 @@ impl Host {
     }
 
     fn phase_answer(&mut self, plan: &Plan<'_>, indexed: bool) -> R<(Vec<u8>, bool)> {
+        self.phase_view(
+            plan.revision(),
+            indexed,
+            |book| plan.indexed(book),
+            |doc| render(plan, doc),
+        )
+    }
+
+    fn phase_view(
+        &mut self,
+        expected: Revision,
+        indexed: bool,
+        fast: impl FnOnce(&PhaseBook) -> R<Vec<u8>>,
+        general: impl FnOnce(&Ledger) -> R<Vec<u8>>,
+    ) -> R<(Vec<u8>, bool)> {
         let (guard, size) = self.lock(false)?;
         let validate = |version: &str| {
-            if revision(version)? != plan.revision()
+            if revision(version)? != expected
                 || identity(&self.file)? != self.identity
                 || guard.metadata().map_err(|_| (11, 0))?.len() != size
             {
@@ -42,27 +57,32 @@ impl Host {
         {
             validate(&version)?;
             drop(guard);
-            return Ok((plan.indexed(&doc.book)?, true));
+            return Ok((fast(&doc.book)?, true));
         }
         let (doc, version) = self.store.read_versioned().map_err(|_| (10, 0))?;
         validate(&version)?;
         drop(guard);
-        Ok((render(plan, doc)?, false))
+        Ok((general(doc)?, false))
     }
 }
 
 fn render(plan: &Plan<'_>, doc: &Ledger) -> R<Vec<u8>> {
+    plan.render(doc.day, labels(doc))
+}
+
+fn labels(doc: &Ledger) -> impl FnMut(u16) -> Option<&'static str> + '_ {
     let mut label = doc.phase_labels();
     let mut name = String::with_capacity(6);
-    plan.render(doc.day, |id| {
+    move |id| {
         use std::fmt::Write as _;
         name.clear();
         write!(&mut name, "c{id}").expect("string");
         label(&name)
-    })
+    }
 }
 mod events;
 mod history;
 mod observe;
 #[cfg(test)]
 mod reduction;
+mod sweep;

@@ -1,4 +1,33 @@
 #[test]
+fn phase_sweep_compiles_scoped_windows_without_acquiring_authority() {
+    let mut a = fresh();
+    let plan = all(&mut a, json!(["show", "phase_sweep"]));
+    let host = all(&mut a, json!(["show", plan[1]["host"]]));
+    let costs = all(&mut a, json!(["show", host[2]["costs"]]));
+    let abi: Value = serde_json::from_str(include_str!("../../bridge/protocol.json")).unwrap();
+    let spec = &abi["matched"]["phase_sweep"];
+    assert_eq!(host[0][2], "needs_bridge");
+    assert_eq!(host[1]["compile"], plan[0][0]);
+    assert_eq!(spec["argv"], host[1]["argv"]);
+    assert!(abi["argv"].as_array().unwrap().contains(&spec["argv"]));
+    assert_eq!(spec["compile"], plan[1]["wire"]);
+    assert_eq!(spec["out"], plan[1]["out"]);
+    assert_eq!(costs[1]["query"], json!(["work", "phase_sweep"]));
+    assert_eq!(costs[1]["probe"], json!([13, 96]));
+    assert_eq!(host[1]["dispatch"], false);
+    let q = &plan[2]["example"];
+    let result = a.request(q).unwrap();
+    let task=a.tool(&json!({"call":"task","args":["run",plan[2]["task"],[q[2],q[3],q[4]]],"tokens":512,"remaining":4096}));
+    assert_eq!(task["data"], json!([result]));
+    assert_eq!(
+        result[2],
+        json!([q[3], [0, 511], [20, 12, 1280, 768, 4], 4096])
+    );
+    assert_eq!(result[3], 48);
+    assert_eq!(result[6], false);
+}
+
+#[test]
 fn phase_index_preserves_the_sealed_frame_and_exposes_costs_without_authority() {
     let mut a = fresh();
     let plan = all(&mut a, json!(["show", "phase_reduce"]));

@@ -113,6 +113,16 @@ impl Index {
             }
         }
         for (i, part) in ["train", "holdout"].into_iter().enumerate() {
+            if let Some(sweep) = p.get(8) {
+                let rows: Vec<Row> = serde_json::from_value(sweep[1][i][2].clone())?;
+                table.insert(
+                    "phase_sweep",
+                    part,
+                    format!("/ledger/raw/phase/8/1/{i}/2"),
+                    &rows,
+                    "wtn_snapshot_vs_sweep_126",
+                )?;
+            }
             if let Some(r) = p.get(7) {
                 let points = super::super::phase::reduce::rows(&p[1][i], &r[1][i])?;
                 let ptr = json!([

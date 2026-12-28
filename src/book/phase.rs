@@ -2,6 +2,7 @@ use super::{R, Value, json, post};
 pub(super) mod pack;
 mod reduce;
 mod residual;
+pub mod sweep;
 pub(crate) use pack::wire;
 pub use reduce::PhaseBook;
 pub(super) use reduce::reduction;

@@ -78,12 +78,23 @@ pub(in crate::native::duel) fn rows(base: &Value, entry: &Value) -> Result<[Vec<
     Ok([wt, current])
 }
 
+pub(super) fn previous(raw: &Value, base: &[Value], history: &Value) -> Result<Vec<Value>> {
+    let mut old = header();
+    old[1] = "5c8488a9a59e12348f9b29e0f69d6adfec183ef5d8f797fc44e59fcb644010f6".into();
+    old[2] = "a9daf8487c3fdfa85df4bdfa073605d9c4386d1232be35927cbcc8ac2e393e3c".into();
+    verify(raw, base, history, old)
+}
+
 pub(super) fn replay(raw: &Value, base: &[Value], history: &Value) -> Result<Vec<Value>> {
+    verify(raw, base, history, header())
+}
+
+fn verify(raw: &Value, base: &[Value], history: &Value, expected: Value) -> Result<Vec<Value>> {
     let [proof, extra] = raw.as_array().ok_or("reduce_raw")?.as_slice() else {
         return Err("reduce_length".into());
     };
     check(
-        *proof == header() && base.len() == 2 && *history == lifecycle::verify(None)?,
+        *proof == expected && base.len() == 2 && *history == lifecycle::verify(None)?,
         "reduce_proof",
     )?;
     let extra = extra

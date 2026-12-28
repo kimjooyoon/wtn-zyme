@@ -1,10 +1,7 @@
 use super::{Session, pipe};
 use crate::{Result, Value, hash, json};
-use launch::write;
-use std::{
-    fs,
-    path::{Path, PathBuf},
-};
+use launch::{path, write};
+use std::{fs, path::Path};
 mod boundaries;
 mod choice;
 pub(crate) mod columns;
@@ -43,7 +40,7 @@ pub(crate) use review::tickets::FILE as TABLE_FILE;
 pub(crate) use scale::FILE as SCALE_FILE;
 pub(crate) use scatter::FILE as SCATTER_FILE;
 pub(crate) use scatter::short::FILE as SHORT_FILE;
-pub(crate) const OPTIONAL_PROOFS: [(&str, (&str, &[u8])); 34] = [
+pub(crate) const OPTIONAL_PROOFS: [(&str, (&str, &[u8])); 35] = [
     (original::FILE, original::MODEL),
     (crate::change::FILE, crate::change::MODEL),
     (REVIEW_FILE, REVIEW_PROOF),
@@ -66,6 +63,7 @@ pub(crate) const OPTIONAL_PROOFS: [(&str, (&str, &[u8])); 34] = [
     (phase::pack::FILE, phase::pack::PROOF),
     (phase::wire::FILE, phase::wire::PROOF),
     (phase::reduce::FILE, phase::reduce::PROOF),
+    (phase::sweep::FILE, phase::sweep::PROOF),
     (columns::delta::FILE, columns::delta::PROOF),
     (columns::optimize::FILE, columns::optimize::PROOF),
     (columns::group::FILE, columns::group::PROOF),
@@ -104,12 +102,6 @@ type Row = [u64; 6];
 
 pub(super) fn check(ok: bool, reason: &'static str) -> Result<()> {
     if ok { Ok(()) } else { Err(reason.into()) }
-}
-
-fn path(key: &str) -> Result<PathBuf> {
-    let path = PathBuf::from(std::env::var_os(key).ok_or("pair_bin")?).canonicalize()?;
-    check(path.is_file(), "pair_path")?;
-    Ok(path)
 }
 
 struct Task {
@@ -258,7 +250,12 @@ fn tools(binding: &Value, platform: &str, base: Option<&str>) -> Result<Value> {
     records.push(phase::events::collect(&wt, &zy, &meter)?);
     records.push(phase::layout::collect(&wt, &zy, &meter, &heap)?);
     let wire = phase::wire::collect(&heap, &packed)?;
-    records.extend([packed, wire, reduced]);
+    records.extend([
+        packed,
+        wire,
+        reduced,
+        phase::sweep::collect(&wt, &zy, &meter)?,
+    ]);
     check(
         columns[5][0] == allocator && allocator == digests(&heap)?,
         "pair_heap_changed",

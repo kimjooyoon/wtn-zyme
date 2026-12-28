@@ -293,6 +293,7 @@ pub(super) fn entry(args: &[String]) -> Result<bool> {
         [op] if op == "93" => duel::phase::pack::probe()?,
         [op] if op == "94" => duel::phase::wire::probe()?,
         [op] if op == "95" => duel::phase::reduce::probe()?,
+        [op] if op == "96" => duel::phase::sweep::probe()?,
         [op, mode, dir, target] if op == "85" => duel::original::entry(mode, dir, target)?,
         [op, rest @ ..] if op == "84" => return duel::columns::optimize::emit(&bin, rest),
         [op, file, args @ ..] if op == "83" => duel::columns::delta::read(file, args)?,

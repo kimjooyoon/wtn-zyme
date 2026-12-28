@@ -46,7 +46,7 @@ impl PhaseBook {
             .map_or([0; 2], |block| block[n % 16])
     }
 
-    fn sum(&self, row: Span) -> [usize; 2] {
+    pub(super) fn sum(&self, row: Span) -> [usize; 2] {
         let mut totals = [0; 2];
         let mut visit = |n: usize, mask: u64| {
             let [a, b] = self.word(n);

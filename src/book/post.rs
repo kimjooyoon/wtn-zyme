@@ -229,6 +229,7 @@ pub(super) fn revision(rev: &Value) -> R<[u8; 32]> {
 
 pub(crate) fn dispatch(args: &[Value], bank: &crate::library::Bank) -> R<Value> {
     match args {
+        [mode, rev, window, cap] if mode == 126 => phase::sweep::compile(rev, window, cap),
         [mode, parts, cap] if mode == phase::pack::OP => phase::pack::plan(parts, cap),
         [mode, tag, raw, cap] if mode == 124 => phase::residual(tag, raw, cap),
         [mode, tag, raw] if mode == 125 => phase::reduction(tag, raw),

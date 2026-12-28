@@ -93,7 +93,8 @@
       "claim_lo",
       "claim_hi"
     ],
-    [125,"dir","seal","claim_min","claim_max"]
+    [125,"dir","seal","claim_min","claim_max"],
+    [126,"dir","seal","claim_min","claim_max","positions","reply_B"]
   ],
   "balances":{
     "argv":[5,"dir"],
@@ -630,6 +631,54 @@
       "snapshot":"exact_revision",
       "stale":19,
       "stdin":"frame"
+    },
+    "phase_sweep":{
+      "argv":[126,"dir","seal","claim_min","claim_max","positions","reply_B"],
+      "authority":"host_claim_range_and_caps",
+      "compile":[
+        64,
+        126,
+        "revision",
+        ["first","width","step","rows"],
+        "reply_B"
+      ],
+      "dispatch":false,
+      "domain":"c+decimal_u16",
+      "effect":"read",
+      "fallback":"deals.Ledger",
+      "frame":[126,1,"revision:B32","first:u16le","width:u16le","step:i32le","rows:u16le","reply_B:u32le"],
+      "max":{
+        "positions":33554432,
+        "reply_B":1048576,
+        "rows":1024,
+        "width":32768
+      },
+      "operation":"phase_counts",
+      "out":[
+        64,
+        126,
+        [
+          "spec",
+          "bounds",
+          ["words_full","words_read","ids_full","ids_read","rolled"],
+          "reply_B"
+        ],
+        48,
+        "seal",
+        "frame_hex",
+        false
+      ],
+      "query":[
+        ["work","phase_sweep"]
+      ],
+      "retry":false,
+      "seal":"post.seal(126,zero32,frame)",
+      "snapshot":"exact_revision",
+      "stale":19,
+      "stdin":"frame",
+      "stdout":"wtn.snapshot.jsonl",
+      "step_zero_iff_rows_one":true,
+      "unit":"width*rows"
     },
     "program":{
       "bin":["wtn-zyme-program",78,"perf/protocol.json#/program"],

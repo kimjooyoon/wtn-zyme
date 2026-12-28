@@ -201,6 +201,14 @@ fn run(opts: &[String]) -> R<()> {
             io::stdout().lock(),
         );
     }
+    if mode == "126" {
+        return Host::phase_sweep(
+            Path::new(dir),
+            rest,
+            io::stdin().lock(),
+            io::stdout().lock(),
+        );
+    }
     if matches!(mode.as_str(), "103" | "112" | "125") {
         let [tag, words @ ..] = rest else {
             return Err((27, 2));

@@ -206,6 +206,7 @@ pub(super) fn verify(bins: Option<(&Path, &Path)>) -> Result<Value> {
                 launch::run(wt, 1, path, queries.as_bytes(), expected.len())?,
                 &expected,
             )?;
+            sweep::control(wt, zy, path, &ledger, day, &names)?;
             launch::image(path, &ledger)?;
         }
         bytes += expected.len();

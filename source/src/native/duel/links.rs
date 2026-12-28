@@ -1,5 +1,5 @@
 use super::*;
-use phase::events::recovery::history;
+use phase::events::recovery::{self, history};
 
 pub(crate) fn link_ledger(g: &mut crate::Graph, node: &str) {
     for (id, file) in [
@@ -28,12 +28,9 @@ pub(crate) fn link_ledger(g: &mut crate::Graph, node: &str) {
         ("wtn-zyme#event_history", history::FILE),
         ("wtn-zyme#wtn_event_history", history::FILE),
         ("wtn-zyme#event_history_costs", history::FILE),
-        ("wtn-zyme#event_recovery", phase::events::recovery::FILE),
-        ("wtn-zyme#wtn_event_recovery", phase::events::recovery::FILE),
-        (
-            "wtn-zyme#event_recovery_costs",
-            phase::events::recovery::FILE,
-        ),
+        ("wtn-zyme#event_recovery", recovery::FILE),
+        ("wtn-zyme#wtn_event_recovery", recovery::FILE),
+        ("wtn-zyme#event_recovery_costs", recovery::FILE),
         ("wtn-zyme#commit_phases", phase::commit::FILE),
         ("wtn-zyme#wtn_commit_phases", phase::commit::FILE),
         ("wtn-zyme#phase_commit_costs", phase::commit::FILE),
@@ -50,6 +47,9 @@ pub(crate) fn link_ledger(g: &mut crate::Graph, node: &str) {
         ("wtn-zyme#phase_reduce", phase::reduce::FILE),
         ("wtn-zyme#phase_index", phase::reduce::FILE),
         ("wtn-zyme#phase_reduce_costs", phase::reduce::FILE),
+        ("wtn-zyme#phase_sweep", phase::sweep::FILE),
+        ("wtn-zyme#wtn_phase_sweep", phase::sweep::FILE),
+        ("wtn-zyme#phase_sweep_costs", phase::sweep::FILE),
         ("wtn-zyme#commit_scatter", fused::FILE),
         ("wtn-zyme#wtn_commit_scatter", fused::FILE),
         ("wtn-zyme#commit_scatter_costs", fused::FILE),
@@ -386,7 +386,10 @@ pub(crate) fn link_ledger(g: &mut crate::Graph, node: &str) {
         "bridge/src/native/matched/fold/gather.rs",
         "src/book/held.rs",
         "source/src/native/duel.rs",
-    ] {
+    ]
+    .into_iter()
+    .chain(phase::sweep::PATHS)
+    {
         let file = format!("wtn-zyme/{path}");
         if g.data.files.contains(&file) {
             g.data.link(node, "measured_by", &file);

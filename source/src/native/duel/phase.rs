@@ -10,6 +10,7 @@ pub(in crate::native) mod layout;
 mod lifecycle;
 pub(in crate::native) mod pack;
 pub(in crate::native) mod reduce;
+pub(in crate::native) mod sweep;
 pub(in crate::native) mod wire;
 use fixture::Prepared;
 
@@ -114,7 +115,7 @@ fn choose(name: &str, results: &[Value]) -> Value {
 
 pub(super) fn replay(v: &Value) -> Result<Vec<Value>> {
     check(
-        v.as_array().is_some_and(|a| matches!(a.len(), 2..=8)) && v[0] == control(None)?,
+        v.as_array().is_some_and(|a| matches!(a.len(), 2..=9)) && v[0] == control(None)?,
         "phase_control",
     )?;
     let series = v[1].as_array().ok_or("phase_series")?;
@@ -222,7 +223,12 @@ pub(super) fn replay(v: &Value) -> Result<Vec<Value>> {
         pages.extend(wire::replay(w, &v[4][1], &v[5])?);
     }
     if let Some(extra) = v.get(7) {
-        pages.extend(reduce::replay(extra, &series[..2], &v[2][1])?);
+        if let Some(sweep) = v.get(8) {
+            pages.extend(reduce::replay(extra, &series[..2], &v[2][1])?);
+            pages.extend(sweep::replay(sweep, &v[2][1])?);
+        } else {
+            pages.extend(reduce::previous(extra, &series[..2], &v[2][1])?);
+        }
     }
     Ok(pages)
 }

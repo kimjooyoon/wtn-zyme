@@ -4,7 +4,7 @@ use std::{
     fs,
     io::{Read, Write},
     os::unix::fs::DirBuilderExt,
-    path::Path,
+    path::{Path, PathBuf},
     process::{Command, ExitStatus, Stdio},
     thread,
     time::{Instant, SystemTime, UNIX_EPOCH},
@@ -15,6 +15,12 @@ pub(super) struct Output {
     pub stdout: Vec<u8>,
     pub stderr: Vec<u8>,
     pub costs: [u64; 2],
+}
+
+pub(super) fn path(key: &str) -> Result<PathBuf> {
+    let path = PathBuf::from(std::env::var_os(key).ok_or("pair_bin")?).canonicalize()?;
+    super::check(path.is_file(), "pair_path")?;
+    Ok(path)
 }
 
 pub(super) fn fresh(seed: &[u8]) -> Result<super::Session> {
@@ -41,7 +47,11 @@ pub(super) fn image(root: &Path, expected: &[u8]) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn capture(mut cmd: Command, root: &Path, input: &[u8], limit: usize) -> Result<Output> {
+pub(super) fn capture(cmd: Command, root: &Path, input: &[u8], limit: usize) -> Result<Output> {
+    stream(cmd, root, &[input], limit)
+}
+
+fn stream(mut cmd: Command, root: &Path, parts: &[&[u8]], limit: usize) -> Result<Output> {
     cmd.env_clear()
         .current_dir(root)
         .env("PATH", "/usr/bin:/bin")
@@ -68,7 +78,7 @@ pub(super) fn capture(mut cmd: Command, root: &Path, input: &[u8], limit: usize)
             stderr.take(8193).read_to_end(&mut v)?;
             Ok::<_, std::io::Error>(v)
         });
-        let send = scope.spawn(move || stdin.write_all(input));
+        let send = scope.spawn(move || parts.iter().try_for_each(|p| stdin.write_all(p)));
         let received = pipe::receive(stdout, limit);
         if received.is_err() {
             let _ = child.kill();
@@ -161,7 +171,16 @@ fn reading(raw: &[u8], outer: u64) -> Result<[u64; 2]> {
 }
 
 pub(super) fn isolated(cmd: Command, root: &Path, bytes: &[u8], max: usize) -> Result<Output> {
-    let mut out = capture(cmd, root, bytes, max)?;
+    measured_parts(cmd, root, &[bytes], max)
+}
+
+pub(super) fn measured_parts(
+    cmd: Command,
+    root: &Path,
+    parts: &[&[u8]],
+    max: usize,
+) -> Result<Output> {
+    let mut out = stream(cmd, root, parts, max)?;
     if !out.status.success() {
         return Err("pair_meter_exit".into());
     }

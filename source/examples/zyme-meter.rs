@@ -99,6 +99,15 @@ fn main() -> io::Result<()> {
                 {
                     digest(tag) && lo == "0" && hi == "65535"
                 }
+                [op, dir, tag, lo, hi, positions, bytes]
+                    if op == "126" && dir == root.as_os_str() =>
+                {
+                    digest(tag)
+                        && lo == "0"
+                        && hi == "65535"
+                        && positions == "33554432"
+                        && bytes == "1048576"
+                }
                 [op, dir, tag, head, size, answer, mask, lo, hi]
                     if (op == "120" || op == "121") && dir == root.as_os_str() =>
                 {
