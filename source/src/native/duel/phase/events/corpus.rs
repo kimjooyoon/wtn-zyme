@@ -9,6 +9,7 @@ const CASES: &[u8] = include_bytes!("../../../../../../ecosystem/equivalence/cas
 const RECEIPTS: &[u8] = include_bytes!("../../../../../../ecosystem/equivalence/receipts.json");
 
 pub(super) struct Unit {
+    pub ticket: Value,
     pub frame: Vec<u8>,
     pub words: Vec<String>,
     pub msr: u64,
@@ -40,6 +41,9 @@ impl Unit {
             .release(&digest(&seal)?, MAX_FRAME)
             .map_err(|_| "events_release")?;
         let msr = start.elapsed().as_nanos().try_into()?;
+        let ticket = agent
+            .request(&json!([64, 117, ledger.len(), approved, q]))
+            .map_err(|_| "cuts_compile")?;
         let batch = Batch::open(&frame, &digest(&pin)?, &digest(&seal)?, &digest(&approved)?)
             .map_err(|_| "events_open")?;
         let shape = batch.reads.shape();
@@ -80,6 +84,7 @@ impl Unit {
             high.to_string(),
         ];
         Ok(Self {
+            ticket,
             frame,
             words,
             msr,
@@ -161,10 +166,12 @@ fn compare(wt: &Path, zy: &Path, seed: &[u8], post: &[u8], ok: bool, u: &Unit) -
         actual.status.success() && actual.stderr.is_empty() && actual.stdout == view.stdout,
         "events_reopen",
     )?;
+    recovery::single(zy, &candidate.0, post, &u.ticket, ok)?;
     launch::image(&candidate.0, post)
 }
 
-pub(super) fn controls(bins: Option<(&Path, &Path)>) -> Result<Value> {
+pub(super) fn controls(bins: Option<(&Path, &Path)>) -> Result<(Value, recovery::Audit)> {
+    let mut audit = recovery::Audit::default();
     let cases: Value = serde_json::from_slice(CASES)?;
     let expected: Value = serde_json::from_slice(RECEIPTS)?;
     let bounds: Value = serde_json::from_slice(lifecycle::HISTORY)?;
@@ -187,6 +194,7 @@ pub(super) fn controls(bins: Option<(&Path, &Path)>) -> Result<Value> {
             (array(&cases[case][4])?, &[][..])
         };
         let mut ledger = vec![];
+        let mut tickets = vec![];
         let mut count = [0usize; 3];
         for (i, row) in rows.iter().enumerate() {
             let (ok, at) = if case == 5 {
@@ -214,6 +222,9 @@ pub(super) fn controls(bins: Option<(&Path, &Path)>) -> Result<Value> {
                 compare(wt, zy, &ledger[..cut], &ledger, ok, &unit)
                     .map_err(|e| format!("{e}/case_{case}/{i}"))?;
             }
+            if ok {
+                tickets.push(unit.ticket);
+            }
             facts
                 .trace
                 .push(json!([case, i, id, hash(&ledger), ok, unit.words]));
@@ -232,19 +243,23 @@ pub(super) fn controls(bins: Option<(&Path, &Path)>) -> Result<Value> {
         } else {
             check(count == [13, 4, 45], "events_history")?;
         }
+        audit.push(&ledger, tickets, bins.map(|(_, z)| z))?;
         facts.passed += count[0];
         facts.refused += count[1];
         facts.written += count[2];
     }
     check(facts.verbs == (1 << 19) - 1, "events_coverage")?;
-    Ok(json!([
-        facts.trace.len(),
-        facts.passed,
-        facts.refused,
-        facts.written,
-        facts.verbs,
-        hash(&serde_json::to_vec(&facts.trace)?)
-    ]))
+    Ok((
+        json!([
+            facts.trace.len(),
+            facts.passed,
+            facts.refused,
+            facts.written,
+            facts.verbs,
+            hash(&serde_json::to_vec(&facts.trace)?)
+        ]),
+        audit,
+    ))
 }
 
 pub(super) fn fixture(part: usize) -> Result<(Vec<u8>, Unit, Task)> {

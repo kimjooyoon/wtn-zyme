@@ -1,4 +1,5 @@
 use super::*;
+mod recovery;
 use crate::native::matched::check::{Interrupt, Scratch};
 use serde_json::json;
 use sha2::{Digest, Sha256};

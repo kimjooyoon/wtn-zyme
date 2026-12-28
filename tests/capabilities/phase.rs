@@ -274,3 +274,6 @@ fn layout_dry_run_binds_the_same_scan_without_any_ledger() {
     let storage = all(&mut a, json!(["show", "pair_storage"]));
     assert_eq!(storage[1]["decode"][2], 83);
 }
+
+#[path = "event_recovery.rs"]
+mod event_recovery;

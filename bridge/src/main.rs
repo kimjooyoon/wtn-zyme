@@ -177,6 +177,14 @@ fn run(opts: &[String]) -> R<()> {
     {
         return Err((27, 0));
     }
+    if mode == "117" {
+        return Host::observe_events(
+            Path::new(dir),
+            rest,
+            io::stdin().lock(),
+            io::stdout().lock(),
+        );
+    }
     if matches!(mode.as_str(), "103" | "112") {
         let [tag, words @ ..] = rest else {
             return Err((27, 2));

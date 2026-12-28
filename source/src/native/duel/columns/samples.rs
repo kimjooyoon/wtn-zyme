@@ -75,6 +75,16 @@ impl Index {
                     &rows,
                     "add_snapshot_sum_ns_max_peak",
                 )?;
+                if let Some(r) = c.get(3) {
+                    let rows: Vec<Row> = serde_json::from_value(r[2][i][1].clone())?;
+                    table.insert(
+                        "event_recovery",
+                        part,
+                        format!("/ledger/raw/phase/3/3/2/{i}/1"),
+                        &rows,
+                        "individual_sum_ns_max_peak_vs_joined",
+                    )?;
+                }
             }
             if let Some(c) = p.get(4) {
                 let rows: Vec<Row> = serde_json::from_value(c[3][i].clone())?;

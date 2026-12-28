@@ -276,6 +276,7 @@ pub(super) fn entry(args: &[String]) -> Result<bool> {
         [op] if op == "79" => duel::phase::probe()?,
         [op] if op == "80" => duel::phase::commit::probe()?,
         [op] if op == "81" => duel::phase::events::probe()?,
+        [op] if op == "86" => duel::phase::events::recovery::probe()?,
         [op] if op == "82" => duel::phase::layout::probe()?,
         [op, mode, dir, target] if op == "85" => duel::original::entry(mode, dir, target)?,
         [op, rest @ ..] if op == "84" => return duel::columns::optimize::emit(&bin, rest),

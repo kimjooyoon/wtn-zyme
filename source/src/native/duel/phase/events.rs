@@ -2,6 +2,7 @@ use super::*;
 use crate::native::duel::path;
 
 mod corpus;
+pub(in crate::native) mod recovery;
 #[cfg(test)]
 mod tests;
 
@@ -85,7 +86,7 @@ impl Episode {
 }
 
 pub(in crate::native::duel) fn collect(wt: &Path, zy: &Path, meter: &Path) -> Result<Value> {
-    let control = corpus::controls(Some((wt, zy)))?;
+    let (control, cuts) = corpus::controls(Some((wt, zy)))?;
     let mut series = vec![];
     for part in 0..PARTS.len() {
         let e = Episode::new(part)?;
@@ -94,7 +95,8 @@ pub(in crate::native::duel) fn collect(wt: &Path, zy: &Path, meter: &Path) -> Re
             .map_err(|err| format!("{err}/events_{part}"))?;
         series.push(json!([e.id, e.unit.msr, pairs]));
     }
-    Ok(json!([hash(PROOF.1), control, series]))
+    let witness = cuts.collect(zy, meter)?;
+    Ok(json!([hash(PROOF.1), control, series, witness]))
 }
 
 pub(in crate::native::duel) fn aggregate(pairs: &Value) -> Result<Vec<Row>> {
@@ -115,11 +117,13 @@ pub(in crate::native::duel) fn aggregate(pairs: &Value) -> Result<Vec<Row>> {
 }
 
 pub(super) fn replay(raw: &Value) -> Result<Vec<Value>> {
-    let [model, control, series] = raw.as_array().ok_or("events_raw")?.as_slice() else {
+    let [model, control, series, extra @ ..] = raw.as_array().ok_or("events_raw")?.as_slice()
+    else {
         return Err("events_raw".into());
     };
+    let (anchor, cuts) = corpus::controls(None)?;
     check(
-        *model == hash(PROOF.1) && *control == corpus::controls(None)?,
+        extra.len() <= 1 && *model == hash(PROOF.1) && *control == anchor,
         "events_evidence",
     )?;
     check(
@@ -230,6 +234,9 @@ pub(super) fn replay(raw: &Value) -> Result<Vec<Value>> {
         0,
         json!([KEY, "route", route(114, "wtn.add+snapshot", &stages)]),
     );
+    if let Some(record) = extra.first() {
+        rows.extend(cuts.replay(record)?);
+    }
     Ok(rows)
 }
 

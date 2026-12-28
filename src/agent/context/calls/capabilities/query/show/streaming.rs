@@ -60,6 +60,23 @@ pub(super) fn more(key: &str) -> Vec<Value> {
             "step":[960,969],"on_error":"reject_all"
         })];
     }
+    if key == "event_recovery" {
+        let Some(mut q) = more("commit_events").first().map(|s| s["example"].clone()) else {
+            return vec![];
+        };
+        q[8] = json!(0);
+        let Ok(crate::agent::Reply::Events(rows, _)) =
+            crate::target::lower(&q[4], Some((&q[3], &q[5])))
+        else {
+            return vec![];
+        };
+        use sha2::{Digest, Sha256};
+        q[2] = json!(hex::encode(Sha256::digest(b"")));
+        return vec![
+            json!({"example":[64,117,0,hex::encode(Sha256::digest(rows)),q]}),
+            json!({"join":[64,117,"ordered_saved_replies[]"],"bounds":["disjoint","ascending","valid_grant_per_host"],"next":[1591,1592]}),
+        ];
+    }
     if key == "commit_events" {
         let src = json!([2, [[0, 1, [112]], [1, 0], [5, 1, [0, 1]], [5, 17, []]]]);
         let Ok(crate::agent::Reply::Json(spec)) = crate::target::lower(&src, None) else {
@@ -211,6 +228,18 @@ pub(super) fn details(n: &Node) -> Option<Value> {
             "out":["added_lf","balance_jsonl"],"scope":"retained_after_commit","stale":19,
             "uncertain":[21,"reconcile"],"schema":"bridge/protocol.json#/matched/fused",
             "evidence":["work","fused"],"dispatch":false,"retry":false}),
+        Wire(64) if n.key == "event_recovery" => json!({
+            "wire":[64,117,"before_B","host_approved_sha256","request114_cap0"],
+            "out":[64,117,"key","plan",false],"plan":[117,1,"windows[]"],
+            "window":["before_B","append_B","pre_revision","seal114","approved_sha256"],
+            "max":[1024,67108864,262144],"authority":[],"dispatch":false,"retry":false}),
+        Bridge(117, 0) => json!({"argv":[117,"dir","independent_host_key","max_ledger_B"],
+            "stdin":"plan","out":[117,"key","states[]","observed_revision","ledger_B","scan_B","flags"],
+            "states":["unchanged","at_head","followed","unknown"],"issuer":"trusted_host","read_only":true,
+            "attribution":null,"durability":null,"dispatch":false,"retry":false,"costs":1592}),
+        Contract if n.key == "event_recovery_costs" => json!({"query":["work","event_recovery"],
+            "pairs":31,"limit_bp":300,"arms":["individual","joined"],"WTN_timed":false,
+            "evidence":[13,86],"dispatch":false,"retry":false}),
         Wire(64) if n.key == "commit_events" => json!({
             "wire":[64,114,"pre_revision","key45","src2","params","mask","spans","frame_hex_budget_B"],
             "out":[64,[114,3,"pre_revision","seal"],["writes","verbs","positions","visits","frame_B"],"frame_hex|null",false],
@@ -218,7 +247,7 @@ pub(super) fn details(n: &Node) -> Option<Value> {
         Bridge(114, 3) => {
             json!({"argv":[114,"dir","pre_revision","seal","approved_sha256","verbs","row_cap","byte_cap","read_mask","claim_min","claim_max"],
             "compile":1530,"costs":1532,"stdout":["wtn.add_lf","phase.stdout"],
-            "stale":19,"refused":[26,"statement_1based","bit16:wtn.fault_lf"],"uncertain":[21,"reconcile"],"dispatch":false,"retry":false})
+            "stale":19,"refused":[26,"statement_1based","bit16:wtn.fault_lf"],"uncertain":[21,"reconcile"],"observe":1590,"dispatch":false,"retry":false})
         }
         Contract if n.key == "event_commit_costs" => {
             json!({"query":["work","event_commit"],"arms":["wtn.add+snapshot",114],

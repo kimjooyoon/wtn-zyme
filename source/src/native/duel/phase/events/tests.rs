@@ -1,6 +1,6 @@
 use super::*;
 
-fn fixture() -> Value {
+pub(super) fn fixture() -> Value {
     let mut rows = vec![];
     for part in 0..2 {
         let e = Episode::new(part).unwrap();
@@ -9,7 +9,7 @@ fn fixture() -> Value {
             .collect();
         rows.push(json!([e.id, e.unit.msr, pairs]));
     }
-    json!([hash(PROOF.1), corpus::controls(None).unwrap(), rows])
+    json!([hash(PROOF.1), corpus::controls(None).unwrap().0, rows])
 }
 
 #[test]

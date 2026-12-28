@@ -45,6 +45,12 @@ pub(super) fn append(entries: &mut Vec<Value>) {
         ]),
         json!([
             "native",
+            [13, 86],
+            "event_recovery WTN add snapshot controls and paired read only observation windows",
+            "temporary_only"
+        ]),
+        json!([
+            "native",
             [13, 82],
             "phase_layout WTN snapshot bytes measured heap paired release",
             "temporary_only"

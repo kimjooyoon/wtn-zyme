@@ -37,7 +37,7 @@ pub(super) fn catalog() -> Vec<(Value, String)> {
             "work",
             [
                 "pairs",
-                "phase_layout|event_commit",
+                "phase_layout|event_commit|event_recovery",
                 "train|holdout",
                 "index0?"
             ],
@@ -91,6 +91,11 @@ pub(super) fn catalog() -> Vec<(Value, String)> {
             "work",
             "pair_storage",
             "observed pair min delta lossless peaks timing column_costs resident_costs source 13 83"
+        ]),
+        json!([
+            "work",
+            "event_recovery",
+            "117 uncertain write observation exact approved windows individual vs joined no retry"
         ]),
         json!([
             "work",

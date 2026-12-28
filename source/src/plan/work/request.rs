@@ -11,6 +11,7 @@ pub(super) fn series(name: Option<&str>) -> bool {
                 | "phase"
                 | "phase_commit"
                 | "event_commit"
+                | "event_recovery"
                 | "pair_storage"
                 | "phase_layout"
                 | "optimize"

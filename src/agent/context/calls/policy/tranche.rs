@@ -7,6 +7,7 @@ mod fused;
 mod original;
 mod period;
 mod phase;
+mod recovery;
 mod retained;
 mod scatter;
 mod tools;
@@ -326,5 +327,6 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
     columns::attach(g)?;
     phase::attach_layout(g)?;
     checked::attach(g)?;
-    original::attach(g)
+    original::attach(g)?;
+    recovery::attach(g)
 }

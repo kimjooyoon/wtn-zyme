@@ -69,7 +69,8 @@
       "read_mask",
       "claim_min",
       "claim_max"
-    ]
+    ],
+    [117,"dir","independent_host_key","max_ledger_B"]
   ],
   "balances":{
     "argv":[5,"dir"],
@@ -269,6 +270,32 @@
       "stdout":["wtn.add_lf","phase.stdout"],
       "uncertain":[21,"reconcile"],
       "verb_bit":"1<<id"
+    },
+    "event_recovery":{
+      "argv":[117,"dir","independent_host_key","max_ledger_B"],
+      "attribution":null,
+      "compile":[64,117,"before_B","host_approved_sha256","request114_cap0"],
+      "costs":1592,
+      "dispatch":false,
+      "durability":null,
+      "host":[
+        "existing_unsigned_ledger",
+        "trusted_previously_saved_tickets",
+        "independent_host_key",
+        "shared_lock",
+        "no_raw_ledger_output"
+      ],
+      "issuer":"trusted_host",
+      "join":[64,117,"ordered_saved_replies[]"],
+      "max":[1024,67108864,262144],
+      "out":[117,"key","states[]","observed_revision","ledger_B","scan_B","flags"],
+      "plan":[117,1,"windows[]"],
+      "read_only":true,
+      "retry":false,
+      "scope":["disjoint","ascending","valid_grant_per_host"],
+      "states":["unchanged","at_head","followed","unknown"],
+      "stdin":"plan",
+      "window":["before_B","append_B","pre_revision","seal114","approved_sha256"]
     },
     "fold":{
       "authority":"read_only",
