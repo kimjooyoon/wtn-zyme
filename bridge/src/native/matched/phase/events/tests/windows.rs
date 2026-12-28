@@ -2,13 +2,16 @@ use super::*;
 use serde_json::Value;
 
 pub(super) fn build(seed: &[u8], ranges: Value) -> (Vec<String>, Vec<u8>, Value) {
+    prepare(128, seed, ranges)
+}
+pub(super) fn prepare(op: u8, seed: &[u8], ranges: Value) -> (Vec<String>, Vec<u8>, Value) {
     let src = json!([2, [[0, 1, [112]], [1, 0], [5, 1, [0, 1]], [5, 17, []]]]);
     let mut agent = Agent::open(None).unwrap();
     let key = agent.request(&json!([45, src])).unwrap();
     let pin = hex::encode(Sha256::digest(seed));
     let data = b"deposit p 30\nday\n";
     let digest = hex::encode(Sha256::digest(data));
-    let q = json!([64, 128, pin, key[1], src, [30], ranges, 0]);
+    let q = json!([64, op, pin, key[1], src, [30], ranges, 0]);
     let p = agent.prepare_commit(&q).unwrap();
     let info = p.header();
     assert_eq!(agent.request(&q).unwrap(), info);
@@ -23,7 +26,7 @@ pub(super) fn build(seed: &[u8], ranges: Value) -> (Vec<String>, Vec<u8>, Value)
     assert_eq!(
         restart[3],
         agent
-            .request(&json!([64, 120, receipt, [128, q[6]], 16384]))
+            .request(&json!([64, 120, receipt, [op, q[6]], 16384]))
             .unwrap()
     );
     assert_eq!(restart[4], info[2][2]);

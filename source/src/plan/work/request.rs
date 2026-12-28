@@ -12,6 +12,7 @@ pub(super) fn series(name: Option<&str>) -> bool {
                 | "phase_commit"
                 | "event_commit"
                 | "event_windows"
+                | "event_program"
                 | "event_resume"
                 | "event_recovery"
                 | "event_history"

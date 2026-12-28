@@ -148,6 +148,17 @@ pub(super) fn append(entries: &mut Vec<Value>) {
         ]),
         json!([
             "native",
+            [13, 102],
+            "event_program exact add and retained read vs WTN and 128 shared oracle",
+            "temporary_only"
+        ]),
+        json!([
+            "work",
+            "event_program",
+            "131 bound directory, no retry, inspect 117 and 120"
+        ]),
+        json!([
+            "native",
             [13, 100],
             "phase_program 130 shares one WTN snapshot per pair with 127",
             "temporary_only"

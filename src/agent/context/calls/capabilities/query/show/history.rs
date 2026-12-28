@@ -17,13 +17,34 @@ fn task(op: u8, arity: usize) -> Value {
     json!([1,arity,[wire],[{"0":[0]}]])
 }
 
-pub(super) fn windows() -> Vec<Value> {
+pub(super) fn window_spec(program: bool) -> Value {
+    let (op, plan, host, costs) = if program {
+        (131, json!(131), 1791, 1792)
+    } else {
+        (128, json!("plan_op"), 1751, 1752)
+    };
+    json!({
+        "wire":[64,op,"pre_revision","key45","src2","params","ranges","frame_hex_budget_B"],
+        "ranges":[["start","width"],["start","width","step","rows"]],
+        "out":[64,[op,3,"pre_revision","seal"],["writes","verbs","positions","lookups","frame_B",[plan,"rows","lo","hi","view_B"]],"frame_hex|null",false],
+        "host":host,"costs":costs,"dispatch":false,"authority":[]})
+}
+
+pub(super) fn windows(program: bool) -> Vec<Value> {
     let Some(q) = streaming::more("commit_events")
         .first()
         .map(|s| s["example"].clone())
     else {
         return vec![];
     };
+    if program {
+        return vec![
+            json!({"example":[64,131,q[2],q[3],q[4],q[5],[[0,8,0,16],[7,2,-1,5]],0]}),
+            json!({"task":task(131,6),"before_submit":[64,129,"before_B","host_approved_sha256","request131_cap0","max_hex_B"],
+                "resume":1760,"retry":false}),
+            streaming::emit(131),
+        ];
+    }
     vec![
         json!({"example":[64,128,q[2],q[3],q[4],q[5],[[0,8],[7,2,0,2]],0]}),
         json!({"task":task(128,6),
@@ -39,7 +60,7 @@ pub(super) fn describe(n: &Node) -> Option<[Value; 2]> {
             let q = streaming::more("event_recovery").first()?["example"].clone();
             let req = &q[4];
             [
-                json!({"wire":[64,129,"before_B","host_approved_sha256","request114_or_128_cap0","max_hex_B"],
+                json!({"wire":[64,129,"before_B","host_approved_sha256","request114_or_128_or_131_cap0","max_hex_B"],
                     "out":[64,129,"ticket117","read120","positions_or_null",false],
                     "task":task(129,4),
                     "host":1761,"costs":1762,"save":"before_submit","authority":[],"dispatch":false,"retry":false}),
@@ -51,7 +72,7 @@ pub(super) fn describe(n: &Node) -> Option<[Value; 2]> {
             json!({"argv":[120,"dir","independent_host_key_117","current_head_sha256","ledger_B","max_output_B","read_mask","claim_lo","claim_hi","max_positions"],
                 "stdin":"unhex(read120[4])","read_only":true,"ack":false,"dispatch":false,"retry":false,
                 "out":"ordered_historical_phase_rows_jsonl","compile":1760,"costs":1762}),
-            json!({"selector":[128,"original_ranges"],"modes":[120,121],"selected":1645,"grant":"all_cuts_including_skipped",
+            json!({"selector":[128,"original_ranges"],"program":[131,"original_ranges"],"modes":[120,121],"selected":1645,"grant":"all_cuts_including_skipped",
                 "positions":[1,33554432],"unknown":"hold","ordinary_114":1622,"observe":1591,"schema":"bridge/protocol.json#/matched/event_resume"}),
         ],
         "event_resume_costs" => [
@@ -59,6 +80,20 @@ pub(super) fn describe(n: &Node) -> Option<[Value; 2]> {
                 "raw":"/ledger/raw/phase/3/7","parts":["train","holdout"],"scope":"synthetic"}),
             json!({"baseline":"WTN.snapshot_at_each_prefix","candidate":120,"metrics":["sum_elapsed_ns","max_process_peak_B"],
                 "prepare":"separate","proof":"event_resume.smt2","retry":false,"authority":[]}),
+        ],
+        "wtn_commit_window_program" => [
+            json!({"bridge":131,"argv":[131,"dir","pre_revision","seal","approved_sha256","verbs","row_cap","byte_cap","read_mask","claim_min","claim_max","positions","view_B"],
+                "compile":1790,"stdin":"unhex(frame_hex)","out":["wtn.add_lf","phase_counts.jsonl"],
+                "schema":"bridge/protocol.json#/matched/event_program","dispatch":false,"retry":false}),
+            json!({"costs":1792,"scope":"retained_after_commit","host":1531,"positions":"sum(width*rows)","view_B":"384*rows",
+                "max":[4096,1048576,1024,33554432,393216],"mask":[1,8,16],"stale":19,"uncertain":[21,1591,1761],"retry":false,
+                "frame":[131,1,"tokens_B:u16le","canonical_runs_no_header","events46:ascii_lf"],"seal":"post.seal(131,pre_revision,frame)","grant":"exact_131_only"}),
+        ],
+        "event_program_costs" => [
+            json!({"query":["work","event_program"],"probe":[13,102],"pairs":["work",["pairs","event_program","holdout",0]],
+                "scope":"prepared_cold_process","compile":"separate_ns","raw":"/ledger/raw/phase/3/8"}),
+            json!({"baseline":"WTN.add+snapshot","guard":128,"candidate":131,"gate":"both","parts":["train","holdout"],
+                "proof":"event_program.smt2","dispatch":false,"retry":false,"authority":[]}),
         ],
         "wtn_commit_windows" => [
             json!({"bridge":128,"argv":[128,"dir","pre_revision","seal","approved_sha256","verbs","row_cap","byte_cap","read_mask","claim_min","claim_max","positions","view_B"],

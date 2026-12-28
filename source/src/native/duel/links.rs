@@ -68,6 +68,7 @@ pub(crate) fn link_ledger(g: &mut crate::Graph, node: &str) {
     .into_iter()
     .chain(phase::sweep::LINKS)
     .chain(phase::events::windows::LINKS)
+    .chain(phase::events::program::LINKS)
     .chain(history::resume::LINKS)
     {
         if g.data.files.contains(file) {
@@ -381,6 +382,7 @@ pub(crate) fn link_ledger(g: &mut crate::Graph, node: &str) {
     .chain(phase::sweep::program::PATHS)
     .chain(phase::sweep::cursor::PATHS)
     .chain(phase::events::windows::PATHS)
+    .chain(phase::events::program::PATHS)
     .chain(history::resume::PATHS)
     {
         let file = format!("wtn-zyme/{path}");

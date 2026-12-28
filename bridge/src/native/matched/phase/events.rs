@@ -166,15 +166,44 @@ impl Host {
         input: impl Read,
         out: impl Write,
     ) -> R<bool> {
+        Self::submit_windows(root, words, input, out, false)
+    }
+
+    pub fn commit_window_program(
+        root: &Path,
+        words: &[String],
+        input: impl Read,
+        out: impl Write,
+    ) -> R<bool> {
+        Self::submit_windows(root, words, input, out, true)
+    }
+
+    fn submit_windows(
+        root: &Path,
+        words: &[String],
+        input: impl Read,
+        out: impl Write,
+        program: bool,
+    ) -> R<bool> {
         let [base @ .., positions, view] = words else {
             return Err((27, 2));
         };
         let positions = number(positions, MAX_READS as u64)? as usize;
         let view = number(view, windows::MAX_VIEW as u64)? as usize;
-        let (grant, frame) = Grant::read(base, input, windows::MAX_FRAME)?;
-        let batch = windows::Commit::open_windows(&frame, &grant.pin, &grant.seal, &grant.digest)?;
+        let limit = if program {
+            windows::PROGRAM_LIMIT
+        } else {
+            windows::MAX_FRAME
+        };
+        let (grant, frame) = Grant::read(base, input, limit)?;
+        let open = if program {
+            windows::Commit::open_program
+        } else {
+            windows::Commit::open_windows
+        };
+        let batch = open(&frame, &grant.pin, &grant.seal, &grant.digest)?;
         let bounds = batch.reads.bounds();
-        if batch.reads.shape()[0] > positions || batch.reads.view_bound() > view {
+        if batch.reads.positions() > positions || batch.reads.view_bound() > view {
             return Err((18, 0));
         }
         grant.submit(root, batch, bounds, out, |plan, doc| {

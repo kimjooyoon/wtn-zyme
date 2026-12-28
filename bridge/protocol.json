@@ -112,6 +112,21 @@
       "view_B"
     ],
     [
+      131,
+      "dir",
+      "pre_revision",
+      "seal",
+      "approved_sha256",
+      "verbs",
+      "row_cap",
+      "byte_cap",
+      "read_mask",
+      "claim_min",
+      "claim_max",
+      "positions",
+      "view_B"
+    ],
+    [
       120,
       "dir",
       "independent_host_key_117",
@@ -487,6 +502,118 @@
       },
       "selector":["original_mask","original_spans"]
     },
+    "event_program":{
+      "commands":"streams/target.json",
+      "costs":{
+        "compile":"separate_ns",
+        "pairs":[
+          "work",
+          ["pairs","event_program","holdout",0]
+        ],
+        "probe":[13,102],
+        "query":["work","event_program"],
+        "raw":"/ledger/raw/phase/3/8",
+        "scope":"prepared_cold_process"
+      },
+      "emit":{
+        "api":"Agent.prepare_commit.header+release",
+        "argv":[64,131,"expected_seal","max_B"],
+        "dispatch":false,
+        "stdin":"wire_with_hex_budget_0",
+        "stdout":"frame"
+      },
+      "grant_checks":[
+        "existing_unsigned_ledger",
+        "independent_sha256(events46)",
+        "verb_subset",
+        "row_cap",
+        "byte_cap",
+        "read_subset",
+        "claim_range",
+        "bit8_single_clear_refute_receipt",
+        "bit16_statement_fault",
+        "known_names",
+        "positions=sum(width*rows)",
+        "view_B=384*rows"
+      ],
+      "host":{
+        "argv":[
+          131,
+          "dir",
+          "pre_revision",
+          "seal",
+          "approved_sha256",
+          "verbs",
+          "row_cap",
+          "byte_cap",
+          "read_mask",
+          "claim_min",
+          "claim_max",
+          "positions",
+          "view_B"
+        ],
+        "bridge":131,
+        "compile":1790,
+        "dispatch":false,
+        "out":["wtn.add_lf","phase_counts.jsonl"],
+        "retry":false,
+        "schema":"bridge/protocol.json#/matched/event_program",
+        "stdin":"unhex(frame_hex)"
+      },
+      "limits":{
+        "costs":1792,
+        "frame":[131,1,"tokens_B:u16le","canonical_runs_no_header","events46:ascii_lf"],
+        "grant":"exact_131_only",
+        "host":1531,
+        "mask":[1,8,16],
+        "max":[4096,1048576,1024,33554432,393216],
+        "positions":"sum(width*rows)",
+        "retry":false,
+        "scope":"retained_after_commit",
+        "seal":"post.seal(131,pre_revision,frame)",
+        "stale":19,
+        "uncertain":[21,1591,1761],
+        "view_B":"384*rows"
+      },
+      "plan":{
+        "authority":[],
+        "costs":1792,
+        "dispatch":false,
+        "host":1791,
+        "out":[
+          64,
+          [131,3,"pre_revision","seal"],
+          [
+            "writes",
+            "verbs",
+            "positions",
+            "lookups",
+            "frame_B",
+            [131,"rows","lo","hi","view_B"]
+          ],
+          "frame_hex|null",
+          false
+        ],
+        "ranges":[
+          ["start","width"],
+          ["start","width","step","rows"]
+        ],
+        "wire":[64,131,"pre_revision","key45","src2","params","ranges","frame_hex_budget_B"]
+      },
+      "replay":{
+        "authority":[],
+        "baseline":"WTN.add+snapshot",
+        "candidate":131,
+        "dispatch":false,
+        "gate":"both",
+        "guard":128,
+        "parts":["train","holdout"],
+        "proof":"event_program.smt2",
+        "retry":false
+      },
+      "save":[64,129,"before_B","host_approved_sha256","request131_cap0","max_hex_B"],
+      "tokens":[1,4,8,"u16le","width_minus_one","bit15_run","i16le_step","u16le_count>=3"]
+    },
     "event_recovery":{
       "also":[64,117,"before_B","host_approved_sha256","request128_cap0"],
       "argv":[117,"dir","independent_host_key","max_ledger_B"],
@@ -507,6 +634,7 @@
       "max":[1024,67108864,262144],
       "out":[117,"key","states[]","observed_revision","ledger_B","scan_B","flags"],
       "plan":[117,1,"windows[]"],
+      "program":[64,117,"before_B","host_approved_sha256","request131_cap0"],
       "read_only":true,
       "retry":false,
       "scope":["disjoint","ascending","valid_grant_per_host"],
@@ -516,7 +644,7 @@
     },
     "event_resume":{
       "authority":[],
-      "compile":[64,129,"before_B","host_approved_sha256","request114_or_128_cap0","max_hex_B"],
+      "compile":[64,129,"before_B","host_approved_sha256","request114_or_128_or_131_cap0","max_hex_B"],
       "costs":{
         "pairs":[
           "work",
@@ -557,6 +685,7 @@
         "observe":1591,
         "ordinary_114":1622,
         "positions":[1,33554432],
+        "program":[131,"original_ranges"],
         "schema":"bridge/protocol.json#/matched/event_resume",
         "selected":1645,
         "selector":[128,"original_ranges"],

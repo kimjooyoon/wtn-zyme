@@ -1,4 +1,4 @@
-use super::{Prepared, R, Value, events, json, post};
+use super::{Prepared, R, Value, events, json, post, windows};
 use sha2::{Digest, Sha256};
 use std::io::Read;
 
@@ -43,7 +43,11 @@ fn seal(rows: Vec<Value>) -> R<Value> {
 
 impl Prepared {
     pub fn recovery(&self, start: u64, approved: &Revision) -> R<Value> {
-        let size = if self.bytes.first() == Some(&super::windows::OP) {
+        let size = if self.bytes.first() == Some(&windows::PROGRAM) {
+            windows::Commit::open_program(&self.bytes, &self.pin, &self.tag, approved)?
+                .statements
+                .len()
+        } else if self.bytes.first() == Some(&windows::OP) {
             super::windows::Commit::open_windows(&self.bytes, &self.pin, &self.tag, approved)?
                 .statements
                 .len()
@@ -74,7 +78,10 @@ pub(in crate::book) fn compile(args: &[Value], bank: &crate::library::Bank) -> R
             let [op, mode, .., hex_limit] = parts.as_slice() else {
                 return Err((27, 4));
             };
-            if op != 64 || (mode != events::OP && mode != super::windows::OP) || hex_limit != 0 {
+            if op != 64
+                || (mode != events::OP && mode != windows::OP && mode != windows::PROGRAM)
+                || hex_limit != 0
+            {
                 return Err((27, 4));
             }
             let start = offset.as_u64().ok_or((27, 2))?;

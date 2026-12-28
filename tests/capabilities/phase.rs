@@ -1,5 +1,6 @@
 include!("phase/batch.rs");
 include!("phase/windows.rs");
+include!("phase/commit.rs");
 
 #[test]
 fn phase_sweep_compiles_scoped_windows_without_acquiring_authority() {
@@ -25,10 +26,8 @@ fn phase_sweep_compiles_scoped_windows_without_acquiring_authority() {
     let result = a.request(q).unwrap();
     let task=a.tool(&json!({"call":"task","args":["run",plan[2]["task"],[q[2],q[3],q[4]]],"tokens":512,"remaining":4096}));
     assert_eq!(task["data"], json!([result]));
-    assert_eq!(
-        result[2],
-        json!([q[3], [0, 511], [20, 12, 1280, 768, 4], 4096])
-    );
+    let shape = json!([q[3], [0, 511], [20, 12, 1280, 768, 4], 4096]);
+    assert_eq!(result[2], shape);
     assert_eq!(result[3], 48);
     assert_eq!(result[6], false);
 }

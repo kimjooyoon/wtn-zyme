@@ -89,25 +89,43 @@ impl<'a> Batch<'a> {
     }
 }
 
+pub(super) enum Selector<'a> {
+    Phases(&'a Value),
+    Windows,
+    Program,
+}
+
 pub(super) fn compile(
     rev: &Value,
     key: &Value,
     src: &Value,
     input: &Value,
-    mask: Option<&Value>,
+    selector: Selector<'_>,
     spans: &Value,
 ) -> R<Prepared> {
     let pin = post::revision(rev)?;
     if src[0] != 2 {
         return Err((27, 4));
     }
-    let (op, map, [positions, visits], windows) = if let Some(mask) = mask {
-        let map = phase::encode(&pin, mask, spans)?;
-        let shape = phase::Plan::embedded(&map, &pin)?.shape();
-        (OP, map, shape, None)
-    } else {
-        let map = phase::batch::poststate(pin, spans)?;
-        (windows::OP, map.frame, map.shape, Some(map.info))
+    let (op, map, [positions, visits], windows) = match selector {
+        Selector::Phases(mask) => {
+            let map = phase::encode(&pin, mask, spans)?;
+            let shape = phase::Plan::embedded(&map, &pin)?.shape();
+            (OP, map, shape, None)
+        }
+        Selector::Windows => {
+            let map = phase::batch::poststate(pin, spans)?;
+            (windows::OP, map.frame, map.shape, Some(map.info))
+        }
+        Selector::Program => {
+            let tokens = phase::batch::runs::directory(spans)?;
+            let view =
+                windows::View::Batch(phase::batch::runs::Tape::program(&tokens)?.batch(pin)?);
+            let [lo, hi] = view.bounds();
+            let info = [u16::from(windows::PROGRAM), view.rows() as u16, lo, hi];
+            let shape = view.shape();
+            (windows::PROGRAM, tokens, shape, Some(info))
+        }
     };
     let Reply::Events(mut data, rows) = target::lower(src, Some((key, input)))? else {
         return Err((27, 4));

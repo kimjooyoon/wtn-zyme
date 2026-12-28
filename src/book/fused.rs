@@ -285,10 +285,13 @@ impl Prepared {
 pub(crate) fn prepare(args: &[Value], bank: &crate::library::Bank) -> R<Prepared> {
     match args {
         [mode, rev, key, src, inputs, mask, spans] if mode == events::OP => {
-            events::compile(rev, key, src, inputs, Some(mask), spans)
+            events::compile(rev, key, src, inputs, events::Selector::Phases(mask), spans)
         }
         [mode, rev, key, src, inputs, ranges] if mode == windows::OP => {
-            events::compile(rev, key, src, inputs, None, ranges)
+            events::compile(rev, key, src, inputs, events::Selector::Windows, ranges)
+        }
+        [mode, rev, key, src, inputs, ranges] if mode == windows::PROGRAM => {
+            events::compile(rev, key, src, inputs, events::Selector::Program, ranges)
         }
         [mode, rev, rows, queries] if mode == MODE => {
             compile(rev, rows, Directory::Balances(queries), None)

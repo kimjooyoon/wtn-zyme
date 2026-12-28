@@ -5,8 +5,8 @@ pub(super) fn emit(op: u8) -> Value {
 }
 
 pub(super) fn more(key: &str) -> Vec<Value> {
-    if key == "commit_windows" {
-        return super::history::windows();
+    if matches!(key, "commit_windows" | "commit_window_program") {
+        return super::history::windows(key == "commit_window_program");
     }
     if matches!(key, "column_plan" | "column_batch") {
         let row = json!(["body_mode", [["2025-11-25", true], "read", "body"]]);
@@ -223,7 +223,7 @@ pub(super) fn details(n: &Node) -> Option<Value> {
             "uncertain":[21,"reconcile"],"schema":"bridge/protocol.json#/matched/fused",
             "evidence":["work","fused"],"dispatch":false,"retry":false}),
         Wire(64) if n.key == "event_recovery" => json!({
-            "wire":[64,117,"before_B","host_approved_sha256","request114_cap0"],"also":[128,1750],
+            "wire":[64,117,"before_B","host_approved_sha256","request114_cap0"],"also":[128,1750],"program":[131,1790],
             "out":[64,117,"key","plan",false],"plan":[117,1,"windows[]"],
             "window":["before_B","append_B","pre_revision","seal114","approved_sha256"],
             "max":[1024,67108864,262144],"authority":[],"dispatch":false,"retry":false}),
@@ -234,11 +234,9 @@ pub(super) fn details(n: &Node) -> Option<Value> {
         Contract if n.key == "event_recovery_costs" => json!({"query":["work","event_recovery"],
             "pairs":31,"limit_bp":300,"arms":["individual","joined"],"WTN_timed":false,
             "evidence":[13,86],"dispatch":false,"retry":false}),
-        Wire(64) if n.key == "commit_windows" => json!({
-            "wire":[64,128,"pre_revision","key45","src2","params","ranges","frame_hex_budget_B"],
-            "ranges":[["start","width"],["start","width","step","rows"]],
-            "out":[64,[128,3,"pre_revision","seal"],["writes","verbs","positions","lookups","frame_B",["plan_op","rows","lo","hi","view_B"]],"frame_hex|null",false],
-            "host":1751,"costs":1752,"dispatch":false,"authority":[]}),
+        Wire(64) if matches!(n.key, "commit_windows" | "commit_window_program") => {
+            history::window_spec(n.key == "commit_window_program")
+        }
         Wire(64) if n.key == "commit_events" => json!({
             "wire":[64,114,"pre_revision","key45","src2","params","mask","spans","frame_hex_budget_B"],
             "out":[64,[114,3,"pre_revision","seal"],["writes","verbs","positions","visits","frame_B"],"frame_hex|null",false],

@@ -52,7 +52,9 @@ pub(in crate::book) fn compile(args: &[Value]) -> R<Value> {
                 return Err((27, i));
             };
             let at = bytes.len();
-            if mask == windows::OP {
+            if mask == windows::PROGRAM {
+                resume::program(&phase::batch::runs::directory(spans)?, &mut bytes);
+            } else if mask == windows::OP {
                 let map = phase::batch::poststate([0; 32], spans)?;
                 resume::compact(&map.frame, &mut bytes);
             } else {
@@ -230,14 +232,14 @@ impl<'a> History<'a> {
             let pin: Revision = stream.hash.clone().finalize().into();
             let packed = resume::packed(cut.map, &pin)?;
             let (op, size) = if let Some((t, _)) = &packed {
-                (windows::OP, t.size())
+                t.header()
             } else {
                 (resume::restore(cut.map, &pin, &mut map)?, map.len() as u16)
             };
             let [a, b] = size.to_le_bytes();
             let mut binding = post::Binding::new(op, &pin, &[op, 1, a, b]);
             if let Some((t, _)) = &packed {
-                t.original(&pin, |bytes| binding.extend(bytes));
+                t.feed(&pin, &mut binding);
             } else {
                 binding.extend(&map);
             }
@@ -261,7 +263,7 @@ impl<'a> History<'a> {
             key.update(&encoded);
             if !over {
                 let keep = self.pick.as_ref().is_none_or(|s| s.includes(i));
-                let result = if op == windows::OP {
+                let result = if matches!(op, windows::OP | windows::PROGRAM) {
                     let view = match packed {
                         Some((_, view)) => view,
                         None => windows::View::open(&map, &pin)?,

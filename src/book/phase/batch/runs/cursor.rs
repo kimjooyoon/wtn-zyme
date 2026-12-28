@@ -45,7 +45,8 @@ impl Run {
 
 #[derive(Debug, Clone, Copy)]
 pub(in crate::book) struct Tape<'a> {
-    body: &'a [u8],
+    tokens: &'a [u8],
+    limit: u32,
     pub(in crate::book::phase::batch) count: usize,
     groups: usize,
 }
@@ -55,7 +56,22 @@ impl<'a> Tape<'a> {
         if body.len() < 12 || body.len() >= MAX_FRAME - 34 || !body.len().is_multiple_of(4) {
             return Err((27, 0));
         }
-        let mut data = &body[4..];
+        Self::decode(
+            &body[4..],
+            Some(u32::from_le_bytes(body[..4].try_into().unwrap())),
+        )
+    }
+    pub(in crate::book) fn program(tokens: &'a [u8]) -> R<Self> {
+        if tokens.is_empty()
+            || tokens.len() > MAX_FRAME - HEAD
+            || !tokens.len().is_multiple_of(WIDTH)
+        {
+            return Err((27, 0));
+        }
+        Self::decode(tokens, None)
+    }
+    fn decode(tokens: &'a [u8], limit: Option<u32>) -> R<Self> {
+        let mut data = tokens;
         let (mut count, mut groups) = (0, 0);
         let mut last: Option<Run> = None;
         let mut delta = None;
@@ -90,17 +106,18 @@ impl<'a> Tape<'a> {
             groups += 1;
             count += usize::from(r.n);
         }
-        if !canonical || count * WIDTH <= body.len() - 4 {
+        if !canonical || (limit.is_some() && count * WIDTH <= tokens.len()) {
             return Err((27, count));
         }
         Ok(Self {
-            body,
+            tokens,
+            limit: limit.unwrap_or((count * super::super::ROW_BYTES) as u32),
             count,
             groups,
         })
     }
     fn blocks(self) -> impl Iterator<Item = Run> + Clone + 'a {
-        let mut bytes = &self.body[4..];
+        let mut bytes = self.tokens;
         std::iter::from_fn(move || Run::read(&mut bytes))
     }
     pub(in crate::book::phase::batch) fn ranges(
@@ -201,16 +218,12 @@ impl<'a> Tape<'a> {
         })
     }
     pub(in crate::book) fn batch(self, pin: [u8; 32]) -> R<Batch<'a>> {
-        Batch::build(
-            Storage::Packed(self),
-            pin,
-            u32::from_le_bytes(self.body[..4].try_into().unwrap()) as usize,
-        )
+        Batch::build(Storage::Packed(self), pin, self.limit as usize)
     }
     pub(in crate::book) fn original(self, pin: &[u8; 32], mut write: impl FnMut(&[u8])) {
         write(&[super::super::OP, 1]);
         write(pin);
-        write(&self.body[..4]);
+        write(&self.limit.to_le_bytes());
         let mut chunk = [0; 64];
         let mut used = 0;
         for (lo, width) in self.ranges() {
@@ -231,7 +244,7 @@ impl<'a> Tape<'a> {
     }
     pub(in crate::book) fn matches(self, body: &[u8]) -> bool {
         body.len() == 4 + self.count * WIDTH
-            && body[..4] == self.body[..4]
+            && body[..4] == self.limit.to_le_bytes()
             && self.ranges().eq(body[4..]
                 .as_chunks::<WIDTH>()
                 .0

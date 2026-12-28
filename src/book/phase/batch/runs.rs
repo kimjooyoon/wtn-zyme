@@ -1,7 +1,9 @@
 use super::{Batch, HEAD, MAX_FRAME, R, Value, WIDTH, post, request, sweep};
 mod cursor;
+mod directory;
 pub(in crate::book) use cursor::Tape;
 pub use cursor::direct;
+pub(in crate::book) use directory::compile as directory;
 
 pub const OP: u8 = 130;
 const REPEAT: u16 = 1 << 15;

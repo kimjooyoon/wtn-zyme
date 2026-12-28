@@ -1,5 +1,6 @@
 use super::*;
 mod batch;
+mod program;
 mod reduce;
 mod resume;
 mod runs;
@@ -197,7 +198,8 @@ pub(super) fn attach_pack(g: &mut Graph) -> R<()> {
     batch::attach(g)?;
     windows::attach(g)?;
     resume::attach(g)?;
-    runs::attach(g)
+    runs::attach(g)?;
+    program::attach(g)
 }
 
 fn attach_events(g: &mut Graph) -> R<()> {

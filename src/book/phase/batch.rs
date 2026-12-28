@@ -248,7 +248,7 @@ impl<'a> Batch<'a> {
     }
 }
 
-fn expand(out: &mut Vec<u8>, row: &Value, i: usize) -> R<()> {
+fn decode(row: &Value, i: usize, used: usize) -> R<(u16, u16, i32, u16)> {
     use serde::Deserialize;
     let (first, width, step, n) = match row.as_array().map(Vec::len) {
         Some(2) => {
@@ -261,12 +261,17 @@ fn expand(out: &mut Vec<u8>, row: &Value, i: usize) -> R<()> {
     if n == 0 || (n == 1 && step != 0) || !(1..=super::LIMIT).contains(&usize::from(width)) {
         return Err((27, i));
     }
-    if out.len() + usize::from(n) * WIDTH > MAX_FRAME {
+    if used + usize::from(n) > sweep::MAX_ROWS {
         return Err((4, i));
     }
     let last = i64::from(first) + i64::from(step) * i64::from(n - 1);
     let end = u16::try_from(last).map_err(|_| (27, i))?;
     first.max(end).checked_add(width - 1).ok_or((27, i))?;
+    Ok((first, width, step, n))
+}
+
+fn expand(out: &mut Vec<u8>, row: &Value, i: usize) -> R<()> {
+    let (first, width, step, n) = decode(row, i, (out.len() - HEAD) / WIDTH)?;
     for k in 0..n {
         let at = (i64::from(first) + i64::from(step) * i64::from(k)) as u16;
         out.extend(at.to_le_bytes());

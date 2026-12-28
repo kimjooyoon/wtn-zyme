@@ -1,6 +1,5 @@
 use super::{super::phase::events, PAIRS, Result, Row, Value, check, delta, json};
 use std::collections::BTreeMap;
-
 struct Series {
     data: Box<[u8]>,
     ptr: Value,
@@ -164,6 +163,7 @@ impl Index {
                 for (label, key, suffix) in [
                     (Some(c), "event_commit", ""),
                     (c.get(6), "event_windows", "/6"),
+                    (c.get(8), "event_program", "/8"),
                 ] {
                     let Some(v) = label else { continue };
                     table.insert(

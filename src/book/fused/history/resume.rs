@@ -13,10 +13,40 @@ pub(super) fn compact(map: &[u8], out: &mut Vec<u8>) {
     out.extend(&map[HEADER..]);
 }
 
+pub(super) fn program(tokens: &[u8], out: &mut Vec<u8>) {
+    out.extend(((tokens.len() + 1) as u16).to_le_bytes());
+    out.push(windows::PROGRAM);
+    out.extend_from_slice(tokens);
+}
+
+pub(super) enum Source<'a> {
+    Legacy(runs::Tape<'a>),
+    Tokens(&'a [u8]),
+}
+
+impl Source<'_> {
+    pub(super) fn header(&self) -> (u8, u16) {
+        match self {
+            Self::Legacy(t) => (windows::OP, t.size()),
+            Self::Tokens(data) => (windows::PROGRAM, data.len() as u16),
+        }
+    }
+    pub(super) fn feed(&self, pin: &Revision, binding: &mut post::Binding) {
+        match self {
+            Self::Legacy(t) => t.original(pin, |bytes| binding.extend(bytes)),
+            Self::Tokens(data) => binding.extend(data),
+        }
+    }
+}
+
 pub(super) fn packed<'a>(
     selector: &'a [u8],
     pin: &Revision,
-) -> R<Option<(runs::Tape<'a>, windows::View<'a>)>> {
+) -> R<Option<(Source<'a>, windows::View<'a>)>> {
+    if let [windows::PROGRAM, tokens @ ..] = selector {
+        let view = windows::View::Batch(runs::Tape::program(tokens)?.batch(*pin)?);
+        return Ok(Some((Source::Tokens(tokens), view)));
+    }
     let [runs::OP, body @ ..] = selector else {
         return Ok(None);
     };
@@ -27,7 +57,7 @@ pub(super) fn packed<'a>(
     if limit != view.view_bound() {
         return Err((31, 0));
     }
-    Ok(Some((tape, view)))
+    Ok(Some((Source::Legacy(tape), view)))
 }
 
 pub(super) fn restore(selector: &[u8], pin: &Revision, buf: &mut Vec<u8>) -> R<u8> {
@@ -66,7 +96,7 @@ pub(super) struct Budget {
 impl Budget {
     pub fn select(&mut self, selector: &[u8], buf: &mut Vec<u8>) -> R<()> {
         let pin = [0; 32];
-        if let Some((_, windows::View::Batch(view))) = packed(selector, &pin)? {
+        if let Some((_, view)) = packed(selector, &pin)? {
             self.step = Some((windows::OP, view.positions(), 1, view.bounds()));
             return Ok(());
         }
@@ -107,7 +137,9 @@ impl Prepared {
         bytes.extend([super::OP, 1, 1, 0]);
         bytes.extend((start as u32).to_le_bytes());
         bytes.extend(((self.bytes.len() - 4 - dir) as u32).to_le_bytes());
-        if self.bytes[0] == windows::OP {
+        if self.bytes[0] == windows::PROGRAM {
+            program(map, &mut bytes);
+        } else if self.bytes[0] == windows::OP {
             compact(map, &mut bytes);
         } else {
             phase::compact(map, &mut bytes);

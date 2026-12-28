@@ -22,7 +22,7 @@ pub(crate) const PATHS: [&str; 7] = [
     "source/src/native/duel/phase/events/corpus/fixture.rs",
 ];
 type Ranges = &'static [[i32; 4]];
-const TRIALS: [Ranges; 2] = [
+pub(super) const TRIALS: [Ranges; 2] = [
     &[[0, 1024, 1024, 16]],
     &[
         [0, 4096, 128, 33],
@@ -32,7 +32,7 @@ const TRIALS: [Ranges; 2] = [
     ],
 ];
 
-fn header() -> Value {
+pub(super) fn header() -> Value {
     json!([
         hash(PROOF.1),
         hash(include_bytes!(
@@ -104,9 +104,10 @@ pub(super) fn compare(
     seed: &[u8],
     post: &[u8],
     ok: bool,
-    unit: &corpus::Unit,
+    pair: &program::Pair,
     ack: &[u8],
 ) -> Result<Vec<u8>> {
+    let unit = &pair.legacy;
     let candidate = launch::fresh(seed)?;
     let output = launch::capture(
         unit.command(zy, &candidate.0),
@@ -136,12 +137,16 @@ pub(super) fn compare(
     launch::image(&candidate.0, post)?;
     recovery::single(zy, &candidate.0, post, &unit.ticket, ok)?;
     launch::image(&candidate.0, post)?;
+    if let Some(compact) = &pair.compact {
+        program::verify(zy, seed, post, ok, compact, ack, &view)?;
+    }
     Ok(view)
 }
 
 #[derive(Default)]
 pub(super) struct Log {
     pub trace: Vec<Value>,
+    pub program: Option<Vec<Value>>,
     pub recovered: recovery::Audit,
 }
 
@@ -151,19 +156,19 @@ pub(super) fn verify_resume(
     digest: &str,
     q: &Value,
     ticket: &Value,
-) -> Result<()> {
+) -> Result<Value> {
     let saved = a
         .request(&json!([64, 129, at, digest, q, 16384]))
         .map_err(|_| "resume_prepare")?;
-    let selector = if q[1] == 128 {
-        json!([128, q[6]])
+    let selector = if q[1] == 128 || q[1] == 131 {
+        json!([q[1], q[6]])
     } else {
         json!([q[6], q[7]])
     };
     let read = a
         .request(&json!([64, 120, ticket, selector, 16384]))
         .map_err(|_| "resume_read")?;
-    let cap = if q[1] == 128 {
+    let cap = if q[1] == 128 || q[1] == 131 {
         read[3][1].clone()
     } else {
         Value::Null
@@ -171,10 +176,11 @@ pub(super) fn verify_resume(
     check(
         read[4].is_string() && saved == json!([64, 129, ticket, read, cap, false]),
         "resume_form",
-    )
+    )?;
+    Ok(read)
 }
 
-fn binding(log: &[Value]) -> Result<Value> {
+pub(super) fn binding(log: &[Value]) -> Result<Value> {
     let mut kinds = [0; 2];
     for row in log {
         kinds[usize::from(row[1].as_u64().ok_or("windows_slot")? % 2 != 0)] += 1;

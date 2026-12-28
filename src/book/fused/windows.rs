@@ -4,6 +4,8 @@ use super::{
 };
 
 pub const OP: u8 = 128;
+pub const PROGRAM: u8 = 131;
+pub const PROGRAM_LIMIT: usize = 4 + 4 * sweep::MAX_ROWS + events::MAX_BYTES;
 pub const MAX_FRAME: usize = 4 + batch::MAX_FRAME + events::MAX_BYTES;
 pub const MAX_VIEW: usize = batch::ROW_BYTES * sweep::MAX_ROWS;
 pub type Commit<'a> = events::Batch<'a, View<'a>>;
@@ -39,6 +41,12 @@ impl<'a> View<'a> {
             Self::Batch(b) => b.rows(),
         }
     }
+    pub fn positions(&self) -> usize {
+        match self {
+            Self::Sweep(s) => s.positions(),
+            Self::Batch(b) => b.positions(),
+        }
+    }
     pub fn view_bound(&self) -> usize {
         self.rows() * batch::ROW_BYTES
     }
@@ -67,6 +75,25 @@ impl<'a> View<'a> {
 }
 
 impl<'a> Commit<'a> {
+    pub fn open_program(
+        frame: &'a [u8],
+        pin: &[u8; 32],
+        tag: &[u8; 32],
+        approved: &[u8; 32],
+    ) -> R<Self> {
+        Self::parse(
+            frame,
+            pin,
+            tag,
+            approved,
+            PROGRAM,
+            PROGRAM_LIMIT,
+            |tokens| {
+                let batch = batch::runs::Tape::program(tokens)?.batch(*pin)?;
+                Ok((View::Batch(batch), 1))
+            },
+        )
+    }
     pub fn open_windows(
         frame: &'a [u8],
         pin: &[u8; 32],

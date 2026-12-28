@@ -1,7 +1,7 @@
 use super::*;
 use serde_json::Value;
 
-fn read(dir: &Path, args: &[String], frame: &[u8]) -> R<Vec<u8>> {
+pub(super) fn read(dir: &Path, args: &[String], frame: &[u8]) -> R<Vec<u8>> {
     let before = fs::read(dir.join("market.deals")).unwrap();
     let mut out = vec![];
     let result = match frame[0] {
@@ -13,7 +13,7 @@ fn read(dir: &Path, args: &[String], frame: &[u8]) -> R<Vec<u8>> {
     result.map(|()| out)
 }
 
-fn recover(plan: &Value, log: &[u8], cap: usize) -> (Vec<String>, Vec<u8>) {
+pub(super) fn recover(plan: &Value, log: &[u8], cap: usize) -> (Vec<String>, Vec<u8>) {
     let shape = &plan[3];
     let i = if plan[1] == 121 { 2 } else { 1 };
     let args = vec![
@@ -126,6 +126,15 @@ fn lost_view_uses_original_state_after_unrelated_append_and_fresh_grants() {
 
 #[test]
 fn mixed_seals_and_selected_views_replay_every_cut_including_skipped_cuts() {
+    mixed(128)
+}
+
+#[test]
+fn programs_and_legacy_windows_keep_distinct_seals_even_with_identical_ranges() {
+    mixed(131)
+}
+
+fn mixed(last: u8) {
     let d = Scratch::new();
     let file = d.0.join("market.deals");
     let mut a = Agent::open(None).unwrap();
@@ -145,11 +154,14 @@ fn mixed_seals_and_selected_views_replay_every_cut_including_skipped_cuts() {
             } else {
                 json!([[0, 9], [6, 3, 0, 2]])
             };
-            selectors.push(json!([128, ranges]));
-            windows::build(&log, ranges)
+            let op = if i >= 3 { last } else { 128 };
+            selectors.push(json!([op, ranges]));
+            windows::prepare(op, &log, ranges)
         };
         let ok = if i == 1 {
             Host::commit_events(&d.0, &words, &bytes[..], &mut reply)
+        } else if i >= 3 && last == 131 {
+            Host::commit_window_program(&d.0, &words, &bytes[..], &mut reply)
         } else {
             Host::commit_windows(&d.0, &words, &bytes[..], &mut reply)
         };
@@ -181,6 +193,15 @@ fn mixed_seals_and_selected_views_replay_every_cut_including_skipped_cuts() {
     assert!(read(&d.0, &grant, &frame).is_err());
     subset[7] = "40".into();
     assert_eq!(read(&d.0, &subset, &frame).unwrap_err().0, 18);
+    if last == 131 {
+        let mut swapped = selectors.clone();
+        swapped[3][0] = json!(128);
+        let wrong = a
+            .request(&json!([64, 121, joined, swapped, [0, 2, -1], 65536]))
+            .unwrap();
+        let (fresh, body) = recover(&wrong, &log, 4096);
+        assert_eq!(read(&d.0, &fresh, &body).unwrap_err().0, 31);
+    }
     selectors[1] = json!([1, [[7, 1, 2, 1]]]);
     let bad = a
         .request(&json!([64, 121, joined, selectors, [0, 2, -1], 65536]))
