@@ -90,6 +90,9 @@ fn main() -> io::Result<()> {
                 [op, dir] if dir == root.as_os_str() => {
                     op.to_str().is_some_and(|s| meter::SNAPSHOTS.contains(&s))
                 }
+                [op, dir, tag, lo, hi] if op == "112" && dir == root.as_os_str() => {
+                    digest(tag) && lo == "0" && hi == "65535"
+                }
                 [op, dir, tag] if op == "103" && dir == root.as_os_str() => digest(tag),
                 [op, dir, rev, seal, scope @ ..]
                     if dir == root.as_os_str() && (op == "76" || op == "104") =>

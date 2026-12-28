@@ -1,0 +1,186 @@
+use super::{
+    PAIRS, Path, Result, Row, Task, Value, WARM, check, choice, hash, json, launch, receipt,
+};
+use std::process::Command;
+use wtn_zyme::book::phase::QUERIES;
+mod fixture;
+use fixture::Prepared;
+
+pub(crate) const FILE: &str = "wtn-zyme/source/src/native/duel/phase.rs";
+pub(super) const PROOF: (&str, &[u8]) = (
+    "proof/ledger/phase_scan.smt2",
+    include_bytes!("../../../../proof/ledger/phase_scan.smt2"),
+);
+
+fn control(bins: Option<(&Path, &Path, &Path)>) -> Result<Value> {
+    let p = Prepared::new(7, 2)?;
+    if let Some((wt, zy, meter)) = bins {
+        p.task.run(wt, 0)?;
+        p.task.run(zy, 72)?;
+        p.task.run(wt, 1)?;
+        p.run(zy, meter)?;
+        let full = ["0", "65535"];
+        p.deny(zy, true, false, &full, 19)?;
+        p.deny(zy, false, true, &full, 31)?;
+        p.deny(zy, false, false, &["1", "65535"], 18)?;
+        p.deny(zy, false, false, &["0", "65534"], 18)?;
+        p.deny(zy, false, false, &[], 27)?;
+    }
+    Ok(json!([
+        hash(PROOF.1),
+        hash(&serde_json::to_vec(&p.id)?),
+        [19, 31, 18, 18, 27]
+    ]))
+}
+
+pub(super) fn collect(wt: &Path, zy: &Path, meter: &Path) -> Result<Value> {
+    let proof = control(Some((wt, zy, meter)))?;
+    let mut series = vec![];
+    for i in 0..QUERIES.len() * 2 {
+        let p = Prepared::new(1 << (i / 2), i % 2)?;
+        if i < 2 {
+            p.task.run(wt, 0)?;
+            p.task.run(zy, 72)?;
+        }
+        let mut rows = Vec::with_capacity(PAIRS);
+        for j in 0..WARM + PAIRS {
+            let order = (j + WARM) % 2;
+            let ([a, b], [c, d]) = if order == 0 {
+                (p.task.run(wt, 1)?, p.run(zy, meter)?)
+            } else {
+                let next = p.run(zy, meter)?;
+                (p.task.run(wt, 1)?, next)
+            };
+            if j >= WARM {
+                rows.push([(j - WARM) as u64, order as u64, a, b, c, d]);
+            }
+        }
+        series.push(json!([hash(&serde_json::to_vec(&p.id)?), p.ns, rows]));
+    }
+    Ok(json!([proof, series]))
+}
+
+fn choose(name: &str, results: &[Value]) -> Value {
+    let decision = if results[0]["eligible"] != true {
+        "train"
+    } else if results[1]["eligible"] != true {
+        "holdout"
+    } else {
+        "validated"
+    };
+    let accepted = decision == "validated";
+    let claim = |key: &str| accepted && results.iter().all(|v| v[key] == true);
+    json!(["phase",name,"route",{"selected":accepted.then_some(112),"fallback":"wtn.snapshot",
+        "decision":decision,"speed_1000x":claim("speed_1000x"),"memory_1000x":claim("memory_1000x"),
+        "dispatch":false,"authority":[],"retry":false,"promote":false}])
+}
+
+pub(super) fn replay(v: &Value) -> Result<Vec<Value>> {
+    check(
+        v.as_array().is_some_and(|a| a.len() == 2) && v[0] == control(None)?,
+        "phase_control",
+    )?;
+    let series = v[1].as_array().ok_or("phase_series")?;
+    check(series.len() == QUERIES.len() * 2, "phase_cases")?;
+    let mut pages = vec![
+        json!([
+            "phase",
+            "summary",
+            ["wtn.snapshot", 112],
+            "prepared_frame",
+            "warm_files_cold_process",
+            PAIRS,
+            WARM,
+            choice::LIMIT_BP,
+            PROOF.0,
+            v[0],
+            "plan-observations.json#/ledger/raw/phase/1"
+        ]),
+        json!([
+            "phase",
+            "layout",
+            [
+                "positions",
+                "visits",
+                "stdin_B",
+                "request_B",
+                "frame_B",
+                "seal_and_bounds_chars",
+                "stdout_B",
+                "compile_ns"
+            ],
+            ["wtn", "zyme"],
+            ["min", "p50", "p95", "p99", "max", "spread_bp"],
+            "worst_ratio_milli"
+        ]),
+    ];
+    for (i, name) in QUERIES.into_iter().enumerate() {
+        let mut pair = Vec::new();
+        for (trial, part) in ["train", "holdout"].into_iter().enumerate() {
+            let k = i * 2 + trial;
+            let r = &series[k];
+            let p = Prepared::new(1 << i, trial)?;
+            check(
+                r.as_array().is_some_and(|a| a.len() == 3)
+                    && r[0] == hash(&serde_json::to_vec(&p.id)?)
+                    && r[1].as_u64().is_some_and(|n| n > 0)
+                    && r[2].as_array().is_some_and(|a| a.len() == PAIRS),
+                "phase_binding",
+            )?;
+            let rows: Vec<Row> = serde_json::from_value(r[2].clone())?;
+            let m = choice::assess(&rows).ok_or("phase_reading")?;
+            pages.push(json!([
+                "phase",
+                name,
+                part,
+                k,
+                r[0],
+                [
+                    p.id[0][1],
+                    p.id[0][2],
+                    p.task.reads.len(),
+                    p.request_bytes,
+                    p.frame.len(),
+                    p.tag.len() + 6,
+                    p.task.answers.len(),
+                    r[1]
+                ]
+            ]));
+            for j in 0..2 {
+                pages.push(json!([
+                    "phase",
+                    name,
+                    part,
+                    m["metrics"][j],
+                    m["baseline"][j],
+                    m["candidate"][j],
+                    m["ratio_milli"][j]
+                ]));
+            }
+            pages.push(json!([
+                "phase",
+                name,
+                part,
+                "eligible",
+                m["eligible"],
+                m["reasons"]
+            ]));
+            pair.push(m);
+        }
+        pages.push(choose(name, &pair));
+    }
+    Ok(pages)
+}
+
+pub(in crate::native) fn probe() -> Result<Value> {
+    super::rules::prove()?;
+    let raw = collect(
+        &super::path("WTN")?,
+        &super::path("ZYME_BRIDGE")?,
+        &super::path("ZYME_METER")?,
+    )?;
+    Ok(json!({"pages":replay(&raw)?,"raw":raw,"authority":[],"dispatch":false,"promote":false}))
+}
+
+#[cfg(test)]
+mod tests;

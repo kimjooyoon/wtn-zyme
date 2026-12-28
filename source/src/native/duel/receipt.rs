@@ -137,6 +137,7 @@ pub(super) fn issue(binding: &Value, platform: &str, raw: &Value) -> Result<Valu
                                 fields += 1;
                                 if let Some(c) = raw.get("columns") {
                                     super::columns::verify(c, binding)?;
+                                    fields += usize::from(raw.get("phase").is_some());
                                     fields += 1;
                                 }
                             }
@@ -196,6 +197,9 @@ pub(super) fn issue(binding: &Value, platform: &str, raw: &Value) -> Result<Valu
                 result["fused"] = super::fused::replay(series)?.into();
             }
         }
+    }
+    if let Some(p) = raw.get("phase") {
+        super::phase::replay(p)?;
     }
     Ok(result)
 }
@@ -278,6 +282,9 @@ pub(super) fn page(v: &Value, sha: &str) -> Result<Value> {
     }
     if let Some(pages) = v.get("fused") {
         rows.extend(pages.as_array().ok_or("fused_pages")?.iter().cloned());
+    }
+    if let Some(series) = v["raw"].get("phase") {
+        rows.extend(super::phase::replay(series)?);
     }
     if let Some(c) = v["raw"].get("columns") {
         rows.extend(super::columns::pages(c)?);

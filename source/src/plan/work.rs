@@ -141,6 +141,7 @@ impl Graph {
                     | "scale"
                     | "scatter"
                     | "fused"
+                    | "phase"
                     | "columns"
                     | "resident"
                     | "heap"

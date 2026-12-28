@@ -273,6 +273,7 @@ pub(super) fn entry(args: &[String]) -> Result<bool> {
         [op, rest @ ..] if op == "75" => duel::columns::resident::probe(&bin, rest)?,
         [op] if op == "76" => duel::columns::heap::probe(&bin)?,
         [op] if op == "77" => octets::retained::positions::collect()?.0,
+        [op] if op == "79" => duel::phase::probe()?,
         [op] if op == "78" => duel::columns::lookup::host::collect(false)?,
         [op, mode] if op == "78" && mode == "1" => duel::columns::lookup::host::collect(true)?,
         [op, mode, file] if op == "78" && mode == "2" => duel::columns::lookup::host::probe(file)?,

@@ -11,8 +11,8 @@ pub(super) fn ledger(g: &Graph, key: &Value) -> Option<Vec<Value>> {
             let include = |r: &&Value| match r[0].as_str() {
                 Some("source" | "pins") => true,
                 Some(
-                    "scale" | "gather" | "scatter" | "fused" | "columns" | "resident" | "heap"
-                    | "restart" | "lookup",
+                    "scale" | "gather" | "scatter" | "fused" | "phase" | "columns" | "resident"
+                    | "heap" | "restart" | "lookup",
                 ) => &r[0] == key,
                 _ => base,
             };

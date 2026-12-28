@@ -7,6 +7,10 @@ mod spread;
 
 pub(super) fn seal(binding: &Value, platform: &str, raw: &Value) -> Result<String> {
     check(
+        raw.get("phase").is_none() || raw.get("columns").is_some(),
+        "phase_parent",
+    )?;
+    check(
         raw.get("columns").is_none() || raw.get("epochs").is_some(),
         "columns_parent",
     )?;
@@ -60,9 +64,13 @@ pub(super) fn seal(binding: &Value, platform: &str, raw: &Value) -> Result<Strin
         return Ok(v6);
     };
     let v7 = hash(&serde_json::to_vec(&("zyme.trial.7", v6, series))?);
-    match raw.get("columns") {
-        Some(c) => Ok(hash(&serde_json::to_vec(&("zyme.trial.8", v7, c))?)),
-        None => Ok(v7),
+    let Some(c) = raw.get("columns") else {
+        return Ok(v7);
+    };
+    let v8 = hash(&serde_json::to_vec(&("zyme.trial.8", v7, c))?);
+    match raw.get("phase") {
+        Some(p) => Ok(hash(&serde_json::to_vec(&("zyme.trial.9", v8, p))?)),
+        None => Ok(v8),
     }
 }
 

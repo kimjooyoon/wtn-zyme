@@ -44,6 +44,12 @@ pub(super) fn more(key: &str) -> Vec<Value> {
             "step":[960,969],"on_error":"reject_all"
         })];
     }
+    if key == "phase_scan" {
+        return vec![json!({
+            "mask":[[1,"phase_counts"],[2,"phases"],[4,"phase_runs"]],
+            "span":"c(first+step*i) repeated weight, i=0..n-1",
+            "singleton":"n=1 iff step=0","out":[64,112,["mask","positions","visits",["min","max"]],"frame_B","seal","frame_hex|null",false]})];
+    }
     if key == "commit_scatter" {
         return vec![
             json!({
@@ -145,6 +151,21 @@ pub(super) fn details(n: &Node) -> Option<Value> {
             "out":["added_lf","balance_jsonl"],"scope":"retained_after_commit","stale":19,
             "uncertain":[21,"reconcile"],"schema":"bridge/protocol.json#/matched/fused",
             "evidence":["work","fused"],"dispatch":false,"retry":false}),
+        Wire(64) if n.key == "phase_scan" => json!({
+            "wire":[64,112,"rev_hex","mask","[first,step,n,weight]*","frame_hex_budget_B"],
+            "example":[64,112,"a".repeat(64),7,[[65535,-2,32768,1]],90],
+            "task":[1,4,[[64,112,{"1":[0]},{"1":[1]},{"1":[2]},{"1":[3]}]],[{"0":[0]}]],
+            "max":[512,32768,65535],
+            "host":1511,"dispatch":false,"retry":false}),
+        Bridge(112, 0) => json!({"bridge":112,"argv":[112,"dir","seal","claim_min","claim_max"],
+            "compile":1510,"stdin":"unhex(frame_hex)","out":"wtn.snapshot.jsonl",
+            "scope":"read_only_exact_revision","stale":19,"schema":"bridge/protocol.json#/matched/phase",
+            "evidence":["work","phase"],"dispatch":false,"retry":false}),
+        Contract if n.key == "phase_costs" => {
+            json!({"query":["work","phase"],"arms":["wtn.snapshot",112],
+            "boundary":"prepared_frame","compile":"separate","pairs":31,"limit_bp":300,"dispatch":false,
+            "compare":["wtn-zyme-source",13,79],"bins":["WTN","ZYME_BRIDGE","ZYME_METER"]})
+        }
         Contract if n.key == "scatter_costs" => json!({
             "query":["work","scatter"],"boundary":"prepared_frame","compile":"separate",
             "arms":["wtn.snapshot","text","103"],"pairs":31,"limit_bp":300,"dispatch":false}),

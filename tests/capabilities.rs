@@ -351,6 +351,7 @@ include!("capabilities/wire.rs");
 include!("capabilities/program.rs");
 include!("capabilities/cycle.rs");
 include!("capabilities/scatter.rs");
+include!("capabilities/phase.rs");
 include!("capabilities/fused.rs");
 include!("capabilities/period.rs");
 include!("capabilities/retained.rs");

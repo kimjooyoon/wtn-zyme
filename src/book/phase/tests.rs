@@ -1,0 +1,137 @@
+use super::*;
+
+fn code(mask: u8, rows: Value) -> Vec<u8> {
+    let result = compile(&json!("a".repeat(64)), &json!(mask), &rows, &json!(65536)).unwrap();
+    hex::decode(result[5].as_str().unwrap()).unwrap()
+}
+
+#[test]
+fn all_masks_preserve_order_weight_missing_and_legend() {
+    let labels = [Some("paid"), None, Some("paid"), Some("doubted")];
+    for n in 1..=4u16 {
+        for copies in [1, 2, 17, 18, 32] {
+            for mask in 1..=7 {
+                let bytes = code(mask, json!([[3, -1, 4, copies], [0, 0, 1, n]]));
+                let plan = Plan::open(&bytes, &seal(&bytes)).unwrap();
+                assert_eq!(plan.bounds(), [0, 3]);
+                let mut calls = 0;
+                let result = plan
+                    .render(23, |id| {
+                        calls += 1;
+                        labels[id as usize]
+                    })
+                    .unwrap();
+                let mut out = serde_json::Deserializer::from_slice(&result).into_iter::<Value>();
+                assert_eq!(calls, 5);
+                let codes = format!(
+                    "{}{}{}{}",
+                    "A".repeat(copies),
+                    "B".repeat(copies),
+                    "C".repeat(copies),
+                    "B".repeat(copies + n as usize)
+                );
+                let legend = json!({"A":"doubted","B":"paid","C":null});
+                if mask & 1 != 0 {
+                    assert_eq!(
+                        out.next().unwrap().unwrap(),
+                        json!({"counts":{"doubted":copies,"missing":copies,"paid":2*copies+n as usize},"day":23})
+                    );
+                }
+                for k in [2, 4] {
+                    if mask & k == 0 {
+                        continue;
+                    }
+                    let row = out.next().unwrap().unwrap();
+                    assert_eq!(row["legend"], legend);
+                    if k == 4 && codes.len() > 38 {
+                        assert_eq!(row["codes"], "ABCB");
+                        assert_eq!(
+                            row["ends"],
+                            json!([copies, 2 * copies, 3 * copies, codes.len()])
+                        );
+                    } else {
+                        assert_eq!(row["codes"], codes);
+                        assert!(row.get("ends").is_none());
+                    }
+                }
+                assert!(out.next().is_none());
+            }
+        }
+    }
+}
+
+#[test]
+fn sealed_frame_is_bounded_before_reading() {
+    let rev = json!("a".repeat(64));
+    let make = |rows: Value| compile(&rev, &json!(7), &rows, &json!(0));
+    let rows = json!([[65535, -2, 32768, 1]]);
+    let meta = make(rows.clone()).unwrap();
+    assert!(meta[5].is_null());
+    assert_eq!(meta[2], json!([7, 32768, 32768, [1, 65535]]));
+    let bytes = code(7, rows);
+    assert_eq!(bytes.len(), 45);
+    let tag = seal(&bytes);
+    for i in 0..bytes.len() {
+        let mut other = bytes.clone();
+        other[i] ^= 1;
+        assert!(Plan::open(&other, &tag).is_err());
+        assert!(Plan::open(&bytes[..i], &seal(&bytes[..i])).is_err());
+    }
+    let mut tail = bytes.clone();
+    tail.push(0);
+    assert!(Plan::open(&tail, &seal(&tail)).is_err());
+    for invalid in [
+        json!([]),
+        json!([[0, 0, 2, 1]]),
+        json!([[0, 1, 1, 1]]),
+        json!([[0, 1, 0, 1]]),
+        json!([[0, 0, 1, 0]]),
+        json!([[0, -1, 2, 1]]),
+        json!([[65535, 1, 2, 1]]),
+        json!([[0, 2147483647, 65535, 65535]]),
+        json!([[0, -2147483648i64, 65535, 1]]),
+        json!([[0, 1, 32768, 2]]),
+        json!([[0, 0, 1, 32768], [1, 0, 1, 1]]),
+        json!([[0, 0, 1, 1, 1]]),
+        json!(vec![[0, 0, 1, 1]; 513]),
+    ] {
+        assert!(make(invalid).is_err());
+    }
+    for bad in [json!(0), json!(8), json!("4"), json!(256)] {
+        assert!(compile(&rev, &bad, &json!([[1, 0, 1, 1]]), &json!(100)).is_err());
+    }
+}
+
+#[test]
+fn strict_compression_boundary_and_full_width_distinct_ids() {
+    for n in [17, 18, 32768] {
+        let frame = code(4, json!([[65535, 0, 1, n]]));
+        let plan = Plan::open(&frame, &seal(&frame)).unwrap();
+        let mut visits = 0;
+        let response = plan
+            .render(0, |_| {
+                visits += 1;
+                None
+            })
+            .unwrap();
+        assert_eq!(visits, 1);
+        let v: Value = serde_json::from_slice(&response).unwrap();
+        if n == 17 {
+            assert_eq!(v["codes"], "A".repeat(n));
+            assert!(v.get("ends").is_none());
+        } else {
+            assert_eq!(v["codes"], "A");
+            assert_eq!(v["ends"], json!([n]));
+        }
+    }
+    let frame = code(1, json!([[0, 65535, 2, 2], [65535, -65535, 2, 1]]));
+    let plan = Plan::open(&frame, &seal(&frame)).unwrap();
+    assert_eq!(
+        plan.segments().collect::<Vec<_>>(),
+        [(0, 2), (65535, 2), (65535, 1), (0, 1)]
+    );
+    let (_, n) = plan
+        .segments()
+        .fold((0, 0), |(i, n), (_, weight)| (i + 1, n + weight));
+    assert_eq!(n, 6);
+}

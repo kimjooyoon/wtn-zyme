@@ -42,6 +42,17 @@ impl Scope {
         Ok(scope)
     }
 
+    pub fn read_claims(words: &[String]) -> R<Self> {
+        if words.len() != 2 {
+            return Err((27, 2));
+        }
+        let mut view = Self::read_range(words)?;
+        view.mask = 2;
+        view.claims = view.actors;
+        view.actors = 0..=0;
+        Ok(view)
+    }
+
     pub fn parse(mode: &str, words: &[String]) -> R<Self> {
         let [mask, a, b, c, d, e, f, remaining, step, writes]: [u64; 10] = match (mode, words) {
             ("0", []) => [3, 0, 65535, 0, 65535, 0, 65535, 0, 0, 0],

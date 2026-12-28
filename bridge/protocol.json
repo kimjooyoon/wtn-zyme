@@ -54,7 +54,8 @@
     [100,"offset","budget_B"],
     [103,"dir","seal"],
     [103,"dir","seal","actor_min","actor_max"],
-    [104,"dir","rev_hex","seal","scope3..."]
+    [104,"dir","rev_hex","seal","scope3..."],
+    [112,"dir","seal","claim_min","claim_max"]
   ],
   "balances":{
     "argv":[5,"dir"],
@@ -270,6 +271,46 @@
       "snapshot":"one",
       "stdin":"matched.cycle",
       "window":[99,"offset","take","limit_B"]
+    },
+    "phase":{
+      "argv":[112,"dir","seal","claim_min","claim_max"],
+      "authority":"host_claim_range",
+      "compile":[64,112,"rev_hex","mask","[first,step,n,weight]*","frame_hex_budget_B"],
+      "dispatch":false,
+      "domain":"c+decimal_u16",
+      "effect":"read",
+      "frame":[
+        112,
+        1,
+        "mask:u8",
+        "revision:B32",
+        ["first:u16le","step:i32le","n:u16le","weight:u16le"]
+      ],
+      "mask":[
+        [1,"phase_counts"],
+        [2,"phases"],
+        [4,"phase_runs"]
+      ],
+      "max":[512,32768,65535],
+      "out":[
+        64,
+        112,
+        [
+          "mask",
+          "positions",
+          "visits",
+          ["min","max"]
+        ],
+        "frame_B",
+        "seal",
+        "frame_hex|null",
+        false
+      ],
+      "retry":false,
+      "seal":"post.seal(112,zero32,frame)",
+      "snapshot":"exact_revision",
+      "stdin":"frame",
+      "stdout":"wtn.snapshot.jsonl"
     },
     "program":{
       "bin":["wtn-zyme-program",78,"perf/protocol.json#/program"],

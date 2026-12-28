@@ -58,6 +58,7 @@ impl Graph {
                 json!(["work","ledger","paired WTN add snapshot latency peak RSS thresholds read-only"]),
                 json!(["work","columns|[columns,id]|resident|[resident,id]|heap|[heap,id]","cold 71 vs selected 106 or 110, warm min 71+106 vs min 71+106+109"]),
                 json!(["work","scale","WTN add snapshot adaptive paired 18432 24576 cargo peak RSS phases no dispatch"]),
+                json!(["work","phase","phase_scan 112 phase_counts phases phase_runs claim range paired WTN snapshot peak RSS"]),
                 json!(["work","scatter","compiled irregular snapshot 103 ordered balance revision paired WTN 73 75"]),
                 json!(["work","fused","add snapshot WTN 76 104 precondition retained commit text binary no retry"]),
                 json!(["work","gather","snapshot cursor reuse WTN 73 75 shared reference active canceled read-only"]),
@@ -156,13 +157,7 @@ impl Graph {
                     ["sh", "ci/record.sh", "run", "sources"],
                     "no_slice"
                 ]),
-                json!([
-                    "partition",
-                    "stdin",
-                    ["path", "sha256", ["name", "first", "last"]],
-                    "stdout",
-                    "no_write"
-                ]),
+                json!(["partition","stdin",["path","sha256",["name","first","last"]],"stdout","no_write"]),
                   ];
                   for op in crate::tool::OPS {
                     if !entries.iter().any(|r|r[0].as_str().is_some_and(|key|key.split('|').any(|k|k==*op))){

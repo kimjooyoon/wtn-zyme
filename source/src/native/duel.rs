@@ -20,6 +20,7 @@ pub(super) use fused::compare as compare_commits;
 mod gather;
 mod launch;
 mod meter;
+pub(super) mod phase;
 mod race;
 mod receipt;
 mod review;
@@ -43,7 +44,7 @@ pub(crate) use review::tickets::FILE as TABLE_FILE;
 pub(crate) use scale::FILE as SCALE_FILE;
 pub(crate) use scatter::FILE as SCATTER_FILE;
 pub(crate) use scatter::short::FILE as SHORT_FILE;
-pub(crate) const OPTIONAL_PROOFS: [(&str, (&str, &[u8])); 18] = [
+pub(crate) const OPTIONAL_PROOFS: [(&str, (&str, &[u8])); 19] = [
     (REVIEW_FILE, REVIEW_PROOF),
     (GATHER_FILE, GATHER_PROOF),
     (FLIGHT_FILE, FLIGHT_PROOF),
@@ -53,6 +54,7 @@ pub(crate) const OPTIONAL_PROOFS: [(&str, (&str, &[u8])); 18] = [
     (TABLE_FILE, review::tickets::PROOF),
     (fused::FILE, fused::PROOF),
     (EPOCH_FILE, epochs::PROOF),
+    (phase::FILE, phase::PROOF),
     (columns::FILE, columns::PROOF),
     (columns::ACCESS_FILE, columns::ACCESS_PROOF),
     (columns::resident::FILE, columns::resident::PROOF),
@@ -234,6 +236,7 @@ fn tools(binding: &Value, platform: &str, base: Option<&str>) -> Result<Value> {
     let fused = fused::collect(&wt, &zy)?;
     let epochs = epochs::collect(&meter, [&wt, &zy])?;
     let columns = columns::collect(&meter)?;
+    let phase = phase::collect(&wt, &zy, &meter)?;
     check(
         columns[5][0] == allocator && allocator == digests(&heap)?,
         "pair_heap_changed",
@@ -242,7 +245,7 @@ fn tools(binding: &Value, platform: &str, base: Option<&str>) -> Result<Value> {
     check(monitor == digests(&meter)?, "pair_meter_changed")?;
     let mut raw = json!({"bins":bins,"rejected":rejected,"winners":winners,"samples":rows,"review":recovery,"gather":gather,
         "meter":["wait4_child_ns_B",monitor,probe],"paired":paired,"flights":flights,"close":close,
-        "scale":[build,clocks,scaled],"scatter":scatter,"fused":fused,"epochs":epochs,"columns":columns});
+        "scale":[build,clocks,scaled],"scatter":scatter,"fused":fused,"epochs":epochs,"columns":columns,"phase":phase});
     raw["seal"] = trials::seal(binding, platform, &raw)?.into();
     Ok(raw)
 }
