@@ -1,10 +1,12 @@
 use super::*;
 use lines::{Signer, Text};
-use wtn_zyme::book::{Book, MAX_EVENTS};
+use wtn_zyme::book::{Book, MAX_EVENTS, phase::PhaseBook};
 
-pub(super) struct Projection {
+pub(super) type Projection = View<Book<64, true>>;
+
+pub(super) struct View<M> {
     text: Text,
-    pub(super) book: Book<64, true>,
+    pub(super) book: M,
 }
 
 pub(super) use wtn_zyme::book::post::input::{decode, id};
@@ -13,13 +15,36 @@ fn invalid() -> String {
     "27".to_string()
 }
 
-impl Document for Projection {
+trait Model: Default + Sync {
+    fn permits(&self, event: Event) -> bool;
+    fn append(&mut self, event: Event) -> R<Receipt>;
+}
+
+impl Model for Book<64, true> {
+    fn permits(&self, e: Event) -> bool {
+        self.accepts(e)
+    }
+    fn append(&mut self, e: Event) -> R<Receipt> {
+        self.apply(e)
+    }
+}
+
+impl Model for PhaseBook {
+    fn permits(&self, e: Event) -> bool {
+        self.accepts(e)
+    }
+    fn append(&mut self, e: Event) -> R<Receipt> {
+        self.apply(e)
+    }
+}
+
+impl<M: Model> Document for View<M> {
     const VALIDATES_ON_ADD: bool = true;
     const LONGEST_LINE: usize = Ledger::LONGEST_LINE;
     fn new(text: Text) -> Self {
         Self {
             text,
-            book: Book::default(),
+            book: M::default(),
         }
     }
     fn text(&mut self) -> &mut Text {
@@ -27,13 +52,13 @@ impl Document for Projection {
     }
     fn check(&self, line: &str) -> Result<(), String> {
         decode(line)
-            .filter(|e| self.book.accepts(*e))
+            .filter(|e| self.book.permits(*e))
             .map(|_| ())
             .ok_or_else(invalid)
     }
     fn add(&mut self, _: u64, line: &str) -> Result<(), String> {
         let e = decode(line).ok_or_else(invalid)?;
-        let r = self.book.apply(e).map_err(|_| invalid())?;
+        let r = self.book.append(e).map_err(|_| invalid())?;
         if r[0] != 1 {
             return Err(invalid());
         }
@@ -45,6 +70,12 @@ impl Document for Projection {
 }
 
 pub(super) fn store(path: &Path) -> Store<Projection> {
+    open(path)
+}
+pub(super) fn phases(path: &Path) -> Store<View<PhaseBook>> {
+    open(path)
+}
+fn open<M: Model>(path: &Path) -> Store<View<M>> {
     Store::with_keys(path.to_str().unwrap(), path.into()).with_sync()
 }
 pub(super) fn load(path: &Path, extra: usize) -> Option<(Store<Projection>, String)> {

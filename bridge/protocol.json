@@ -92,7 +92,8 @@
       "read_mask",
       "claim_lo",
       "claim_hi"
-    ]
+    ],
+    [125,"dir","seal","claim_min","claim_max"]
   ],
   "balances":{
     "argv":[5,"dir"],
@@ -608,6 +609,27 @@
       "stdout":["added_lf","phase.stdout"],
       "uncertain":[21,"reconcile"],
       "writes":[2,3,4,5,6,7]
+    },
+    "phase_index":{
+      "argv":[125,"dir","seal","claim_min","claim_max"],
+      "authority":"host_claim_range",
+      "compile":"#/matched/phase/compile",
+      "dispatch":false,
+      "effect":"read",
+      "fallback":"deals.Ledger",
+      "frame":"#/matched/phase/frame",
+      "index":[2,3,4,5,6,7],
+      "inspect":[64,125,"112_seal","112_frame_hex"],
+      "mask":"#/matched/phase/mask",
+      "query":[
+        ["work","phase_reduce"],
+        ["work","phase_index"]
+      ],
+      "retry":false,
+      "seal":"post.seal(112,zero32,frame)",
+      "snapshot":"exact_revision",
+      "stale":19,
+      "stdin":"frame"
     },
     "program":{
       "bin":["wtn-zyme-program",78,"perf/protocol.json#/program"],

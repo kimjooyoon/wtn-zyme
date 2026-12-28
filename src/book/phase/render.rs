@@ -21,6 +21,7 @@ pub(super) fn layout(pin: &[u8; 32], frame: &[u8]) -> R<Value> {
     ]))
 }
 
+#[derive(Default)]
 struct Labels<'a> {
     names: [Option<&'a str>; 12],
     totals: [usize; 12],
@@ -86,6 +87,22 @@ impl<'a> Labels<'a> {
         out.extend(b"}}\n");
         Ok(())
     }
+}
+
+pub(super) fn counts(missing: usize, offered: usize, cancelled: usize) -> R<Vec<u8>> {
+    let mut table = Labels::default();
+    for (name, n) in [
+        (None, missing),
+        (Some("offered"), offered),
+        (Some("cancelled"), cancelled),
+    ] {
+        if n != 0 {
+            table.push(name, n)?;
+        }
+    }
+    let mut out = Vec::with_capacity(80);
+    table.counts(&mut out, 0)?;
+    Ok(out)
 }
 
 struct Runs {
@@ -162,11 +179,7 @@ impl Plan<'_> {
     pub fn render<'a>(&self, day: u64, mut read: impl FnMut(u16) -> Option<&'a str>) -> R<Vec<u8>> {
         let mask = self.frame[2];
         let [mode, limit, dense] = self.layout();
-        let mut table = Labels {
-            names: [None; 12],
-            totals: [0; 12],
-            used: 0,
-        };
+        let mut table = Labels::default();
         let mut out = Vec::with_capacity(dense + if dense > 128 { 144 } else { 64 });
         let mut runs = Runs {
             limit,

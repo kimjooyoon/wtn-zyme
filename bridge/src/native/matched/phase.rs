@@ -5,6 +5,7 @@ impl Host {
     pub fn phase_snapshot(
         root: &Path,
         scope: Scope,
+        indexed: bool,
         tag: Revision,
         input: impl Read,
         mut output: impl Write,
@@ -17,17 +18,36 @@ impl Host {
         let plan = Plan::open(&frame, &tag)?;
         scope.permit_phases(plan.bounds())?;
         let mut host = Self::access(root, scope, false)?;
-        let (guard, _) = host.lock(false)?;
-        let (doc, version) = host.store.read_versioned().map_err(|_| (10, 0))?;
-        if revision(&version)? != plan.revision() {
-            return Err((19, 0));
-        }
-        drop(guard);
-        let answer = render(&plan, doc)?;
+        let (answer, _) = host.phase_answer(&plan, indexed)?;
         output
             .write_all(&answer)
             .and_then(|_| output.flush())
             .map_err(|_| (11, 0))
+    }
+
+    fn phase_answer(&mut self, plan: &Plan<'_>, indexed: bool) -> R<(Vec<u8>, bool)> {
+        let (guard, size) = self.lock(false)?;
+        let validate = |version: &str| {
+            if revision(version)? != plan.revision()
+                || identity(&self.file)? != self.identity
+                || guard.metadata().map_err(|_| (11, 0))?.len() != size
+            {
+                return Err((19, 0));
+            }
+            Ok(())
+        };
+        if indexed
+            && size <= (MAX_EVENTS * 49) as u64
+            && let Ok((doc, version)) = projection::phases(&self.file).read_versioned()
+        {
+            validate(&version)?;
+            drop(guard);
+            return Ok((plan.indexed(&doc.book)?, true));
+        }
+        let (doc, version) = self.store.read_versioned().map_err(|_| (10, 0))?;
+        validate(&version)?;
+        drop(guard);
+        Ok((render(plan, doc)?, false))
     }
 }
 
@@ -44,3 +64,5 @@ fn render(plan: &Plan<'_>, doc: &Ledger) -> R<Vec<u8>> {
 mod events;
 mod history;
 mod observe;
+#[cfg(test)]
+mod reduction;

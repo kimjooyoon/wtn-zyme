@@ -12,6 +12,38 @@ fn example() -> Option<Value> {
 
 pub(super) fn describe(n: &Node) -> Option<[Value; 2]> {
     let rows = match n.key {
+        "phase_reduce" => {
+            let frame = crate::Agent::open(None)
+                .ok()?
+                .request(&json!([
+                    64,
+                    112,
+                    "a".repeat(64),
+                    1,
+                    [[1023, -1, 1024, 32]],
+                    90
+                ]))
+                .ok()?;
+            [
+                json!({"wire":[64,125,"112_seal","112_frame_hex"],"out":[64,125,["mask","shape","bounds","revision"],["word_masks","point_reads"],false],
+                       "index":1701,"costs":1702,"dispatch":false,"authority":[]}),
+                json!({"example":[64,125,frame[4],frame[5]],"unit":64,"fallback":"wtn.snapshot","grant":"fresh_host_claim_range",
+                        "input":1510,"counts":1,"other":"ordered","retry":false}),
+            ]
+        }
+        "phase_index" => [
+            json!({"bridge":125,"argv":[125,"dir","seal","claim_min","claim_max"],"compile":1510,"inspect":1700,
+                "stdin":"unhex(frame_hex)","out":"wtn.snapshot.jsonl","scope":"read_only_exact_revision","stale":19,
+                "schema":"bridge/protocol.json#/matched/phase_index","dispatch":false,"retry":false}),
+            json!({"costs":1702,"optimized":"numeric_2..7","fallback":"deals.Ledger","stale_fallback":false,
+                "fast_counts":"unit_stride","order":"preserved","write":false}),
+        ],
+        "phase_reduce_costs" => [
+            json!({"query":["work","phase_reduce"],"prior":["work","phase_index"],"probe":[13,95],
+                "pairs":["work",["pairs","phase_reduce","holdout",0]],"scope":"phase_counts_prepared_cold_process"}),
+            json!({"baseline":["WTN.snapshot",112],"candidate":125,"gate":"both","parts":["train","holdout"],
+                "proof":"phase_reduce.smt2","dispatch":false,"retry":false,"authority":[]}),
+        ],
         "phase_wire" => [
             json!({"wire":[64,112,"revision","mask",[123,"ids_u16"],"hex_B"],"orders":[112,115,123],
                 "dispatch":false,"fallback":"value","max":[32768,512],"costs":1692}),

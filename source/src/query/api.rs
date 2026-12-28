@@ -47,11 +47,11 @@ pub(super) fn catalog() -> Vec<(Value, String)> {
             "work",
             [
                 "pairs",
-                "phase_layout|phase_pack|phase_wire|phase_reuse|event_commit|event_recovery|event_history|event_pick",
+                "phase_layout|phase_pack|phase_wire|phase_reuse|phase_reduce|phase_index|event_commit|event_recovery|event_history|event_pick",
                 "train|holdout",
                 "index0?"
             ],
-            "paired WTN original order ns peak_B"
+            "paired observations in original order ns peak_B"
         ]),
         json!([
             "work",

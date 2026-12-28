@@ -9,6 +9,7 @@ mod fixture;
 pub(in crate::native) mod layout;
 mod lifecycle;
 pub(in crate::native) mod pack;
+pub(in crate::native) mod reduce;
 pub(in crate::native) mod wire;
 use fixture::Prepared;
 
@@ -25,6 +26,7 @@ fn control(bins: Option<(&Path, &Path, &Path)>) -> Result<Value> {
         p.task.run(zy, 72)?;
         p.task.run(wt, 1)?;
         p.run(zy, meter)?;
+        p.indexed(zy, meter)?;
         let full = ["0", "65535"];
         p.deny(zy, true, false, &full, 19)?;
         p.deny(zy, false, true, &full, 31)?;
@@ -39,29 +41,53 @@ fn control(bins: Option<(&Path, &Path, &Path)>) -> Result<Value> {
     ]))
 }
 
-pub(super) fn collect(wt: &Path, zy: &Path, meter: &Path) -> Result<(Value, Value)> {
+pub(super) fn collect<const INDEXED: bool>(
+    wt: &Path,
+    zy: &Path,
+    meter: &Path,
+) -> Result<(Value, Value, Value)> {
     let proof = control(Some((wt, zy, meter)))?;
-    let (mut series, packed) = pack::collect(wt, zy, meter)?;
+    let (mut series, packed, reduced) = pack::collect(wt, zy, meter, INDEXED)?;
     for i in 2..QUERIES.len() * 2 {
         let p = Prepared::new(1 << (i / 2), i % 2)?;
         let rows = pairs(&p, wt, zy, meter)?;
         series.push(json!([hash(&serde_json::to_vec(&p.id)?), p.ns, rows]));
     }
-    Ok((json!([proof, series]), packed))
+    Ok((json!([proof, series]), packed, reduced))
 }
 
 fn pairs(p: &Prepared, wt: &Path, zy: &Path, meter: &Path) -> Result<Vec<Row>> {
+    measure(p, wt, zy, meter, None)
+}
+
+fn measure(
+    p: &Prepared,
+    wt: &Path,
+    zy: &Path,
+    meter: &Path,
+    mut extra: Option<&mut Vec<[u64; 4]>>,
+) -> Result<Vec<Row>> {
     let mut rows = Vec::with_capacity(PAIRS);
     for j in 0..WARM + PAIRS {
         let order = (j + WARM) % 2;
+        let mut third = None;
+        if extra.is_some() && order != 0 {
+            third = Some(p.indexed(zy, meter)?);
+        }
         let ([a, b], [c, d]) = if order == 0 {
             (p.task.run(wt, 1)?, p.run(zy, meter)?)
         } else {
             let next = p.run(zy, meter)?;
             (p.task.run(wt, 1)?, next)
         };
+        if extra.is_some() && order == 0 {
+            third = Some(p.indexed(zy, meter)?);
+        }
         if j >= WARM {
             rows.push([(j - WARM) as u64, order as u64, a, b, c, d]);
+            if let (Some(points), Some([ns, peak])) = (&mut extra, third) {
+                points.push([(j - WARM) as u64, order as u64, ns, peak]);
+            }
         }
     }
     Ok(rows)
@@ -88,7 +114,7 @@ fn choose(name: &str, results: &[Value]) -> Value {
 
 pub(super) fn replay(v: &Value) -> Result<Vec<Value>> {
     check(
-        v.as_array().is_some_and(|a| matches!(a.len(), 2..=7)) && v[0] == control(None)?,
+        v.as_array().is_some_and(|a| matches!(a.len(), 2..=8)) && v[0] == control(None)?,
         "phase_control",
     )?;
     let series = v[1].as_array().ok_or("phase_series")?;
@@ -195,12 +221,15 @@ pub(super) fn replay(v: &Value) -> Result<Vec<Value>> {
     if let Some(w) = v.get(6) {
         pages.extend(wire::replay(w, &v[4][1], &v[5])?);
     }
+    if let Some(extra) = v.get(7) {
+        pages.extend(reduce::replay(extra, &series[..2], &v[2][1])?);
+    }
     Ok(pages)
 }
 
 pub(in crate::native) fn probe() -> Result<Value> {
     super::rules::prove()?;
-    let (raw, packed) = collect(
+    let (raw, packed, _) = collect::<false>(
         &super::path("WTN")?,
         &super::path("ZYME_BRIDGE")?,
         &super::path("ZYME_METER")?,

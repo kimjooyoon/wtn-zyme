@@ -83,8 +83,11 @@ pub(super) fn prepare(agent: &mut Agent, src: &Value) -> Result<(Value, Vec<u8>)
 }
 
 pub(super) fn snapshot(bin: &Path, dir: &Path, frame: &[u8], cap: usize) -> Result<launch::Output> {
+    view(bin, dir, frame, cap, "112")
+}
+fn view(bin: &Path, dir: &Path, frame: &[u8], cap: usize, op: &str) -> Result<launch::Output> {
     let mut c = Command::new(bin);
-    c.arg("112")
+    c.arg(op)
         .arg(dir)
         .arg(hex::encode(seal(frame)))
         .args(["0", "8"]);
@@ -182,24 +185,27 @@ pub(super) fn verify(bins: Option<(&Path, &Path)>) -> Result<Value> {
                 "history_accept",
             )?;
             launch::image(path, &ledger)?;
-            if let Some(old) = &previous {
-                let result = snapshot(zy, path, old, expected.len())?;
-                if ok {
-                    check(
-                        result.status.code() == Some(1)
-                            && result.stdout.is_empty()
-                            && result.stderr == b"[-1,19,0]\n",
-                        "history_stale",
-                    )?;
-                } else {
-                    compare(result, &expected)?;
+            for mode in ["112", "125"] {
+                if let Some(old) = &previous {
+                    let result = view(zy, path, old, expected.len(), mode)?;
+                    if ok {
+                        check(
+                            result.status.code() == Some(1)
+                                && result.stdout.is_empty()
+                                && result.stderr == b"[-1,19,0]\n",
+                            "history_stale",
+                        )?;
+                    } else {
+                        compare(result, &expected)?;
+                    }
                 }
+                compare(view(zy, path, &frame, expected.len(), mode)?, &expected)?;
+                launch::image(path, &ledger)?;
             }
             compare(
                 launch::run(wt, 1, path, queries.as_bytes(), expected.len())?,
                 &expected,
             )?;
-            compare(snapshot(zy, path, &frame, expected.len())?, &expected)?;
             launch::image(path, &ledger)?;
         }
         bytes += expected.len();

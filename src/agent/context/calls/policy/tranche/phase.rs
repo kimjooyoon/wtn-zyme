@@ -1,4 +1,5 @@
 use super::*;
+mod reduce;
 mod wire;
 
 pub(super) fn attach(g: &mut Graph) -> R<()> {
@@ -185,7 +186,8 @@ pub(super) fn attach_pack(g: &mut Graph) -> R<()> {
         g.link(plan, CheckedBy, file)?;
         g.link(costs, CheckedBy, file)?;
     }
-    wire::attach(g)
+    wire::attach(g)?;
+    reduce::attach(g)
 }
 
 fn attach_events(g: &mut Graph) -> R<()> {

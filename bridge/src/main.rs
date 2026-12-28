@@ -201,16 +201,17 @@ fn run(opts: &[String]) -> R<()> {
             io::stdout().lock(),
         );
     }
-    if matches!(mode.as_str(), "103" | "112") {
+    if matches!(mode.as_str(), "103" | "112" | "125") {
         let [tag, words @ ..] = rest else {
             return Err((27, 2));
         };
         let mut digest = [0; 32];
         hex::decode_to_slice(tag, &mut digest).map_err(|_| (27, 2))?;
-        if mode == "112" {
+        if mode != "103" {
             return Host::phase_snapshot(
                 Path::new(dir),
                 Scope::read_claims(words)?,
+                mode == "125",
                 digest,
                 io::stdin().lock(),
                 io::BufWriter::new(io::stdout().lock()),

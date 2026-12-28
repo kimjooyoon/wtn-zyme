@@ -139,9 +139,16 @@ impl Prepared {
         self.run_at(bridge, meter, &root.0)
     }
     pub fn run_at(&self, bridge: &Path, meter: &Path, dir: &Path) -> Result<[u64; 2]> {
+        self.mode(bridge, meter, dir, "112")
+    }
+    pub fn indexed(&self, bridge: &Path, meter: &Path) -> Result<[u64; 2]> {
+        let root = launch::fresh(&self.task.batch)?;
+        self.mode(bridge, meter, &root.0, "125")
+    }
+    fn mode(&self, bridge: &Path, meter: &Path, dir: &Path, mode: &str) -> Result<[u64; 2]> {
         let mut cmd = Command::new(meter);
         cmd.arg(bridge)
-            .arg("112")
+            .arg(mode)
             .arg(dir)
             .arg(&self.tag)
             .args(["0", "65535"]);
@@ -165,22 +172,25 @@ impl Prepared {
             &self.task.batch
         };
         let root = launch::fresh(before)?;
-        let mut cmd = Command::new(bridge);
-        cmd.arg("112").arg(&root.0).arg(&self.tag).args(grant);
         let mut input = self.frame.clone();
         if corrupt {
             input[3] ^= 1;
         }
-        let output = launch::capture(cmd, &root.0, &input, 128)?;
-        launch::image(&root.0, before)?;
-        check(
-            output.status.code() == Some(1)
-                && output.stdout.is_empty()
-                && output
-                    .stderr
-                    .starts_with(format!("[-1,{error},").as_bytes())
-                && output.stderr.ends_with(b"]\n"),
-            "phase_refusal",
-        )
+        for mode in ["112", "125"] {
+            let mut cmd = Command::new(bridge);
+            cmd.arg(mode).arg(&root.0).arg(&self.tag).args(grant);
+            let output = launch::capture(cmd, &root.0, &input, 128)?;
+            launch::image(&root.0, before)?;
+            check(
+                output.status.code() == Some(1)
+                    && output.stdout.is_empty()
+                    && output
+                        .stderr
+                        .starts_with(format!("[-1,{error},").as_bytes())
+                    && output.stderr.ends_with(b"]\n"),
+                "phase_refusal",
+            )?;
+        }
+        Ok(())
     }
 }

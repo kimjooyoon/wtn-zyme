@@ -99,6 +99,22 @@ pub(super) fn append(entries: &mut Vec<Value>) {
         ]),
         json!([
             "native",
+            [13, 95],
+            "phase_reduce phase_index 125 WTN snapshot 112 matched ledger costs",
+            "temporary_only"
+        ]),
+        json!([
+            "work",
+            "phase_reduce",
+            "phase_counts prepared cold WTN snapshot vs 125 exact revision"
+        ]),
+        json!([
+            "work",
+            "phase_index",
+            "phase_counts same frame 112 vs 125 paired cold time RSS"
+        ]),
+        json!([
+            "native",
             [13, 94],
             "phase_wire phase_reuse release compiler JSON timing peak allocated heap",
             "temporary_only"

@@ -1,4 +1,4 @@
-use super::{Event, MAX_EVENTS, R, Value, held, json, phase::pack};
+use super::{Event, MAX_EVENTS, R, Value, held, json, phase};
 use sha2::{Digest, Sha256};
 use std::fmt::Write;
 pub mod input;
@@ -229,18 +229,17 @@ pub(super) fn revision(rev: &Value) -> R<[u8; 32]> {
 
 pub(crate) fn dispatch(args: &[Value], bank: &crate::library::Bank) -> R<Value> {
     match args {
-        [mode, parts, cap] if mode == pack::OP => pack::plan(parts, cap),
-        [mode, tag, raw, cap] if mode == 124 => super::phase::residual(tag, raw, cap),
+        [mode, parts, cap] if mode == phase::pack::OP => phase::pack::plan(parts, cap),
+        [mode, tag, raw, cap] if mode == 124 => phase::residual(tag, raw, cap),
+        [mode, tag, raw] if mode == 125 => phase::reduction(tag, raw),
         [mode, ..] if matches!(mode.as_u64(), Some(120..=122)) => {
             super::fused::history::compile(args)
         }
         [mode, rest @ ..] if mode == super::fused::recovery::OP => {
             super::fused::recovery::compile(rest, bank)
         }
-        [mode, rev, mask, spans] if mode == 115 => super::phase::inspect(rev, mask, spans),
-        [mode, rev, mask, spans, limit] if mode == 112 => {
-            super::phase::compile(rev, mask, spans, limit)
-        }
+        [mode, rev, mask, spans] if mode == 115 => phase::inspect(rev, mask, spans),
+        [mode, rev, mask, spans, cap] if mode == 112 => phase::compile(rev, mask, spans, cap),
         [mode, rest @ ..] if mode == 108 => crate::grants::retained(rest).ok_or((27, 1)),
         [mode, ..] if matches!(mode.as_u64(), Some(106 | 107 | 109..=111 | 116 | 118 | 119)) => {
             crate::Agent::column_request(args)

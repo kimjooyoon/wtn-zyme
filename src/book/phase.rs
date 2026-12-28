@@ -1,7 +1,10 @@
 use super::{R, Value, json, post};
 pub(super) mod pack;
+mod reduce;
 mod residual;
 pub(crate) use pack::wire;
+pub use reduce::PhaseBook;
+pub(super) use reduce::reduction;
 pub use residual::rebind;
 pub(super) use residual::residual;
 mod render;

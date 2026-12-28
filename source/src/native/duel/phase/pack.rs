@@ -131,26 +131,44 @@ pub(super) fn infer(index: usize) -> Result<(Prepared, Value, u64, Value)> {
     Ok((p, meta, elapsed, req))
 }
 
-pub(super) fn collect(wt: &Path, zy: &Path, meter: &Path) -> Result<(Vec<Value>, Value)> {
+pub(super) fn collect(
+    wt: &Path,
+    zy: &Path,
+    meter: &Path,
+    indexed: bool,
+) -> Result<(Vec<Value>, Value, Value)> {
     let mut records = Vec::new();
     let mut series = Vec::new();
+    let mut extra = Vec::new();
     for i in 0..4 {
         let (p, meta, ns, _) = infer(i)?;
         let trace = if i < 2 {
             p.task.run(wt, 0)?;
             p.task.run(zy, 72)?;
-            let record = json!([meta[1], p.ns, pairs(&p, wt, zy, meter)?]);
+            let mut third = Vec::new();
+            let points = measure(&p, wt, zy, meter, indexed.then_some(&mut third))?;
+            let record = json!([meta[1], p.ns, points]);
             let key = hash(&serde_json::to_vec(&record)?);
+            if indexed {
+                extra.push(json!([reduce::identity(&p)?, key, third]));
+            }
             series.push(record);
             Some(key)
         } else {
             p.task.run(wt, 1)?;
             p.run(zy, meter)?;
+            if indexed {
+                p.indexed(zy, meter)?;
+            }
             None
         };
         records.push(json!([meta, ns, trace]));
     }
-    Ok((series, json!([hash(PROOF.1), records])))
+    Ok((
+        series,
+        json!([hash(PROOF.1), records]),
+        json!([reduce::header(), extra]),
+    ))
 }
 
 pub(super) fn replay(raw: &Value, series: &[Value]) -> Result<Vec<Value>> {
@@ -251,7 +269,12 @@ pub(super) fn replay(raw: &Value, series: &[Value]) -> Result<Vec<Value>> {
 
 pub(in crate::native) fn probe() -> Result<Value> {
     super::super::rules::prove()?;
-    let (series, raw) = collect(&path("WTN")?, &path("ZYME_BRIDGE")?, &path("ZYME_METER")?)?;
+    let (series, raw, _) = collect(
+        &path("WTN")?,
+        &path("ZYME_BRIDGE")?,
+        &path("ZYME_METER")?,
+        false,
+    )?;
     Ok(
         json!({"pages":replay(&raw,&series)?,"raw":raw,"series":series,"authority":[],"promote":false,"dispatch":false,"retry":false}),
     )

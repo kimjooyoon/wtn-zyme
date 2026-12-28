@@ -23,6 +23,8 @@ pub(super) fn series(name: Option<&str>) -> bool {
                 | "phase_pack"
                 | "phase_wire"
                 | "phase_reuse"
+                | "phase_reduce"
+                | "phase_index"
                 | "optimize"
                 | "original"
                 | "columns"

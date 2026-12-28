@@ -1,4 +1,36 @@
 #[test]
+fn phase_index_preserves_the_sealed_frame_and_exposes_costs_without_authority() {
+    let mut a = fresh();
+    let plan = all(&mut a, json!(["show", "phase_reduce"]));
+    let host = all(&mut a, json!(["show", plan[1]["index"]]));
+    let costs = all(&mut a, json!(["show", host[2]["costs"]]));
+    let abi: Value = serde_json::from_str(include_str!("../../bridge/protocol.json")).unwrap();
+    let spec = &abi["matched"]["phase_index"];
+    assert_eq!(host[0][2], "needs_bridge");
+    assert_eq!(plan[0][0], host[1]["inspect"]);
+    assert_eq!(spec["argv"], host[1]["argv"]);
+    assert!(abi["argv"].as_array().unwrap().contains(&spec["argv"]));
+    assert_eq!(spec["inspect"], plan[1]["wire"]);
+    assert_eq!(spec["frame"], "#/matched/phase/frame");
+    assert_eq!(costs[1]["query"], json!(["work", "phase_reduce"]));
+    assert_eq!(costs[1]["prior"], json!(["work", "phase_index"]));
+    assert_eq!(costs[2]["gate"], "both");
+    assert_eq!(plan[1]["authority"], json!([]));
+    assert_eq!(host[1]["dispatch"], false);
+    let receipt = a.request(&plan[2]["example"]).unwrap();
+    assert_eq!(
+        receipt,
+        json!([
+            64,
+            125,
+            [1, [32768, 1024], [0, 1023], "a".repeat(64)],
+            [16, 0],
+            false
+        ])
+    );
+}
+
+#[test]
 fn phase_scan_is_discoverable_compilable_and_authority_free() {
     use wtn_zyme::book::phase::{Plan, seal};
     let mut a = fresh();
