@@ -25,6 +25,8 @@ pub(super) fn describe(n: &Node) -> Option<[Value; 2]> {
                 "compile":1720,"stdin":"unhex(frame_hex)","out":"wtn.snapshot.jsonl","stale":19,
                 "schema":"bridge/protocol.json#/matched/phase_sweep","dispatch":false,"retry":false}),
             json!({"costs":1722,"positions":"width*rows","max":[33554432,1048576],"grant":"fresh_host_claim_range",
+                "cache_B":[0,2048,16384],"width_cut":4096,"code_bits":4,"labels":12,
+                "lookups":"ids_read-abs(step)*rolled","overflow":"tree_replay",
                 "fallback":"deals.Ledger","stale_fallback":false,"write":false}),
         ],
         "phase_sweep_costs" => [

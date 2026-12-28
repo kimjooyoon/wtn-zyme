@@ -39,6 +39,8 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
             1731,
             "src/agent/context/calls/policy/tranche/phase/sweep.rs",
         ),
+        (1732, "src/book/phase/sweep/window.rs"),
+        (1733, "proof/ledger/phase_window.smt2"),
     ];
     for (id, file) in files {
         g.add(

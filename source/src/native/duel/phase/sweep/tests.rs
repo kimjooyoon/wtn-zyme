@@ -46,6 +46,8 @@ fn evidence_cannot_cross_plans_or_change_a_selector_or_sample_order() -> Result<
         "/0/0",
         "/0/2",
         "/0/3",
+        "/0/8",
+        "/0/9",
         "/1/1/0/0/3",
         "/1/1/0/1",
         "/1/1/0/2/1",

@@ -21,14 +21,16 @@ pub(super) fn layout(pin: &[u8; 32], frame: &[u8]) -> R<Value> {
     ]))
 }
 
+pub(super) const LABELS: usize = 12;
+
 #[derive(Default)]
-struct Labels<'a> {
-    names: [Option<&'a str>; 12],
-    totals: [usize; 12],
+pub(super) struct Labels<'a> {
+    names: [Option<&'a str>; LABELS],
+    totals: [usize; LABELS],
     used: usize,
 }
 impl<'a> Labels<'a> {
-    fn push(&mut self, word: Option<&'a str>, n: usize) -> R<u8> {
+    pub(super) fn push(&mut self, word: Option<&'a str>, n: usize) -> R<u8> {
         let i = match self.names[..self.used]
             .iter()
             .position(|&name| name == word)
@@ -46,14 +48,32 @@ impl<'a> Labels<'a> {
         Ok(b'A' + i as u8)
     }
 
+    pub(super) fn subtract(&mut self, index: usize) -> R<()> {
+        let n = self.totals.get_mut(index).ok_or((31, index))?;
+        *n = n.checked_sub(1).ok_or((31, index))?;
+        Ok(())
+    }
+
     fn counts(&self, out: &mut Vec<u8>, day: u64) -> R<()> {
-        let mut order: [usize; 12] = std::array::from_fn(|i| i);
+        self.ordered(out, day, &mut Default::default())
+    }
+
+    pub(super) fn ordered(
+        &self,
+        out: &mut Vec<u8>,
+        day: u64,
+        cache: &mut (usize, [usize; LABELS]),
+    ) -> R<()> {
         let name = |i: usize| self.names[i].unwrap_or("missing");
-        let order = &mut order[..self.used];
-        order.sort_unstable_by_key(|&i| (name(i), i));
+        if cache.0 != self.used {
+            cache.0 = self.used;
+            cache.1 = std::array::from_fn(|i| i);
+            cache.1[..self.used].sort_unstable_by_key(|&i| (name(i), i));
+        }
+        let order = &cache.1[..self.used];
         out.extend(b"{\"counts\":{");
         for (i, &key) in order.iter().enumerate() {
-            if order.get(i + 1).is_some_and(|&k| name(k) == name(key)) {
+            if self.totals[key] == 0 || order.get(i + 1).is_some_and(|&k| name(k) == name(key)) {
                 continue;
             }
             if out.last() != Some(&b'{') {

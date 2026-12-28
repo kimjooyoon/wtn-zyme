@@ -120,6 +120,18 @@ fn one_step_matches_direct_counts_for_every_alignment_and_direction() {
                     .unwrap();
                 assert_eq!(n, cost[3]);
                 assert_eq!(generic, want);
+                let packed = plan
+                    .snapshot(0, |id| {
+                        if id % 5 == 3 {
+                            None
+                        } else if id % 4 == 0 {
+                            Some("cancelled")
+                        } else {
+                            Some("offered")
+                        }
+                    })
+                    .unwrap();
+                assert_eq!(packed, want);
             }
         }
     }
@@ -141,6 +153,83 @@ fn full_sweep_limits_and_minimal_reads_are_exact() {
     let short = program([32768, 32768, -64, 513], out.len() - 1).unwrap();
     assert_eq!(short.indexed(&book), Err((4, 512)));
     assert_eq!(short.render(0, |_| None), Err((4, 512)));
+    assert_eq!(short.snapshot(0, |_| None), Err((4, 512)));
+    for p in [&sweep, &exact] {
+        let mut calls = 0;
+        assert_eq!(
+            p.snapshot(0, |_| {
+                calls += 1;
+                None
+            })
+            .unwrap(),
+            out
+        );
+        assert_eq!(calls, 65536);
+    }
+}
+
+#[test]
+fn packed_windows_wrap_without_revisiting_removed_labels() {
+    let names = [
+        None,
+        Some("missing"),
+        Some("0"),
+        Some("2"),
+        Some("1"),
+        Some("review"),
+        Some("\""),
+        Some("\n"),
+        Some("withdrawn"),
+        Some("paid"),
+        Some("\u{03bb}"),
+        Some("offered"),
+        Some("cancelled"),
+    ];
+    let label = |id: u16| names[(usize::from(id) / 257) % names.len()];
+    for spec in [
+        [65535, 1, -65535, 2],
+        [0, 32768, 32768, 2],
+        [64, 191, 63, 257],
+        [12345, 385, -67, 180],
+        [1, 4095, 127, 480],
+        [60773, 4096, -115, 512],
+        [127, 4097, 127, 480],
+        [32767, 32768, -63, 521],
+        [0, 32768, 16383, 3],
+    ] {
+        let p = program(spec, MAX_REPLY).unwrap();
+        let want = p.render(u64::MAX, label).unwrap();
+        let mut calls = 0;
+        let actual = p.snapshot(u64::MAX, |id| {
+            calls += 1;
+            label(id)
+        });
+        assert_eq!(actual, Ok(want), "{spec:?}");
+        assert_eq!(
+            calls,
+            p.cost()[3] - p.cost()[4] * spec[2].unsigned_abs() as usize
+        );
+    }
+}
+
+#[test]
+fn a_new_thirteenth_state_replays_an_immutable_snapshot_with_the_same_limit() {
+    let names = [
+        "a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "z",
+    ];
+    let label = |id: u16| {
+        Some(if id >= 700 {
+            "z"
+        } else {
+            names[usize::from(id) % 12]
+        })
+    };
+    let spec = [0, 512, 64, 10];
+    let data = program(spec, MAX_REPLY).unwrap().render(13, label).unwrap();
+    for cap in [data.len(), data.len() - 1, 1] {
+        let p = program(spec, cap).unwrap();
+        assert_eq!(p.snapshot(13, label), p.render(13, label));
+    }
 }
 
 #[test]

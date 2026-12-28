@@ -26,6 +26,11 @@ pub(in crate::native::duel) fn version(g: &Value, v: &Value) -> Result<()> {
         "phase_sweep_version",
     )?;
     check(
+        g["files"].get(super::super::phase::sweep::WINDOW).is_some()
+            == raw["phase"].get(8).and_then(|v| v[0].get(8)).is_some(),
+        "phase_window_version",
+    )?;
+    check(
         g["files"].get(super::super::phase::reduce::FILE).is_some()
             == raw["phase"].get(7).is_some(),
         "phase_reduce_version",

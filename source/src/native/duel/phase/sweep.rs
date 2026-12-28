@@ -6,8 +6,15 @@ mod input;
 use input::Input;
 
 pub(crate) const FILE: &str = "wtn-zyme/source/src/native/duel/phase/sweep.rs";
-pub(in crate::native::duel) const PATHS: [&str; 7] = [
+pub(crate) const WINDOW: &str = "wtn-zyme/src/book/phase/sweep/window.rs";
+pub(crate) const MODEL: (&str, &[u8]) = (
+    "proof/ledger/phase_window.smt2",
+    include_bytes!("../../../../../proof/ledger/phase_window.smt2"),
+);
+pub(in crate::native::duel) const PATHS: [&str; 9] = [
     PROOF.0,
+    MODEL.0,
+    "src/book/phase/sweep/window.rs",
     "src/book/phase/sweep.rs",
     "src/book/phase/sweep/tests.rs",
     "bridge/src/native/matched/phase/sweep.rs",
@@ -34,7 +41,11 @@ fn header() -> Value {
         hash(include_bytes!("lifecycle.rs")),
         hash(include_bytes!("../launch.rs")),
         hash(include_bytes!("../../../../../src/book/phase/render.rs")),
-        hash(&serde_json::to_vec(&reduce::header()).unwrap())
+        hash(&serde_json::to_vec(&reduce::header()).unwrap()),
+        hash(include_bytes!(
+            "../../../../../src/book/phase/sweep/window.rs"
+        )),
+        hash(MODEL.1)
     ])
 }
 
@@ -138,8 +149,11 @@ pub(super) fn replay(raw: &Value, history: &Value) -> Result<Vec<Value>> {
     let [proof, data] = raw.as_array().ok_or("sweep_raw")?.as_slice() else {
         return Err("sweep_fields".into());
     };
+    let prior = proof.as_array().is_some_and(|p| p.len() == 8)
+        && hash(&serde_json::to_vec(proof)?)
+            == "8b80467fe18bf777f85e8775f40a96c941ba9d2ae7be64b9cfa7bd5f47457797";
     check(
-        *proof == header() && *history == lifecycle::verify(None)?,
+        (prior || *proof == header()) && *history == lifecycle::verify(None)?,
         "sweep_bind",
     )?;
     let trials = data

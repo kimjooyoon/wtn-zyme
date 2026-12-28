@@ -11,6 +11,9 @@ fn phase_sweep_compiles_scoped_windows_without_acquiring_authority() {
     assert_eq!(spec["argv"], host[1]["argv"]);
     assert!(abi["argv"].as_array().unwrap().contains(&spec["argv"]));
     assert_eq!(spec["compile"], plan[1]["wire"]);
+    assert_eq!(host[2]["cache_B"], json!([0, 2048, 16384]));
+    assert_eq!(host[2]["overflow"], "tree_replay");
+    assert_eq!(host[2]["labels"], 12);
     assert_eq!(spec["out"], plan[1]["out"]);
     assert_eq!(costs[1]["query"], json!(["work", "phase_sweep"]));
     assert_eq!(costs[1]["probe"], json!([13, 96]));

@@ -1,6 +1,20 @@
 use super::*;
 use wtn_zyme::book::phase::sweep::{FRAME, MAX_READS, MAX_REPLY, Sweep};
 
+fn claim(id: u16, buf: &mut [u8; 6]) -> &str {
+    let (mut n, mut pos) = (id, buf.len());
+    loop {
+        pos -= 1;
+        buf[pos] = b'0' + (n % 10) as u8;
+        n /= 10;
+        if n == 0 {
+            break;
+        }
+    }
+    buf[pos - 1] = b'c';
+    std::str::from_utf8(&buf[pos - 1..]).expect("ascii")
+}
+
 impl Host {
     pub fn phase_sweep(
         root: &Path,
@@ -39,7 +53,11 @@ impl Host {
             sweep.revision(),
             true,
             |book| sweep.indexed(book),
-            |doc| sweep.render(doc.day, labels(doc)),
+            |doc| {
+                let mut name = [0; 6];
+                let mut phase = doc.phase_labels();
+                sweep.snapshot(doc.day, |id| phase(claim(id, &mut name)))
+            },
         )?;
         output
             .write_all(&answer)
@@ -55,6 +73,14 @@ mod tests {
     use serde_json::json;
     use sha2::{Digest, Sha256};
     use wtn_zyme::book::phase::sweep::seal;
+
+    #[test]
+    fn decimal_names_match_all_claim_ids() {
+        let mut buf = [0; 6];
+        for i in 0..=u16::MAX {
+            assert_eq!(claim(i, &mut buf), format!("c{i}"));
+        }
+    }
 
     fn issue(data: &[u8], limit: usize) -> (Vec<u8>, Vec<String>) {
         let request = json!([

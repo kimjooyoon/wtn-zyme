@@ -1,5 +1,6 @@
 use super::{PhaseBook, R, Span, Value, json, post, render};
 use std::collections::BTreeMap;
+mod window;
 
 pub const FRAME: usize = 48;
 pub const MAX_ROWS: usize = 1024;
