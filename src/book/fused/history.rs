@@ -1,0 +1,271 @@
+use super::{R, Value, events, json, phase, post, recovery};
+use sha2::{Digest, Sha256};
+use std::io::{BufRead, Read};
+
+pub const OP: u8 = 120;
+pub const WIRE: usize = 120 << 10;
+pub const OUTPUT: usize = 4 << 20;
+const POSITIONS: usize = 1 << 20;
+type Revision = [u8; 32];
+
+pub(in crate::book) fn compile(ticket: &Value, selectors: &Value, limit: &Value) -> R<Value> {
+    let [family, code, key, plan, flag] = ticket.as_array().ok_or((27, 2))?.as_slice() else {
+        return Err((27, 2));
+    };
+    if family != 64 || code != recovery::OP || flag != false {
+        return Err((27, 2));
+    }
+    let grant = post::revision(key)?;
+    recovery::Check::open(plan, &grant)?;
+    let entries = plan[2].as_array().ok_or((27, 2))?;
+    let list = selectors.as_array().ok_or((27, 3))?;
+    let shared = matches!(list.as_slice(),[mask,_] if mask.is_u64());
+    if !shared && list.len() != entries.len() {
+        return Err((27, 3));
+    }
+    let cap = limit.as_u64().ok_or((27, 4))?;
+    let mut bytes = vec![OP, 1];
+    bytes.extend((entries.len() as u16).to_le_bytes());
+    let mut previous = None;
+    for (i, entry) in entries.iter().enumerate() {
+        let selector = if shared { selectors } else { &list[i] };
+        for v in &entry.as_array().ok_or((27, i))?[..2] {
+            bytes.extend((v.as_u64().ok_or((27, i))? as u32).to_le_bytes());
+        }
+        if previous == Some(selector) {
+            bytes.extend([0, 0]);
+        } else {
+            let [mask, spans] = selector.as_array().ok_or((27, i))?.as_slice() else {
+                return Err((27, i));
+            };
+            phase::selector(mask, spans, &mut bytes)?;
+            previous = Some(selector);
+        }
+        if bytes.len() > WIRE {
+            return Err((4, i));
+        }
+    }
+    let history = History::open(&bytes, &grant)?;
+    let frame = (2 * bytes.len() as u64 <= cap).then(|| hex::encode(&bytes));
+    Ok(json!([
+        64,
+        OP,
+        key,
+        [
+            entries.len(),
+            history.positions,
+            history.mask,
+            history.bounds,
+            bytes.len()
+        ],
+        frame,
+        false
+    ]))
+}
+
+struct Cut<'a> {
+    start: u64,
+    end: u64,
+    map: &'a [u8],
+}
+
+pub struct History<'a> {
+    cuts: Vec<Cut<'a>>,
+    expected: Revision,
+    mask: u8,
+    positions: usize,
+    bounds: [u16; 2],
+}
+
+pub trait Projection {
+    fn apply(&mut self, at: u64, raw: &str) -> R<()>;
+    fn project(&mut self, query: &phase::Plan<'_>) -> R<Vec<u8>>;
+}
+
+impl<'a> History<'a> {
+    pub fn open(frame: &'a [u8], expected: &Revision) -> R<Self> {
+        let [OP, 1, x, y, body @ ..] = frame else {
+            return Err((9, 0));
+        };
+        let n = usize::from(u16::from_le_bytes([*x, *y]));
+        if !(1..=recovery::MAX).contains(&n) || frame.len() > WIRE || body.len() < n * 10 {
+            return Err((4, 0));
+        }
+        let mut bytes = body;
+        let mut cuts = Vec::with_capacity(n);
+        let mut bounds = [u16::MAX, 0];
+        let mut mask = 0;
+        let mut positions = 0;
+        let mut prior = 0;
+        let mut map = &[][..];
+        let mut scratch = Vec::new();
+        for i in 0..n {
+            let (h, tail) = bytes.split_at_checked(10).ok_or((25, i))?;
+            let start = u64::from(u32::from_le_bytes(h[..4].try_into().unwrap()));
+            let size = u64::from(u32::from_le_bytes(h[4..8].try_into().unwrap()));
+            if start < prior
+                || start + size > recovery::CAP
+                || !(1..=events::MAX_BYTES as u64).contains(&size)
+            {
+                return Err((4, i));
+            }
+            let width = usize::from(u16::from_le_bytes([h[8], h[9]]));
+            let (selector, tail) = tail.split_at_checked(width).ok_or((25, i))?;
+            bytes = tail;
+            if width > 0 {
+                if selector == map {
+                    return Err((27, i));
+                }
+                map = selector;
+                phase::restore(map, &[0; 32], &mut scratch)?;
+            }
+            let plan = phase::Plan::embedded(&scratch, &[0; 32])?;
+            positions += plan.shape()[0];
+            if positions > POSITIONS {
+                return Err((4, i));
+            }
+            let [lo, hi] = plan.bounds();
+            bounds[0] = bounds[0].min(lo);
+            bounds[1] = bounds[1].max(hi);
+            mask |= map[0];
+            prior = start + size;
+            cuts.push(Cut {
+                start,
+                end: prior,
+                map,
+            });
+        }
+        if !bytes.is_empty() {
+            return Err((25, n));
+        }
+        Ok(Self {
+            cuts,
+            expected: *expected,
+            mask,
+            positions,
+            bounds,
+        })
+    }
+
+    pub fn scope(&self) -> (u8, [u16; 2]) {
+        (self.mask, self.bounds)
+    }
+
+    pub fn collect(
+        &self,
+        input: impl BufRead,
+        size: u64,
+        revision: &Revision,
+        cap: usize,
+        doc: &mut impl Projection,
+    ) -> R<Vec<u8>> {
+        if size > recovery::CAP || !(1..=OUTPUT).contains(&cap) {
+            return Err((4, 0));
+        }
+        let mut stream = Stream {
+            input: input.take(size),
+            at: 0,
+            hash: Sha256::new(),
+            line: Vec::new(),
+        };
+        let mut key = recovery::hasher().chain_update(b"[117,1,[");
+        let mut map = Vec::new();
+        let mut encoded = Vec::new();
+        let mut output = Vec::new();
+        let mut over = false;
+        for (i, cut) in self.cuts.iter().enumerate() {
+            if size < cut.end {
+                return Err((19, i));
+            }
+            stream.until(cut.start, doc, None)?;
+            let pin: Revision = stream.hash.clone().finalize().into();
+            phase::restore(cut.map, &pin, &mut map)?;
+            let [a, b] = (map.len() as u16).to_le_bytes();
+            let mut binding = post::Binding::new(events::OP, &pin, &[events::OP, 1, a, b]);
+            binding.extend(&map);
+            let mut approved = Sha256::new();
+            stream.until(cut.end, doc, Some((&mut binding, &mut approved)))?;
+            if i != 0 {
+                key.update(b",")
+            }
+            encoded.clear();
+            serde_json::to_writer(
+                &mut encoded,
+                &(
+                    cut.start,
+                    cut.end - cut.start,
+                    hex::encode(pin),
+                    hex::encode(binding.finish()),
+                    hex::encode(approved.finalize()),
+                ),
+            )
+            .map_err(|_| (13, i))?;
+            key.update(&encoded);
+            if !over {
+                let result = doc.project(&phase::Plan::embedded(&map, &pin)?)?;
+                over = result.len() > cap - output.len();
+                if !over {
+                    output.extend_from_slice(&result)
+                }
+            }
+        }
+        stream.until(size, doc, None)?;
+        if Revision::from(stream.hash.finalize()) != *revision {
+            return Err((19, 0));
+        }
+        key.update(b"]]");
+        if Revision::from(key.finalize()) != self.expected {
+            return Err((31, 0));
+        }
+        if over {
+            return Err((4, 0));
+        }
+        Ok(output)
+    }
+}
+
+struct Stream<B> {
+    input: B,
+    at: u64,
+    hash: Sha256,
+    line: Vec<u8>,
+}
+
+impl<B: BufRead> Stream<B> {
+    fn until(
+        &mut self,
+        end: u64,
+        doc: &mut impl Projection,
+        mut cut: Option<(&mut post::Binding, &mut Sha256)>,
+    ) -> R<()> {
+        let mut rows = 0;
+        while self.at < end {
+            self.line.clear();
+            let max = (end - self.at).min(events::MAX_BYTES as u64);
+            let n = (&mut self.input)
+                .take(max)
+                .read_until(b'\n', &mut self.line)
+                .map_err(|_| (11, 0))?;
+            if self.line.last() != Some(&b'\n') {
+                return Err((10, 0));
+            }
+            if let Some((seal, digest)) = &mut cut {
+                rows += 1;
+                if rows > events::MAX_ROWS
+                    || crate::target::statement_id(&self.line[..n - 1]).is_none()
+                {
+                    return Err((27, rows));
+                }
+                digest.update(&self.line);
+                seal.extend(&self.line);
+            }
+            self.hash.update(&self.line);
+            doc.apply(
+                self.at,
+                std::str::from_utf8(&self.line).map_err(|_| (13, 0))?,
+            )?;
+            self.at += n as u64;
+        }
+        Ok(())
+    }
+}

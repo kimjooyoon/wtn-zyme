@@ -101,6 +101,21 @@ impl Index {
                     &rows,
                     "add_snapshot_sum_ns_max_peak",
                 )?;
+                if let Some(h) = c.get(4) {
+                    let id = h[2][i][0].as_u64().ok_or("history_part")? as usize;
+                    let count = h[1][id][0][4][0].as_u64().ok_or("history_arity")? as usize;
+                    let rows = super::super::phase::events::recovery::history::aggregate(
+                        &h[2][i][1],
+                        count,
+                    )?;
+                    table.insert(
+                        "event_history",
+                        part,
+                        format!("/ledger/raw/phase/3/4/2/{i}/1"),
+                        &rows,
+                        "wtn_prefix_snapshots_sum_ns_max_peak_vs_final_file",
+                    )?;
+                }
                 if let Some(r) = c.get(3) {
                     let rows: Vec<Row> = serde_json::from_value(r[2][i][1].clone())?;
                     table.insert(

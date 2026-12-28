@@ -70,7 +70,18 @@
       "claim_min",
       "claim_max"
     ],
-    [117,"dir","independent_host_key","max_ledger_B"]
+    [117,"dir","independent_host_key","max_ledger_B"],
+    [
+      120,
+      "dir",
+      "independent_host_key_117",
+      "current_head_sha256",
+      "ledger_B",
+      "max_output_B",
+      "read_mask",
+      "claim_lo",
+      "claim_hi"
+    ]
   ],
   "balances":{
     "argv":[5,"dir"],
@@ -270,6 +281,71 @@
       "stdout":["wtn.add_lf","phase.stdout"],
       "uncertain":[21,"reconcile"],
       "verb_bit":"1<<id"
+    },
+    "event_history":{
+      "compile":[64,120,"saved_117","selector_or_ordered_selectors","max_hex_B"],
+      "costs":{
+        "arms":["WTN.snapshot_at_each_prefix",120],
+        "dispatch":false,
+        "pairs":[
+          "work",
+          ["pairs","event_history","holdout",0]
+        ],
+        "prepare":"separate",
+        "probe":[13,90],
+        "query":["work","event_history"],
+        "raw":"/ledger/raw/phase/3/4",
+        "scope":"synthetic"
+      },
+      "host":{
+        "ack":false,
+        "argv":[
+          120,
+          "dir",
+          "independent_host_key_117",
+          "current_head_sha256",
+          "ledger_B",
+          "max_output_B",
+          "read_mask",
+          "claim_lo",
+          "claim_hi"
+        ],
+        "dispatch":false,
+        "out":"ordered_historical_phase_rows_jsonl",
+        "read_only":true,
+        "retry":false,
+        "stdin":"unhex(result[4])"
+      },
+      "limits":{
+        "approval":[
+          "unsigned",
+          "exact_head",
+          "117_key",
+          "raw_windows",
+          "original_114_seals",
+          "current_mask",
+          "current_bounds"
+        ],
+        "atomic_validation":true,
+        "attribution":null,
+        "authority":[],
+        "compile":1621,
+        "durability":null,
+        "ledger_B":[1,67108864],
+        "max_frame_B":122880,
+        "observe":1591,
+        "output_B":[1,4194304],
+        "unknown":"hold"
+      },
+      "output":[
+        64,
+        120,
+        "ticket_key",
+        ["windows","positions","mask","bounds","frame_B"],
+        "hex_or_null",
+        false
+      ],
+      "selector":["original_mask","original_spans"]
     },
     "event_recovery":{
       "argv":[117,"dir","independent_host_key","max_ledger_B"],

@@ -229,6 +229,9 @@ pub(super) fn revision(rev: &Value) -> R<[u8; 32]> {
 
 pub(crate) fn dispatch(args: &[Value], bank: &crate::library::Bank) -> R<Value> {
     match args {
+        [mode, ticket, selectors, limit] if mode == super::fused::history::OP => {
+            super::fused::history::compile(ticket, selectors, limit)
+        }
         [mode, rest @ ..] if mode == super::fused::recovery::OP => {
             super::fused::recovery::compile(rest, bank)
         }

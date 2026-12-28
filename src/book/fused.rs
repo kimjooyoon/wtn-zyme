@@ -1,6 +1,7 @@
 use super::{Event, MAX_EVENTS, R, Value, held, json, phase, post, scatter, series::Word};
 
 pub mod events;
+pub mod history;
 pub mod recovery;
 pub const MODE: u8 = 104;
 pub const PHASE: u8 = 113;

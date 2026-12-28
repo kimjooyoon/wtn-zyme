@@ -117,7 +117,7 @@ struct Controls {
     trace: Vec<Value>,
 }
 
-fn compare(wt: &Path, zy: &Path, seed: &[u8], post: &[u8], ok: bool, u: &Unit) -> Result<()> {
+fn compare(wt: &Path, zy: &Path, seed: &[u8], post: &[u8], ok: bool, u: &Unit) -> Result<Vec<u8>> {
     let reference = launch::fresh(seed)?;
     let candidate = launch::fresh(seed)?;
     let ack = launch::run(wt, 0, &reference.0, &u.statements, 4096)?;
@@ -167,7 +167,8 @@ fn compare(wt: &Path, zy: &Path, seed: &[u8], post: &[u8], ok: bool, u: &Unit) -
         "events_reopen",
     )?;
     recovery::single(zy, &candidate.0, post, &u.ticket, ok)?;
-    launch::image(&candidate.0, post)
+    launch::image(&candidate.0, post)?;
+    Ok(view.stdout)
 }
 
 pub(super) fn controls(bins: Option<(&Path, &Path)>) -> Result<(Value, recovery::Audit)> {
@@ -195,6 +196,7 @@ pub(super) fn controls(bins: Option<(&Path, &Path)>) -> Result<(Value, recovery:
         };
         let mut ledger = vec![];
         let mut tickets = vec![];
+        let mut views = vec![];
         let mut count = [0usize; 3];
         for (i, row) in rows.iter().enumerate() {
             let (ok, at) = if case == 5 {
@@ -219,8 +221,11 @@ pub(super) fn controls(bins: Option<(&Path, &Path)>) -> Result<(Value, recovery:
             }
             let id = hash(&unit.frame);
             if let Some((wt, zy)) = bins {
-                compare(wt, zy, &ledger[..cut], &ledger, ok, &unit)
+                let view = compare(wt, zy, &ledger[..cut], &ledger, ok, &unit)
                     .map_err(|e| format!("{e}/case_{case}/{i}"))?;
+                if ok {
+                    views.push(view);
+                }
             }
             if ok {
                 tickets.push(unit.ticket);
@@ -243,7 +248,7 @@ pub(super) fn controls(bins: Option<(&Path, &Path)>) -> Result<(Value, recovery:
         } else {
             check(count == [13, 4, 45], "events_history")?;
         }
-        audit.push(&ledger, tickets, bins.map(|(_, z)| z))?;
+        audit.push(&ledger, tickets, views, bins.map(|(_, z)| z))?;
         facts.passed += count[0];
         facts.refused += count[1];
         facts.written += count[2];

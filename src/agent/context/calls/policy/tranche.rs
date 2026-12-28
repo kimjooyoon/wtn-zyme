@@ -5,6 +5,7 @@ mod columns;
 mod epochs;
 mod fused;
 mod group;
+mod history;
 mod original;
 mod period;
 mod phase;
@@ -330,5 +331,6 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
     checked::attach(g)?;
     original::attach(g)?;
     recovery::attach(g)?;
-    group::attach(g)
+    group::attach(g)?;
+    history::attach(g)
 }

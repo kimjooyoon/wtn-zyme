@@ -42,4 +42,5 @@ fn render(plan: &Plan<'_>, doc: &Ledger) -> R<Vec<u8>> {
     })
 }
 mod events;
+mod history;
 mod observe;

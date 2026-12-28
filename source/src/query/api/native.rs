@@ -74,6 +74,12 @@ pub(super) fn append(entries: &mut Vec<Value>) {
         ]),
         json!([
             "native",
+            [13, 90],
+            "event_history pinned WTN snapshots vs approved cuts final ledger",
+            "temporary_only"
+        ]),
+        json!([
+            "native",
             [13, 86],
             "event_recovery WTN add snapshot controls and paired read only observation windows",
             "temporary_only"

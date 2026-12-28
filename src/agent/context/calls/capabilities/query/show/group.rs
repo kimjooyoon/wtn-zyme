@@ -1,5 +1,13 @@
 use super::*;
 
+pub(super) fn bundle() -> Value {
+    json!({
+                "wire":[71,"rows"],"rows":[1,512,"[task_name,raw_args]"],"bytes":[262144,262144],
+                "call":"task","args":["batch","rows"],"page":["[71,count,unique]","data*"],
+                "out":[71,"unique","ordered_data[]"],"memo":"exact_row_this_batch_only",
+                "inputs":"pure_task_name_edges","refs":false,"atomic":true,"dispatch":false,"retry":false})
+}
+
 pub(super) fn describe(n: &Node) -> Option<[Value; 2]> {
     let rows = match n.key {
         "preview_group_plan" => {

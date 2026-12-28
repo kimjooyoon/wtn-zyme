@@ -47,6 +47,13 @@ pub(in crate::native::duel) fn version(g: &Value, v: &Value) -> Result<()> {
             == raw["phase"][3].get(3).is_some(),
         "event_recovery_version",
     )?;
+    check(
+        g["files"]
+            .get(super::super::phase::events::recovery::history::FILE)
+            .is_some()
+            == raw["phase"][3].get(4).is_some(),
+        "event_history_version",
+    )?;
     if let Some(w) = raw["columns"].get(9) {
         let pins = &w[0]["reference"]["pins"];
         check(

@@ -20,13 +20,16 @@ pub struct Check {
     windows: Vec<Window>,
 }
 
+pub(super) fn hasher() -> Sha256 {
+    Sha256::new().chain_update(b"zyme.event.observation.1\0")
+}
+
 fn key(plan: &Value) -> R<Revision> {
     let bytes = serde_json::to_vec(plan).map_err(|_| (13, 0))?;
     if bytes.len() > WIRE {
         return Err((4, 0));
     }
-    let mut h = Sha256::new();
-    h.update(b"zyme.event.observation.1\0");
+    let mut h = hasher();
     h.update(bytes);
     Ok(h.finalize().into())
 }

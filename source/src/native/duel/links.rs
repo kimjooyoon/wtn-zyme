@@ -1,4 +1,5 @@
 use super::*;
+use phase::events::recovery::history;
 
 pub(crate) fn link_ledger(g: &mut crate::Graph, node: &str) {
     for (id, file) in [
@@ -19,6 +20,9 @@ pub(crate) fn link_ledger(g: &mut crate::Graph, node: &str) {
         ("wtn-zyme#commit_events", phase::events::FILE),
         ("wtn-zyme#wtn_commit_events", phase::events::FILE),
         ("wtn-zyme#event_commit_costs", phase::events::FILE),
+        ("wtn-zyme#event_history", history::FILE),
+        ("wtn-zyme#wtn_event_history", history::FILE),
+        ("wtn-zyme#event_history_costs", history::FILE),
         ("wtn-zyme#event_recovery", phase::events::recovery::FILE),
         ("wtn-zyme#wtn_event_recovery", phase::events::recovery::FILE),
         (
@@ -259,6 +263,12 @@ pub(crate) fn link_ledger(g: &mut crate::Graph, node: &str) {
         "tests/capabilities/group.rs",
         phase::events::PROOF.0,
         phase::events::recovery::PROOF.0,
+        history::PROOF.0,
+        "src/book/fused/history.rs",
+        "bridge/src/native/matched/phase/history.rs",
+        "bridge/src/native/matched/phase/events/tests/history.rs",
+        "tests/capabilities/event_history.rs",
+        "source/src/native/duel/phase/events/recovery/history/tests.rs",
         "src/book/fused/recovery.rs",
         "bridge/src/native/matched/phase/observe.rs",
         "bridge/src/native/guard.rs",

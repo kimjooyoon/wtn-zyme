@@ -1,5 +1,6 @@
 use super::*;
 use wtn_zyme::Agent;
+pub(in crate::native) mod history;
 mod proof;
 
 pub(crate) const FILE: &str = "wtn-zyme/source/src/native/duel/phase/events/recovery.rs";
@@ -69,6 +70,7 @@ struct Case {
     ledger: Vec<u8>,
     singles: Vec<Shot>,
     joined: Shot,
+    views: Vec<Vec<u8>>,
 }
 
 fn costs(items: &[Shot]) -> [usize; 4] {
@@ -145,6 +147,7 @@ impl Audit {
         &mut self,
         ledger: &[u8],
         tickets: Vec<Value>,
+        views: Vec<Vec<u8>>,
         zy: Option<&Path>,
     ) -> Result<()> {
         let mut states = vec![2; tickets.len()];
@@ -174,6 +177,7 @@ impl Audit {
             ledger: ledger.to_vec(),
             singles,
             joined,
+            views,
         };
         if let Some(zy) = zy {
             let dir = launch::fresh(ledger)?;

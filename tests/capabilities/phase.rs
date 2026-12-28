@@ -277,3 +277,5 @@ fn layout_dry_run_binds_the_same_scan_without_any_ledger() {
 
 #[path = "event_recovery.rs"]
 mod event_recovery;
+#[path="event_history.rs"]
+mod event_history;

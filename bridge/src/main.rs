@@ -177,6 +177,14 @@ fn run(opts: &[String]) -> R<()> {
     {
         return Err((27, 0));
     }
+    if mode == "120" {
+        return Host::read_history(
+            Path::new(dir),
+            rest,
+            io::stdin().lock(),
+            io::stdout().lock(),
+        );
+    }
     if mode == "117" {
         return Host::observe_events(
             Path::new(dir),

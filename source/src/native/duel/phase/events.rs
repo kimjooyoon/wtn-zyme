@@ -96,7 +96,8 @@ pub(in crate::native::duel) fn collect(wt: &Path, zy: &Path, meter: &Path) -> Re
         series.push(json!([e.id, e.unit.msr, pairs]));
     }
     let witness = cuts.collect(zy, meter)?;
-    Ok(json!([hash(PROOF.1), control, series, witness]))
+    let history = recovery::history::collect(&cuts, wt, zy, meter)?;
+    Ok(json!([hash(PROOF.1), control, series, witness, history]))
 }
 
 pub(in crate::native::duel) fn aggregate(pairs: &Value) -> Result<Vec<Row>> {
@@ -123,7 +124,7 @@ pub(super) fn replay(raw: &Value) -> Result<Vec<Value>> {
     };
     let (anchor, cuts) = corpus::controls(None)?;
     check(
-        extra.len() <= 1 && *model == hash(PROOF.1) && *control == anchor,
+        extra.len() <= 2 && *model == hash(PROOF.1) && *control == anchor,
         "events_evidence",
     )?;
     check(
@@ -236,6 +237,9 @@ pub(super) fn replay(raw: &Value) -> Result<Vec<Value>> {
     );
     if let Some(record) = extra.first() {
         rows.extend(cuts.replay(record)?);
+        if let Some(h) = extra.get(1) {
+            rows.extend(recovery::history::replay(&cuts, h)?);
+        }
     }
     Ok(rows)
 }

@@ -279,6 +279,7 @@ pub(super) fn entry(args: &[String]) -> Result<bool> {
         [op] if op == "87" || op == "89" => duel::columns::group::probe(&bin, op == "89")?,
         [op, rest @ ..] if op == "88" => return duel::columns::group::emit(&bin, rest),
         [op] if op == "86" => duel::phase::events::recovery::probe()?,
+        [op] if op == "90" => duel::phase::events::recovery::history::probe()?,
         [op] if op == "82" => duel::phase::layout::probe()?,
         [op, mode, dir, target] if op == "85" => duel::original::entry(mode, dir, target)?,
         [op, rest @ ..] if op == "84" => return duel::columns::optimize::emit(&bin, rest),

@@ -37,7 +37,7 @@ pub(super) fn catalog() -> Vec<(Value, String)> {
             "work",
             [
                 "pairs",
-                "phase_layout|event_commit|event_recovery",
+                "phase_layout|event_commit|event_recovery|event_history",
                 "train|holdout",
                 "index0?"
             ],
@@ -106,6 +106,11 @@ pub(super) fn catalog() -> Vec<(Value, String)> {
             "work",
             "preview_group|[preview_group,family]",
             "119 ordered preview pages prepared vs 118 timing RSS heap wire no grant"
+        ]),
+        json!([
+            "work",
+            "event_history",
+            "120 verified historical phase rows over approved appends vs WTN prefix snapshots"
         ]),
         json!([
             "work",

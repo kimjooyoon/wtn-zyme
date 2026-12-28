@@ -1,7 +1,7 @@
 use super::*;
 use serde_json::Value;
 
-fn build(before: &[u8], sum: u64) -> (Vec<String>, Vec<u8>, Value) {
+pub(super) fn build(before: &[u8], sum: u64) -> (Vec<String>, Vec<u8>, Value) {
     let src = json!([2, [[0, 1, [112]], [1, 0], [5, 1, [0, 1]], [5, 17, []]]]);
     let mut a = Agent::open(None).unwrap();
     let key = a.request(&json!([45, src])).unwrap();

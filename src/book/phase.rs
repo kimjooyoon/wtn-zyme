@@ -162,6 +162,25 @@ pub(super) fn encode(revision: &[u8; 32], mask: &Value, rows: &Value) -> R<Vec<u
     Ok(frame)
 }
 
+pub(super) fn selector(mask: &Value, spans: &Value, out: &mut Vec<u8>) -> R<()> {
+    let map = encode(&[0; 32], mask, spans)?;
+    out.extend(((map.len() - HEAD + 1) as u16).to_le_bytes());
+    out.push(map[2]);
+    out.extend(&map[HEAD..]);
+    Ok(())
+}
+
+pub(super) fn restore(selector: &[u8], pin: &[u8; 32], map: &mut Vec<u8>) -> R<()> {
+    if !(WIDTH + 1..=MAX_FRAME - HEAD + 1).contains(&selector.len()) {
+        return Err((25, 0));
+    }
+    map.clear();
+    map.extend([OP, 1, selector[0]]);
+    map.extend(pin);
+    map.extend(&selector[1..]);
+    Ok(())
+}
+
 pub(super) fn compile(rev: &Value, mask: &Value, rows: &Value, limit: &Value) -> R<Value> {
     let revision = post::revision(rev)?;
     let frame = encode(&revision, mask, rows)?;

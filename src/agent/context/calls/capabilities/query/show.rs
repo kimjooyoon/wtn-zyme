@@ -1,5 +1,6 @@
 mod claims;
 mod group;
+mod history;
 mod streaming;
 use super::*;
 
@@ -11,6 +12,7 @@ impl Graph {
             .or_else(|| crate::grants::describe(n.key))
             .or_else(|| crate::tranche::describe(n.key))
             .or_else(|| group::describe(n))
+            .or_else(|| history::describe(n))
         {
             result.extend(value);
             return result;
@@ -21,11 +23,7 @@ impl Graph {
             return result;
         }
         result.push(match n.kind {
-            Wire(71) => json!({
-                "wire":[71,"rows"],"rows":[1,512,"[task_name,raw_args]"],"bytes":[262144,262144],
-                "call":"task","args":["batch","rows"],"page":["[71,count,unique]","data*"],
-                "out":[71,"unique","ordered_data[]"],"memo":"exact_row_this_batch_only",
-                "inputs":"pure_task_name_edges","refs":false,"atomic":true,"dispatch":false,"retry":false}),
+            Wire(71) => group::bundle(),
             Wire(62) if n.key=="bundle_costs"=>json!({"wire":[62,13,"samples"],"scope":"ordered_preview_data",
                 "lookup":["batch","bundle",2048],"arms":[52,71],"pairs":31,"limit_bp":300,"dispatch":false}),
             Wire(62) if n.key=="cargo_cache"=>json!({
