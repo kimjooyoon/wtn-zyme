@@ -76,6 +76,49 @@ fn evidence_cannot_cross_plans_or_change_a_selector_or_sample_order() -> Result<
 }
 
 #[test]
+fn both_measured_batches_use_each_snapshot_id_once_and_match_the_wtn_oracle() -> Result<()> {
+    use wtn_zyme::book::phase::sweep::{Sweep, seal};
+    for i in 0..input::SPECS.len() {
+        let job = Input::new(i)?;
+        let plan = Sweep::open(&job.frame, &seal(&job.frame)).unwrap();
+        let mut states = [0u8; 65536];
+        for row in std::str::from_utf8(&job.batch)?.lines() {
+            let mut args = row.split_ascii_whitespace();
+            let op = args.next().unwrap();
+            if op == "deposit" {
+                continue;
+            }
+            let id = args
+                .next()
+                .unwrap()
+                .strip_prefix('c')
+                .unwrap()
+                .parse::<u16>()?;
+            let state = &mut states[usize::from(id)];
+            *state = match (op, *state) {
+                ("offer", 0) => 1,
+                ("cancel", 1) => 2,
+                _ => panic!("unexpected transition"),
+            };
+        }
+        let mut seen = [0u64; 1024];
+        let output = plan
+            .snapshot(0, |id| {
+                let id = usize::from(id);
+                let bit = 1u64 << (id % 64);
+                let word = &mut seen[id / 64];
+                assert_eq!(*word & bit, 0, "duplicate snapshot lookup {id}");
+                *word |= bit;
+                [None, Some("offered"), Some("cancelled")][usize::from(states[id])]
+            })
+            .unwrap();
+        assert!(seen.into_iter().all(|word| word == u64::MAX));
+        assert_eq!(output, job.answer);
+    }
+    Ok(())
+}
+
+#[test]
 fn oracle_stream_is_exact_without_a_full_expanded_allocation() -> Result<()> {
     for (j, [first, width, step, n]) in input::SPECS.into_iter().enumerate() {
         let t = Input::new(j)?;
