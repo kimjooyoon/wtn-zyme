@@ -51,7 +51,13 @@ fn columns(g: &Graph, op: &str, id: Option<&str>) -> Option<Vec<Value>> {
     if let Some(v) = &g.ledger {
         for r in v.as_array()? {
             if r[0] == op && r[1] == id.unwrap_or("summary") {
-                out.push(r.clone());
+                let mut row = r.clone();
+                if let Some(name) = id
+                    && let Some(next) = g.paired.next(op, name)
+                {
+                    row[7]["pairs"] = next;
+                }
+                out.push(row);
             }
         }
     }
@@ -118,6 +124,7 @@ pub(super) fn query(g: &Graph, op: &str, args: &[Value]) -> Option<Vec<Value>> {
         }
         "screen" => g.screen(args),
         "spread" => g.spread(args),
+        "pairs" => g.paired.query(args, g.ledger.as_ref()),
         "gaps" => super::gaps::rows(g, args),
         "frontier" => {
             let [n] = args else { return None };

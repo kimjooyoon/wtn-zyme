@@ -97,6 +97,23 @@ pub(in crate::native::duel) fn collect(wt: &Path, zy: &Path, meter: &Path) -> Re
     Ok(json!([hash(PROOF.1), control, series]))
 }
 
+pub(in crate::native::duel) fn aggregate(pairs: &Value) -> Result<Vec<Row>> {
+    let samples: Vec<Sample> = serde_json::from_value(pairs.clone())?;
+    let mut values = Vec::with_capacity(PAIRS);
+    for (i, slot, [a, b, c]) in samples {
+        check(!a.contains(&0) && !b.contains(&0), "events_cost")?;
+        values.push([
+            i as u64,
+            slot as u64,
+            a[0].checked_add(b[0]).ok_or("events_time")?,
+            a[1].max(b[1]),
+            c[0],
+            c[1],
+        ]);
+    }
+    Ok(values)
+}
+
 pub(super) fn replay(raw: &Value) -> Result<Vec<Value>> {
     let [model, control, series] = raw.as_array().ok_or("events_raw")?.as_slice() else {
         return Err("events_raw".into());
@@ -167,19 +184,7 @@ pub(super) fn replay(raw: &Value) -> Result<Vec<Value>> {
                 && record[2].as_array().is_some_and(|a| a.len() == PAIRS),
             "events_case",
         )?;
-        let samples: Vec<Sample> = serde_json::from_value(record[2].clone())?;
-        let mut values = Vec::with_capacity(PAIRS);
-        for (i, slot, [a, b, c]) in samples {
-            check(!a.contains(&0) && !b.contains(&0), "events_cost")?;
-            values.push([
-                i as u64,
-                slot as u64,
-                a[0].checked_add(b[0]).ok_or("events_time")?,
-                a[1].max(b[1]),
-                c[0],
-                c[1],
-            ]);
-        }
+        let values = aggregate(&record[2])?;
         let m = choice::assess(&values).ok_or("events_pairs")?;
         let [positions, visits] = e.unit.shape;
         rows.push(json!([

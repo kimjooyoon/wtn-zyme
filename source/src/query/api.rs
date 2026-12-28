@@ -4,6 +4,21 @@ mod native;
 pub(super) fn catalog() -> Vec<(Value, String)> {
     let mut entries = vec![
         json!([
+            "work",
+            ["pairs", "columns|resident", "id", "index0?"],
+            "paired source raw ns peak_B"
+        ]),
+        json!([
+            "work",
+            [
+                "pairs",
+                "phase_layout|event_commit",
+                "train|holdout",
+                "index0?"
+            ],
+            "paired WTN original order ns peak_B"
+        ]),
+        json!([
             "jsonl",
             ["op", "key|null", "128..4096 B?", "next?"],
             ["query", "n", "next", "rows"]

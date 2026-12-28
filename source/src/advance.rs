@@ -70,7 +70,15 @@ fn replay_files(run: &Run, artifact: Value, files: &Bytes, repo: &Bytes) -> Resu
     let program = get(files, "plan.json")?;
     let review = get(files, "gate.json")?;
     let observations = files.get("plan-observations.json").map(Vec::as_slice);
-    let gate = gate::evaluate(raw, program, run.id, run.attempt, observations)?;
+    let mut paired = crate::native::duel::columns::samples::Index::default();
+    let gate = gate::capture(
+        raw,
+        program,
+        run.id,
+        run.attempt,
+        observations,
+        Some(&mut paired),
+    )?;
     require(
         gate["ready"] == true
             && gate["qualified"] == true
@@ -103,6 +111,7 @@ fn replay_files(run: &Run, artifact: Value, files: &Bytes, repo: &Bytes) -> Resu
     }
     gate::exact(&graph, program)?;
     gate::bind_review(&mut graph, &gate, &hash(review))?;
+    graph.paired = paired;
     let pending = pending(&graph, &gate)?;
     let ids: &[String] = if gate["batch"]["action"] == "check" {
         &pending

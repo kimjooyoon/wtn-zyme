@@ -24,7 +24,7 @@ fn parameters(rows: &[Row]) -> Result<(u64, [u64; 4])> {
     Ok((unit, low))
 }
 
-fn encode(rows: &[Row]) -> Result<Value> {
+pub(super) fn encode(rows: &[Row]) -> Result<Value> {
     let (unit, low) = parameters(rows)?;
     let scale = [1, unit, 1, unit];
     let data: Vec<[u64; 4]> = rows

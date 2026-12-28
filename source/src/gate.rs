@@ -114,6 +114,17 @@ pub(crate) fn evaluate(
     attempt: u64,
     evidence: Option<&[u8]>,
 ) -> Result<V> {
+    capture(source, plan, run, attempt, evidence, None)
+}
+
+pub(crate) fn capture(
+    source: &[u8],
+    plan: &[u8],
+    run: u64,
+    attempt: u64,
+    evidence: Option<&[u8]>,
+    samples: Option<&mut duel::columns::samples::Index>,
+) -> Result<V> {
     let (p, mut out) = bind(source, plan, run, attempt)?;
     let mut values = std::collections::BTreeMap::new();
     let mut targets = None;
@@ -135,6 +146,9 @@ pub(crate) fn evaluate(
         if let Some(proof) = e.get("ledger") {
             (out["ledger"], trials) =
                 crate::native::duel::replay(source, run, attempt, proof, rows)?;
+            if let Some(dst) = samples {
+                *dst = duel::columns::samples::Index::build(&proof["raw"])?;
+            }
         }
         check((targets.is_some() || !rows.is_empty()) && rows.len() <= 90)?;
         for row in rows {
@@ -282,12 +296,14 @@ pub fn attach(
         None
     };
     let run = number(&gate["run"])?;
-    let replay = evaluate(
+    let mut paired = duel::columns::samples::Index::default();
+    let replay = capture(
         &source,
         &plan,
         run,
         number(&gate["attempt"])?,
         extra.as_deref(),
+        Some(&mut paired),
     )?;
     check(
         g.epoch == hash(&source)
@@ -301,6 +317,7 @@ pub fn attach(
         !g.data.files.contains(crate::native::duel::GATHER_FILE) || gate.get("ledger").is_some(),
     )?;
     bind_review(g, &gate, digest)?;
+    g.paired = paired;
     if let Some(pin) = report {
         crate::report::attach(g, &gate, &load("report.json", 65536)?, pin)?;
     }

@@ -11,6 +11,7 @@ pub(crate) mod lookup;
 mod program;
 pub(crate) mod resident;
 pub(crate) mod restart;
+pub(crate) mod samples;
 pub(crate) mod schedule;
 pub(crate) const ACCESS_FILE: &str = "wtn-zyme/source/src/native/duel/columns/access.rs";
 pub(super) const ACCESS_PROOF: (&str, &[u8]) = (

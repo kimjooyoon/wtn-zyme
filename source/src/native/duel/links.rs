@@ -152,6 +152,7 @@ pub(crate) fn link_ledger(g: &mut crate::Graph, node: &str) {
         "proof/ledger/lookup.smt2",
         "source/src/native/duel/columns/lookup.rs",
         "source/src/native/duel/columns/schema.rs",
+        "source/src/native/duel/columns/samples.rs",
         "source/src/native/duel/columns/program.rs",
         "source/src/native/duel/columns/access/pages.rs",
         "source/src/native/octets/retained.rs",

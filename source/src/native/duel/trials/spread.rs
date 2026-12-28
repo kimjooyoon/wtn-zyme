@@ -8,7 +8,11 @@ fn pointers(id: &str, series: &Value) -> Result<Value> {
         let mode = super::super::columns::schedule::mode(series, i);
         return Ok(json!([
             [format!("/ledger/raw/columns/2/{i}/1")],
-            "ns_B",
+            if series[2][i][1].as_array().is_some_and(|r| r.len() == 4) {
+                "delta_1_ns_B"
+            } else {
+                "ns_B"
+            },
             [
                 "pair",
                 "candidate_first",
@@ -131,6 +135,9 @@ fn delivery_pointer_follows_unique_identity_in_the_observation() -> Result<()> {
     assert_eq!(pointers(id, &series)?[0][0], "/ledger/raw/columns/2/1/1");
     series[2].as_array_mut().unwrap().swap(0, 1);
     assert_eq!(pointers(id, &series)?[0][0], "/ledger/raw/columns/2/0/1");
+    assert_eq!(pointers(id, &series)?[1], "ns_B");
+    series[2][0][1] = json!([1, 4096, [1, 2, 3, 4], []]);
+    assert_eq!(pointers(id, &series)?[1], "delta_1_ns_B");
     series[2][1][0][0] = json!(id);
     assert!(pointers(id, &series).is_err());
     assert!(pointers(id, &Value::Null).is_err());
