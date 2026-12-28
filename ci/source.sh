@@ -16,21 +16,10 @@ cargo build --quiet --locked --manifest-path source/Cargo.toml --target-dir targ
 src=target/debug/wtn-zyme-source
 "$src" 13 62 >"$stage/pins"
 set -- .
-ids=''
 while read -r slug repo sha; do
-    dir="$stage/$slug"
-    set -- "$@" "$dir"
-    (
-        git init -q "$dir"
-        git -C "$dir" fetch -q --no-tags --depth=1 "https://github.com/kimjooyoon/$repo.git" "$sha"
-        test "$(git -C "$dir" rev-parse FETCH_HEAD)" = "$sha"
-        git -C "$dir" update-ref HEAD "$sha"
-    ) &
-    ids="$ids $!"
+    set -- "$@" "$stage/$slug"
 done <"$stage/pins"
-status=0
-for id in $ids; do wait "$id" || status=1; done
-test "$status" = 0
+sh ci/route.sh graph "$stage"
 "$src" 2 "$@" >"$out" || { "$src" 13 62 "$out" "$(git rev-parse HEAD)"; exit 1; }
 "$src" 13 62 "$out" "$(git rev-parse HEAD)"
 if [ "$mode" = original ]; then

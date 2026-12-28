@@ -1,31 +1,10 @@
 set -eu
 case "$1" in
-    sources|stores)
-        ids=''
-        if [ "$1" = stores ]; then set -- deals lines; else set -- wtn needs deals lines; fi
-        for name do
-            rev=$(jq -er --arg name "$name" '[.[] |select(.[0]==$name and .[1]==$name) | .[2]]|select(length==1)|.[0]|select(test("^[a-f0-9]{40}$"))' ci/peers.json)
-            (
-                mkdir "../$name"
-                cd "../$name"
-                git init -q
-                git fetch -q --no-tags --depth=1 "https://github.com/kimjooyoon/$name.git" "$rev"
-                git checkout --detach -q FETCH_HEAD
-                test "$(git rev-parse HEAD)" = "$rev"
-            ) &
-            ids="$ids $!"
-        done
-        status=0
-        for id in $ids; do wait "$id" || status=1; done
-        exit "$status"
+    sources|stores|verify)
+        exec sh ci/route.sh "$1"
         ;;
-    wtn|verify)
-        for name in wtn needs deals lines; do
-            rev=$(jq -er --arg name "$name" '.[]|select(.[0]==$name)|.[2]' ci/peers.json)
-            test "$(git -C "../$name" rev-parse HEAD)" = "$rev"
-            git -C "../$name" diff --quiet HEAD --
-        done
-        if [ "$1" = verify ]; then exit 0; fi
+    wtn)
+        sh ci/route.sh verify
         cargo build --quiet --locked --manifest-path ../wtn/Cargo.toml --release --bin wtn
         sh ci/arm.sh bin "$WTN"
         ;;

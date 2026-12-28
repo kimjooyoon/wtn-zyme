@@ -1,3 +1,4 @@
+mod checkout;
 mod clock;
 #[cfg(test)]
 mod decision_tests;
@@ -118,43 +119,75 @@ fn api(path: &str) -> Option<Value> {
 }
 
 fn response(cmd: &mut Command, limit: std::time::Duration) -> Option<Value> {
+    let (status, bytes) = capture(cmd, limit, false).ok()?;
+    status
+        .success()
+        .then(|| serde_json::from_slice(&bytes).ok())?
+}
+
+fn capture(
+    cmd: &mut Command,
+    limit: std::time::Duration,
+    errors: bool,
+) -> io::Result<(std::process::ExitStatus, Vec<u8>)> {
+    use std::os::unix::process::CommandExt;
     use std::time::{Duration, Instant};
     let start = Instant::now();
     let mut child = cmd
+        .process_group(0)
         .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .ok()?;
-    let pipe = child.stdout.take()?;
+        .stdout(if errors {
+            Stdio::null()
+        } else {
+            Stdio::piped()
+        })
+        .stderr(if errors {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
+        .spawn()?;
+    let pipe: Box<dyn Read + Send> = if errors {
+        Box::new(child.stderr.take().unwrap())
+    } else {
+        Box::new(child.stdout.take().unwrap())
+    };
     let (tx, rx) = std::sync::mpsc::sync_channel(1);
     std::thread::spawn(move || {
         let mut bytes = Vec::new();
-        if pipe.take(MAX + 1).read_to_end(&mut bytes).is_ok() && bytes.len() as u64 <= MAX {
-            let _ = tx.send(bytes);
-        }
+        let output = pipe.take(MAX + 1).read_to_end(&mut bytes).and_then(|n| {
+            if n as u64 <= MAX {
+                Ok(bytes)
+            } else {
+                Err(io::ErrorKind::InvalidData.into())
+            }
+        });
+        let _ = tx.send(output);
     });
     let result = (|| {
         let bytes = rx
             .recv_timeout(limit.saturating_sub(start.elapsed()))
-            .ok()?;
+            .map_err(|e| match e {
+                std::sync::mpsc::RecvTimeoutError::Timeout => io::ErrorKind::TimedOut,
+                _ => io::ErrorKind::BrokenPipe,
+            })??;
         while start.elapsed() < limit {
-            if let Some(status) = child.try_wait().ok()? {
-                return Some((status, bytes));
+            if let Some(status) = child.try_wait()? {
+                return Ok((status, bytes));
             }
             std::thread::sleep(Duration::from_millis(2));
         }
-        None
+        Err(io::ErrorKind::TimedOut.into())
     })();
-    let Some((status, bytes)) = result else {
+    if result.is_err() {
+        let _ = Command::new("/bin/kill")
+            .args(["-KILL", &format!("-{}", child.id())])
+            .stderr(Stdio::null())
+            .status();
         let _ = child.kill();
         let _ = child.wait();
-        return None;
-    };
-    if !status.success() {
-        return None;
     }
-    serde_json::from_slice(&bytes).ok()
+    result
 }
 
 #[test]
@@ -231,6 +264,9 @@ fn emit((verified, host, reason): Decision) -> io::Result<()> {
 }
 
 fn main() -> ExitCode {
+    if env::args_os().len() > 1 {
+        return checkout::entry();
+    }
     let choice = env::var("ZYME_HOST").unwrap_or_default();
     let Some(answer) = policy(&choice, auto) else {
         return ExitCode::from(2);
