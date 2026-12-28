@@ -9,14 +9,37 @@ fn optional_text(value: &Value) -> Option<&str> {
 }
 
 type Witness = Option<(Option<u64>, u64)>;
+pub(super) fn missed(payload: &Value, run: u64, attempt: u64, now: u64) -> Option<(u64, u64)> {
+    let rows = payload.get("jobs")?.as_array()?;
+    let window = super::policy_number("window_s");
+    let valid = rows.iter().filter(|job| {
+        job["run_id"] == run
+            && job["run_attempt"] == attempt
+            && job["id"].as_u64().is_some_and(|x| x > 0)
+            && job["completed_at"]
+                .as_str()
+                .and_then(utc)
+                .and_then(|end| now.checked_sub(end))
+                .is_some_and(|age| age < window)
+    });
+    match scan(valid, now)? {
+        ("capacity", Some((Some(id), seconds))) => Some((id, seconds)),
+        _ => None,
+    }
+}
+
 pub(super) fn observe(payload: &Value, now: u64) -> Option<(&'static str, Witness)> {
+    scan(payload["jobs"].as_array()?.iter(), now)
+}
+
+fn scan<'a>(rows: impl Iterator<Item = &'a Value>, now: u64) -> Option<(&'static str, Witness)> {
     let mut capacity = None;
     let mut queue = None;
     let mut acquired = None;
     let threshold = super::policy_number("queue_s");
     let mut seen = false;
     let mut assigned = true;
-    for job in payload["jobs"].as_array()? {
+    for job in rows {
         let mut mac = false;
         for label in job["labels"].as_array()? {
             mac |= label.as_str()? == "macos-15";

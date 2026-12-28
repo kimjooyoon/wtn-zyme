@@ -49,7 +49,7 @@ fn choose(host: &str, reason: &str) -> Decision {
 
 fn decide(
     branch: &str,
-    own: u64,
+    (own, attempt): (u64, u64),
     mut now: impl FnMut() -> u64,
     history: &Value,
     mut get: impl FnMut(u64) -> Option<Value>,
@@ -73,6 +73,28 @@ fn decide(
         {
             println!("{note}");
             return (pin, LINUX.into(), format!("verified_main.{id}"));
+        }
+    }
+    if attempt > 1 && available > 0 {
+        available -= 1;
+        let previous = attempt - 1;
+        if let Some(page) = get(own)
+            && let Some((job, seconds)) = jobs::missed(&page, own, previous, now())
+        {
+            println!(
+                "{}",
+                json!([
+                    "zyme.route.1",
+                    own,
+                    own,
+                    job,
+                    "capacity",
+                    seconds,
+                    "s",
+                    policy_number("queue_s")
+                ])
+            );
+            return (pin, LINUX.into(), format!("capacity.{own}.{previous}"));
         }
     }
     for history::Observation { id, pressure_only } in observations.into_iter().take(available) {
@@ -238,8 +260,19 @@ fn auto() -> Option<Decision> {
             .unwrap_or_default()
             .as_secs()
     };
-    Some(decide(branch, own, now, &history, |id| {
-        api(&format!("{base}/runs/{id}/jobs?per_page=30"))
+    let attempt = env::var("GITHUB_RUN_ATTEMPT")
+        .ok()
+        .and_then(|s| s.parse::<u64>().ok())
+        .unwrap_or(1);
+    Some(decide(branch, (own, attempt), now, &history, |id| {
+        if id == own && attempt > 1 {
+            api(&format!(
+                "{base}/runs/{id}/attempts/{}/jobs?per_page=30",
+                attempt - 1
+            ))
+        } else {
+            api(&format!("{base}/runs/{id}/jobs?per_page=30"))
+        }
     }))
 }
 

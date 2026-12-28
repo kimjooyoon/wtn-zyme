@@ -85,7 +85,7 @@ mod tests {
         let mut calls = Vec::new();
         let path = crate::decide(
             "native/check",
-            20,
+            (20, 1),
             || NOW,
             &history,
             |id| {
@@ -151,7 +151,7 @@ mod tests {
         let mut calls = Vec::new();
         let (prior, _, reason) = crate::decide(
             "native/check",
-            20,
+            (20, 1),
             || NOW,
             &history,
             |id| {
@@ -176,7 +176,7 @@ mod tests {
             let mut calls = Vec::new();
             let (prior, host, reason) = crate::decide(
                 branch,
-                20,
+                (20, 1),
                 || NOW,
                 &history,
                 |id| {

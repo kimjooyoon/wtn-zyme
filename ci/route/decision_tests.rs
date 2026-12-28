@@ -35,7 +35,7 @@ fn native_queue_stops_after_empty_and_only_check_uses_a_prior_sha() {
         let mut calls = Vec::new();
         let result = decide(
             branch,
-            12,
+            (12, 1),
             || NOW,
             &history,
             |id| {
@@ -51,6 +51,68 @@ fn native_queue_stops_after_empty_and_only_check_uses_a_prior_sha() {
         assert_eq!(calls, [11, 9]);
         assert_eq!(result, (prior, ARM.into(), "queue.9".into()));
     }
+}
+
+#[test]
+fn full_rerun_uses_only_a_recent_unassigned_previous_mac_attempt() {
+    let page = json!({"jobs":[{"id":123,"run_id":12,"run_attempt":2,"name":"z0","labels":[MAC],
+        "runner_name":"","steps":[],"status":"completed","conclusion":"cancelled",
+        "created_at":"2023-12-31T23:49:58Z","started_at":"2023-12-31T23:49:58Z",
+        "completed_at":"2024-01-01T00:05:00Z"}]});
+    let mut history = json!({"workflow_runs":[run(12,"native/check",2,"failure"),run(11,"native/check",2,"success")]});
+    history["workflow_runs"][1]["head_sha"] = json!(SHA);
+    let mut calls = vec![];
+    let decision = decide(
+        "native/check",
+        (12, 3),
+        || NOW,
+        &history,
+        |id| {
+            calls.push(id);
+            Some(page.clone())
+        },
+    );
+    assert_eq!(calls, [12]);
+    assert_eq!(
+        decision,
+        (Some(SHA.into()), ARM.into(), "capacity.12.2".into())
+    );
+    let missed = crate::jobs::missed;
+    assert_eq!(missed(&page, 12, 2, NOW + 3599), Some((123, 902)));
+    assert_eq!(missed(&page, 12, 2, NOW + 3600), None);
+    assert_eq!(missed(&page, 12, 2, NOW - 1), None);
+    for (key, val) in [
+        ("run_id", json!(11)),
+        ("run_attempt", json!(1)),
+        ("runner_name", json!("mac")),
+        ("labels", json!([ARM])),
+        ("steps", json!([{}])),
+        ("id", json!(0)),
+        ("status", json!("queued")),
+        ("created_at", json!("2024-01-01T00:03:01Z")),
+    ] {
+        let mut other = page.clone();
+        other["jobs"][0][key] = val;
+        assert_eq!(missed(&other, 12, 2, NOW), None, "{key}");
+    }
+}
+
+#[test]
+fn retries_share_the_registered_lookup_budget_without_reusing_success() {
+    let history = json!({"workflow_runs":(1..=12).rev().map(|id|run(id,"main",0,"success")).collect::<Vec<_>>()});
+    let mut calls = vec![];
+    let choice = decide(
+        "main",
+        (12, 2),
+        || NOW,
+        &history,
+        |id| {
+            calls.push(id);
+            Some(json!({"jobs":[]}))
+        },
+    );
+    assert_eq!(calls, [12, 11, 10, 9, 8, 7]);
+    assert_eq!(choice, (None, MAC.into(), "preferred".into()));
 }
 
 #[test]
@@ -70,7 +132,7 @@ fn acquisition_capacity_and_unavailable_jobs_all_stop_at_seven() {
         let mut calls = Vec::new();
         let result = decide(
             "main",
-            12,
+            (12, 1),
             || NOW,
             &history,
             |id| {
@@ -90,7 +152,7 @@ fn empty_pages_exhaust_history_before_preferring_mac() {
     let mut calls = Vec::new();
     let result = decide(
         "native/check",
-        12,
+        (12, 1),
         || NOW,
         &history,
         |id| {
@@ -109,7 +171,7 @@ fn no_prior_run_prefers_mac_without_a_job_lookup() {
             let history = json!({"workflow_runs":runs});
             let result = decide(
                 branch,
-                12,
+                (12, 1),
                 || NOW,
                 &history,
                 |id| panic!("unexpected lookup {id}"),
@@ -124,7 +186,7 @@ fn waiting_time_includes_the_job_lookup() {
     let mut clock = [NOW, NOW + 2].into_iter();
     let result = decide(
         "main",
-        12,
+        (12, 1),
         || clock.next().unwrap(),
         &page,
         |_| {
@@ -146,7 +208,7 @@ fn main_uses_shared_mac_wait_without_importing_a_revision_or_a_success() {
     let mut calls = vec![];
     let result = decide(
         "main",
-        13,
+        (13, 1),
         || NOW,
         &history,
         |id| {
@@ -186,7 +248,7 @@ fn mixed_queue_bounds_lookups_and_keeps_main_evidence() {
         let mut calls = vec![];
         let result = decide(
             "main",
-            12,
+            (12, 1),
             || NOW,
             &history,
             |id| {
