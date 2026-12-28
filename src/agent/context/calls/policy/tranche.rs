@@ -332,5 +332,24 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
     original::attach(g)?;
     recovery::attach(g)?;
     group::attach(g)?;
-    history::attach(g)
+    history::attach(g)?;
+    for (id, file) in [
+        (1644, "src/agent/context/calls/capabilities/query.rs"),
+        (1642, "src/agent/context/calls.rs"),
+        (1643, "tests/capabilities/wire.rs"),
+    ] {
+        g.add(id, file, Check, "bounded graph traversal relation cursor")?;
+        g.link("capabilities", CheckedBy, file)?;
+    }
+    for file in [
+        "src/agent/context/calls/capabilities.rs",
+        "src/agent/context.rs",
+        "src/agent/context/page.rs",
+        "src/agent/context/fragment.rs",
+        "src/agent/context/tasks.rs",
+        "src/agent/context/tasks/execution.rs",
+    ] {
+        g.link("capabilities", CheckedBy, file)?;
+    }
+    Ok(())
 }

@@ -207,6 +207,68 @@ pub(super) fn exact(value: &Value) -> R<Option<(Id, &'static str)>> {
     Ok(id.and_then(|id| g.nodes.get(&id).map(|node| (id, node.key))))
 }
 
+type Triple = (Id, Relation, Id);
+
+pub(in crate::agent::context) struct Edges {
+    graph: &'static Graph,
+    reverse: bool,
+    arcs: Box<[Triple]>,
+}
+
+impl Edges {
+    const LIMIT: usize = (1 << 18) / size_of::<Triple>();
+
+    pub(in crate::agent::context) fn len(&self) -> usize {
+        self.arcs.len()
+    }
+
+    pub(in crate::agent::context) fn row(&self, index: usize) -> Option<Value> {
+        let &(id, rel, to) = self.arcs.get(index)?;
+        Some(if self.reverse {
+            json!([id, format!("-{}", rel.key()), to, self.graph.nodes[&to].key])
+        } else {
+            self.graph.edge(id, rel, to)
+        })
+    }
+}
+
+impl Graph {
+    fn edges(&'static self, start: Id, filter: &str, depth: u64) -> R<Edges> {
+        let (reverse, key) = match filter.strip_prefix('-') {
+            Some(k) => (true, k),
+            None => (false, filter),
+        };
+        if !(1..=4).contains(&depth)
+            || (key != "*" && !Relation::ALL.iter().any(|r| r.key() == key))
+        {
+            return Err((27, 2));
+        }
+        let mut seen = BTreeSet::from([start]);
+        let mut todo = VecDeque::from([(start, 0)]);
+        let mut out = vec![];
+        while let Some((id, d)) = todo.pop_front() {
+            let n = &self.nodes[&id];
+            for &(rel, to) in if reverse { &n.back } else { &n.out } {
+                if key != "*" && key != rel.key() {
+                    continue;
+                }
+                if out.len() == Edges::LIMIT {
+                    return Err((4, out.len() + 1));
+                }
+                out.push((id, rel, to));
+                if d + 1 < depth && seen.insert(to) {
+                    todo.push_back((to, d + 1))
+                }
+            }
+        }
+        Ok(Edges {
+            graph: self,
+            reverse,
+            arcs: out.into_boxed_slice(),
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -243,5 +305,39 @@ mod tests {
         assert!(dangling.seal().is_err());
         g.add(999, "orphan", Rule, "").unwrap();
         assert!(g.seal().is_err());
+    }
+
+    #[test]
+    fn compact_walk_matches_level_order_and_keeps_the_storage_bound() {
+        let g = Graph::get().unwrap();
+        for (name, reverse) in [("zyme", false), ("bounded_context", true)] {
+            let start = g.id(name).unwrap();
+            let view = g.edges(start, if reverse { "-*" } else { "*" }, 4).unwrap();
+            assert!(size_of_val(&*view.arcs) <= 1 << 18);
+            let mut seen = BTreeSet::from([start]);
+            let mut layer = vec![start];
+            let mut i = 0;
+            for _ in 0..4 {
+                let mut next = Vec::new();
+                for id in layer {
+                    let n = &g.nodes[&id];
+                    for &(rel, to) in if reverse { &n.back } else { &n.out } {
+                        let label = if reverse {
+                            format!("-{}", rel.key())
+                        } else {
+                            rel.key().to_owned()
+                        };
+                        assert_eq!(view.row(i), Some(json!([id, label, to, g.nodes[&to].key])));
+                        if seen.insert(to) {
+                            next.push(to)
+                        }
+                        i += 1;
+                    }
+                }
+                layer = next;
+            }
+            assert_eq!(view.len(), i);
+            assert_eq!(view.row(i), None);
+        }
     }
 }

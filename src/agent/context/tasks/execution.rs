@@ -46,6 +46,7 @@ impl Context {
         if required.next().is_some() {
             return Err((36, args.len()));
         }
+        use std::borrow::Cow;
         let mut inputs=Vec::with_capacity(args.len());
         let mut results=Vec::with_capacity(nodes.len());
         let mut scratch=Vec::new();
@@ -64,18 +65,22 @@ impl Context {
         for (slot, v) in args.iter().enumerate() {
             let value = if let Some([parent, row, fields @ ..]) = reference(v, "2")? {
                 let rec = self.record(parent)?;
-                let val = rec.rows.get(number(row)?).ok_or((25, slot))?;
+                let val = rec.row(number(row)?).ok_or((25, slot))?;
                 b.pending.parents.insert(rec.id);
                 b.pending
                     .edges
                     .push(json!(["ref", slot, parent, row, fields]));
-                path(val, fields)?
+                match val {
+                    Cow::Borrowed(v) => Cow::Borrowed(path(v, fields)?),
+                    Cow::Owned(v) if fields.is_empty() => Cow::Owned(v),
+                    Cow::Owned(v) => Cow::Owned(path(&v, fields)?.clone()),
+                }
             } else if reference(v, "2")?.is_some() {
                 return Err((27, slot));
             } else {
-                v
+                Cow::Borrowed(v)
             };
-            b.pending.edges.push(json!(["arg", slot, hash(value)]));
+            b.pending.edges.push(json!(["arg", slot, hash(&value)]));
             inputs.push(value);
         }
         for (index, expr) in nodes.iter().enumerate() {

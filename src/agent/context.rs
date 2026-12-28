@@ -1,6 +1,7 @@
 use super::Agent;
 use crate::{Plan, R, library::array};
 use serde_json::{Value, json};
+use std::borrow::Cow;
 use std::collections::VecDeque;
 
 mod calls;
@@ -51,6 +52,7 @@ enum Retained {
     Pattern(Box<crate::target::Pattern>),
     Packet(Vec<u8>),
     Lookup,
+    Edges(calls::capabilities::Edges),
     Image,
     Data,
 }
@@ -63,6 +65,35 @@ struct Record {
 }
 
 impl Record {
+    fn len(&self) -> usize {
+        match &self.retained {
+            Retained::Edges(edges) => edges.len(),
+            _ => self.rows.len(),
+        }
+    }
+
+    fn row(&self, i: usize) -> Option<Cow<'_, Value>> {
+        match &self.retained {
+            Retained::Edges(edges) => edges.row(i).map(Cow::Owned),
+            _ => self.rows.get(i).map(Cow::Borrowed),
+        }
+    }
+
+    fn arguments(&self) -> R<Cow<'_, [Value]>> {
+        if let Retained::Edges(edges) = &self.retained {
+            if edges.len() > 4096 {
+                return Err((4, edges.len()));
+            }
+            let rows: Vec<_> = (0..edges.len()).map(|i| edges.row(i).unwrap()).collect();
+            if serde_json::to_vec(&rows).unwrap().len() > 1 << 18 {
+                return Err((4, edges.len()));
+            }
+            Ok(Cow::Owned(rows))
+        } else {
+            Ok(Cow::Borrowed(&self.rows))
+        }
+    }
+
     fn new(id: u32, rows: Vec<Value>, retained: Retained) -> Self {
         Self {
             id,
@@ -132,19 +163,20 @@ impl Context {
         {
             return Err((27, 0));
         }
+        let rows = rec.arguments()?;
         if let Some(col) = args.get("col") {
             let k = col
                 .as_u64()
                 .and_then(|v| usize::try_from(v).ok())
                 .ok_or((27, 0))?;
-            let mut result = Vec::with_capacity(rec.rows.len());
-            for (i, row) in rec.rows.iter().enumerate() {
+            let mut result = Vec::with_capacity(rows.len());
+            for (i, row) in rows.iter().enumerate() {
                 let v = row.get(k).and_then(Value::as_u64).ok_or((25, i))?;
                 result.push(json!([v]));
             }
             Ok(Value::Array(result))
         } else {
-            Ok(Value::Array(rec.rows.clone()))
+            Ok(Value::Array(rows.into_owned()))
         }
     }
 
@@ -177,12 +209,12 @@ impl Context {
         }
         let take = count(q, "take", 12, 64)? as usize;
         if let Some(id) = q.get("get") {
-            let start = count(q, "from", 0, 4096)? as usize;
+            let rec = self.record(id)?;
+            let start = count(q, "from", 0, rec.len().max(4096) as u64)? as usize;
             if q.get("at").is_some() {
                 let at = count(q, "at", 0, 1 << 18)? as usize;
                 return self.fragment(id, start, at, cap);
             }
-            let rec = self.record(id)?;
             let page = self.page(rec, start, take, cap)?;
             if page.charge <= cap {
                 self.history.delivered(rec.id, start, &page.value);
@@ -212,7 +244,7 @@ impl Context {
     }
 
     fn remember(&mut self, rec: Record) {
-        let (cache, limit) = if matches!(rec.retained, Retained::Lookup) {
+        let (cache, limit) = if matches!(rec.retained, Retained::Lookup | Retained::Edges(_)) {
             (&mut self.lookups, 2)
         } else {
             (&mut self.cache, SLOTS)

@@ -44,7 +44,7 @@ impl Reply {
 
 impl Context {
     pub(super) fn page(&self, r: &Record, start: usize, take: usize, cap: u64) -> R<Reply> {
-        let n = r.rows.len();
+        let n = r.len();
         if start > n {
             return Err((25, start));
         }
@@ -79,16 +79,18 @@ impl Context {
         let mut stop = start;
         let mut body = 0;
         let mut need = 0;
-        for (offset, row) in r.rows[start..end].iter().enumerate() {
-            let after = start + offset + 1;
-            body += u64::from(offset != 0) + weight(row);
+        let mut data = Vec::new();
+        for i in start..end {
+            let row = r.row(i).ok_or((25, i))?;
+            let after = i + 1;
+            body += u64::from(i != start) + weight(&row);
             let charge = body
                 + if after == n {
                     base
                 } else {
                     with_cursor + u64::from(after.ilog10())
                 };
-            if offset == 0 {
+            if i == start {
                 need = charge;
             }
             if charge <= cap {
@@ -96,6 +98,9 @@ impl Context {
                 selected = charge;
             } else if end < n || base + body > cap {
                 break;
+            }
+            if let std::borrow::Cow::Owned(edge) = row {
+                data.push(edge);
             }
         }
         if stop == start {
@@ -108,7 +113,12 @@ impl Context {
                 json!({"next":{"get":r.id,"from":start,"tokens":need},"left":self.left}),
             ));
         }
-        value["data"] = Value::Array(r.rows[start..stop].to_vec());
+        value["data"] = Value::Array(if data.is_empty() {
+            r.rows[start..stop].to_vec()
+        } else {
+            data.truncate(stop - start);
+            data
+        });
         if stop < n {
             value["next"] = json!({"get":r.id,"from":stop});
         }

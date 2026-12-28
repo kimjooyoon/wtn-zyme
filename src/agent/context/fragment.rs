@@ -67,12 +67,16 @@ impl Context {
             .chain(&mut self.lookups)
             .find(|r| r.id == id)
             .ok_or((36, 0))?;
-        let value = record.rows.get(row).ok_or((25, row))?;
+        let n = record.len();
+        if row >= n {
+            return Err((25, row));
+        }
         if at == 0 && record.fragment.as_ref().is_none_or(|c| c.row != row) {
             record.fragment = Some(Box::new(Cursor {
                 row,
                 next: 0,
-                body: serde_json::to_string(value).map_err(|_| (13, row))?,
+                body: serde_json::to_string(&record.row(row).ok_or((25, row))?)
+                    .map_err(|_| (13, row))?,
             }));
         }
         let state = record
@@ -80,7 +84,7 @@ impl Context {
             .as_mut()
             .filter(|c| c.row == row && (at == 0 || at == c.next))
             .ok_or((36, row))?;
-        let (reply, stop) = state.read(id, record.rows.len(), at, self.left, cap)?;
+        let (reply, stop) = state.read(id, n, at, self.left, cap)?;
         if stop == state.body.len() {
             record.fragment = None;
             self.history.complete(id, row, 1);

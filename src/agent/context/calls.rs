@@ -1,7 +1,7 @@
 use super::{Agent, Context, Program, R, Value, array, json};
 use crate::{agent::Catalog, library::Bank, session::numbers};
 
-mod capabilities;
+pub(super) mod capabilities;
 pub(super) mod impact;
 mod policy;
 
@@ -257,10 +257,7 @@ impl Context {
                 impact::query(self.impact.as_deref(), args)?,
                 Retained::Lookup,
             )),
-            "find" => Ok((
-                capabilities::ask(capabilities::Scope::new(agent, self), args)?,
-                Retained::Lookup,
-            )),
+            "find" => capabilities::ask(capabilities::Scope::new(agent, self), args),
             "cost" => {
                 let [now, prev] = args else {
                     return Err((25, args.len()));

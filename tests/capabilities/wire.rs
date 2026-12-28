@@ -265,3 +265,54 @@ fn discovery_uses_ascii_control_and_versioned_identifiers() {
         assert_eq!(*earlier.get_or_insert(result.clone()), result);
     }
 }
+
+#[test]
+fn edge_pages_fragments_and_scoped_inputs_keep_the_same_last_row() {
+    let mut a = fresh();
+    let open =
+        a.tool(&json!({"call":"find","args":["edges","zyme","*",4],"take":0,"remaining":65536}));
+    let id = &open["ref"];
+    assert!(
+        open.get("data").is_none() && open.get("n").is_some(),
+        "{open}"
+    );
+    let n = open["n"].as_u64().unwrap();
+    let last = n - 1;
+    let q = json!({"get":id,"from":last,"take":1,"tokens":512,"remaining":4096});
+    let page = a.tool(&q);
+    assert_eq!(page["n"], n);
+    assert_eq!(page["data"].as_array().unwrap().len(), 1);
+    assert!(page.get("next").is_none());
+    let edge = &page["data"][0];
+    let fragment = a.tool(&json!({"get":id,"from":last,"at":0,"tokens":512,"remaining":4096}));
+    assert_eq!(fragment["part"], edge.to_string());
+    assert!(fragment.get("next").is_none());
+    assert_eq!(
+        a.tool(&json!({"get":id,"from":n,"remaining":4096}))["data"],
+        json!([])
+    );
+    if n > 4096 {
+        let rejected = a.tool(&json!({"call":"find","args":{"get":id},"remaining":4096}));
+        assert_eq!(rejected["fault"], "limit");
+        assert_eq!(rejected["at"], n);
+    }
+    let spec = json!([1,1,[["digest",{"1":[0]}]],[{"0":[0]}]]);
+    for (fields, value) in [(json!([id, last]), edge), (json!([id, last, 3]), &edge[3])] {
+        let task = |a: &mut Agent, args: Value| {
+            a.tool(&json!({"call":"task","args":args,"remaining":8192,"tokens":2048}))
+        };
+        let plain = task(&mut a, json!(["run", spec, [value]]));
+        let params = json!([{"2":fields}]);
+        let denied = task(&mut a, json!(["scoped", spec, params, []]));
+        assert!(denied.get("fault").is_some());
+        let allow = task(&mut a, json!(["scoped", spec, params, [[0, fields]]]));
+        assert!(plain["data"].is_array(), "{plain}");
+        assert_eq!(allow["data"], plain["data"], "{allow}");
+    }
+    let mut other = fresh();
+    assert!(other.tool(&q).get("fault").is_some());
+    all(&mut a, json!(["edges", "zyme", "-*"]));
+    assert_eq!(a.tool(&q), page);
+    all(&mut a, json!(["edges", "zyme"]));
+    assert!(a.tool(&q).get("fault").is_some());
+}

@@ -295,7 +295,7 @@ fn reference<'a>(v: &'a Value, key: &str) -> R<Option<&'a [Value]>> {
 
 #[derive(Clone, Copy)]
 struct Ports<'a> {
-    inputs: &'a [&'a Value],
+    inputs: &'a [std::borrow::Cow<'a, Value>],
     results: &'a [Arc<Value>],
 }
 
@@ -331,7 +331,7 @@ impl Build {
             ports.results.get(index).ok_or((36, to))?.as_ref()
         } else {
             self.used_inputs.insert(index);
-            *ports.inputs.get(index).ok_or((36, to))?
+            ports.inputs.get(index).ok_or((36, to))?.as_ref()
         };
         let value = path(value, tail)?;
         self.pending.edges.push(json!([

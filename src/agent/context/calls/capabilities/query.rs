@@ -1,6 +1,7 @@
 mod guard;
 mod show;
 use super::*;
+use crate::agent::context::Retained;
 use crate::agent::context::tasks::tool_links;
 
 const MODES: [&str; 8] = [
@@ -116,7 +117,7 @@ impl Graph {
         ids.iter().map(|&id| self.row(agent, id)).collect()
     }
 
-    fn edge(&self, id: Id, rel: Relation, to: Id) -> Value {
+    pub(super) fn edge(&self, id: Id, rel: Relation, to: Id) -> Value {
         json!([id, rel.key(), to, self.nodes[&to].key])
     }
 
@@ -171,43 +172,6 @@ impl Graph {
             result.push(json!([id, "reason_unknown"]))
         }
         result
-    }
-
-    fn edges(&self, start: Id, filter: &str, depth: u64) -> R<Vec<Value>> {
-        let (reverse, key) = match filter.strip_prefix('-') {
-            Some(k) => (true, k),
-            None => (false, filter),
-        };
-        if !(1..=4).contains(&depth)
-            || (key != "*" && !Relation::ALL.iter().any(|r| r.key() == key))
-        {
-            return Err((27, 2));
-        }
-        let mut seen = BTreeSet::from([start]);
-        let mut todo = VecDeque::from([(start, 0)]);
-        let mut out = vec![];
-        while let Some((id, d)) = todo.pop_front() {
-            let n = &self.nodes[&id];
-            for &(rel, to) in if reverse { &n.back } else { &n.out } {
-                if key != "*" && key != rel.key() {
-                    continue;
-                }
-                if reverse {
-                    out.push(json!([
-                        id,
-                        format!("-{}", rel.key()),
-                        to,
-                        self.nodes[&to].key
-                    ]))
-                } else {
-                    out.push(self.edge(id, rel, to))
-                }
-                if d + 1 < depth && seen.insert(to) {
-                    todo.push_back((to, d + 1))
-                }
-            }
-        }
-        Ok(out)
     }
 
     fn path(&self, agent: Scope, src: Id, dst: Id) -> Vec<Value> {
@@ -271,10 +235,10 @@ pub(in super::super) fn fallback(term: &str) -> R<Vec<Value>> {
 
 pub(in super::super) fn shorthand(agent: Scope, q: &str) -> R<Vec<Value>> {
     if q.is_empty() {
-        return ask(agent, &[]);
+        return Ok(menu());
     }
     if let Some(s) = q.strip_prefix('?') {
-        return ask(agent, &[json!(3), json!(s)]);
+        return ask(agent, &[json!(3), json!(s)]).map(|r| r.0);
     }
     let g = Graph::get()?;
     let hits = g.search(q)?;
@@ -294,24 +258,28 @@ pub(in super::super) fn shorthand(agent: Scope, q: &str) -> R<Vec<Value>> {
     Ok(rows)
 }
 
-pub(in super::super) fn ask(agent: Scope, args: &[Value]) -> R<Vec<Value>> {
+fn lookup(rows: Vec<Value>) -> (Vec<Value>, Retained) {
+    (rows, Retained::Lookup)
+}
+
+pub(in super::super) fn ask(agent: Scope, args: &[Value]) -> R<(Vec<Value>, Retained)> {
     let g = Graph::get()?;
     let Some((mode, tail)) = args.split_first() else {
-        return Ok(menu());
+        return Ok(lookup(menu()));
     };
     if mode == 8 || mode == "guard" {
-        return g.guard(agent, tail);
+        return g.guard(agent, tail).map(lookup);
     }
     if mode == 9 || mode == "match" {
         let [value] = tail else {
             return Err((27, 1));
         };
         let rows = tool_links(g.id("tool_match")?, value, false)?;
-        return Ok(if rows.is_empty() {
+        return Ok(lookup(if rows.is_empty() {
             vec![json!([0, "unknown"])]
         } else {
             rows
-        });
+        }));
     }
     if args.len() > 4
         || args
@@ -322,10 +290,10 @@ pub(in super::super) fn ask(agent: Scope, args: &[Value]) -> R<Vec<Value>> {
     }
     if let [Value::String(s)] = args {
         if let Some(term) = s.strip_prefix('?') {
-            return shorthand(agent, term);
+            return shorthand(agent, term).map(lookup);
         }
         if !matches!(s.as_str(), "direction" | "relations") {
-            return Ok(g.results(agent, &g.search(s)?));
+            return Ok(lookup(g.results(agent, &g.search(s)?)));
         }
     }
     let code = mode
@@ -335,7 +303,7 @@ pub(in super::super) fn ask(agent: Scope, args: &[Value]) -> R<Vec<Value>> {
     fn string(v: &Value) -> R<&str> {
         v.as_str().ok_or((27, 1))
     }
-    match (code, tail) {
+    let rows = match (code, tail) {
         (6, []) => Ok(g.why(agent, g.id("zyme")?)),
         (7, []) => Ok(Relation::ALL.iter().map(|r| json!(r.key())).collect()),
         (4, [kind, rest @ ..]) if rest.len() <= 1 => {
@@ -359,25 +327,32 @@ pub(in super::super) fn ask(agent: Scope, args: &[Value]) -> R<Vec<Value>> {
         (0 | 1 | 3, [_]) | (2, [_] | [_, _] | [_, _, _]) | (5, [_, _]) => {
             let hits = g.resolve(&tail[0])?;
             let [id] = *hits.as_slice() else {
-                return Ok(g.results(agent, &hits));
+                return Ok(lookup(g.results(agent, &hits)));
             };
             Ok(match code {
                 0 => g.results(agent, &hits),
                 1 => g.show(agent, id),
-                2 => g.edges(
-                    id,
-                    tail.get(1).map(string).transpose()?.unwrap_or("*"),
-                    match tail.get(2) {
-                        None => 1,
-                        Some(Value::String(s)) if s.len() == 1 => s.parse().map_err(|_| (27, 3))?,
-                        Some(v) => v.as_u64().ok_or((27, 3))?,
-                    },
-                )?,
+                2 => {
+                    return Ok((
+                        vec![],
+                        Retained::Edges(g.edges(
+                            id,
+                            tail.get(1).map(string).transpose()?.unwrap_or("*"),
+                            match tail.get(2) {
+                                None => 1,
+                                Some(Value::String(s)) if s.len() == 1 => {
+                                    s.parse().map_err(|_| (27, 3))?
+                                }
+                                Some(v) => v.as_u64().ok_or((27, 3))?,
+                            },
+                        )?),
+                    ));
+                }
                 3 => g.why(agent, id),
                 5 => {
                     let dest = g.resolve(&tail[1])?;
                     let [to] = *dest.as_slice() else {
-                        return Ok(g.results(agent, &dest));
+                        return Ok(lookup(g.results(agent, &dest)));
                     };
                     g.path(agent, id, to)
                 }
@@ -385,5 +360,6 @@ pub(in super::super) fn ask(agent: Scope, args: &[Value]) -> R<Vec<Value>> {
             })
         }
         _ => Err((27, 0)),
-    }
+    }?;
+    Ok(lookup(rows))
 }
