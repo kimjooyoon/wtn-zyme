@@ -141,7 +141,7 @@ fn common_selector_runs_in_constant_input_context_per_cut() {
     let out = a.request(&json!([64, 120, ticket, s, 2 * WIRE])).unwrap();
     assert_eq!(
         out,
-        a.request(&json!([64, 120, ticket, vec![s; MAX], 2 * WIRE]))
+        a.request(&json!([64, 120, ticket, vec![&s; MAX], 2 * WIRE]))
             .unwrap()
     );
     let key = hex::decode(out[2].as_str().unwrap())
@@ -163,4 +163,181 @@ fn common_selector_runs_in_constant_input_context_per_cut() {
         .unwrap();
     assert_eq!(bytes, vec![3; MAX]);
     assert_eq!((c.0, c.1), (log.len(), MAX));
+    for (indices, layout) in [
+        (vec![-1], 1),
+        ((250..850).collect::<Vec<_>>(), 2),
+        ((0..1024).step_by(2).collect::<Vec<_>>(), 0),
+    ] {
+        let mut ask = json!([64, 121, ticket, s, indices, 0]);
+        let check = a.request(&ask).unwrap();
+        assert_eq!(check[3][1], indices.len());
+        assert_eq!(check[3][5], layout);
+        let budget = check[3][7].as_u64().unwrap() * 2;
+        ask[5] = json!(budget - 1);
+        assert_eq!(a.request(&ask).unwrap(), check);
+        ask[5] = json!(budget);
+        let answer = a.request(&ask).unwrap();
+        let raw = hex::decode(answer[4].as_str().unwrap()).unwrap();
+        let mut header = json!([64, 122, ticket[2], MAX, indices, 0]);
+        let summary = a.request(&header).unwrap();
+        assert!(summary[4].is_null());
+        assert_eq!(summary[2], answer[2]);
+        let pick = hex::decode(answer[2].as_str().unwrap())
+            .unwrap()
+            .try_into()
+            .unwrap();
+        let h = History::open_pick(&raw, &pick).unwrap();
+        use wtn_zyme::book::fused::history::pick::release;
+        let budget = summary[3][4].as_u64().unwrap() as usize;
+        assert!(release(&header, &pick, budget - 1).is_err());
+        assert!(release(&header, &key, budget).is_err());
+        let mut prefix = release(&header, &pick, budget).unwrap();
+        header[5] = json!(2 * budget);
+        assert_eq!(a.request(&header).unwrap()[4], hex::encode(&prefix));
+        assert!(release(&header, &pick, budget).is_err());
+        prefix.extend_from_slice(&frame);
+        assert_eq!(prefix, raw);
+        assert!(budget <= 164);
+        assert!(History::open(&raw, &key).is_err());
+        assert!(History::open_pick(&frame, &pick).is_err());
+        assert!(History::open_pick(&raw, &key).is_err());
+        struct Reads(Counter, usize);
+        impl Projection for Reads {
+            fn apply(&mut self, at: u64, line: &str) -> Result<(), wtn_zyme::Fault> {
+                self.0.apply(at, line)
+            }
+            fn project(&mut self, q: &phase::Plan<'_>) -> Result<Vec<u8>, wtn_zyme::Fault> {
+                self.0.project(q)
+            }
+            fn skip(&mut self, _: &phase::Plan<'_>) -> Result<(), wtn_zyme::Fault> {
+                self.1 += 1;
+                Ok(())
+            }
+        }
+        let mut meter = Reads(Counter(0, 0), 0);
+        let part = h
+            .collect(
+                log.as_slice(),
+                log.len() as u64,
+                &Sha256::digest(&log).into(),
+                indices.len(),
+                &mut meter,
+            )
+            .unwrap();
+        let Reads(Counter(total, kept), skips) = meter;
+        assert_eq!(
+            (total, kept, skips),
+            (log.len(), indices.len(), MAX - indices.len())
+        );
+        assert_eq!(part, vec![3; indices.len()]);
+    }
+}
+
+#[test]
+fn typed_subset_is_replayable_from_the_graph_and_agrees_with_the_host_contract() {
+    let mut agent = fresh();
+    let plan = all(&mut agent, json!([1, "wtn-zyme#event_pick"]));
+    let host = all(&mut agent, json!([1, plan[1]["host"]]));
+    let costs = all(&mut agent, json!([1, plan[1]["costs"]]));
+    let protocol: Value = serde_json::from_str(include_str!("../../bridge/protocol.json")).unwrap();
+    let spec = &protocol["matched"]["event_pick"];
+    assert_eq!(spec["host"], host[1]);
+    assert_eq!(spec["limits"], host[2]);
+    assert_eq!(spec["compile"], plan[1]["wire"]);
+    assert_eq!(spec["output"], plan[1]["out"]);
+    assert_eq!(spec["costs"], costs[1]);
+    assert_eq!(spec["indices"], plan[1]["indices"]);
+    let prefix = all(&mut agent, json!([1, plan[1]["prefix"]]));
+    assert_eq!(spec["prefix"], prefix[1]);
+    assert_eq!(spec["layout"], prefix[2]["layout"]);
+    assert_eq!(spec["choose"], prefix[2]["choose"]);
+    assert_eq!(
+        prefix[2]["join"],
+        json!(["binary_prefix", "stored_120_frame"])
+    );
+    let short = agent.request(&prefix[2]["example"]).unwrap();
+    assert!(
+        protocol["argv"]
+            .as_array()
+            .unwrap()
+            .contains(&host[1]["argv"])
+    );
+    let mut q = plan[2]["example"].clone();
+    let reply = agent.request(&q).unwrap();
+    assert_eq!(reply[3], json!([1, 1, 3, 7, [0, 2], 0, 1, 62]));
+    assert_ne!(reply[2], q[2][2]);
+    assert_eq!(reply[2], short[2]);
+    q[4] = json!([0]);
+    assert_eq!(agent.request(&q).unwrap(), reply);
+    for bad in [
+        json!([]),
+        json!([0, 0]),
+        json!([0, -1]),
+        json!([-2]),
+        json!([1]),
+        json!([null]),
+        json!([true]),
+        json!([0.0]),
+        json!(0),
+        json!(["-1"]),
+    ] {
+        q[4] = bad;
+        assert!(agent.request(&q).is_err());
+    }
+    assert_eq!(host[1]["ack"], false);
+    assert_eq!(host[1]["read_only"], true);
+    for obj in [&plan[1], &host[1], &costs[1]] {
+        assert_eq!(obj["dispatch"], false);
+    }
+}
+
+#[test]
+fn raw_prefix_requires_an_exact_host_grant_and_budget_before_any_output() {
+    use std::{
+        io::Write,
+        process::{Command, Stdio},
+    };
+    let mut a = fresh();
+    let plan = all(&mut a, json!([1, "event_pick"]))[2]["example"].clone();
+    let prefix = all(&mut a, json!([1, "event_pick_prefix"]))[2]["example"].clone();
+    let full = a.request(&plan).unwrap();
+    let retained = a.request(&json!([64, 120, plan[2], plan[3], 512])).unwrap();
+    let expected = full[2].as_str().unwrap();
+    let raw = |tag: &str, cap: usize, msg: &Value| {
+        let mut proc = Command::new(env!("CARGO_BIN_EXE_wtn-zyme"))
+            .args(["64", "122", tag, &cap.to_string()])
+            .env_clear()
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        proc.stdin
+            .take()
+            .unwrap()
+            .write_all(&serde_json::to_vec(msg).unwrap())
+            .unwrap();
+        proc.wait_with_output().unwrap()
+    };
+    let mut reply = raw(expected, 37, &prefix);
+    assert!(reply.status.success());
+    assert_eq!(reply.stdout.len(), 37);
+    reply
+        .stdout
+        .extend(hex::decode(retained[4].as_str().unwrap()).unwrap());
+    assert_eq!(hex::encode(reply.stdout), full[4]);
+    let mut alternate = prefix.clone();
+    alternate[3] = json!(2);
+    let mut hex = prefix.clone();
+    hex[5] = json!(1024);
+    for bad in [
+        raw(expected, 36, &prefix),
+        raw(expected, 37, &alternate),
+        raw(expected, 37, &hex),
+        raw(expected, 37, &plan),
+        raw(retained[2].as_str().unwrap(), 37, &prefix),
+    ] {
+        assert!(!bad.status.success());
+        assert!(bad.stdout.is_empty());
+    }
 }

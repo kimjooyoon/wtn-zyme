@@ -1,6 +1,6 @@
 use super::*;
 use crate::book::fused::{
-    history::{OP, OUTPUT, WIRE},
+    history::{OP, OUTPUT, WIRE, pick},
     recovery::{CAP, MAX},
 };
 
@@ -30,6 +30,44 @@ pub(super) fn describe(n: &Node) -> Option<[Value; 2]> {
             json!({"query":["work","event_history"],"probe":[13,90],"pairs":["work",["pairs","event_history","holdout",0]],
             "raw":"/ledger/raw/phase/3/4","arms":["WTN.snapshot_at_each_prefix",OP],"prepare":"separate","scope":"synthetic","dispatch":false}),
             json!({"metrics":["sum_elapsed_ns","max_process_peak_B"],"fields":["min","p50","p95","p99","max","spread_bp"],"fallback":"verified_prefixes_or_hold","retry":false}),
+        ],
+        "event_pick_prefix" => {
+            let base = example()?;
+            [
+                json!({"wire":[64,pick::PREFIX,"approved_117_key","windows","ordered_indices","max_hex_B"],
+                    "out":[64,pick::PREFIX,"selection_key",["windows","selected","layout","selection_B","prefix_B"],"hex_or_null",false],
+                    "emit":[64,pick::PREFIX,"expected_selection_key","max_prefix_B"],
+                    "max_prefix_B":pick::PREFIX_MAX,"input":"wire_with_hex_budget_0",
+                    "host":1646,"dispatch":false,"authority":[],"retry":false}),
+                json!({"example":[64,pick::PREFIX,base[2][2],1,[-1],0],"same_as":1645,"source":1621,
+                    "unknown":"hold","verify":"host_121_after_join","cache_authority":false,
+                    "join":["binary_prefix","stored_120_frame"],"windows":[1,MAX],"retains":"all_117_windows",
+                    "layout":["bitmap_lsb","indices_u16le","runs_start_count_u16le"],"choose":"min(bytes,layout)"}),
+            ]
+        }
+        "event_pick" => {
+            let mut q = example()?;
+            q[1] = json!(pick::OP);
+            q.as_array_mut()?.insert(4, json!([-1]));
+            [
+                json!({"wire":[64,pick::OP,"saved_117","selector_or_ordered_selectors","ordered_indices","max_hex_B"],
+                    "indices":"0-based.negative_from_end.strict_after_norm",
+                    "out":[64,pick::OP,"selection_key",["windows","selected","positions","mask","bounds","layout","selection_B","frame_B"],"hex_or_null",false],
+                    "host":1646,"costs":1647,"prefix":1651,"authority":[],"dispatch":false,"retry":false}),
+                json!({"example":q,"next":[4],"if_null":"budget","last":[-1],"never":"commit_again"}),
+            ]
+        }
+        "wtn_event_pick" => [
+            json!({"argv":[pick::OP,"dir","independent_host_selection_key","current_head_sha256","ledger_B","max_output_B","read_mask","claim_lo","claim_hi"],
+                "stdin":"unhex(result[4])","out":"ordered_selected_phase_rows_jsonl","read_only":true,"dispatch":false,"retry":false,"ack":false}),
+            json!({"approval":["unsigned","exact_head","117_key","exact_selection","all_windows","original_114_seals","full_mask","full_bounds"],
+                "ledger_B":[1,CAP],"output_B":[1,OUTPUT],"max_frame_B":pick::WIRE,"atomic_validation":true,
+                "grant":["Selection.new(total,ordered_indices)","grant(approved_117_key)"],"compile":1645,"authority":[],"unknown":"hold"}),
+        ],
+        "event_pick_costs" => [
+            json!({"query":["work","event_pick"],"probe":[13,91],"pairs":["work",["pairs","event_pick","holdout",0]],
+                "raw":"/ledger/raw/phase/3/5","arms":["WTN.snapshot_at_selected_prefixes",pick::OP],"prepare":"separate","scope":"synthetic","dispatch":false}),
+            json!({"query":["work",["event_pick","selection_key"]],"case_extra":["ticket_117","ordinals",["request_B","prefix_request_B","prefix_B","retained_frame_B"]],"metrics":["sum_elapsed_ns","max_process_peak_B"],"fallback":"verified_prefixes_or_hold","retry":false}),
         ],
         _ => return None,
     };

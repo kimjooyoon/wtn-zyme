@@ -2,13 +2,24 @@ use super::{R, Value, events, json, phase, post, recovery};
 use sha2::{Digest, Sha256};
 use std::io::{BufRead, Read};
 
+pub mod pick;
 pub const OP: u8 = 120;
 pub const WIRE: usize = 120 << 10;
 pub const OUTPUT: usize = 4 << 20;
 const POSITIONS: usize = 1 << 20;
 type Revision = [u8; 32];
 
-pub(in crate::book) fn compile(ticket: &Value, selectors: &Value, limit: &Value) -> R<Value> {
+pub(in crate::book) fn compile(args: &[Value]) -> R<Value> {
+    let (ticket, selectors, picks, limit) = match args {
+        [code, key, n, indices, cap] if code == pick::PREFIX => {
+            return pick::prefix(key, n, indices, cap);
+        }
+        [code, ticket, selectors, cap] if code == OP => (ticket, selectors, None, cap),
+        [code, ticket, selectors, picks, cap] if code == pick::OP => {
+            (ticket, selectors, Some(picks), cap)
+        }
+        _ => return Err((27, 1)),
+    };
     let [family, code, key, plan, flag] = ticket.as_array().ok_or((27, 2))?.as_slice() else {
         return Err((27, 2));
     };
@@ -23,7 +34,7 @@ pub(in crate::book) fn compile(ticket: &Value, selectors: &Value, limit: &Value)
     if !shared && list.len() != entries.len() {
         return Err((27, 3));
     }
-    let cap = limit.as_u64().ok_or((27, 4))?;
+    let cap = limit.as_u64().ok_or((27, args.len()))?;
     let mut bytes = vec![OP, 1];
     bytes.extend((entries.len() as u16).to_le_bytes());
     let mut previous = None;
@@ -46,6 +57,9 @@ pub(in crate::book) fn compile(ticket: &Value, selectors: &Value, limit: &Value)
         }
     }
     let history = History::open(&bytes, &grant)?;
+    if let Some(picks) = picks {
+        return pick::finish(&history, &bytes, picks, cap);
+    }
     let frame = (2 * bytes.len() as u64 <= cap).then(|| hex::encode(&bytes));
     Ok(json!([
         64,
@@ -71,6 +85,7 @@ struct Cut<'a> {
 
 pub struct History<'a> {
     cuts: Vec<Cut<'a>>,
+    pick: Option<Box<pick::Selection>>,
     expected: Revision,
     mask: u8,
     positions: usize,
@@ -80,6 +95,9 @@ pub struct History<'a> {
 pub trait Projection {
     fn apply(&mut self, at: u64, raw: &str) -> R<()>;
     fn project(&mut self, query: &phase::Plan<'_>) -> R<Vec<u8>>;
+    fn skip(&mut self, query: &phase::Plan<'_>) -> R<()> {
+        self.project(query).map(drop)
+    }
 }
 
 impl<'a> History<'a> {
@@ -140,6 +158,7 @@ impl<'a> History<'a> {
         }
         Ok(Self {
             cuts,
+            pick: None,
             expected: *expected,
             mask,
             positions,
@@ -202,7 +221,12 @@ impl<'a> History<'a> {
             .map_err(|_| (13, i))?;
             key.update(&encoded);
             if !over {
-                let result = doc.project(&phase::Plan::embedded(&map, &pin)?)?;
+                let query = phase::Plan::embedded(&map, &pin)?;
+                if self.pick.as_ref().is_some_and(|s| !s.includes(i)) {
+                    doc.skip(&query)?;
+                    continue;
+                }
+                let result = doc.project(&query)?;
                 over = result.len() > cap - output.len();
                 if !over {
                     output.extend_from_slice(&result)

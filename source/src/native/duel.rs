@@ -45,7 +45,7 @@ pub(crate) use review::tickets::FILE as TABLE_FILE;
 pub(crate) use scale::FILE as SCALE_FILE;
 pub(crate) use scatter::FILE as SCATTER_FILE;
 pub(crate) use scatter::short::FILE as SHORT_FILE;
-pub(crate) const OPTIONAL_PROOFS: [(&str, (&str, &[u8])); 30] = [
+pub(crate) const OPTIONAL_PROOFS: [(&str, (&str, &[u8])); 31] = [
     (original::FILE, original::MODEL),
     (crate::change::FILE, crate::change::MODEL),
     (REVIEW_FILE, REVIEW_PROOF),
@@ -69,10 +69,8 @@ pub(crate) const OPTIONAL_PROOFS: [(&str, (&str, &[u8])); 30] = [
     (columns::optimize::FILE, columns::optimize::PROOF),
     (columns::group::FILE, columns::group::PROOF),
     (columns::group::window::FILE, columns::group::window::PROOF),
-    (
-        phase::events::recovery::history::FILE,
-        phase::events::recovery::history::PROOF,
-    ),
+    (history::FILE, history::PROOF),
+    (history::PICK_FILE, history::PICK_PROOF),
     (columns::FILE, columns::PROOF),
     (columns::ACCESS_FILE, columns::ACCESS_PROOF),
     (columns::resident::FILE, columns::resident::PROOF),
@@ -335,8 +333,9 @@ pub(super) fn entry(op: &str, args: &[String]) -> Result<Value> {
 }
 
 mod links;
+pub(crate) use history::history_query;
 pub(crate) use links::link_ledger;
-pub(crate) use phase::events::recovery::history::history_query;
+use phase::events::recovery::history;
 
 pub(crate) fn proof_files() -> impl Iterator<Item = (&'static str, &'static [u8])> {
     rules::MODELS.into_iter()

@@ -13,6 +13,7 @@ pub(super) fn series(name: Option<&str>) -> bool {
                 | "event_commit"
                 | "event_recovery"
                 | "event_history"
+                | "event_pick"
                 | "push_range"
                 | "preview_group"
                 | "preview_window"
@@ -155,7 +156,7 @@ pub(super) fn query(g: &Graph, op: &str, args: &[Value]) -> Option<Vec<Value>> {
             columns(g, op, Some(id))
         }
         "push_range" if args.len() == 1 => g.push_rows(args.first()),
-        "event_history" => crate::native::duel::history_query(g, args),
+        "event_history" | "event_pick" => crate::native::duel::history_query(g, op, args),
         "preview_group" | "preview_window" => {
             let [family] = args else { return None };
             let name = family.as_str()?;

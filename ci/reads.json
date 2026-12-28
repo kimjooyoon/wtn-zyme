@@ -123,6 +123,7 @@
   "src/book/fused.rs",
   "src/book/fused/events.rs",
   "src/book/fused/history.rs",
+  "src/book/fused/history/pick.rs",
   "src/book/fused/recovery.rs",
   "src/book/held.rs",
   "src/book/index.rs",

@@ -101,7 +101,8 @@ impl Index {
                     &rows,
                     "add_snapshot_sum_ns_max_peak",
                 )?;
-                if let Some(h) = c.get(4) {
+                for (slot, name) in [(4, "event_history"), (5, "event_pick")] {
+                    let Some(h) = c.get(slot) else { continue };
                     let id = h[2][i][0].as_u64().ok_or("history_part")? as usize;
                     let count = h[1][id][0][4][0].as_u64().ok_or("history_arity")? as usize;
                     let rows = super::super::phase::events::recovery::history::aggregate(
@@ -109,9 +110,9 @@ impl Index {
                         count,
                     )?;
                     table.insert(
-                        "event_history",
+                        name,
                         part,
-                        format!("/ledger/raw/phase/3/4/2/{i}/1"),
+                        format!("/ledger/raw/phase/3/{slot}/2/{i}/1"),
                         &rows,
                         "wtn_prefix_snapshots_sum_ns_max_peak_vs_final_file",
                     )?;

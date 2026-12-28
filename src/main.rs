@@ -194,6 +194,19 @@ fn run() -> Result<(), Fault> {
                 writeln!(out, "{receipt}").map_err(ioerr)?;
             }
         }
+        [mode, op, tag, cap] if mode == "64" && op == "122" => {
+            use wtn_zyme::book::fused::history::pick;
+            let max = cap.parse::<usize>().map_err(|_| (27, 3))?;
+            let mut grant = [0u8; 32];
+            hex::decode_to_slice(tag, &mut grant).map_err(|_| (27, 2))?;
+            let bytes = input(stdin)?;
+            if bytes.len() > LIMIT {
+                return Err((4, LIMIT));
+            }
+            let frame = serde_json::from_slice(&bytes).map_err(|_| (13, 0))?;
+            out.write_all(&pick::release(&frame, &grant, max)?)
+                .map_err(ioerr)?;
+        }
         [mode, op, tag, cap] if mode == "64" => {
             let opcode = match op.as_str() {
                 "104" => wtn_zyme::book::fused::MODE,

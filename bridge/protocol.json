@@ -81,6 +81,17 @@
       "read_mask",
       "claim_lo",
       "claim_hi"
+    ],
+    [
+      121,
+      "dir",
+      "independent_host_selection_key",
+      "current_head_sha256",
+      "ledger_B",
+      "max_output_B",
+      "read_mask",
+      "claim_lo",
+      "claim_hi"
     ]
   ],
   "balances":{
@@ -345,6 +356,92 @@
         "hex_or_null",
         false
       ],
+      "selector":["original_mask","original_spans"]
+    },
+    "event_pick":{
+      "choose":"min(bytes,layout)",
+      "compile":[64,121,"saved_117","selector_or_ordered_selectors","ordered_indices","max_hex_B"],
+      "costs":{
+        "arms":["WTN.snapshot_at_selected_prefixes",121],
+        "dispatch":false,
+        "pairs":[
+          "work",
+          ["pairs","event_pick","holdout",0]
+        ],
+        "prepare":"separate",
+        "probe":[13,91],
+        "query":["work","event_pick"],
+        "raw":"/ledger/raw/phase/3/5",
+        "scope":"synthetic"
+      },
+      "host":{
+        "ack":false,
+        "argv":[
+          121,
+          "dir",
+          "independent_host_selection_key",
+          "current_head_sha256",
+          "ledger_B",
+          "max_output_B",
+          "read_mask",
+          "claim_lo",
+          "claim_hi"
+        ],
+        "dispatch":false,
+        "out":"ordered_selected_phase_rows_jsonl",
+        "read_only":true,
+        "retry":false,
+        "stdin":"unhex(result[4])"
+      },
+      "indices":"0-based.negative_from_end.strict_after_norm",
+      "join":["binary_prefix","stored_120_frame"],
+      "layout":["bitmap_lsb","indices_u16le","runs_start_count_u16le"],
+      "limits":{
+        "approval":[
+          "unsigned",
+          "exact_head",
+          "117_key",
+          "exact_selection",
+          "all_windows",
+          "original_114_seals",
+          "full_mask",
+          "full_bounds"
+        ],
+        "atomic_validation":true,
+        "authority":[],
+        "compile":1645,
+        "grant":["Selection.new(total,ordered_indices)","grant(approved_117_key)"],
+        "ledger_B":[1,67108864],
+        "max_frame_B":123044,
+        "output_B":[1,4194304],
+        "unknown":"hold"
+      },
+      "output":[
+        64,
+        121,
+        "selection_key",
+        ["windows","selected","positions","mask","bounds","layout","selection_B","frame_B"],
+        "hex_or_null",
+        false
+      ],
+      "prefix":{
+        "authority":[],
+        "dispatch":false,
+        "emit":[64,122,"expected_selection_key","max_prefix_B"],
+        "host":1646,
+        "input":"wire_with_hex_budget_0",
+        "max_prefix_B":164,
+        "out":[
+          64,
+          122,
+          "selection_key",
+          ["windows","selected","layout","selection_B","prefix_B"],
+          "hex_or_null",
+          false
+        ],
+        "retry":false,
+        "wire":[64,122,"approved_117_key","windows","ordered_indices","max_hex_B"]
+      },
       "selector":["original_mask","original_spans"]
     },
     "event_recovery":{

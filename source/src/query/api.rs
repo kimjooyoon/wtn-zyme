@@ -42,7 +42,7 @@ pub(super) fn catalog() -> Vec<(Value, String)> {
             "work",
             [
                 "pairs",
-                "phase_layout|event_commit|event_recovery|event_history",
+                "phase_layout|event_commit|event_recovery|event_history|event_pick",
                 "train|holdout",
                 "index0?"
             ],
@@ -115,6 +115,7 @@ pub(super) fn catalog() -> Vec<(Value, String)> {
         json!([
             "work",
             "event_history|[event_history,117_key]",
+            "event_pick|[event_pick,121_key]",
             "120 pinned WTN prefix snapshots, exact synthetic ticket to case and pairs or untimed"
         ]),
         json!([

@@ -76,6 +76,7 @@ pub(super) fn append(entries: &mut Vec<Value>) {
             "native",
             [13, 90],
             "event_history pinned WTN snapshots vs approved cuts final ledger",
+            "event_pick exact ordered subset at approved cuts vs matching WTN prefixes",
             "temporary_only"
         ]),
         json!([

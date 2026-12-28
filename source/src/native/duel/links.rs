@@ -21,6 +21,10 @@ pub(crate) fn link_ledger(g: &mut crate::Graph, node: &str) {
         ("wtn-zyme#commit_events", phase::events::FILE),
         ("wtn-zyme#wtn_commit_events", phase::events::FILE),
         ("wtn-zyme#event_commit_costs", phase::events::FILE),
+        ("wtn-zyme#event_pick", history::PICK_FILE),
+        ("wtn-zyme#event_pick_prefix", history::PICK_FILE),
+        ("wtn-zyme#wtn_event_pick", history::PICK_FILE),
+        ("wtn-zyme#event_pick_costs", history::PICK_FILE),
         ("wtn-zyme#event_history", history::FILE),
         ("wtn-zyme#wtn_event_history", history::FILE),
         ("wtn-zyme#event_history_costs", history::FILE),
@@ -63,18 +67,39 @@ pub(crate) fn link_ledger(g: &mut crate::Graph, node: &str) {
         }
     }
     if let Some(rows) = g.ledger.as_ref().and_then(Value::as_array) {
-        for (ticket, id) in rows.iter().filter_map(history::case) {
-            g.data.nodes.insert(ticket.to_owned());
-            g.data.link("wtn-zyme#event_history", "observed_on", ticket);
-            g.data.link(ticket, "uses", "wtn-zyme#event_recovery");
-            g.data.link(
-                ticket,
-                "checked_by",
-                "wtn-zyme/proof/ledger/event_history.smt2",
-            );
-            g.data.link(ticket, "observed_on", node);
-            if history::partition(id).is_some() {
-                g.data.link(ticket, "measured_by", history::FILE);
+        for (name, key, model, file) in [
+            (
+                "event_history",
+                "wtn-zyme#event_history",
+                history::PROOF.0,
+                history::FILE,
+            ),
+            (
+                "event_pick",
+                "wtn-zyme#event_pick",
+                history::PICK_PROOF.0,
+                history::PICK_FILE,
+            ),
+        ] {
+            for row in rows {
+                let Some((ticket, id)) = history::case(row, name) else {
+                    continue;
+                };
+                g.data.nodes.insert(ticket.to_owned());
+                g.data.link(key, "observed_on", ticket);
+                if name == "event_pick" {
+                    if let Some(parent) = row[8][0].as_str() {
+                        g.data.link(ticket, "uses", parent);
+                    }
+                } else {
+                    g.data.link(ticket, "uses", "wtn-zyme#event_recovery");
+                }
+                g.data
+                    .link(ticket, "checked_by", &format!("wtn-zyme/{model}"));
+                g.data.link(ticket, "observed_on", node);
+                if history::partition(id).is_some() {
+                    g.data.link(ticket, "measured_by", file);
+                }
             }
         }
         for r in rows
@@ -279,6 +304,8 @@ pub(crate) fn link_ledger(g: &mut crate::Graph, node: &str) {
         phase::events::PROOF.0,
         phase::events::recovery::PROOF.0,
         history::PROOF.0,
+        history::PICK_PROOF.0,
+        "src/book/fused/history/pick.rs",
         crate::change::MODEL.0,
         "ci/route/push.rs",
         "source/src/change.rs",

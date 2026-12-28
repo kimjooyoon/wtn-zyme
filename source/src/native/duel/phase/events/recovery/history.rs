@@ -1,6 +1,7 @@
 use super::*;
-use std::time::Instant;
-use wtn_zyme::book::fused::history::{OP, OUTPUT, WIRE};
+mod trial;
+use trial::Trial;
+use wtn_zyme::book::fused::history::{OP, OUTPUT, pick};
 
 pub(crate) const FILE: &str = "wtn-zyme/source/src/native/duel/phase/events/recovery/history.rs";
 pub(crate) const PROOF: (&str, &[u8]) = (
@@ -14,128 +15,35 @@ mod tests;
 type Point = [u64; 2];
 type Pair = (usize, usize, Vec<Point>, Point);
 
-struct Trial<'a> {
-    case: &'a Case,
-    ends: Vec<usize>,
-    query: Vec<u8>,
-    frame: Vec<u8>,
-    prep: u64,
+pub(crate) const PICK_FILE: &str =
+    "wtn-zyme/source/src/native/duel/phase/events/recovery/history/trial.rs";
+pub(crate) const PICK_PROOF: (&str, &[u8]) = (
+    "proof/ledger/event_pick.smt2",
+    include_bytes!("../../../../../../../proof/ledger/event_pick.smt2"),
+);
+
+#[derive(Clone, Copy)]
+pub(in crate::native) struct Series {
+    op: u8,
+    key: &'static str,
+    proof: (&'static str, &'static [u8]),
+    design: &'static str,
+    slot: usize,
 }
-
-impl<'a> Trial<'a> {
-    fn new(case: &'a Case) -> Result<Self> {
-        let n = case.singles.len();
-        let plan: Value = serde_json::from_slice(&case.joined.plan)?;
-        let ends = (0..n)
-            .map(|i| {
-                let row = &plan[2][i];
-                let start = row[0].as_u64().ok_or("history_start")?;
-                let len = row[1].as_u64().ok_or("history_len")?;
-                Ok(usize::try_from(
-                    start.checked_add(len).ok_or("history_offset")?,
-                )?)
-            })
-            .collect::<Result<Vec<_>>>()?;
-        check(ends.last() == Some(&case.ledger.len()), "history_extent")?;
-        let query = QUERIES
-            .map(|q| format!("{q} c8 c7 c6 c5 c4 c3 c2 c1 c0\n"))
-            .join("")
-            .into_bytes();
-        let mut a = Agent::open(None).map_err(|_| "history_agent")?;
-        let request = json!([
-            64,
-            OP,
-            [64, 117, case.joined.key, plan, false],
-            [7, [[8, -1, 9, 1]]],
-            2 * WIRE
-        ]);
-        let start = Instant::now();
-        let v = a.request(&request).map_err(|_| "history_compile")?;
-        let frame = hex::decode(v[4].as_str().ok_or("history_wire")?)?;
-        let prep = start.elapsed().as_nanos().try_into()?;
-        check(
-            v == json!([
-                64,
-                OP,
-                case.joined.key,
-                [n, 9 * n, 7, [0, 8], frame.len()],
-                v[4],
-                false
-            ]),
-            "history_output",
-        )?;
-        Ok(Self {
-            case,
-            ends,
-            query,
-            frame,
-            prep,
-        })
-    }
-
-    fn spec(&self) -> Value {
-        json!([
-            hash(&self.case.ledger),
-            self.case.joined.key,
-            hash(&self.query),
-            hash(&self.frame),
-            [
-                self.ends.len(),
-                self.ends.iter().sum::<usize>(),
-                self.case.ledger.len(),
-                self.query.len() * self.ends.len(),
-                self.frame.len()
-            ]
-        ])
-    }
-
-    fn candidate(&self, zy: &Path, meter: &Path, out: &[u8]) -> Result<Point> {
-        let dir = launch::fresh(&self.case.ledger)?;
-        let mut cmd = Command::new(meter);
-        cmd.arg(zy)
-            .arg(OP.to_string())
-            .arg(&dir.0)
-            .arg(&self.case.joined.key)
-            .arg(hash(&self.case.ledger))
-            .arg(self.case.ledger.len().to_string())
-            .arg(out.len().to_string())
-            .args(["7", "0", "8"]);
-        let result = launch::isolated(cmd, &dir.0, &self.frame, out.len())?;
-        check(result.stdout == out, "history_candidate")?;
-        launch::image(&dir.0, &self.case.ledger)?;
-        Ok(result.costs)
-    }
-
-    fn original(&self, wt: &Path) -> Result<Vec<Point>> {
-        let mut costs = vec![];
-        for (&end, want) in self.ends.iter().zip(&self.case.views) {
-            let prefix = &self.case.ledger[..end];
-            let d = launch::fresh(prefix)?;
-            let out = launch::measured(wt, 1, &d.0, &self.query, want.len())?;
-            check(out.stdout == *want, "history_reference")?;
-            launch::image(&d.0, prefix)?;
-            costs.push(out.costs);
-        }
-        Ok(costs)
-    }
-
-    fn pairs(&self, wt: &Path, zy: &Path, meter: &Path, want: &[u8]) -> Result<Vec<Pair>> {
-        let mut pairs = vec![];
-        for i in 0..WARM + PAIRS {
-            let order = (i + WARM) % 2;
-            let (base, new) = if order == 0 {
-                (self.original(wt)?, self.candidate(zy, meter, want)?)
-            } else {
-                let row = self.candidate(zy, meter, want)?;
-                (self.original(wt)?, row)
-            };
-            if i >= WARM {
-                pairs.push((i - WARM, order, base, new))
-            }
-        }
-        Ok(pairs)
-    }
-}
+pub(in crate::native) const FULL: Series = Series {
+    op: OP,
+    key: KEY,
+    proof: PROOF,
+    design: DESIGN,
+    slot: 4,
+};
+pub(in crate::native) const PICK: Series = Series {
+    op: pick::OP,
+    key: "event_pick",
+    proof: PICK_PROOF,
+    design: "6934106380b66b8444b9654aefbc60fc3f9426a541811f896cd7e326ba4b6315",
+    slot: 5,
+};
 
 pub(in crate::native::duel) fn aggregate(data: &Value, count: usize) -> Result<Vec<Row>> {
     check(
@@ -174,6 +82,7 @@ fn seal(entries: &[Value]) -> Result<String> {
 }
 
 pub(in crate::native::duel::phase::events) fn collect(
+    arm: Series,
     a: &Audit,
     wt: &Path,
     zy: &Path,
@@ -182,12 +91,10 @@ pub(in crate::native::duel::phase::events) fn collect(
     let mut cases = vec![];
     let mut series = vec![];
     for (i, c) in a.0.iter().enumerate() {
-        let t = Trial::new(c)?;
-        let out = c.views.concat();
-        check(
-            c.views.len() == c.singles.len() && (1..=OUTPUT).contains(&out.len()),
-            "history_answers",
-        )?;
+        let t = Trial::new(c, arm, i)?;
+        check(c.views.len() == c.singles.len(), "history_oracle")?;
+        let out = t.expected();
+        check((1..=OUTPUT).contains(&out.len()), "history_answers")?;
         t.candidate(zy, meter, &out)
             .map_err(|e| format!("history/{i}/{e}"))?;
         cases.push(json!([t.spec(), out.len(), hash(&out), t.prep]));
@@ -196,32 +103,36 @@ pub(in crate::native::duel::phase::events) fn collect(
         }
     }
     let anchor = seal(&cases)?;
-    if anchor != DESIGN {
+    if anchor != arm.design {
         return Err(format!("history_design/{anchor}").into());
     }
-    Ok(json!([hash(PROOF.1), cases, series]))
+    Ok(json!([hash(arm.proof.1), cases, series]))
 }
 
-pub(in crate::native::duel::phase::events) fn replay(a: &Audit, raw: &Value) -> Result<Vec<Value>> {
+pub(in crate::native::duel::phase::events) fn replay(
+    arm: Series,
+    a: &Audit,
+    raw: &Value,
+) -> Result<Vec<Value>> {
     let [proof, records, trials] = raw.as_array().ok_or("history_raw")?.as_slice() else {
         return Err("history_shape".into());
     };
     let cases = records.as_array().ok_or("history_records")?;
     check(
-        *proof == hash(PROOF.1)
+        *proof == hash(arm.proof.1)
             && cases.len() == a.0.len()
             && cases.len() == 6
             && trials.as_array().is_some_and(|r| r.len() == 2)
-            && seal(cases)? == DESIGN,
+            && seal(cases)? == arm.design,
         "history_contract",
     )?;
     let mut rows = vec![
-        json!([KEY, "proof", PROOF.0, proof, DESIGN]),
+        json!([arm.key, "proof", arm.proof.0, proof, arm.design]),
         json!([
-            KEY,
+            arm.key,
             "contract",
             "wtn.snapshot_prefixes",
-            OP,
+            arm.op,
             "prepared_inputs",
             "sum_elapsed_ns",
             "max_process_peak_B",
@@ -232,7 +143,7 @@ pub(in crate::native::duel::phase::events) fn replay(a: &Audit, raw: &Value) -> 
             choice::LIMIT_BP
         ]),
         json!([
-            KEY,
+            arm.key,
             "fields",
             [
                 "snapshot_calls",
@@ -245,15 +156,15 @@ pub(in crate::native::duel::phase::events) fn replay(a: &Audit, raw: &Value) -> 
         ]),
     ];
     for (i, (c, record)) in a.0.iter().zip(cases).enumerate() {
-        let t = Trial::new(c)?;
+        let t = Trial::new(c, arm, i)?;
         check(
             record.as_array().is_some_and(|r| r.len() == 4)
                 && record[0] == t.spec()
                 && record[3].as_u64().is_some_and(|v| v > 0),
             "history_layout",
         )?;
-        rows.push(json!([
-            KEY,
+        let mut item = json!([
+            arm.key,
             "case",
             i,
             record[0][1],
@@ -261,7 +172,11 @@ pub(in crate::native::duel::phase::events) fn replay(a: &Audit, raw: &Value) -> 
             record[1],
             record[2],
             record[3]
-        ]));
+        ]);
+        if arm.op == pick::OP {
+            item.as_array_mut().unwrap().push(record[0][5].clone());
+        }
+        rows.push(item);
     }
     let mut results = vec![];
     for (i, id) in TRIALS.into_iter().enumerate() {
@@ -270,20 +185,21 @@ pub(in crate::native::duel::phase::events) fn replay(a: &Audit, raw: &Value) -> 
             v.as_array().is_some_and(|r| r.len() == 2) && v[0] == id,
             "history_case",
         )?;
-        let metrics = aggregate(&v[1], a.0[id].singles.len())?;
+        let n = cases[id][0][4][0].as_u64().ok_or("history_width")?;
+        let metrics = aggregate(&v[1], usize::try_from(n)?)?;
         let m = choice::assess(&metrics).ok_or("history_points")?;
         let part = PARTS[i];
         rows.push(json!([
-            KEY,
+            arm.key,
             part,
             id,
-            format!("/ledger/raw/phase/3/4/2/{i}/1")
+            format!("/ledger/raw/phase/3/{}/2/{i}/1", arm.slot)
         ]));
         for j in 0..2 {
             rows.push(json!([
-                KEY,
+                arm.key,
                 part,
-                OP,
+                arm.op,
                 m["metrics"][j],
                 m["baseline"][j],
                 m["candidate"][j],
@@ -291,9 +207,9 @@ pub(in crate::native::duel::phase::events) fn replay(a: &Audit, raw: &Value) -> 
             ]));
         }
         rows.push(json!([
-            KEY,
+            arm.key,
             part,
-            OP,
+            arm.op,
             m["eligible"],
             m["reasons"],
             m["speed_1000x"],
@@ -304,16 +220,16 @@ pub(in crate::native::duel::phase::events) fn replay(a: &Audit, raw: &Value) -> 
     rows.insert(
         0,
         json!([
-            KEY,
+            arm.key,
             "route",
-            route(u64::from(OP), "verified_prefixes_or_hold", &results)
+            route(u64::from(arm.op), "verified_prefixes_or_hold", &results)
         ]),
     );
     Ok(rows)
 }
 
-pub(in crate::native) fn case(row: &Value) -> Option<(&str, usize)> {
-    if row[0] != KEY || row[1] != "case" || !crate::record::digest(&row[3]) {
+pub(in crate::native) fn case<'a>(row: &'a Value, label: &str) -> Option<(&'a str, usize)> {
+    if row[0] != label || row[1] != "case" || !crate::record::digest(&row[3]) {
         return None;
     }
     Some((row[3].as_str()?, usize::try_from(row[2].as_u64()?).ok()?))
@@ -323,17 +239,17 @@ pub(in crate::native) fn partition(id: usize) -> Option<&'static str> {
     TRIALS.iter().position(|&v| v == id).map(|i| PARTS[i])
 }
 
-pub(crate) fn history_query(g: &crate::Graph, args: &[Value]) -> Option<Vec<Value>> {
+pub(crate) fn history_query(g: &crate::Graph, label: &str, args: &[Value]) -> Option<Vec<Value>> {
     let [key] = args else { return None };
     if !crate::record::digest(key) {
         return None;
     }
-    let hold = || Some(vec![json!(["hold", "unmeasured", KEY])]);
+    let hold = || Some(vec![json!(["hold", "unmeasured", label])]);
     let Some(rows) = g.ledger.as_ref().and_then(Value::as_array) else {
         return hold();
     };
     let mut hits = rows.iter().filter_map(|row| {
-        let (ticket, id) = case(row)?;
+        let (ticket, id) = case(row, label)?;
         (key == ticket).then_some((row, id))
     });
     let Some((row, id)) = hits.next() else {
@@ -346,23 +262,23 @@ pub(crate) fn history_query(g: &crate::Graph, args: &[Value]) -> Option<Vec<Valu
     let next = if let Some(part) = partition(id) {
         let mut bindings = rows
             .iter()
-            .filter(|r| r[0] == KEY && r[1] == part && r[2] == id);
+            .filter(|r| r[0] == label && r[1] == part && r[2] == id);
         if bindings.next().is_none() || bindings.next().is_some() {
             return None;
         }
-        g.paired.next(KEY, part)?
+        g.paired.next(label, part)?
     } else {
-        json!(["hold", "untimed", KEY])
+        json!(["hold", "untimed", label])
     };
     Some(vec![source.clone(), row.clone(), next])
 }
 
-pub(in crate::native) fn probe() -> Result<Value> {
+pub(in crate::native) fn probe(arm: Series) -> Result<Value> {
     crate::native::duel::rules::prove()?;
     let (wt, zy) = (path("WTN")?, path("ZYME_BRIDGE")?);
     let (control, a) = corpus::controls(Some((&wt, &zy)))?;
-    let raw = collect(&a, &wt, &zy, &path("ZYME_METER")?)?;
+    let raw = collect(arm, &a, &wt, &zy, &path("ZYME_METER")?)?;
     Ok(
-        json!({"control":control,"pages":replay(&a,&raw)?,"raw":raw,"dispatch":false,"retry":false,"authority":[]}),
+        json!({"control":control,"pages":replay(arm,&a,&raw)?,"raw":raw,"dispatch":false,"retry":false,"authority":[]}),
     )
 }

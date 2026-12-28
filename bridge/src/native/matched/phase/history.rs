@@ -1,6 +1,6 @@
 use super::*;
 use wtn_zyme::book::fused::{
-    history::{History, OUTPUT, Projection, WIRE},
+    history::{History, OUTPUT, Projection, WIRE, pick},
     recovery::CAP,
 };
 
@@ -13,6 +13,10 @@ impl Projection for Reader {
         }
         self.0.add(at, statement).map_err(|_| (10, 0))
     }
+    fn skip(&mut self, _: &Plan<'_>) -> R<()> {
+        self.0.settle();
+        Ok(())
+    }
     fn project(&mut self, query: &Plan<'_>) -> R<Vec<u8>> {
         self.0.settle();
         render(query, &self.0)
@@ -20,12 +24,20 @@ impl Projection for Reader {
 }
 
 impl Host {
-    pub fn read_history(
+    pub fn read_history(root: &Path, words: &[String], input: impl Read, out: impl Write) -> R<()> {
+        Self::history(root, words, input, out, false)
+    }
+    pub fn read_pick(root: &Path, words: &[String], input: impl Read, out: impl Write) -> R<()> {
+        Self::history(root, words, input, out, true)
+    }
+    fn history(
         root: &Path,
         words: &[String],
         input: impl Read,
         mut out: impl Write,
+        selected: bool,
     ) -> R<()> {
+        let limit = if selected { pick::WIRE } else { WIRE };
         let [grant, head, ledger, answer, reads, lo, hi] = words else {
             return Err((27, 2));
         };
@@ -49,10 +61,14 @@ impl Host {
         let scope = Scope::read_claims(&[lo.clone(), hi.clone()])?;
         let mut buf = Vec::new();
         input
-            .take(WIRE as u64 + 1)
+            .take(limit as u64 + 1)
             .read_to_end(&mut buf)
             .map_err(|_| (11, 0))?;
-        let plan = History::open(&buf, &approved)?;
+        let plan = if selected {
+            History::open_pick(&buf, &approved)?
+        } else {
+            History::open(&buf, &approved)?
+        };
         let (required, bounds) = plan.scope();
         if required & !reads != 0 {
             return Err((18, 0));
