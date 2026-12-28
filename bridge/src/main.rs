@@ -108,14 +108,15 @@ fn entry() -> R<bool> {
     let opts: Vec<_> = env::args().skip(1).collect();
     if env!("CARGO_BIN_NAME") == "wtn-zyme-bridge"
         && let [mode, dir, words @ ..] = opts.as_slice()
-        && mode == "114"
+        && matches!(mode.as_str(), "114" | "128")
     {
-        return Host::commit_events(
-            Path::new(dir),
-            words,
-            io::stdin().lock(),
-            io::BufWriter::new(io::stdout().lock()),
-        );
+        let out = io::BufWriter::new(io::stdout().lock());
+        let input = io::stdin().lock();
+        return if mode == "128" {
+            Host::commit_windows(Path::new(dir), words, input, out)
+        } else {
+            Host::commit_events(Path::new(dir), words, input, out)
+        };
     }
     run(&opts)?;
     Ok(true)

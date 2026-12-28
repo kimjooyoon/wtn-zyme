@@ -295,6 +295,7 @@ pub(super) fn entry(args: &[String]) -> Result<bool> {
         [op] if op == "95" => duel::phase::reduce::probe()?,
         [op] if op == "96" => duel::phase::sweep::probe()?,
         [op] if op == "97" => duel::phase::sweep::batch::probe()?,
+        [op] if op == "98" => duel::phase::events::windows::probe()?,
         [op, mode, dir, target] if op == "85" => duel::original::entry(mode, dir, target)?,
         [op, rest @ ..] if op == "84" => return duel::columns::optimize::emit(&bin, rest),
         [op, file, args @ ..] if op == "83" => duel::columns::delta::read(file, args)?,

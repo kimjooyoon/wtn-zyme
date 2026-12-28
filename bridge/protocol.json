@@ -95,7 +95,22 @@
     ],
     [125,"dir","seal","claim_min","claim_max"],
     [126,"dir","seal","claim_min","claim_max","positions","reply_B"],
-    [127,"dir","seal","claim_min","claim_max","positions","reply_B"]
+    [127,"dir","seal","claim_min","claim_max","positions","reply_B"],
+    [
+      128,
+      "dir",
+      "pre_revision",
+      "seal",
+      "approved_sha256",
+      "verbs",
+      "row_cap",
+      "byte_cap",
+      "read_mask",
+      "claim_min",
+      "claim_max",
+      "positions",
+      "view_B"
+    ]
   ],
   "balances":{
     "argv":[5,"dir"],
@@ -448,6 +463,7 @@
       "selector":["original_mask","original_spans"]
     },
     "event_recovery":{
+      "also":[64,117,"before_B","host_approved_sha256","request128_cap0"],
       "argv":[117,"dir","independent_host_key","max_ledger_B"],
       "attribution":null,
       "compile":[64,117,"before_B","host_approved_sha256","request114_cap0"],
@@ -472,6 +488,73 @@
       "states":["unchanged","at_head","followed","unknown"],
       "stdin":"plan",
       "window":["before_B","append_B","pre_revision","seal114","approved_sha256"]
+    },
+    "event_windows":{
+      "argv":[
+        128,
+        "dir",
+        "pre_revision",
+        "seal",
+        "approved_sha256",
+        "verbs",
+        "row_cap",
+        "byte_cap",
+        "read_mask",
+        "claim_min",
+        "claim_max",
+        "positions",
+        "view_B"
+      ],
+      "commands":"streams/target.json",
+      "compile":[64,128,"pre_revision","key45","src2","params","ranges","frame_hex_budget_B"],
+      "dispatch":false,
+      "frame":[128,1,"directory_B:u16le","phase_sweep|phase_batch.frame(pre_revision)","events46:ascii_lf"],
+      "host":[
+        "existing_unsigned_ledger",
+        "independent_sha256(events46)",
+        "verb_subset",
+        "row_cap",
+        "byte_cap",
+        "read_subset",
+        "claim_range",
+        "bit8_single_clear_refute_receipt",
+        "bit16_statement_fault",
+        "known_names",
+        "positions=sum(width*rows)",
+        "view_B=384*rows"
+      ],
+      "max":[4096,1048576,1024,33554432,393216],
+      "out":[
+        64,
+        [128,3,"pre_revision","seal"],
+        [
+          "writes",
+          "verbs",
+          "positions",
+          "lookups",
+          "frame_B",
+          ["plan_op","rows","lo","hi","view_B"]
+        ],
+        "frame_hex|null",
+        false
+      ],
+      "queries":[1,"phase_counts","request_order"],
+      "query":[
+        ["work","event_windows"]
+      ],
+      "ranges":[
+        ["start","width"],
+        ["start","width","step","rows"]
+      ],
+      "refused":[26,"statement_1based","bit16:wtn.fault_lf"],
+      "retry":false,
+      "seal":"post.seal(128,pre_revision,frame)",
+      "snapshot":"retained_after_commit",
+      "stale":19,
+      "stdin":"frame",
+      "stdout":["wtn.add_lf","phase_counts.jsonl"],
+      "uncertain":[21,"matched/event_recovery"],
+      "verb_bit":"1<<id"
     },
     "fold":{
       "authority":"read_only",

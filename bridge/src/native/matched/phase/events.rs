@@ -1,6 +1,7 @@
 use super::*;
 use crate::judgment;
 use wtn_zyme::book::fused::events::{Batch, MAX_BYTES, MAX_FRAME, MAX_ROWS};
+use wtn_zyme::book::{fused::windows, phase::sweep::MAX_READS};
 
 fn number(s: &str, max: u64) -> R<u64> {
     s.parse::<u64>()
@@ -25,13 +26,19 @@ fn check_names(doc: &Ledger, parts: &[&str]) -> R<()> {
     Ok(())
 }
 
-impl Host {
-    pub fn commit_events(
-        root: &Path,
-        words: &[String],
-        input: impl Read,
-        mut out: impl Write,
-    ) -> R<bool> {
+struct Grant {
+    pin: Revision,
+    seal: Revision,
+    digest: Revision,
+    verbs: u64,
+    rows: usize,
+    bytes: usize,
+    reads: u8,
+    scope: Scope,
+}
+
+impl Grant {
+    fn read(words: &[String], input: impl Read, max: usize) -> R<(Self, Vec<u8>)> {
         let [rev, tag, approved, verbs, rows, bytes, reads, lo, hi] = words else {
             return Err((27, 2));
         };
@@ -43,7 +50,7 @@ impl Host {
         let bytes = number(bytes, MAX_BYTES as u64)? as usize;
         let reads = number(reads, 31)? as u8;
         let scope = Scope::read_claims(&[lo.clone(), hi.clone()])?;
-        let cap = MAX_FRAME - MAX_BYTES + bytes;
+        let cap = max - MAX_BYTES + bytes;
         let mut frame = Vec::new();
         input
             .take(cap as u64 + 1)
@@ -52,7 +59,38 @@ impl Host {
         if frame.len() > cap {
             return Err((4, 0));
         }
-        let batch = Batch::open(&frame, &pin, &seal, &digest)?;
+        Ok((
+            Self {
+                pin,
+                seal,
+                digest,
+                verbs,
+                rows,
+                bytes,
+                reads,
+                scope,
+            },
+            frame,
+        ))
+    }
+
+    fn submit<Q>(
+        self,
+        root: &Path,
+        batch: Batch<'_, Q>,
+        bounds: [u16; 2],
+        mut out: impl Write,
+        project: impl FnOnce(&Q, &Ledger) -> R<Vec<u8>>,
+    ) -> R<bool> {
+        let Self {
+            pin,
+            verbs,
+            rows,
+            bytes,
+            reads,
+            scope,
+            ..
+        } = self;
         if batch.verbs & !verbs != 0
             || batch.count > rows
             || batch.statements.len() > bytes
@@ -60,8 +98,8 @@ impl Host {
         {
             return Err((18, 0));
         }
-        scope.permit_phases(batch.reads.bounds())?;
-        let mut host = Self::access(root, scope, false)?;
+        scope.permit_phases(bounds)?;
+        let mut host = Host::access(root, scope, false)?;
         let (guard, _) = host.lock(true)?;
         let parts: Vec<_> = batch.statements.lines().collect();
         let (before, version) = host.store.read_versioned().map_err(|_| (10, 0))?;
@@ -99,13 +137,49 @@ impl Host {
             .retained(&next)
             .map_err(|_| (21, 0))?
             .ok_or((21, 0))?;
-        let view = render(&batch.reads, doc).map_err(|(_, i)| (21, i))?;
+        let view = project(&batch.reads, doc).map_err(|(_, i)| (21, i))?;
         let receipt = judgment::receipt(doc, batch.count, decision);
         writeln!(out, "{receipt}")
             .and_then(|_| out.write_all(&view))
             .and_then(|_| out.flush())
             .map_err(|_| (21, 0))?;
         Ok(true)
+    }
+}
+
+impl Host {
+    pub fn commit_events(
+        root: &Path,
+        words: &[String],
+        input: impl Read,
+        out: impl Write,
+    ) -> R<bool> {
+        let (grant, frame) = Grant::read(words, input, MAX_FRAME)?;
+        let batch = Batch::open(&frame, &grant.pin, &grant.seal, &grant.digest)?;
+        let bounds = batch.reads.bounds();
+        grant.submit(root, batch, bounds, out, render)
+    }
+
+    pub fn commit_windows(
+        root: &Path,
+        words: &[String],
+        input: impl Read,
+        out: impl Write,
+    ) -> R<bool> {
+        let [base @ .., positions, view] = words else {
+            return Err((27, 2));
+        };
+        let positions = number(positions, MAX_READS as u64)? as usize;
+        let view = number(view, windows::MAX_VIEW as u64)? as usize;
+        let (grant, frame) = Grant::read(base, input, windows::MAX_FRAME)?;
+        let batch = windows::Commit::open_windows(&frame, &grant.pin, &grant.seal, &grant.digest)?;
+        let bounds = batch.reads.bounds();
+        if batch.reads.shape()[0] > positions || batch.reads.view_bound() > view {
+            return Err((18, 0));
+        }
+        grant.submit(root, batch, bounds, out, |plan, doc| {
+            plan.snapshot(doc.day, sweep::lookup(doc))
+        })
     }
 }
 

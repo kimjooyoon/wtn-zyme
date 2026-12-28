@@ -27,12 +27,21 @@ fn digest(s: &str) -> Result<[u8; 32]> {
 }
 
 impl Unit {
-    pub fn build(src: Value, ledger: &[u8], spans: &Value) -> Result<Self> {
+    pub fn build(
+        src: &Value,
+        ledger: &[u8],
+        spans: &Value,
+        ranges: Option<&[[i32; 4]]>,
+    ) -> Result<Self> {
         let mut agent = Agent::open(None).map_err(|_| "events_init")?;
-        let (key, statements) = lifecycle::prepare(&mut agent, &src)?;
+        let (key, statements) = lifecycle::prepare(&mut agent, src)?;
         let pin = hash(ledger);
         let approved = hash(&statements);
-        let q = json!([64, 114, pin, key, src, [], 7, spans, 0]);
+        let q = if let Some(spec) = ranges {
+            json!([64, 128, pin, key, src, [], spec, 0])
+        } else {
+            json!([64, 114, pin, key, src, [], 7, spans, 0])
+        };
         let start = Instant::now();
         let ready = agent.prepare_commit(&q).map_err(|_| "events_compile")?;
         let header = ready.header();
@@ -44,6 +53,69 @@ impl Unit {
         let ticket = agent
             .request(&json!([64, 117, ledger.len(), approved, q]))
             .map_err(|_| "cuts_compile")?;
+        if let Some(spec) = ranges {
+            let opened = wtn_zyme::book::fused::windows::Commit::open_windows(
+                &frame,
+                &digest(&pin)?,
+                &digest(&seal)?,
+                &digest(&approved)?,
+            )
+            .map_err(|_| "windows_open")?;
+            let writes = opened.count;
+            let verbs = opened.verbs;
+            let shape = opened.reads.shape();
+            let [lo, hi] = opened.reads.bounds();
+            let bound = opened.reads.view_bound();
+            let count = opened.reads.rows();
+            let queries = windows::queries(spec)?;
+            let [_, _, positions, visits, _] = super::super::sweep::batch::cost(spec);
+            check(
+                shape == [positions, visits]
+                    && opened.statements.as_bytes() == statements
+                    && count == spec.iter().map(|r| r[3] as usize).sum::<usize>()
+                    && bound == 384 * count
+                    && header
+                        == json!([
+                            64,
+                            [128, 3, pin, seal],
+                            [
+                                writes,
+                                verbs,
+                                positions,
+                                visits,
+                                frame.len(),
+                                [frame[4], count, lo, hi, bound]
+                            ],
+                            null,
+                            false
+                        ]),
+                "windows_binding",
+            )?;
+            let words = vec![
+                pin,
+                seal,
+                approved,
+                verbs.to_string(),
+                writes.to_string(),
+                statements.len().to_string(),
+                (opened.required_reads() | 16).to_string(),
+                lo.to_string(),
+                hi.to_string(),
+                positions.to_string(),
+                bound.to_string(),
+            ];
+            return Ok(Self {
+                ticket,
+                frame,
+                words,
+                msr,
+                statements,
+                queries,
+                writes,
+                verbs,
+                shape,
+            });
+        }
         let batch = Batch::open(&frame, &digest(&pin)?, &digest(&seal)?, &digest(&approved)?)
             .map_err(|_| "events_open")?;
         let shape = batch.reads.shape();
@@ -97,7 +169,7 @@ impl Unit {
     }
     pub fn command(&self, bin: &Path, dir: &Path) -> Command {
         let mut c = Command::new(bin);
-        c.arg("114").arg(dir).args(&self.words);
+        c.arg(self.frame[0].to_string()).arg(dir).args(&self.words);
         c
     }
 }
@@ -117,7 +189,15 @@ struct Controls {
     trace: Vec<Value>,
 }
 
-fn compare(wt: &Path, zy: &Path, seed: &[u8], post: &[u8], ok: bool, u: &Unit) -> Result<Vec<u8>> {
+fn compare(
+    wt: &Path,
+    zy: &Path,
+    seed: &[u8],
+    post: &[u8],
+    ok: bool,
+    u: &Unit,
+    windows: Option<&Unit>,
+) -> Result<Vec<u8>> {
     let reference = launch::fresh(seed)?;
     let candidate = launch::fresh(seed)?;
     let ack = launch::run(wt, 0, &reference.0, &u.statements, 4096)?;
@@ -126,6 +206,9 @@ fn compare(wt: &Path, zy: &Path, seed: &[u8], post: &[u8], ok: bool, u: &Unit) -
     launch::image(&candidate.0, post)?;
     let receipt: Value = serde_json::from_slice(&ack.stdout)?;
     check(ack.stderr.is_empty(), "events_stderr")?;
+    if let Some(other) = windows {
+        windows::compare((wt, zy), &reference.0, seed, post, ok, other, &ack.stdout)?;
+    }
     let view = launch::run(wt, 1, &reference.0, &u.queries, 8192)?;
     check(
         view.status.success() && view.stderr.is_empty(),
@@ -172,6 +255,13 @@ fn compare(wt: &Path, zy: &Path, seed: &[u8], post: &[u8], ok: bool, u: &Unit) -
 }
 
 pub(super) fn controls(bins: Option<(&Path, &Path)>) -> Result<(Value, recovery::Audit)> {
+    exercise(bins, None)
+}
+
+pub(super) fn exercise(
+    bins: Option<(&Path, &Path)>,
+    mut records: Option<&mut Vec<Value>>,
+) -> Result<(Value, recovery::Audit)> {
     let mut audit = recovery::Audit::default();
     let cases: Value = serde_json::from_slice(CASES)?;
     let expected: Value = serde_json::from_slice(RECEIPTS)?;
@@ -205,11 +295,31 @@ pub(super) fn controls(bins: Option<(&Path, &Path)>) -> Result<(Value, recovery:
                 (row[0] == 1, 1)
             };
             let tx = &array(row)?[at..];
-            let unit = Unit::build(
-                lifecycle::source(tx, ids, &schema)?,
-                &ledger,
-                &json!([[8, -1, 9, 1]]),
-            )?;
+            let src = lifecycle::source(tx, ids, &schema)?;
+            let unit = Unit::build(&src, &ledger, &json!([[8, -1, 9, 1]]), None)?;
+            let extra = if let Some(log) = records.as_deref_mut() {
+                let other = Unit::build(&src, &ledger, &Value::Null, Some(windows::control(i)))?;
+                check(
+                    other.frame[4] == 126 + (i % 2) as u8
+                        && other.ticket[2] != unit.ticket[2]
+                        && other.statements == unit.statements
+                        && other.verbs == unit.verbs
+                        && other.writes == unit.writes,
+                    "windows_payload",
+                )?;
+                log.push(json!([
+                    case,
+                    i,
+                    ok,
+                    hash(&other.frame),
+                    hash(&other.queries),
+                    other.words,
+                    other.ticket[2]
+                ]));
+                Some(other)
+            } else {
+                None
+            };
             let cut = ledger.len();
             if ok {
                 ledger.extend(&unit.statements);
@@ -221,7 +331,7 @@ pub(super) fn controls(bins: Option<(&Path, &Path)>) -> Result<(Value, recovery:
             }
             let id = hash(&unit.frame);
             if let Some((wt, zy)) = bins {
-                let view = compare(wt, zy, &ledger[..cut], &ledger, ok, &unit)
+                let view = compare(wt, zy, &ledger[..cut], &ledger, ok, &unit, extra.as_ref())
                     .map_err(|e| format!("{e}/case_{case}/{i}"))?;
                 if ok {
                     views.push(view);
@@ -267,64 +377,5 @@ pub(super) fn controls(bins: Option<(&Path, &Path)>) -> Result<(Value, recovery:
     ))
 }
 
-pub(super) fn fixture(part: usize) -> Result<(Vec<u8>, Unit, Task)> {
-    let bounds: Value = serde_json::from_slice(lifecycle::HISTORY)?;
-    let schema: Value = serde_json::from_slice(lifecycle::SCHEMA)?;
-    let ids = array(&bounds["ids"])?;
-    let steps = array(&bounds["history"])?;
-    let (index, spans) = match part {
-        0 => (0, json!([[0, 1, 4096, 1]])),
-        1 => (10, json!([[1023, -1, 1024, 32]])),
-        _ => return Err("events_trial".into()),
-    };
-    let mut seed = vec![];
-    let mut agent = Agent::open(None).map_err(|_| "events_seed")?;
-    for step in &steps[..index] {
-        if step[1] == 0 {
-            let src = lifecycle::source(&array(step)?[3..], ids, &schema)?;
-            seed.extend(lifecycle::prepare(&mut agent, &src)?.1);
-        }
-    }
-    let step = &steps[index];
-    let src = lifecycle::source(&array(step)?[3..], ids, &schema)?;
-    let q = super::super::pack::selector(part)?;
-    let inferred = agent
-        .request(&json!([64, 123, q[1], 512]))
-        .map_err(|_| "events_pack")?;
-    check(inferred[4] == spans, "events_pack_frame")?;
-    let unit = Unit::build(src, &seed, &q)?;
-    let mut batch = seed.clone();
-    batch.extend(&unit.statements);
-    let opened = Batch::open(
-        &unit.frame,
-        &digest(&unit.words[0])?,
-        &digest(&unit.words[1])?,
-        &digest(&unit.words[2])?,
-    )
-    .map_err(|_| "events_trial_frame")?;
-    let labels = array(&step[2])?
-        .iter()
-        .map(|idx| {
-            let i = idx.as_u64().ok_or("events_idx")? as usize;
-            bounds["states"][i].as_str().ok_or("events_state")
-        })
-        .collect::<std::result::Result<Vec<_>, _>>()?;
-    let answers = opened
-        .reads
-        .render(step[0].as_u64().ok_or("events_day")?, |id| {
-            labels.get(id as usize).copied()
-        })
-        .map_err(|_| "events_view")?;
-    let reads = unit.queries.clone();
-    let ack = format!("{{\"added\":{}}}\n", unit.writes).into_bytes();
-    Ok((
-        seed,
-        unit,
-        Task {
-            batch,
-            reads,
-            answers,
-            ack,
-        },
-    ))
-}
+mod fixture;
+pub(super) use fixture::fixture;

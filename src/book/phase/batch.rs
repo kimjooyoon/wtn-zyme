@@ -126,6 +126,9 @@ impl<'a> Batch<'a> {
     pub fn positions(&self) -> usize {
         self.cost[2]
     }
+    pub(in crate::book) fn rows(&self) -> usize {
+        self.edges.len() / 2
+    }
 
     fn affine(&self) -> Option<[i32; 4]> {
         if self.frame.len() <= sweep::FRAME {
@@ -177,40 +180,87 @@ fn expand(out: &mut Vec<u8>, row: &Value, i: usize) -> R<()> {
 
 pub(in crate::book) fn compile(pin: &Value, input: &Value, cap: &Value) -> R<Value> {
     let rev = post::revision(pin)?;
-    let rows = input.as_array().ok_or((27, 3))?;
-    if !(1..=sweep::MAX_ROWS).contains(&rows.len()) {
-        return Err((4, 3));
-    }
+    let rows = validate(input)?;
     let limit = cap
         .as_u64()
         .filter(|n| (1..=sweep::MAX_REPLY as u64).contains(n))
         .ok_or((27, 4))? as u32;
+    let chosen = lower(rev, rows, Some(limit))?;
+    Ok(match chosen {
+        Selection::Slide(bytes, s, spec, cost) => sweep::reply(&json!(spec), &bytes, &s, cost),
+        Selection::Union(bytes, tag, bounds, cost) => json!([
+            64,
+            OP,
+            [(bytes.len() - HEAD) / WIDTH, bounds, cost, limit],
+            bytes.len(),
+            hex::encode(tag),
+            hex::encode(bytes),
+            false
+        ]),
+    })
+}
+
+pub(in crate::book) const ROW_BYTES: usize = 384;
+const _: () = assert!(ROW_BYTES * sweep::MAX_ROWS <= sweep::MAX_REPLY);
+enum Selection {
+    Slide(Vec<u8>, sweep::Sweep, [i32; 4], [usize; 5]),
+    Union(Vec<u8>, [u8; 32], [u16; 2], [usize; 5]),
+}
+
+pub(in crate::book) struct Projection {
+    pub frame: Vec<u8>,
+    pub shape: [usize; 2],
+    pub info: [u16; 4],
+}
+
+pub(in crate::book) fn poststate(rev: [u8; 32], input: &Value) -> R<Projection> {
+    let (frame, shape, rows, [lo, hi]) = match lower(rev, validate(input)?, None)? {
+        Selection::Slide(bytes, s, _, cost) => (
+            bytes,
+            [s.positions(), s.lookups(cost)],
+            s.rows(),
+            s.bounds(),
+        ),
+        Selection::Union(bytes, _, bounds, cost) => {
+            let n = (bytes.len() - HEAD) / WIDTH;
+            (bytes, [cost[2], cost[3]], n, bounds)
+        }
+    };
+    Ok(Projection {
+        info: [u16::from(frame[0]), rows as u16, lo, hi],
+        frame,
+        shape,
+    })
+}
+
+fn validate(input: &Value) -> R<&[Value]> {
+    let rows = input.as_array().ok_or((27, 3))?;
+    if !(1..=sweep::MAX_ROWS).contains(&rows.len()) {
+        return Err((4, 3));
+    }
+    Ok(rows)
+}
+
+fn lower(rev: [u8; 32], rows: &[Value], limit: Option<u32>) -> R<Selection> {
     let mut frame = Vec::with_capacity(HEAD + rows.len() * WIDTH);
     frame.extend([OP, 1]);
     frame.extend(rev);
-    frame.extend(limit.to_le_bytes());
+    frame.extend([0; 4]);
     for (i, row) in rows.iter().enumerate() {
         expand(&mut frame, row, i)?;
     }
+    let limit = limit.unwrap_or_else(|| (((frame.len() - HEAD) / WIDTH) * ROW_BYTES) as u32);
+    frame[HEAD - 4..HEAD].copy_from_slice(&limit.to_le_bytes());
     let tag = seal(&frame);
     let plan = Batch::open(&frame, &tag)?;
     if let Some(spec) = plan.affine() {
-        let choice = sweep::compile(pin, &json!(spec), cap)?;
-        let [_, bits, _, ids, rolled]: [usize; 5] =
-            serde::Deserialize::deserialize(&choice[2][2]).map_err(|_| (31, 3))?;
-        if bits <= plan.cost[1]
-            && ids.checked_sub(rolled * spec[2].unsigned_abs() as usize) == Some(plan.cost[3])
-        {
-            return Ok(choice);
+        let [a, w, d, n] = spec;
+        let (bytes, s) = sweep::encode(rev, (a as u16, w as u16, d, n as u16), limit)?;
+        let cost = s.cost();
+        if cost[1] <= plan.cost[1] && s.lookups(cost) == plan.cost[3] {
+            return Ok(Selection::Slide(bytes, s, spec, cost));
         }
     }
-    Ok(json!([
-        64,
-        OP,
-        [plan.edges.len() / 2, plan.bounds, plan.cost, limit],
-        frame.len(),
-        hex::encode(tag),
-        hex::encode(&frame),
-        false
-    ]))
+    let (bounds, cost) = (plan.bounds, plan.cost);
+    Ok(Selection::Union(frame, tag, bounds, cost))
 }

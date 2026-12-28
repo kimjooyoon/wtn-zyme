@@ -1,4 +1,4 @@
-use super::{Prepared, R, Value, phase, post};
+use super::{Prepared, R, Value, phase, post, windows};
 use crate::{agent::Reply, target};
 use sha2::{Digest, Sha256};
 
@@ -7,8 +7,8 @@ pub const MAX_ROWS: usize = 4096;
 pub const MAX_BYTES: usize = 1 << 20;
 pub const MAX_FRAME: usize = 4 + phase::MAX_FRAME + MAX_BYTES;
 
-pub struct Batch<'a> {
-    pub reads: phase::Plan<'a>,
+pub struct Batch<'a, Q = phase::Plan<'a>> {
+    pub reads: Q,
     pub statements: &'a str,
     pub count: usize,
     pub verbs: u64,
@@ -32,40 +32,59 @@ fn inspect(data: &[u8]) -> R<(usize, u64)> {
     Ok((n, verbs))
 }
 
-impl<'a> Batch<'a> {
+impl<'a, Q> Batch<'a, Q> {
     pub fn required_reads(&self) -> u8 {
         let detailed = self.count == 1 && self.verbs & ((1 << 15) | (1 << 16)) != 0;
         self.mask | (u8::from(detailed) << 3)
     }
 
-    pub fn open(
+    pub(super) fn parse(
         frame: &'a [u8],
         revision: &[u8; 32],
         seal: &[u8; 32],
         approved: &[u8; 32],
+        op: u8,
+        max: usize,
+        decode: impl FnOnce(&'a [u8]) -> R<(Q, u8)>,
     ) -> R<Self> {
-        let [OP, 1, lo, hi, body @ ..] = frame else {
+        let [mode, 1, lo, hi, body @ ..] = frame else {
             return Err((9, 0));
         };
-        if frame.len() > MAX_FRAME {
+        if *mode != op {
+            return Err((9, 0));
+        }
+        if frame.len() > max {
             return Err((4, 0));
         }
         let width = usize::from(u16::from_le_bytes([*lo, *hi]));
         let (map, data) = body.split_at_checked(width).ok_or((25, 0))?;
-        if post::seal(OP, revision, frame) != *seal {
+        if post::seal(op, revision, frame) != *seal {
             return Err((31, 0));
         }
         if Sha256::digest(data).as_slice() != approved {
             return Err((18, 0));
         }
-        let reads = phase::Plan::embedded(map, revision)?;
+        let (reads, mask) = decode(map)?;
         let (count, verbs) = inspect(data)?;
         Ok(Self {
             reads,
             statements: std::str::from_utf8(data).map_err(|_| (27, 0))?,
             count,
             verbs,
-            mask: map[2],
+            mask,
+        })
+    }
+}
+
+impl<'a> Batch<'a> {
+    pub fn open(
+        frame: &'a [u8],
+        revision: &[u8; 32],
+        seal: &[u8; 32],
+        approved: &[u8; 32],
+    ) -> R<Self> {
+        Self::parse(frame, revision, seal, approved, OP, MAX_FRAME, |map| {
+            Ok((phase::Plan::embedded(map, revision)?, map[2]))
         })
     }
 }
@@ -75,15 +94,21 @@ pub(super) fn compile(
     key: &Value,
     src: &Value,
     input: &Value,
-    mask: &Value,
+    mask: Option<&Value>,
     spans: &Value,
 ) -> R<Prepared> {
     let pin = post::revision(rev)?;
     if src[0] != 2 {
         return Err((27, 4));
     }
-    let map = phase::encode(&pin, mask, spans)?;
-    let [positions, visits] = phase::Plan::embedded(&map, &pin)?.shape();
+    let (op, map, [positions, visits], windows) = if let Some(mask) = mask {
+        let map = phase::encode(&pin, mask, spans)?;
+        let shape = phase::Plan::embedded(&map, &pin)?.shape();
+        (OP, map, shape, None)
+    } else {
+        let map = phase::batch::poststate(pin, spans)?;
+        (windows::OP, map.frame, map.shape, Some(map.info))
+    };
     let Reply::Events(mut data, rows) = target::lower(src, Some((key, input)))? else {
         return Err((27, 4));
     };
@@ -95,13 +120,14 @@ pub(super) fn compile(
     let len = data.len();
     data.resize(prefix + len, 0);
     data.copy_within(..len, prefix);
-    data[..2].copy_from_slice(&[OP, 1]);
+    data[..2].copy_from_slice(&[op, 1]);
     data[2..4].copy_from_slice(&(map.len() as u16).to_le_bytes());
     data[4..prefix].copy_from_slice(&map);
     Ok(Prepared {
-        tag: post::seal(OP, &pin, &data),
+        tag: post::seal(op, &pin, &data),
         bytes: data,
         pin,
         counts: [n as u64, verbs, positions as u64, visits as u64],
+        windows,
     })
 }

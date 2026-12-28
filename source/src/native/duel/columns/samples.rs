@@ -1,4 +1,4 @@
-use super::{PAIRS, Result, Row, Value, check, delta, json};
+use super::{super::phase::events, PAIRS, Result, Row, Value, check, delta, json};
 use std::collections::BTreeMap;
 
 struct Series {
@@ -160,22 +160,24 @@ impl Index {
                 )?;
             }
             if let Some(c) = p.get(3) {
-                let rows = super::super::phase::events::aggregate(&c[2][i][2])?;
-                table.insert(
-                    "event_commit",
-                    part,
-                    format!("/ledger/raw/phase/3/2/{i}/2"),
-                    &rows,
-                    "add_snapshot_sum_ns_max_peak",
-                )?;
+                for (label, key, suffix) in [
+                    (Some(c), "event_commit", ""),
+                    (c.get(6), "event_windows", "/6"),
+                ] {
+                    let Some(v) = label else { continue };
+                    table.insert(
+                        key,
+                        part,
+                        format!("/ledger/raw/phase/3{suffix}/2/{i}/2"),
+                        &events::aggregate(&v[2][i][2])?,
+                        "add_snapshot_sum_ns_max_peak",
+                    )?;
+                }
                 for (slot, name) in [(4, "event_history"), (5, "event_pick")] {
                     let Some(h) = c.get(slot) else { continue };
                     let id = h[2][i][0].as_u64().ok_or("history_part")? as usize;
                     let count = h[1][id][0][4][0].as_u64().ok_or("history_arity")? as usize;
-                    let rows = super::super::phase::events::recovery::history::aggregate(
-                        &h[2][i][1],
-                        count,
-                    )?;
+                    let rows = events::recovery::history::aggregate(&h[2][i][1], count)?;
                     table.insert(
                         name,
                         part,

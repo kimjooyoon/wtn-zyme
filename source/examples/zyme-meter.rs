@@ -137,8 +137,21 @@ fn main() -> io::Result<()> {
                     reads,
                     lo,
                     hi,
-                ] if op == "114" && dir == root.as_os_str() => {
-                    digest(rev)
+                    post @ ..,
+                ] if (op == "114" || op == "128") && dir == root.as_os_str() => {
+                    let within = |arg: &std::ffi::OsStr, max| {
+                        arg.to_str()
+                            .is_some_and(|s| s.parse::<u64>().is_ok_and(|v| (1..=max).contains(&v)))
+                    };
+                    let valid = match post {
+                        [] => op == "114",
+                        [positions, view] => {
+                            op == "128" && within(positions, 33_554_432) && within(view, 393_216)
+                        }
+                        _ => false,
+                    };
+                    valid
+                        && digest(rev)
                         && digest(seal)
                         && digest(approved)
                         && [verbs, rows, bytes, reads, lo, hi]

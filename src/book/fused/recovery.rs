@@ -43,10 +43,18 @@ fn seal(rows: Vec<Value>) -> R<Value> {
 
 impl Prepared {
     pub fn recovery(&self, start: u64, approved: &Revision) -> R<Value> {
-        let batch = events::Batch::open(&self.bytes, &self.pin, &self.tag, approved)?;
+        let size = if self.bytes.first() == Some(&super::windows::OP) {
+            super::windows::Commit::open_windows(&self.bytes, &self.pin, &self.tag, approved)?
+                .statements
+                .len()
+        } else {
+            events::Batch::open(&self.bytes, &self.pin, &self.tag, approved)?
+                .statements
+                .len()
+        };
         seal(vec![json!([
             start,
-            batch.statements.len(),
+            size,
             hex::encode(self.pin),
             hex::encode(self.tag),
             hex::encode(approved)
@@ -61,7 +69,7 @@ pub(in crate::book) fn compile(args: &[Value], bank: &crate::library::Bank) -> R
             let [op, mode, .., cap] = parts.as_slice() else {
                 return Err((27, 4));
             };
-            if op != 64 || mode != events::OP || cap != 0 {
+            if op != 64 || (mode != events::OP && mode != super::windows::OP) || cap != 0 {
                 return Err((27, 4));
             }
             let start = offset.as_u64().ok_or((27, 2))?;

@@ -10,8 +10,37 @@ fn example() -> Option<Value> {
     Some(json!([64, OP, ticket, [q[4][6], q[4][7]], 512]))
 }
 
+pub(super) fn windows() -> Vec<Value> {
+    let Some(q) = streaming::more("commit_events")
+        .first()
+        .map(|s| s["example"].clone())
+    else {
+        return vec![];
+    };
+    vec![
+        json!({"example":[64,128,q[2],q[3],q[4],q[5],[[0,8],[7,2,0,2]],0]}),
+        json!({"task":[1,6,[[64,128,{"1":[0]},{"1":[1]},{"1":[2]},{"1":[3]},{"1":[4]},{"1":[5]}]],[{"0":[0]}]],
+            "selector":1740,"ticket":[64,117,"before_B","host_approved_sha256","request128_cap0"],
+            "approval":"host_sha256_exact_events_46","retry":false}),
+        streaming::emit(crate::book::fused::windows::OP),
+    ]
+}
+
 pub(super) fn describe(n: &Node) -> Option<[Value; 2]> {
     let rows = match n.key {
+        "wtn_commit_windows" => [
+            json!({"bridge":128,"argv":[128,"dir","pre_revision","seal","approved_sha256","verbs","row_cap","byte_cap","read_mask","claim_min","claim_max","positions","view_B"],
+                "compile":1750,"stdin":"unhex(frame_hex)","out":["wtn.add_lf","phase_counts.jsonl"],
+                "schema":"bridge/protocol.json#/matched/event_windows","dispatch":false,"retry":false}),
+            json!({"costs":1752,"scope":"retained_after_commit","host":1531,"positions":"sum(width*rows)","view_B":"384*rows",
+                "max":[4096,1048576,1024,33554432,393216],"mask":[1,8,16],"stale":19,"uncertain":[21,1591],"retry":false}),
+        ],
+        "event_windows_costs" => [
+            json!({"query":["work","event_windows"],"probe":[13,98],"pairs":["work",["pairs","event_windows","holdout",0]],
+                "scope":"prepared_cold_process","compile":"separate_ns"}),
+            json!({"baseline":"WTN.add+snapshot","candidate":128,"gate":"both","parts":["train","holdout"],
+                "proof":"event_windows.smt2","dispatch":false,"retry":false,"authority":[]}),
+        ],
         "phase_batch" => [
             json!({"wire":[64,127,"revision","ranges","reply_B"],
                 "ranges":[["start","width"],["start","width","step","rows"]],

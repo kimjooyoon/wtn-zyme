@@ -45,7 +45,7 @@ pub(super) fn spec(index: usize) -> Result<&'static [[i32; 4]]> {
     }
 }
 
-pub(super) fn header() -> Value {
+pub(in crate::native::duel::phase) fn header() -> Value {
     json!([
         hash(PROOF.1),
         hash(include_bytes!("../../../../../../src/book/phase/batch.rs")),
@@ -73,7 +73,7 @@ fn intervals(request: &[[i32; 4]]) -> impl Iterator<Item = (usize, usize)> + '_ 
     })
 }
 
-pub(super) fn cost(runs: &[[i32; 4]]) -> [usize; 5] {
+pub(in crate::native::duel::phase) fn cost(runs: &[[i32; 4]]) -> [usize; 5] {
     let rows: Vec<_> = intervals(runs).collect();
     let points = rows
         .iter()

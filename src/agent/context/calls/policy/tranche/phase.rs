@@ -2,6 +2,7 @@ use super::*;
 mod batch;
 mod reduce;
 mod sweep;
+mod windows;
 mod wire;
 
 pub(super) fn attach(g: &mut Graph) -> R<()> {
@@ -191,7 +192,8 @@ pub(super) fn attach_pack(g: &mut Graph) -> R<()> {
     wire::attach(g)?;
     reduce::attach(g)?;
     sweep::attach(g)?;
-    batch::attach(g)
+    batch::attach(g)?;
+    windows::attach(g)
 }
 
 fn attach_events(g: &mut Graph) -> R<()> {

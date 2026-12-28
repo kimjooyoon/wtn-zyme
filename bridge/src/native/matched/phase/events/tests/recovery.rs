@@ -20,7 +20,7 @@ pub(super) fn build(before: &[u8], sum: u64) -> (Vec<String>, Vec<u8>, Value) {
     (args, frame, ticket)
 }
 
-fn query(root: &Path, ticket: &Value, max: u64) -> R<Value> {
+pub(super) fn query(root: &Path, ticket: &Value, max: u64) -> R<Value> {
     let args = [ticket[2].as_str().unwrap().to_owned(), max.to_string()];
     let mut out = Vec::new();
     let input = serde_json::to_vec(&ticket[3]).unwrap();

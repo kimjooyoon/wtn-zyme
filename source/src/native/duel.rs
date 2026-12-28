@@ -40,7 +40,8 @@ pub(crate) use review::tickets::FILE as TABLE_FILE;
 pub(crate) use scale::FILE as SCALE_FILE;
 pub(crate) use scatter::FILE as SCATTER_FILE;
 pub(crate) use scatter::short::FILE as SHORT_FILE;
-pub(crate) const OPTIONAL_PROOFS: [(&str, (&str, &[u8])); 37] = [
+pub(crate) const OPTIONAL_PROOFS: [(&str, (&str, &[u8])); 38] = [
+    (phase::events::windows::FILE, phase::events::windows::PROOF),
     (phase::sweep::batch::FILE, phase::sweep::batch::PROOF),
     (original::FILE, original::MODEL),
     (crate::change::FILE, crate::change::MODEL),
@@ -56,10 +57,7 @@ pub(crate) const OPTIONAL_PROOFS: [(&str, (&str, &[u8])); 37] = [
     (phase::FILE, phase::PROOF),
     (phase::commit::FILE, phase::commit::PROOF),
     (phase::events::FILE, phase::events::PROOF),
-    (
-        phase::events::recovery::FILE,
-        phase::events::recovery::PROOF,
-    ),
+    (recovery::FILE, recovery::PROOF),
     (phase::layout::FILE, phase::layout::PROOF),
     (phase::pack::FILE, phase::pack::PROOF),
     (phase::wire::FILE, phase::wire::PROOF),
@@ -337,7 +335,7 @@ pub(super) fn entry(op: &str, args: &[String]) -> Result<Value> {
 mod links;
 pub(crate) use history::history_query;
 pub(crate) use links::link_ledger;
-use phase::events::recovery::history;
+use phase::events::recovery::{self, history};
 
 pub(crate) fn proof_files() -> impl Iterator<Item = (&'static str, &'static [u8])> {
     rules::MODELS.into_iter()

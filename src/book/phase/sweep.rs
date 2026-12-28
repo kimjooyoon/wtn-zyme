@@ -92,6 +92,12 @@ impl Sweep {
     pub fn limit(&self) -> usize {
         self.limit as usize
     }
+    pub(in crate::book) fn rows(&self) -> usize {
+        self.rows as usize
+    }
+    pub(in crate::book) fn lookups(&self, [_, _, _, visits, shifts]: [usize; 5]) -> usize {
+        visits - shifts * self.step.unsigned_abs() as usize
+    }
 
     fn reads(&self) -> impl Iterator<Item = Read> + '_ {
         let width = usize::from(self.width);
@@ -209,6 +215,15 @@ pub(in crate::book) fn compile(pin: &Value, spec: &Value, cap: &Value) -> R<Valu
         .as_u64()
         .and_then(|n| u32::try_from(n).ok())
         .ok_or((27, 4))?;
+    let (bytes, s) = encode(rev, (first, width, step, rows), limit)?;
+    Ok(reply(spec, &bytes, &s, s.cost()))
+}
+
+pub(super) fn encode(
+    rev: [u8; 32],
+    (first, width, step, rows): (u16, u16, i32, u16),
+    limit: u32,
+) -> R<(Vec<u8>, Sweep)> {
     let mut bytes = Vec::with_capacity(FRAME);
     bytes.extend([OP, 1]);
     bytes.extend(rev);
@@ -219,15 +234,19 @@ pub(in crate::book) fn compile(pin: &Value, spec: &Value, cap: &Value) -> R<Valu
     bytes.extend(limit.to_le_bytes());
     let tag = seal(&bytes);
     let s = Sweep::open(&bytes, &tag)?;
-    Ok(json!([
+    Ok((bytes, s))
+}
+
+pub(super) fn reply(spec: &Value, bytes: &[u8], s: &Sweep, cost: [usize; 5]) -> Value {
+    json!([
         64,
         OP,
-        [spec, s.bounds(), s.cost(), s.limit()],
+        [spec, s.bounds(), cost, s.limit()],
         FRAME,
-        hex::encode(tag),
+        hex::encode(seal(bytes)),
         hex::encode(bytes),
         false
-    ]))
+    ])
 }
 
 #[cfg(test)]

@@ -1,4 +1,5 @@
 include!("phase/batch.rs");
+include!("phase/windows.rs");
 
 #[test]
 fn phase_sweep_compiles_scoped_windows_without_acquiring_authority() {

@@ -1,5 +1,4 @@
 use super::*;
-use phase::events::recovery::{self, history};
 
 pub(crate) fn link_ledger(g: &mut crate::Graph, node: &str) {
     for (id, file) in [
@@ -68,6 +67,7 @@ pub(crate) fn link_ledger(g: &mut crate::Graph, node: &str) {
     ]
     .into_iter()
     .chain(phase::sweep::LINKS)
+    .chain(phase::events::windows::LINKS)
     {
         if g.data.files.contains(file) {
             g.data.link(id, "observed_on", node);
@@ -390,6 +390,7 @@ pub(crate) fn link_ledger(g: &mut crate::Graph, node: &str) {
     .into_iter()
     .chain(phase::sweep::PATHS)
     .chain(phase::sweep::batch::PATHS)
+    .chain(phase::events::windows::PATHS)
     {
         let file = format!("wtn-zyme/{path}");
         if g.data.files.contains(&file) {

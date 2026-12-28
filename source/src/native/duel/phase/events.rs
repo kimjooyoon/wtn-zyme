@@ -5,6 +5,7 @@ mod corpus;
 pub(in crate::native) mod recovery;
 #[cfg(test)]
 mod tests;
+pub(in crate::native) mod windows;
 
 pub(crate) const FILE: &str = "wtn-zyme/source/src/native/duel/phase/events.rs";
 pub(crate) const PROOF: (&str, &[u8]) = (
@@ -24,9 +25,12 @@ struct Episode {
 
 impl Episode {
     fn new(part: usize) -> Result<Self> {
-        let (seed, unit, task) = corpus::fixture(part)?;
+        Self::load(part, None)
+    }
+    fn load(part: usize, spec: Option<&[[i32; 4]]>) -> Result<Self> {
+        let (seed, unit, task) = corpus::fixture(part, spec)?;
         let id = hash(&serde_json::to_vec(&(
-            KEY,
+            if spec.is_some() { windows::KEY } else { KEY },
             part,
             hash(&seed),
             hash(&task.batch),
@@ -86,7 +90,8 @@ impl Episode {
 }
 
 pub(in crate::native::duel) fn collect(wt: &Path, zy: &Path, meter: &Path) -> Result<Value> {
-    let (control, cuts) = corpus::controls(Some((wt, zy)))?;
+    let mut log = vec![];
+    let (control, cuts) = corpus::exercise(Some((wt, zy)), Some(&mut log))?;
     let mut series = vec![];
     for part in 0..PARTS.len() {
         let e = Episode::new(part)?;
@@ -104,7 +109,8 @@ pub(in crate::native::duel) fn collect(wt: &Path, zy: &Path, meter: &Path) -> Re
         series,
         witness,
         history,
-        pick
+        pick,
+        windows::collect(wt, zy, meter, &log)?
     ]))
 }
 
@@ -130,9 +136,14 @@ pub(super) fn replay(raw: &Value) -> Result<Vec<Value>> {
     else {
         return Err("events_raw".into());
     };
-    let (anchor, cuts) = corpus::controls(None)?;
+    let mut log = vec![];
+    let (anchor, cuts) = if extra.len() == 4 {
+        corpus::exercise(None, Some(&mut log))?
+    } else {
+        corpus::controls(None)?
+    };
     check(
-        extra.len() <= 3 && *model == hash(PROOF.1) && *control == anchor,
+        extra.len() <= 4 && *model == hash(PROOF.1) && *control == anchor,
         "events_evidence",
     )?;
     check(
@@ -259,6 +270,9 @@ pub(super) fn replay(raw: &Value) -> Result<Vec<Value>> {
                 )?);
             }
         }
+    }
+    if let Some(record) = extra.get(3) {
+        rows.extend(windows::replay(record, &log, control)?);
     }
     Ok(rows)
 }

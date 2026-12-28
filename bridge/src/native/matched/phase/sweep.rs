@@ -81,7 +81,7 @@ impl Host {
     }
 }
 
-fn lookup(doc: &Ledger) -> impl FnMut(u16) -> Option<&'static str> + '_ {
+pub(super) fn lookup(doc: &Ledger) -> impl FnMut(u16) -> Option<&'static str> + '_ {
     let mut phase = doc.phase_labels();
     let mut name = [0; 6];
     move |id| phase(claim(id, &mut name))

@@ -3,6 +3,7 @@ use super::{Event, MAX_EVENTS, R, Value, held, json, phase, post, scatter, serie
 pub mod events;
 pub mod history;
 pub mod recovery;
+pub mod windows;
 pub const MODE: u8 = 104;
 pub const PHASE: u8 = 113;
 pub const PHASE_PREFIX: usize = 6;
@@ -226,6 +227,7 @@ pub struct Prepared {
     tag: [u8; 32],
     pin: [u8; 32],
     counts: [u64; 4],
+    windows: Option<[u16; 4]>,
 }
 
 impl Prepared {
@@ -247,6 +249,24 @@ impl Prepared {
         let [writes, debit, reads, keys] = self.counts;
         let n = self.bytes.len();
         let wire = (n as u64 * 2 <= limit).then(|| hex::encode(&self.bytes));
+        let stats = if let Some([op, rows, lo, hi]) = self.windows {
+            json!([
+                writes,
+                debit,
+                reads,
+                keys,
+                n,
+                [
+                    op,
+                    rows,
+                    lo,
+                    hi,
+                    usize::from(rows) * phase::batch::ROW_BYTES
+                ]
+            ])
+        } else {
+            json!([writes, debit, reads, keys, n])
+        };
         json!([
             64,
             [
@@ -255,7 +275,7 @@ impl Prepared {
                 hex::encode(self.pin),
                 hex::encode(self.tag)
             ],
-            [writes, debit, reads, keys, n],
+            stats,
             wire,
             false
         ])
@@ -265,7 +285,10 @@ impl Prepared {
 pub(crate) fn prepare(args: &[Value], bank: &crate::library::Bank) -> R<Prepared> {
     match args {
         [mode, rev, key, src, inputs, mask, spans] if mode == events::OP => {
-            events::compile(rev, key, src, inputs, mask, spans)
+            events::compile(rev, key, src, inputs, Some(mask), spans)
+        }
+        [mode, rev, key, src, inputs, ranges] if mode == windows::OP => {
+            events::compile(rev, key, src, inputs, None, ranges)
         }
         [mode, rev, rows, queries] if mode == MODE => {
             compile(rev, rows, Directory::Balances(queries), None)
@@ -348,5 +371,6 @@ fn compile(
         tag,
         pin,
         counts: [n as u64, debit, reads as u64, keys as u64],
+        windows: None,
     })
 }

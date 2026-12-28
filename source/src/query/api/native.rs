@@ -120,6 +120,17 @@ pub(super) fn append(entries: &mut Vec<Value>) {
             "temporary_only"
         ]),
         json!([
+            "native",
+            [13, 98],
+            "event_windows 128 WTN add snapshot atomic commit ordered poststate",
+            "temporary_only"
+        ]),
+        json!([
+            "work",
+            "event_windows",
+            "event apply window grant rejection receipt byte equivalence time RSS no retry"
+        ]),
+        json!([
             "work",
             "phase_batch",
             "phase_counts mixed widths ordered duplicates WTN cold time RSS compile bytes"
