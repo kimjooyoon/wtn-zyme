@@ -134,7 +134,8 @@
       "claim_lo",
       "claim_hi",
       "max_positions"
-    ]
+    ],
+    [130,"dir","seal","claim_min","claim_max","positions","reply_B"]
   ],
   "balances":{
     "argv":[5,"dir"],
@@ -872,6 +873,68 @@
       "snapshot":"exact_revision",
       "stale":19,
       "stdin":"frame"
+    },
+    "phase_program":{
+      "costs":{
+        "compile":"separate_ns",
+        "pairs":[
+          "work",
+          ["pairs","phase_program","holdout",0]
+        ],
+        "probe":[13,100],
+        "query":["work","phase_program"],
+        "scope":"phase_counts_prepared_cold_process"
+      },
+      "host":{
+        "argv":[130,"dir","seal","claim_min","claim_max","positions","reply_B"],
+        "bridge":130,
+        "compile":1770,
+        "dispatch":false,
+        "out":"wtn.snapshot.jsonl",
+        "retry":false,
+        "schema":"bridge/protocol.json#/matched/phase_program",
+        "stale":19,
+        "stdin":"unhex(frame_hex)"
+      },
+      "limits":{
+        "costs":1772,
+        "grant":"exact_130_only",
+        "positions":"sum(width*rows)",
+        "read":"union_only",
+        "result":"request_order",
+        "resume":"restore_127_before_128_seal",
+        "shape":1740,
+        "wire":[1,4,8,"u16le","width_minus_one","bit15_run","i16le_step","u16le_count>=3"],
+        "write":false
+      },
+      "plan":{
+        "authority":[],
+        "choose":[
+          [126,1721],
+          [127,1741],
+          [130,1771]
+        ],
+        "costs":1772,
+        "dispatch":false,
+        "host":1771,
+        "out":[64,"chosen","shape","frame_B","seal","frame_hex",false],
+        "ranges":[
+          ["start","width"],
+          ["start","width","step","rows"]
+        ],
+        "wire":[64,130,"revision","ranges","reply_B"]
+      },
+      "replay":{
+        "authority":[],
+        "baseline":"WTN.snapshot",
+        "candidate":130,
+        "dispatch":false,
+        "gate":"both",
+        "parts":["train","holdout"],
+        "proof":"phase_program.smt2",
+        "retry":false,
+        "share":"phase_batch.WTN_same_pair"
+      }
     },
     "phase_sweep":{
       "argv":[126,"dir","seal","claim_min","claim_max","positions","reply_B"],

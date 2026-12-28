@@ -116,6 +116,7 @@ impl Index {
             for (slot, key, scope) in [
                 (8, "phase_sweep", "wtn_snapshot_vs_sweep_126"),
                 (9, "phase_batch", "wtn_snapshot_vs_batch_127"),
+                (10, "phase_program", "wtn_snapshot_vs_program_130"),
             ] {
                 if let Some(value) = p.get(slot) {
                     let rows: Vec<Row> = serde_json::from_value(value[1][i][2].clone())?;

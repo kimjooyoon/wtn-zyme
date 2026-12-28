@@ -40,7 +40,8 @@ pub(crate) use review::tickets::FILE as TABLE_FILE;
 pub(crate) use scale::FILE as SCALE_FILE;
 pub(crate) use scatter::FILE as SCATTER_FILE;
 pub(crate) use scatter::short::FILE as SHORT_FILE;
-pub(crate) const OPTIONAL_PROOFS: [(&str, (&str, &[u8])); 39] = [
+pub(crate) const OPTIONAL_PROOFS: [(&str, (&str, &[u8])); 40] = [
+    (phase::sweep::program::FILE, phase::sweep::program::PROOF),
     (history::resume::FILE, history::resume::PROOF),
     (phase::events::windows::FILE, phase::events::windows::PROOF),
     (phase::sweep::batch::FILE, phase::sweep::batch::PROOF),
@@ -256,8 +257,8 @@ fn tools(binding: &Value, platform: &str, base: Option<&str>) -> Result<Value> {
         wire,
         reduced,
         phase::sweep::collect(&wt, &zy, &meter)?,
-        phase::sweep::series(&wt, &zy, &meter, true)?,
     ]);
+    records.extend(phase::sweep::program::dual(&wt, &zy, &meter)?);
     check(
         columns[5][0] == allocator && allocator == digests(&heap)?,
         "pair_heap_changed",

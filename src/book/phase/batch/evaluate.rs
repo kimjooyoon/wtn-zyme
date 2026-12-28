@@ -10,6 +10,18 @@ fn count(book: &PhaseBook, low: usize, width: usize) -> [usize; 2] {
 }
 
 impl Batch<'_> {
+    fn replicate(&self, mut row: Vec<u8>) -> R<Vec<u8>> {
+        let size = row.len().checked_mul(self.rows()).ok_or((4, 0))?;
+        if size > self.limit {
+            return Err((4, self.limit / row.len()));
+        }
+        row.reserve_exact(size - row.len());
+        while row.len() < size {
+            row.extend_from_within(..row.len().min(size - row.len()));
+        }
+        Ok(row)
+    }
+
     fn fold<const N: usize>(
         &self,
         mut visit: impl FnMut(usize, usize, &mut [usize; N]) -> R<()>,
@@ -46,6 +58,13 @@ impl Batch<'_> {
     }
 
     pub fn indexed(&self, book: &PhaseBook) -> R<Vec<u8>> {
+        if self.edges.is_empty() {
+            let (lo, width) = ranges(self.frame).next().unwrap();
+            let [a, b] = count(book, lo, width);
+            let mut row = Vec::with_capacity(80);
+            render::append_counts(&mut row, width.checked_sub(a + b).ok_or((31, 0))?, a, b)?;
+            return self.replicate(row);
+        }
         let table = if self.cost[1] < self.cost[0] {
             Some(self.fold::<2>(|lo, end, total| {
                 let [a, b] = count(book, lo, end - lo);
@@ -69,6 +88,17 @@ impl Batch<'_> {
         day: u64,
         mut phase: impl FnMut(u16) -> Option<&'static str>,
     ) -> R<Vec<u8>> {
+        if self.edges.is_empty() {
+            let mut table = render::Labels::default();
+            for id in self.bounds[0]..=self.bounds[1] {
+                table
+                    .push(phase(id).filter(|s| *s != "missing"), 1)
+                    .map_err(|_| (31, id as usize))?;
+            }
+            let mut row = Vec::with_capacity(80);
+            table.ordered(&mut row, day, &mut Default::default())?;
+            return self.replicate(row);
+        }
         let mut names = [None; render::LABELS];
         let mut used = 0;
         let rows = self.fold::<{ render::LABELS }>(|lo, end, prefix| {

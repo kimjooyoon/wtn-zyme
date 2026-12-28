@@ -1,6 +1,7 @@
 use super::{PhaseBook, R, Span, Value, json, post, render, sweep};
 
 mod evaluate;
+pub mod runs;
 #[cfg(test)]
 mod tests;
 
@@ -25,7 +26,7 @@ pub fn seal(frame: &[u8]) -> [u8; 32] {
     post::seal(OP, &[0; 32], frame)
 }
 
-fn ranges(frame: &[u8]) -> impl ExactSizeIterator<Item = (usize, usize)> + '_ {
+fn ranges(frame: &[u8]) -> impl ExactSizeIterator<Item = (usize, usize)> + Clone + '_ {
     frame[HEAD..].as_chunks::<WIDTH>().0.iter().map(|r| {
         let word = |i| usize::from(u16::from_le_bytes([r[i], r[i + 1]]));
         (word(0), word(2))
@@ -47,11 +48,33 @@ impl<'a> Batch<'a> {
         if seal(frame) != *grant {
             return Err((31, 0));
         }
+        Self::parse(frame)
+    }
+
+    fn parse(frame: &'a [u8]) -> R<Self> {
         let limit = u32::from_le_bytes(frame[34..HEAD].try_into().unwrap()) as usize;
         if !(1..=sweep::MAX_REPLY).contains(&limit) {
             return Err((27, 4));
         }
         let rows = ranges(frame);
+        if rows.len() > 1 {
+            let (lo, len) = rows.clone().next().unwrap();
+            if rows.clone().skip(1).all(|pair| pair == (lo, len)) {
+                let end = lo + len;
+                if !(1..=super::LIMIT).contains(&len) || end > 65536 {
+                    return Err((27, 0));
+                }
+                let read = words(lo, end);
+                return Ok(Self {
+                    frame,
+                    revision: frame[2..34].try_into().unwrap(),
+                    bounds: [lo as u16, (end - 1) as u16],
+                    limit,
+                    cost: [read * rows.len(), read, len * rows.len(), len, 1],
+                    edges: Vec::new(),
+                });
+            }
+        }
         let mut edges = Vec::with_capacity(rows.len() * 2);
         let mut direct = 0;
         let mut positions = 0;
@@ -127,7 +150,7 @@ impl<'a> Batch<'a> {
         self.cost[2]
     }
     pub(in crate::book) fn rows(&self) -> usize {
-        self.edges.len() / 2
+        (self.frame.len() - HEAD) / WIDTH
     }
 
     fn affine(&self) -> Option<[i32; 4]> {
@@ -179,6 +202,10 @@ fn expand(out: &mut Vec<u8>, row: &Value, i: usize) -> R<()> {
 }
 
 pub(in crate::book) fn compile(pin: &Value, input: &Value, cap: &Value) -> R<Value> {
+    request(pin, input, cap, false)
+}
+
+fn request(pin: &Value, input: &Value, cap: &Value, compact: bool) -> R<Value> {
     let rev = post::revision(pin)?;
     let rows = validate(input)?;
     let limit = cap
@@ -188,15 +215,25 @@ pub(in crate::book) fn compile(pin: &Value, input: &Value, cap: &Value) -> R<Val
     let chosen = lower(rev, rows, Some(limit))?;
     Ok(match chosen {
         Selection::Slide(bytes, s, spec, cost) => sweep::reply(&json!(spec), &bytes, &s, cost),
-        Selection::Union(bytes, tag, bounds, cost) => json!([
-            64,
-            OP,
-            [(bytes.len() - HEAD) / WIDTH, bounds, cost, limit],
-            bytes.len(),
-            hex::encode(tag),
-            hex::encode(bytes),
-            false
-        ]),
+        Selection::Union(bytes, tag, bounds, cost) => {
+            let n = (bytes.len() - HEAD) / WIDTH;
+            let (bytes, tag) = if let Some(encoded) = compact.then(|| runs::pack(&bytes)).flatten()
+            {
+                let tag = runs::seal(&encoded);
+                (encoded, tag)
+            } else {
+                (bytes, tag)
+            };
+            json!([
+                64,
+                bytes[0],
+                [n, bounds, cost, limit],
+                bytes.len(),
+                hex::encode(tag),
+                hex::encode(bytes),
+                false
+            ])
+        }
     })
 }
 
@@ -252,7 +289,7 @@ fn lower(rev: [u8; 32], rows: &[Value], limit: Option<u32>) -> R<Selection> {
     let limit = limit.unwrap_or_else(|| (((frame.len() - HEAD) / WIDTH) * ROW_BYTES) as u32);
     frame[HEAD - 4..HEAD].copy_from_slice(&limit.to_le_bytes());
     let tag = seal(&frame);
-    let plan = Batch::open(&frame, &tag)?;
+    let plan = Batch::parse(&frame)?;
     if let Some(spec) = plan.affine() {
         let [a, w, d, n] = spec;
         let (bytes, s) = sweep::encode(rev, (a as u16, w as u16, d, n as u16), limit)?;

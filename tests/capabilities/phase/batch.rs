@@ -1,3 +1,5 @@
+include!("program.rs");
+
 #[test]
 fn mixed_windows_are_discoverable_and_pure_for_both_compiler_paths() {
     let mut a = fresh();

@@ -378,6 +378,7 @@ pub(crate) fn link_ledger(g: &mut crate::Graph, node: &str) {
     .into_iter()
     .chain(phase::sweep::PATHS)
     .chain(phase::sweep::batch::PATHS)
+    .chain(phase::sweep::program::PATHS)
     .chain(phase::events::windows::PATHS)
     .chain(history::resume::PATHS)
     {

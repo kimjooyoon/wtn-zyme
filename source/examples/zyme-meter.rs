@@ -100,7 +100,7 @@ fn main() -> io::Result<()> {
                     digest(tag) && lo == "0" && hi == "65535"
                 }
                 [op, dir, tag, lo, hi, positions, bytes]
-                    if (op == "126" || op == "127") && dir == root.as_os_str() =>
+                    if (op == "126" || op == "127" || op == "130") && dir == root.as_os_str() =>
                 {
                     digest(tag)
                         && lo == "0"

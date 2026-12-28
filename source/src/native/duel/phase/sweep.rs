@@ -4,10 +4,14 @@ use std::collections::BTreeMap;
 
 pub(in crate::native) mod batch;
 mod input;
+pub(in crate::native) mod program;
 use input::Input;
 
 pub(crate) const FILE: &str = "wtn-zyme/source/src/native/duel/phase/sweep.rs";
-pub(crate) const LINKS: [(&str, &str); 6] = [
+pub(crate) const LINKS: [(&str, &str); 9] = [
+    ("wtn-zyme#phase_program", program::FILE),
+    ("wtn-zyme#wtn_phase_program", program::FILE),
+    ("wtn-zyme#phase_program_costs", program::FILE),
     ("wtn-zyme#phase_sweep", FILE),
     ("wtn-zyme#wtn_phase_sweep", FILE),
     ("wtn-zyme#phase_sweep_costs", FILE),
@@ -101,14 +105,21 @@ pub(super) fn control(
     batch::control(wt, zy, dir, ledger, day, names)
 }
 
-fn pairs(job: &Input, wt: &Path, zy: &Path, meter: &Path, op: &str) -> Result<Vec<Row>> {
+fn pairs(
+    job: &Input,
+    wt: &Path,
+    zy: &Path,
+    meter: &Path,
+    op: &str,
+    extra: Option<&program::Candidate>,
+) -> Result<[Vec<Row>; 2]> {
     let parts = job.parts();
-    let run = |native: bool| -> Result<[u64; 2]> {
+    let run = |native: Option<(&str, &str, &[u8])>| -> Result<[u64; 2]> {
         let root = launch::fresh(&job.batch)?;
         let mut cmd = Command::new(meter);
-        let m = if native {
-            cmd.arg(zy).arg(op).arg(&root.0).arg(&job.tag).args(SCOPE);
-            launch::isolated(cmd, &root.0, &job.frame, job.answer.len())?
+        let m = if let Some((op, tag, frame)) = native {
+            cmd.arg(zy).arg(op).arg(&root.0).arg(tag).args(SCOPE);
+            launch::isolated(cmd, &root.0, frame, job.answer.len())?
         } else {
             cmd.arg(wt).arg(&root.0).args(["snapshot", "-"]);
             launch::measured_parts(cmd, &root.0, &parts, job.answer.len())?
@@ -116,7 +127,7 @@ fn pairs(job: &Input, wt: &Path, zy: &Path, meter: &Path, op: &str) -> Result<Ve
         launch::image(&root.0, &job.batch)?;
         check(
             m.stdout == job.answer,
-            if native {
+            if native.is_some() {
                 "sweep_candidate"
             } else {
                 "sweep_original"
@@ -125,20 +136,31 @@ fn pairs(job: &Input, wt: &Path, zy: &Path, meter: &Path, op: &str) -> Result<Ve
         Ok(m.costs)
     };
     let mut rows = Vec::with_capacity(PAIRS);
+    let mut compact = Vec::new();
+    let host = Some((op, job.tag.as_str(), job.frame.as_slice()));
+    let packed = || {
+        extra
+            .map(|p| run(Some(("130", &p.tag, &p.frame))))
+            .transpose()
+    };
     for j in 0..WARM + PAIRS {
         let reverse = !(j + WARM).is_multiple_of(2);
-        let first = run(reverse)?;
-        let second = run(!reverse)?;
+        let ([a, b], [c, d], third) = if reverse {
+            let third = packed()?;
+            let direct = run(host)?;
+            (run(None)?, direct, third)
+        } else {
+            (run(None)?, run(host)?, packed()?)
+        };
         if j >= WARM {
-            let ([a, b], [c, d]) = if reverse {
-                (second, first)
-            } else {
-                (first, second)
-            };
-            rows.push([(j - WARM) as u64, u64::from(reverse), a, b, c, d]);
+            let i = (j - WARM) as u64;
+            rows.push([i, u64::from(reverse), a, b, c, d]);
+            if let Some([time, memory]) = third {
+                compact.push([i, u64::from(reverse), a, b, time, memory]);
+            }
         }
     }
-    Ok(rows)
+    Ok([rows, compact])
 }
 
 pub(in crate::native::duel) fn collect(wt: &Path, zy: &Path, meter: &Path) -> Result<Value> {
@@ -158,7 +180,7 @@ pub(in crate::native::duel) fn series(
         } else {
             Input::new(i)?
         };
-        let rows = pairs(&job, wt, zy, meter, if mixed { "127" } else { "126" })?;
+        let [rows, _] = pairs(&job, wt, zy, meter, if mixed { "127" } else { "126" }, None)?;
         trials.push(json!([job.identity, job.compile_ns, rows]));
     }
     let proof = if mixed { batch::header() } else { header() };
@@ -170,6 +192,11 @@ pub(super) fn replay(raw: &Value, history: &Value) -> Result<Vec<Value>> {
 }
 
 pub(super) fn verify(raw: &Value, history: &Value, mixed: bool) -> Result<Vec<Value>> {
+    verify_op(raw, history, if mixed { 127 } else { 126 })
+}
+
+fn verify_op(raw: &Value, history: &Value, op: u64) -> Result<Vec<Value>> {
+    let mixed = op != 126;
     let [proof, data] = raw.as_array().ok_or("sweep_raw")?.as_slice() else {
         return Err("sweep_fields".into());
     };
@@ -180,21 +207,22 @@ pub(super) fn verify(raw: &Value, history: &Value, mixed: bool) -> Result<Vec<Va
         || (proof.as_array().is_some_and(|p| p.len() == 10)
             && hash(&serde_json::to_vec(proof)?)
                 == "0e1f01f36b6687491b56e6c4d2bacd58ba5ab6da5f51234d599b59db20b57b1a");
-    let valid = if mixed {
-        *proof == batch::header()
-    } else {
-        prior || *proof == header()
+    let (key, slot, model, valid) = match op {
+        126 => (KEY, 8, PROOF.0, prior || *proof == header()),
+        127 => (batch::KEY, 9, batch::PROOF.0, *proof == batch::header()),
+        130 => (
+            program::KEY,
+            10,
+            program::PROOF.0,
+            *proof == program::header(),
+        ),
+        _ => return Err("sweep_variant".into()),
     };
     check(valid && *history == lifecycle::verify(None)?, "sweep_bind")?;
     let trials = data
         .as_array()
         .filter(|v| v.len() == 2)
         .ok_or("sweep_trials")?;
-    let (key, op, slot, model) = if mixed {
-        (batch::KEY, 127, 9, batch::PROOF.0)
-    } else {
-        (KEY, 126, 8, PROOF.0)
-    };
     let mut pages = vec![
         json!([
             key,
@@ -259,10 +287,10 @@ pub(super) fn verify(raw: &Value, history: &Value, mixed: bool) -> Result<Vec<Va
         let [id, ns, rows] = trials[i].as_array().ok_or("sweep_entry")?.as_slice() else {
             return Err("sweep_size".into());
         };
-        let expected = if mixed {
-            batch::identity(i)?
-        } else {
-            input::identity(i)?
+        let expected = match op {
+            130 => program::identity(i)?,
+            127 => batch::identity(i)?,
+            _ => input::identity(i)?,
         };
         check(
             id == expected && ns.as_u64().is_some_and(|v| v > 0),

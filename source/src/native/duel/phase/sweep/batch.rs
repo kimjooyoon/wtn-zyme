@@ -175,16 +175,20 @@ pub(super) fn control(
         original.status.success() && original.stderr.is_empty() && original.stdout == expected,
         "batch_wtn",
     )?;
-    let mut cmd = Command::new(zy);
-    cmd.arg("127")
-        .arg(dir)
-        .arg(compiled[4].as_str().ok_or("batch_auth")?)
-        .args(["0", "9", "37", "1048576"]);
-    let z = launch::capture(cmd, dir, &frame, expected.len())?;
-    check(
-        z.status.success() && z.stderr.is_empty() && z.stdout == expected,
-        "batch_host",
-    )
+    let (program, packed, _) = program::compile(ledger, &CONTROL, &frame)?;
+    for (op, compiled, frame) in [("127", compiled, frame), ("130", program, packed)] {
+        let mut cmd = Command::new(zy);
+        cmd.arg(op)
+            .arg(dir)
+            .arg(compiled[4].as_str().ok_or("batch_auth")?)
+            .args(["0", "9", "37", "1048576"]);
+        let z = launch::capture(cmd, dir, &frame, expected.len())?;
+        check(
+            z.status.success() && z.stderr.is_empty() && z.stdout == expected,
+            "batch_host",
+        )?;
+    }
+    Ok(())
 }
 
 pub(in crate::native) fn probe() -> Result<Value> {

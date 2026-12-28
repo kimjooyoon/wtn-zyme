@@ -31,7 +31,11 @@ fn recover(plan: &Value, log: &[u8], cap: usize) -> (Vec<String>, Vec<u8>) {
 
 #[test]
 fn lost_view_uses_original_state_after_unrelated_append_and_fresh_grants() {
-    for ranges in [json!([[7, 1], [0, 9, 0, 2]]), json!([[0, 2, 2, 5]])] {
+    for ranges in [
+        json!([[7, 1], [0, 9, 0, 2]]),
+        json!([[0, 2, 2, 5]]),
+        json!([[0, 9, 0, 14]]),
+    ] {
         let dir = Scratch::new();
         let path = dir.0.join("market.deals");
         let seed = b"deposit p 100\noffer c7 p 40\n";
@@ -58,6 +62,15 @@ fn lost_view_uses_original_state_after_unrelated_append_and_fresh_grants() {
         let mut log = fs::read(&path).unwrap();
         let (old, _) = recover(&plan, &log, 4096);
         let expected = read(&dir.0, &old, &packet).unwrap();
+        if packet[14] == 130 {
+            let len = u16::from_le_bytes([frame[2], frame[3]]) as usize;
+            let mut raw = packet[..12].to_vec();
+            raw.extend(((len - 33) as u16).to_le_bytes());
+            raw.push(127);
+            raw.extend_from_slice(&frame[4 + 34..4 + len]);
+            assert!(raw.len() > packet.len());
+            assert_eq!(read(&dir.0, &old, &raw).unwrap(), expected);
+        }
         let rows = serde_json::Deserializer::from_slice(&expected)
             .into_iter::<Value>()
             .collect::<Result<Vec<_>, _>>()

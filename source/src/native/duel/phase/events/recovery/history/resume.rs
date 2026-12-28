@@ -10,7 +10,7 @@ pub(in crate::native) const ARM: Series = Series {
     op: OP,
     key: KEY,
     proof: PROOF,
-    design: "f2ea26f700d0d04dd016f568752d7b0a2c4274a8580ec2a9a942e755af013755",
+    design: "77fc0a32febaa539f7d0adebac440cbf87396abe8f472317c1791b7b0061767c",
     slot: 7,
 };
 pub(crate) const LINKS: [(&str, &str); 3] = [

@@ -1,17 +1,23 @@
 use super::super::Prepared;
 use super::{History, POSITIONS, R, Revision, Value, events, json, phase, post, windows};
+use crate::book::phase::batch::runs;
 
 pub const OP: u8 = 129;
 const HEADER: usize = 34;
 
 pub(super) fn compact(map: &[u8], out: &mut Vec<u8>) {
+    let packed = runs::pack(map);
+    let map = packed.as_deref().unwrap_or(map);
     out.extend(((map.len() - HEADER + 1) as u16).to_le_bytes());
     out.push(map[0]);
     out.extend(&map[HEADER..]);
 }
 
 pub(super) fn restore(selector: &[u8], pin: &Revision, buf: &mut Vec<u8>) -> R<u8> {
-    if let [code @ (126 | 127), rest @ ..] = selector {
+    if let [runs::OP, body @ ..] = selector {
+        runs::restore(pin, body, buf)?;
+        Ok(windows::OP)
+    } else if let [code @ (126 | 127), rest @ ..] = selector {
         if rest.len() + HEADER > phase::batch::MAX_FRAME {
             return Err((4, 0));
         }
@@ -23,6 +29,16 @@ pub(super) fn restore(selector: &[u8], pin: &Revision, buf: &mut Vec<u8>) -> R<u
     } else {
         phase::restore(selector, pin, buf)?;
         Ok(events::OP)
+    }
+}
+
+pub(super) fn alias(previous: &[u8], selector: &[u8], loaded: &[u8]) -> bool {
+    match (previous.first(), selector.first()) {
+        (Some(127), Some(&runs::OP)) => previous[1..] == loaded[HEADER..],
+        (Some(&runs::OP), Some(127)) => {
+            runs::pack(loaded).is_some_and(|v| previous[1..] == v[HEADER..])
+        }
+        _ => false,
     }
 }
 

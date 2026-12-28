@@ -295,6 +295,7 @@ pub(super) fn entry(args: &[String]) -> Result<bool> {
         [op] if op == "95" => duel::phase::reduce::probe()?,
         [op] if op == "96" => duel::phase::sweep::probe()?,
         [op] if op == "97" => duel::phase::sweep::batch::probe()?,
+        [op] if op == "100" => duel::phase::sweep::program::probe()?,
         [op] if op == "98" => duel::phase::events::windows::probe()?,
         [op] if op == "99" => {
             use duel::phase::events::recovery::history;

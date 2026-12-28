@@ -161,8 +161,11 @@ impl<'a> History<'a> {
                 if selector == map {
                     return Err((27, i));
                 }
+                budget.select(selector, &mut scratch)?;
+                if resume::alias(map, selector, &scratch) {
+                    return Err((27, i));
+                }
                 map = selector;
-                budget.select(map, &mut scratch)?;
             }
             let (reads, [lo, hi]) = budget.account(i)?;
             bounds[0] = bounds[0].min(lo);

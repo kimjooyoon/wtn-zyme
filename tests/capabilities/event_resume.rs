@@ -78,6 +78,30 @@ fn resume_accounts_all_positions_including_interned_and_unselected_maps() {
     let r = a.request(&q).unwrap();
     assert_eq!(r[4], 33554432);
     assert_eq!(r[3][3][3], json!([0, 32767]));
+    assert_eq!(r[3][3][4], 27);
+    assert_eq!(hex::decode(r[3][4].as_str().unwrap()).unwrap()[14],130);
+    q[2] = r[2][3][2][0][1].clone();
+    let next = a.request(&q).unwrap();
+    let joined = a.request(&json!([64, 117, [r[2], next[2]]])).unwrap();
+    let select = json!([128, q[4][6]]);
+    for bad in [
+        json!([64, 120, joined, select, 0]),
+        json!([64, 121, joined, select, [-1], 0]),
+        json!([64, 120, joined, [select, [1, [[0, 0, 1, 1]]]], 0]),
+    ] {
+        assert_eq!(a.request(&bad).unwrap_err().0, 4);
+    }
+}
+
+#[test]
+fn irreducible_windows_still_page_the_verified_full_frame() {
+    let mut a = fresh();
+    let node = all(&mut a, json!(["show", "event_resume"]));
+    let mut q = node[2]["example"].clone();
+    q[4][6] = json!([[0,1],[1,2]].repeat(512));
+    q[5] = json!(16384);
+    let r = a.request(&q).unwrap();
+    assert_eq!(r[3][3][4], 4115);
     let mut part = a.tool(&json!({"call":"task","args":["run",node[1]["task"],&q.as_array().unwrap()[2..]],"tokens":1024,"remaining":32768}));
     assert_eq!(part["next"]["at"], 0);
     let mut body = String::new();
@@ -91,15 +115,4 @@ fn resume_accounts_all_positions_including_interned_and_unselected_maps() {
         assert!(body.len() <= 32768);
     }
     assert_eq!(serde_json::from_str::<Value>(&body).unwrap(), r);
-    q[2] = r[2][3][2][0][1].clone();
-    let next = a.request(&q).unwrap();
-    let joined = a.request(&json!([64, 117, [r[2], next[2]]])).unwrap();
-    let select = json!([128, q[4][6]]);
-    for bad in [
-        json!([64, 120, joined, select, 0]),
-        json!([64, 121, joined, select, [-1], 0]),
-        json!([64, 120, joined, [select, [1, [[0, 0, 1, 1]]]], 0]),
-    ] {
-        assert_eq!(a.request(&bad).unwrap_err().0, 4);
-    }
 }

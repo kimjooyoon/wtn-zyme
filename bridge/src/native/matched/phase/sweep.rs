@@ -2,6 +2,9 @@ use super::*;
 use wtn_zyme::book::phase::batch::{self, Batch};
 use wtn_zyme::book::phase::sweep::{FRAME, MAX_READS, MAX_REPLY, Sweep};
 
+#[cfg(test)]
+mod program;
+
 fn claim(id: u16, buf: &mut [u8; 6]) -> &str {
     let (mut n, mut pos) = (id, buf.len());
     loop {
@@ -42,7 +45,7 @@ impl Host {
         }
         let max = match mode {
             "126" => FRAME,
-            "127" => batch::MAX_FRAME,
+            "127" | "130" => batch::MAX_FRAME,
             _ => return Err((27, 2)),
         };
         let mut frame = Vec::with_capacity(FRAME + 1);
@@ -57,8 +60,13 @@ impl Host {
             }
             Self::access(root, scope, false)
         };
-        let (answer, _) = if mode == "127" {
-            let batch = Batch::open(&frame, &approved)?;
+        let (answer, _) = if mode != "126" {
+            let mut buf = Vec::new();
+            let batch = if mode == "130" {
+                batch::runs::open(&frame, &approved, &mut buf)?
+            } else {
+                Batch::open(&frame, &approved)?
+            };
             open(batch.bounds(), batch.positions(), batch.limit())?.phase_view(
                 batch.revision(),
                 true,

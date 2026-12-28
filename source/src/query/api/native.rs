@@ -148,6 +148,17 @@ pub(super) fn append(entries: &mut Vec<Value>) {
         ]),
         json!([
             "native",
+            [13, 100],
+            "phase_program 130 shares one WTN snapshot per pair with 127",
+            "temporary_only"
+        ]),
+        json!([
+            "work",
+            "phase_program",
+            "ordered range IR exact bytes vs 127 WTN costs separate grants"
+        ]),
+        json!([
+            "native",
             [13, 96],
             "phase_sweep 126 WTN snapshot paired ordered windows",
             "temporary_only"
