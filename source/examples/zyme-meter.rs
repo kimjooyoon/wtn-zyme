@@ -34,17 +34,21 @@ fn digest(value: &std::ffi::OsStr) -> bool {
 fn main() -> io::Result<()> {
     let args: Vec<_> = env::args_os().skip(1).collect();
     let mut cmd = match args.as_slice() {
-        [op, repeats] if !cfg!(debug_assertions) && (op == "5" || op == "6") => {
+        [op, repeats]
+            if !cfg!(debug_assertions) && (op == "5" || op == "6" || op == "7" || op == "8") =>
+        {
             let n = repeats
                 .to_str()
                 .and_then(|s| s.parse::<usize>().ok())
                 .filter(|n| (1..=256).contains(n))
                 .ok_or(io::ErrorKind::InvalidInput)?;
-            if op == "6" {
-                return resident(n);
+            if op == "6" || op == "8" {
+                return resident(n, op == "8");
             }
             let mut c = Command::new(env::current_exe()?);
-            c.arg("6").arg(repeats).stderr(std::process::Stdio::piped());
+            c.arg(if op == "7" { "8" } else { "6" })
+                .arg(repeats)
+                .stderr(std::process::Stdio::piped());
             c
         }
         [op] if !cfg!(debug_assertions) && op == "3" => {
@@ -160,7 +164,7 @@ fn main() -> io::Result<()> {
     io::stderr().write_all(&[time.to_le_bytes(), peak.to_le_bytes()].concat())
 }
 
-fn resident(repeats: usize) -> io::Result<()> {
+fn resident(repeats: usize, retained: bool) -> io::Result<()> {
     use wtn_zyme::Agent;
     let bytes =
         pipe::receive(io::stdin().lock(), 8 << 20).map_err(|_| io::ErrorKind::InvalidData)?;
@@ -168,6 +172,9 @@ fn resident(repeats: usize) -> io::Result<()> {
         .strip_suffix(b"\n")
         .ok_or(io::ErrorKind::InvalidInput)?;
     let run = |row: &[u8]| {
+        if retained {
+            return Agent::stream_preview_group(row, false).ok_or(io::ErrorKind::InvalidData);
+        }
         Agent::stream_bundle(row)
             .or_else(|| Agent::stream_columns(row))
             .ok_or(io::ErrorKind::InvalidData)

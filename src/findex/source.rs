@@ -8,65 +8,76 @@ struct Definition {
 }
 
 pub(super) fn origin(defs: &Value, tokens: &Value) -> Option<Value> {
-    let mut ranges = BTreeMap::new();
-    let mut modules = BTreeMap::new();
-    for item in list(defs)? {
-        let [key, module, pin, lo, hi, from] = row(item)?;
-        let (key, module, pin) = (id(key)?, id(module)?, id(pin)?);
-        let range = lo.as_u64()?..hi.as_u64()?;
-        let parent = if from.is_null() {
-            None
-        } else {
-            let [caller, site] = row(from)?;
-            Some((id(caller)?, site.as_u64()?))
-        };
-        if range.is_empty()
-            || modules.insert(module, pin).is_some_and(|old| old != pin)
-            || ranges
-                .insert(
-                    key,
-                    Definition {
-                        module,
-                        pin,
-                        range,
-                        parent,
-                    },
-                )
-                .is_some()
-        {
-            return None;
-        }
-    }
-    for def in ranges.values() {
-        let mut next = def.parent;
-        let mut depth = 0;
-        while let Some((caller, site)) = next {
-            depth += 1;
-            let outer = ranges.get(&caller)?;
-            if depth >= ranges.len() || !outer.range.contains(&site) {
+    Origins::parse(defs)?.query(tokens)
+}
+
+pub(crate) struct Origins(BTreeMap<Id, Definition>);
+impl Origins {
+    pub(crate) fn parse(defs: &Value) -> Option<Self> {
+        let mut ranges = BTreeMap::new();
+        let mut modules = BTreeMap::new();
+        for item in list(defs)? {
+            let [key, module, pin, lo, hi, from] = row(item)?;
+            let (key, module, pin) = (id(key)?, id(module)?, id(pin)?);
+            let range = lo.as_u64()?..hi.as_u64()?;
+            let parent = if from.is_null() {
+                None
+            } else {
+                let [caller, site] = row(from)?;
+                Some((id(caller)?, site.as_u64()?))
+            };
+            if range.is_empty()
+                || modules.insert(module, pin).is_some_and(|old| old != pin)
+                || ranges
+                    .insert(
+                        key,
+                        Definition {
+                            module,
+                            pin,
+                            range,
+                            parent,
+                        },
+                    )
+                    .is_some()
+            {
                 return None;
             }
-            next = outer.parent;
         }
-    }
-    let mut traces = Vec::new();
-    let mut budget = 1024_usize;
-    for token in list(tokens)? {
-        let [key, offset] = row(token)?;
-        let mut at = Some((id(key)?, offset.as_u64()?));
-        let mut trace = Vec::new();
-        while let Some((key, offset)) = at {
-            budget = budget.checked_sub(1)?;
-            let d = ranges.get(&key)?;
-            if !d.range.contains(&offset) {
-                return None;
+        for def in ranges.values() {
+            let mut next = def.parent;
+            let mut depth = 0;
+            while let Some((caller, site)) = next {
+                depth += 1;
+                let outer = ranges.get(&caller)?;
+                if depth >= ranges.len() || !outer.range.contains(&site) {
+                    return None;
+                }
+                next = outer.parent;
             }
-            trace.push([key, d.module, d.pin, offset]);
-            at = d.parent;
         }
-        traces.push(trace);
+        Some(Self(ranges))
     }
-    Some(json!(traces))
+    pub(crate) fn query(&self, tokens: &Value) -> Option<Value> {
+        let ranges = &self.0;
+        let mut traces = Vec::new();
+        let mut budget = 1024_usize;
+        for token in list(tokens)? {
+            let [key, offset] = row(token)?;
+            let mut at = Some((id(key)?, offset.as_u64()?));
+            let mut trace = Vec::new();
+            while let Some((key, offset)) = at {
+                budget = budget.checked_sub(1)?;
+                let d = ranges.get(&key)?;
+                if !d.range.contains(&offset) {
+                    return None;
+                }
+                trace.push([key, d.module, d.pin, offset]);
+                at = d.parent;
+            }
+            traces.push(trace);
+        }
+        Some(json!(traces))
+    }
 }
 
 pub(super) fn owner(modules: &Value, live: &Value, links: &Value, query: &Value) -> Option<Value> {

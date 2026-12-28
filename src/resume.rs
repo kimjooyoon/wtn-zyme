@@ -2,6 +2,7 @@ use crate::{R, Value, json, library::hash, tranche::Step};
 use std::collections::{BTreeMap, BTreeSet};
 
 mod continuation;
+pub(crate) use continuation::Branch;
 
 const GRAPH: &str = "[goal,root,[[pure|read|effect,parents]]]";
 const TRACE: &str = "[node,issued|committed|verified]*";

@@ -43,7 +43,7 @@ fn point(row: &[u8], want: &[u8]) -> Result<[usize; 4]> {
     Ok([row.len(), want.len(), peak, held])
 }
 
-fn group(bytes: &[u8]) -> Result<()> {
+fn group(bytes: &[u8], mode: Option<bool>) -> Result<()> {
     let rows: Vec<_> = bytes
         .strip_suffix(b"\n")
         .ok_or("group_lf")?
@@ -56,7 +56,11 @@ fn group(bytes: &[u8]) -> Result<()> {
         let base = meter::reset();
         let mut out = Vec::with_capacity(rows.len());
         for row in &rows {
-            out.push(run(std::hint::black_box(row))?);
+            let row = std::hint::black_box(row);
+            out.push(match mode {
+                None => run(row)?,
+                Some(window) => Agent::stream_preview_group(row, window).ok_or("group_route")?,
+            });
         }
         let peak = meter::peak(base);
         let held = meter::reset().checked_sub(base).ok_or("group_debt")?;
@@ -91,9 +95,20 @@ fn group(bytes: &[u8]) -> Result<()> {
 fn main() -> Result<()> {
     let layout =
         std::env::args_os().len() == 2 && std::env::args_os().nth(1).is_some_and(|k| k == "115");
-    let grouped =
-        std::env::args_os().len() == 2 && std::env::args_os().nth(1).is_some_and(|k| k == "118");
-    if cfg!(debug_assertions) || (!layout && !grouped && std::env::args_os().len() != 1) {
+    let grouped = match std::env::args_os()
+        .nth(1)
+        .as_deref()
+        .and_then(|s| s.to_str())
+    {
+        Some("118") => Some(None),
+        Some("window") => Some(Some(true)),
+        Some("retained") => Some(Some(false)),
+        _ => None,
+    };
+    if cfg!(debug_assertions)
+        || (std::env::args_os().len() != 1
+            && (std::env::args_os().len() != 2 || !layout && grouped.is_none()))
+    {
         return Err("heap_mode".into());
     }
     let mut bytes = vec![];
@@ -105,8 +120,8 @@ fn main() -> Result<()> {
         return Err("heap_input".into());
     }
     control()?;
-    if grouped {
-        return group(&bytes);
+    if let Some(mode) = grouped {
+        return group(&bytes, mode);
     }
     if layout {
         return phase::compare(&bytes);

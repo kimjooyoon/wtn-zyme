@@ -193,42 +193,66 @@ fn schema_diff(a: &Value, b: &Value) -> Option<Value> {
     Some(json!([status, breaking]))
 }
 
-fn retired_key(live: &Value, retired: &Value, query: &Value) -> Option<Value> {
-    let live = ids(live)?;
-    let key = id(query)?;
-    let mut links = BTreeMap::new();
-    for item in list(retired)? {
-        let [from, to] = row(item)?;
-        let from = id(from)?;
-        let to = if to.is_null() { None } else { Some(id(to)?) };
-        if live.contains(&from) || links.insert(from, to).is_some() {
-            return None;
-        }
-    }
-    let mut chain = Vec::new();
-    for &start in links.keys() {
-        let mut at = Some(start);
-        let mut visited = BTreeSet::new();
-        while let Some(k) = at {
-            if !visited.insert(k) {
+pub(crate) struct Retired {
+    live: BTreeSet<Id>,
+    links: BTreeMap<Id, Option<Id>>,
+}
+impl Retired {
+    pub(crate) fn parse(live: &Value, retired: &Value) -> Option<Self> {
+        let live = ids(live)?;
+        let mut links = BTreeMap::new();
+        for item in list(retired)? {
+            let [from, to] = row(item)?;
+            let from = id(from)?;
+            let to = if to.is_null() { None } else { Some(id(to)?) };
+            if live.contains(&from) || links.insert(from, to).is_some() {
                 return None;
             }
-            if start == key {
+        }
+
+        let mut done = BTreeSet::new();
+        for &start in links.keys() {
+            let mut at = Some(start);
+            let mut route = Vec::new();
+            while let Some(k) = at {
+                if live.contains(&k) || done.contains(&k) {
+                    break;
+                }
+                if route.len() >= links.len() {
+                    return None;
+                }
+                route.push(k);
+                at = *links.get(&k)?;
+            }
+            done.extend(route);
+        }
+        Some(Self { live, links })
+    }
+    pub(crate) fn query(&self, query: &Value) -> Option<Value> {
+        let key = id(query)?;
+        let mut chain = Vec::new();
+        if self.links.contains_key(&key) {
+            let mut at = Some(key);
+            while let Some(k) = at {
                 chain.push(k);
+                if self.live.contains(&k) {
+                    break;
+                }
+                at = *self.links.get(&k)?;
             }
-            if live.contains(&k) {
-                break;
-            }
-            at = *links.get(&k)?;
+        }
+        if self.live.contains(&key) {
+            Some(json!(["live", [key], key]))
+        } else if chain.is_empty() {
+            Some(json!(["unknown", [], null]))
+        } else {
+            Some(json!(["retired", chain, null]))
         }
     }
-    if live.contains(&key) {
-        Some(json!(["live", [key], key]))
-    } else if chain.is_empty() {
-        Some(json!(["unknown", [], null]))
-    } else {
-        Some(json!(["retired", chain, null]))
-    }
+}
+
+fn retired_key(live: &Value, retired: &Value, query: &Value) -> Option<Value> {
+    Retired::parse(live, retired)?.query(query)
 }
 
 fn resume(epochs: &Value, a: &Value, b: &Value, n: &Value, token: &Value) -> Option<Value> {

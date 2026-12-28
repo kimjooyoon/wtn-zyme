@@ -33,6 +33,49 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
     g.link(plan, Uses, "task_bundle")?;
     g.link(run, Uses, "indexed_batch")?;
     g.link(cost, Uses, "resident_choice")?;
+    let window = "preview_window";
+    g.add(1611,window,Contract,"118 page local lifetime shared prefix fresh grants window retained vs restored memory heap latency")?;
+    g.link(run, MeasuredBy, window)?;
+    g.link(window, Uses, cost)?;
+    g.link(window, Requires, "bounded_context")?;
+    g.link(window, Requires, "pure_runtime")?;
+    g.link(window, Excludes, "implicit_write")?;
+    for (id, path) in [
+        (
+            1612,
+            "src/agent/context/tasks/bundle/stream/columns/indexed/canonical.rs",
+        ),
+        (
+            1613,
+            "src/agent/context/tasks/bundle/stream/columns/indexed/decoder.rs",
+        ),
+        (
+            1614,
+            "src/agent/context/tasks/bundle/stream/columns/indexed/stage.rs",
+        ),
+        (1615, "proof/ledger/preview_window.smt2"),
+        (1616, "source/src/native/duel/columns/group/window.rs"),
+        (1617, "tests/capabilities/window.rs"),
+        (1618, "src/findex/lookup.rs"),
+        (1619, "src/findex/source.rs"),
+        (1620, "src/resume/continuation.rs"),
+    ] {
+        g.add(
+            id,
+            path,
+            Check,
+            "window cross page replay references parser full prefix keys before release proof",
+        )?;
+        g.link(window, CheckedBy, path)?;
+    }
+    for (id, prefix) in crate::tranche::PREVIEW_PREFIX {
+        let step = crate::tranche::FAMILIES
+            .iter()
+            .flat_map(|f| f.steps)
+            .find(|s| s.id == id && s.fields.len() == usize::from(prefix) + 1)
+            .ok_or((31, id as usize))?;
+        g.link(window, Uses, step.key)?;
+    }
     let checks = [
         (
             1604,
@@ -67,7 +110,7 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         "source/examples/zyme-meter.rs",
         "source/examples/zyme-heap.rs",
     ]) {
-        for op in [plan, run, cost] {
+        for op in [plan, run, cost, window] {
             g.link(op, CheckedBy, file)?;
         }
     }

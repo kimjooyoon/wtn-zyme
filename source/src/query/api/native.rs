@@ -45,6 +45,12 @@ pub(super) fn append(entries: &mut Vec<Value>) {
         ]),
         json!([
             "native",
+            [13, 89],
+            "preview_group preview_window three arms shared candidate exact bytes",
+            "temporary_only"
+        ]),
+        json!([
+            "native",
             [13, 87],
             "preview_group probe pinned synthetic inputs and paired prepared programs",
             "temporary_only"

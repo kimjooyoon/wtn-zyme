@@ -13,6 +13,7 @@ pub(super) fn series(name: Option<&str>) -> bool {
                 | "event_commit"
                 | "event_recovery"
                 | "preview_group"
+                | "preview_window"
                 | "pair_storage"
                 | "phase_layout"
                 | "optimize"
@@ -148,7 +149,7 @@ pub(super) fn query(g: &Graph, op: &str, args: &[Value]) -> Option<Vec<Value>> {
             }
             columns(g, op, Some(id))
         }
-        "preview_group" => {
+        "preview_group" | "preview_window" => {
             let [family] = args else { return None };
             let name = family.as_str()?;
             let rows: Vec<_> = g

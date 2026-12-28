@@ -45,7 +45,7 @@ pub(super) fn catalog() -> Vec<(Value, String)> {
         ]),
         json!([
             "work",
-            ["pairs", "preview_group", "family", "index0?"],
+            ["pairs", "preview_group|preview_window", "family", "index0?"],
             "resident prepared Zyme pages vs 118 block ns peak_B"
         ]),
         json!([
@@ -96,6 +96,11 @@ pub(super) fn catalog() -> Vec<(Value, String)> {
             "work",
             "pair_storage",
             "observed pair min delta lossless peaks timing column_costs resident_costs source 13 83"
+        ]),
+        json!([
+            "work",
+            "preview_window|[preview_window,family]",
+            "118 exact grouped input retained vs window region costs per family"
         ]),
         json!([
             "work",

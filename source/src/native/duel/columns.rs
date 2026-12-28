@@ -269,7 +269,7 @@ pub(super) fn collect(meter: &Path) -> Result<Value> {
     optimize::collect(&cases, &mut v)?;
     v.as_array_mut()
         .ok_or("group_shape")?
-        .push(group::collect(&cases, meter)?);
+        .extend(group::collect(&cases, meter)?);
     Ok(v)
 }
 

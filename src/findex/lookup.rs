@@ -104,18 +104,31 @@ fn key_names(keys: &Value) -> Option<Vec<&str>> {
     Some(names)
 }
 
-fn interval(keys: &[&str], filter: &Value) -> Option<(usize, usize)> {
+fn interval<T: AsRef<str>>(keys: &[T], filter: &Value) -> Option<(usize, usize)> {
     let prefix = if filter == "" { "" } else { text(filter)? };
-    let start = keys.partition_point(|&s| s < prefix);
-    let count = keys[start..].partition_point(|s| s.starts_with(prefix));
+    let start = keys.partition_point(|s| s.as_ref() < prefix);
+    let count = keys[start..].partition_point(|s| s.as_ref().starts_with(prefix));
     Some((start, start + count))
 }
 
 pub(super) fn prefix(keys: &Value, prefixes: &Value) -> Option<Value> {
-    let names = key_names(keys)?;
+    ranges(&key_names(keys)?, prefixes)
+}
+
+pub(crate) struct Prefix(Vec<String>);
+impl Prefix {
+    pub(crate) fn parse(input: &Value) -> Option<Self> {
+        key_names(input).map(|v| Self(v.into_iter().map(str::to_owned).collect()))
+    }
+    pub(crate) fn query(&self, filters: &Value) -> Option<Value> {
+        ranges(&self.0, filters)
+    }
+}
+
+fn ranges<T: AsRef<str>>(names: &[T], prefixes: &Value) -> Option<Value> {
     let ranges = list(prefixes)?
         .iter()
-        .map(|p| interval(&names, p))
+        .map(|p| interval(names, p))
         .collect::<Option<Vec<_>>>()?;
     Some(json!(ranges))
 }

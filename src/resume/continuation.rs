@@ -1,75 +1,103 @@
 use super::*;
 
 fn branch(actions: &Value, attempts: &Value, grants: &Value, witness: bool) -> Option<Value> {
-    let [intent, actions] = list(actions)? else {
-        return None;
-    };
-    let [subject, attempts] = list(attempts)? else {
-        return None;
-    };
-    if digest(intent)? != digest(subject)? {
-        return None;
-    }
-    let mut allowed = BTreeSet::new();
-    for id in list(grants)? {
-        if !allowed.insert(id.as_u64().filter(|&n| n != 0)?) {
-            return None;
-        }
-    }
-    let mut kinds = BTreeMap::new();
-    let mut choices = Vec::new();
-    for action in list(actions)? {
-        let [id, kind, grant] = list(action)? else {
-            return None;
-        };
-        let id = digest(id)?;
-        let kind = kind.as_str()?;
-        let grant = grant.as_u64()?;
-        if !matches!((kind, grant), ("pure" | "effect", 0) | ("read", 1..))
-            || kinds.insert(id, kind).is_some()
-        {
-            return None;
-        }
-        choices.push((id, kind, grant));
-    }
-    let mut excluded = BTreeSet::new();
-    let mut pending = None;
-    for denial in list(attempts)? {
-        let [id, reason] = list(denial)? else {
-            return None;
-        };
-        let id = digest(id)?;
-        let kind = *kinds.get(id)?;
-        match reason.as_str()? {
-            "uncertain" if kind == "effect" => {
-                pending.get_or_insert(id);
-            }
-            "failed" | "unsupported" => {}
-            _ => return None,
-        }
-        excluded.insert(id);
-    }
-    if let Some(id) = pending {
-        return Some(json!(["hold", id]));
-    }
-    let mut missing = None;
-    for (id, kind, grant) in choices {
-        if excluded.contains(id) || kind == "effect" {
-            continue;
-        }
-        if kind == "read" && !allowed.contains(&grant) {
-            missing.get_or_insert(grant);
-        } else {
-            return Some(json!([if witness { "available" } else { "next" }, id]));
-        }
-    }
-    Some(match (witness, missing) {
-        (false, _) => json!(["stop", null]),
-        (true, Some(id)) => json!(["need_read", id]),
-        (true, None) => json!(["exhausted", null]),
-    })
+    Branch::<&str>::parse(actions, attempts)?.query(grants, witness)
 }
 
+pub(crate) enum Branch<T> {
+    Held(T),
+    Options(Vec<(T, u64)>),
+}
+
+impl<T: AsRef<str>> Branch<T> {
+    pub(crate) fn parse<'a>(actions: &'a Value, attempts: &'a Value) -> Option<Self>
+    where
+        T: From<&'a str>,
+    {
+        let [intent, actions] = list(actions)? else {
+            return None;
+        };
+        let [subject, attempts] = list(attempts)? else {
+            return None;
+        };
+        if digest(intent)? != digest(subject)? {
+            return None;
+        }
+        let mut kinds = BTreeMap::new();
+        let mut choices = Vec::new();
+        for action in list(actions)? {
+            let [id, kind, grant] = list(action)? else {
+                return None;
+            };
+            let id = digest(id)?;
+            let kind = kind.as_str()?;
+            let grant = grant.as_u64()?;
+            if !matches!((kind, grant), ("pure" | "effect", 0) | ("read", 1..))
+                || kinds.insert(id, kind).is_some()
+            {
+                return None;
+            }
+            choices.push((id, kind, grant));
+        }
+        let mut excluded = BTreeSet::new();
+        let mut pending = None;
+        for denial in list(attempts)? {
+            let [id, reason] = list(denial)? else {
+                return None;
+            };
+            let id = digest(id)?;
+            let kind = *kinds.get(id)?;
+            match reason.as_str()? {
+                "uncertain" if kind == "effect" => {
+                    pending.get_or_insert(id);
+                }
+                "failed" | "unsupported" => {}
+                _ => return None,
+            }
+            excluded.insert(id);
+        }
+
+        if let Some(id) = pending {
+            return Some(Self::Held(id.into()));
+        }
+        Some(Self::Options(
+            choices
+                .into_iter()
+                .filter(|&(id, kind, _)| !excluded.contains(id) && kind != "effect")
+                .map(|(id, _, grant)| (id.into(), grant))
+                .collect(),
+        ))
+    }
+    pub(crate) fn query(&self, grants: &Value, witness: bool) -> Option<Value> {
+        let mut allowed = BTreeSet::new();
+        for id in list(grants)? {
+            if !allowed.insert(id.as_u64().filter(|&n| n != 0)?) {
+                return None;
+            }
+        }
+
+        let choices = match self {
+            Self::Held(id) => return Some(json!(["hold", id.as_ref()])),
+            Self::Options(options) => options,
+        };
+        let mut missing = None;
+        for (id, grant) in choices {
+            if *grant != 0 && !allowed.contains(grant) {
+                missing.get_or_insert(*grant);
+            } else {
+                return Some(json!([
+                    if witness { "available" } else { "next" },
+                    id.as_ref()
+                ]));
+            }
+        }
+        Some(match (witness, missing) {
+            (false, _) => json!(["stop", null]),
+            (true, Some(id)) => json!(["need_read", id]),
+            (true, None) => json!(["exhausted", null]),
+        })
+    }
+}
 fn transfer(
     base: &Value,
     old: &Value,

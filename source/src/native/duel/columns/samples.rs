@@ -74,6 +74,19 @@ impl Index {
                         &delta::decode(&e[2])?,
                         "resident_shortest_pages_vs_group_block",
                     )?;
+                    if let Some(w) = v.get(12) {
+                        let rows = super::group::window::paired(&w[2][i][2], &e[2])?;
+                        table.insert(
+                            "preview_window",
+                            e[0][0].as_str().ok_or("window_name")?,
+                            json!([
+                                format!("/ledger/raw/columns/12/2/{i}/2"),
+                                format!("/ledger/raw/columns/11/2/{i}/2")
+                            ]),
+                            &rows,
+                            "resident_same_118_retained_vs_window",
+                        )?;
+                    }
                 }
             }
         }

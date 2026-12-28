@@ -6,6 +6,7 @@ pub(crate) fn link_ledger(g: &mut crate::Graph, node: &str) {
         ("wtn-zyme#original_build", original::FILE),
         ("wtn-zyme#checked_plan", columns::optimize::FILE),
         ("wtn-zyme#preview_group_plan", columns::group::FILE),
+        ("wtn-zyme#preview_window", columns::group::window::FILE),
         ("wtn-zyme#preview_group", columns::group::FILE),
         ("wtn-zyme#preview_group_costs", columns::group::FILE),
         ("wtn-zyme#resident_choice", columns::optimize::FILE),
@@ -76,6 +77,22 @@ pub(crate) fn link_ledger(g: &mut crate::Graph, node: &str) {
                 );
                 g.data.link(subject, "observed_on", node);
                 g.data.link(subject, "measured_by", columns::group::FILE);
+                if g.data.files.contains(columns::group::window::FILE)
+                    && rows.iter().any(|w| {
+                        w[0] == "preview_window"
+                            && w[1] == name
+                            && w[2] == "binding"
+                            && w[3] == subject
+                    })
+                {
+                    g.data.link(
+                        subject,
+                        "checked_by",
+                        "wtn-zyme/proof/ledger/preview_window.smt2",
+                    );
+                    g.data
+                        .link(subject, "measured_by", columns::group::window::FILE);
+                }
                 g.data.link(
                     subject,
                     "uses",
@@ -231,6 +248,11 @@ pub(crate) fn link_ledger(g: &mut crate::Graph, node: &str) {
         phase::layout::PROOF.0,
         columns::delta::PROOF.0,
         columns::group::PROOF.0,
+        columns::group::window::PROOF.0,
+        "src/agent/context/tasks/bundle/stream/columns/indexed/canonical.rs",
+        "src/agent/context/tasks/bundle/stream/columns/indexed/decoder.rs",
+        "src/agent/context/tasks/bundle/stream/columns/indexed/stage.rs",
+        "tests/capabilities/window.rs",
         "source/src/native/duel/columns/group/compile.rs",
         "source/src/native/duel/columns/group/tests.rs",
         "src/agent/context/tasks/bundle/stream/columns/indexed/group.rs",

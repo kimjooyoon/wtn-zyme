@@ -3,6 +3,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub(crate) mod graph;
 mod lookup;
+pub(crate) use lookup::Prefix;
+pub(crate) use source::Origins;
 mod source;
 
 pub(crate) const GRAPH: &str = "graph:[nodes:[id,ir,mask]*,edges:[src,alias|call,dst]*]";

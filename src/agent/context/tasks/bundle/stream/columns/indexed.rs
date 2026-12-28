@@ -1,12 +1,10 @@
 use super::{Agent, BYTES, Batch, FIELDS, Kernel, R, Value, json, length, pack, plain, rows};
-use serde::{
-    Deserializer,
-    de::{DeserializeSeed, Error, SeqAccess, Visitor},
-};
-use std::{collections::HashMap, fmt};
-
+use std::collections::HashMap;
+mod canonical;
+mod decoder;
 mod group;
 mod keys;
+mod stage;
 
 fn unit(n: usize) -> usize {
     if n <= 256 { 1 } else { 2 }
@@ -38,8 +36,6 @@ pub(super) fn encode(source: &Value, code: &Value) -> Option<(Value, usize)> {
     let size = length(&frame, BYTES + 64)?;
     Some((frame, size))
 }
-
-struct Frame<'a>(usize, &'a [u8], bool);
 
 struct Field {
     last: u16,
@@ -97,7 +93,7 @@ impl Index {
             if index == fields.len() && index < n {
                 fields.push(Field {
                     last: i as u16,
-                    slot: 0,
+                    slot: u16::MAX,
                     size: 0,
                 });
             } else {
@@ -116,10 +112,23 @@ impl Index {
         })
     }
 
-    fn evaluate(mut self, wire: &[u8], mut take: impl FnMut() -> Option<Value>) -> Option<Vec<u8>> {
+    fn evaluate(self, wire: &[u8], mut take: impl FnMut() -> Option<Value>) -> Option<Vec<u8>> {
+        let mut keys = keys::Keys::new(wire, self.fields.len());
+        self.fold(false, |_| {
+            let value = take()?;
+            plain(std::slice::from_ref(&value))?;
+            let size = keys.insert(&value)?;
+            Some((value, size))
+        })
+    }
+
+    fn fold(
+        mut self,
+        window: bool,
+        mut read: impl FnMut(usize) -> Option<(Value, u32)>,
+    ) -> Option<Vec<u8>> {
         let mut values = Vec::new();
         let mut free = Vec::new();
-        let mut keys = keys::Keys::new(wire, self.fields.len());
         let mut ids = [0; FIELDS];
         let multi = matches!(&self.pages, Pages::Group(_));
         let mut out = if multi {
@@ -140,21 +149,27 @@ impl Index {
                 return None;
             }
             let mut batch = Batch::start(limit, out);
+            let mut stage = stage::Stage::Empty;
             let allowance = remaining.min(BYTES + 5);
             batch.remaining = allowance.checked_sub(7)?;
             let width = k.width;
             let end = pos + width * n;
-            for row in self.raw[pos * self.unit..end * self.unit].chunks_exact(width * self.unit) {
+            let raw = &self.raw[pos * self.unit..end * self.unit];
+            if window {
+                for (j, r) in raw.chunks_exact(self.unit).enumerate() {
+                    self.fields[id(r)].last = (pos + j) as u16;
+                }
+            }
+            for row in raw.chunks_exact(width * self.unit) {
                 let mut unique = false;
                 let mut cost = k.name.len() + 6 + width;
                 for (slot, raw) in ids.iter_mut().zip(row.chunks_exact(self.unit)) {
                     *slot = id(raw);
                     let entry = &mut self.fields[*slot];
-                    if entry.size == 0 {
+                    if entry.slot == u16::MAX {
+                        let (cell, size) = read(*slot)?;
+                        entry.size = size;
                         unique |= (entry.last as usize) < pos + width;
-                        let cell = take()?;
-                        plain(std::slice::from_ref(&cell))?;
-                        entry.size = keys.insert(&cell)?;
                         entry.slot = if let Some(pos) = free.pop() {
                             values[pos as usize] = cell;
                             pos
@@ -172,13 +187,18 @@ impl Index {
                     for j in 0..width {
                         args[j] = &values[self.fields[ids[j]].slot as usize];
                     }
-                    k.preview(&args[..width])
+                    if window {
+                        stage.run(k, &ids[..width], &args[..width])
+                    } else {
+                        k.preview(&args[..width])
+                    }
                 })?;
                 for (j, &slot) in ids[..width].iter().enumerate() {
-                    let entry = &self.fields[slot];
+                    let entry = &mut self.fields[slot];
                     if entry.last as usize == pos + j {
                         values[entry.slot as usize] = Value::Null;
                         free.push(entry.slot);
+                        entry.slot = u16::MAX;
                     }
                 }
                 pos += width;
@@ -194,87 +214,7 @@ impl Index {
     }
 }
 
-struct Input<'a>(Index, &'a [u8]);
-
-impl<'de> DeserializeSeed<'de> for Input<'_> {
-    type Value = Vec<u8>;
-    fn deserialize<D: Deserializer<'de>>(self, d: D) -> Result<Self::Value, D::Error> {
-        d.deserialize_seq(self)
-    }
-}
-impl<'de> Visitor<'de> for Input<'_> {
-    type Value = Vec<u8>;
-    fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("dictionary")
-    }
-    fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
-        let result = self
-            .0
-            .evaluate(self.1, || seq.next_element().ok().flatten())
-            .ok_or_else(|| A::Error::custom("cell"))?;
-        if seq.next_element::<serde::de::IgnoredAny>()?.is_some() {
-            return Err(A::Error::custom("unused"));
-        }
-        Ok(result)
-    }
-}
-impl<'de> Visitor<'de> for Frame<'_> {
-    type Value = Vec<u8>;
-    fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("109")
-    }
-    fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
-        let bad = || A::Error::custom("index");
-        if seq.next_element::<u8>()? != Some(64)
-            || seq.next_element::<u8>()? != Some(if self.2 { 118 } else { 109 })
-        {
-            return Err(bad());
-        }
-        let plan = if self.2 {
-            let header = seq.next_element::<String>()?.ok_or_else(bad)?;
-            let count = seq.next_element()?.ok_or_else(bad)?;
-            let data = seq.next_element::<String>()?.ok_or_else(bad)?;
-            Index::layout(group::parse(&header).ok_or_else(bad)?, count, &data, self.0)
-        } else {
-            let code = seq.next_element()?.ok_or_else(bad)?;
-            let count = seq.next_element()?.ok_or_else(bad)?;
-            let data = seq.next_element::<String>()?.ok_or_else(bad)?;
-            Index::new(code, count, &data, self.0)
-        }
-        .ok_or_else(bad)?;
-        let bytes = seq
-            .next_element_seed(Input(plan, self.1))?
-            .ok_or_else(bad)?;
-        if seq.next_element::<usize>()? != Some(self.0)
-            || seq.next_element::<serde::de::IgnoredAny>()?.is_some()
-        {
-            return Err(bad());
-        }
-        Ok(bytes)
-    }
-}
-
-pub(super) fn stream(wire: &[u8]) -> Option<Vec<u8>> {
-    if wire.len() > BYTES + 64
-        || (wire.starts_with(b"[64,118,") && wire.trim_ascii_end().len() > BYTES)
-    {
-        return None;
-    }
-    let body = wire.trim_ascii_end().strip_suffix(b"]")?;
-    let last = body.iter().rposition(|&b| b == b',')?;
-    let cap = serde_json::from_slice(&body[last + 1..]).ok()?;
-    let mut d = serde_json::Deserializer::from_slice(wire);
-    let bank = wire
-        .splitn(6, |&b| b == b',')
-        .nth(5)
-        .and_then(|v| v.strip_prefix(b"["))
-        .unwrap_or_default();
-    let out = d
-        .deserialize_seq(Frame(cap, bank, wire.starts_with(b"[64,118,")))
-        .ok()?;
-    d.end().ok()?;
-    Some(out)
-}
+pub(super) use decoder::stream;
 
 fn select(source: &Value, limit: usize) -> Option<Value> {
     let (original, columns) = pack(source)?;

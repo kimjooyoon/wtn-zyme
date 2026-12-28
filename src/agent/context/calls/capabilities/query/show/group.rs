@@ -16,11 +16,15 @@ pub(super) fn describe(n: &Node) -> Option<[Value; 2]> {
         }
         "preview_group" => [
             json!({"wire":[64,118,"pages_hex","slot_count","refs_hex","bank","reply_B"],
-            "out":[64,118,"ordered_71_replies"],"plan":1601,"costs":1603,"pages":"u16le_step_u16le_count",
+            "out":[64,118,"ordered_71_replies"],"plan":1601,"costs":1603,"window":1611,"pages":"u16le_step_u16le_count",
             "refs":"u8_if_slots_le_256_else_u16le","slots":"first_use","sharing":"arguments_only",
             "authority":[],"dispatch":false,"retry":false}),
             json!({"pages":[2,16],"rows_per_page":[1,512],"rows":4096,"cells":32768,"slots":8192,
                 "page_B":262144,"expanded_B":1048576,"frame_B":262144,"reply_B":262144,"atomic":true}),
+        ],
+        "preview_window" => [
+            json!({"op":118,"scope":"one_page","key":["step","first_use_slot_ids"],"prefix":crate::tranche::PREVIEW_PREFIX,"fresh":["query","grants"],"fallback":"retained","authority":[],"dispatch":false}),
+            json!({"query":["work",["preview_window","family"]],"probe":[13,89],"raw":"/ledger/raw/columns/12","paired":["work",["pairs","preview_window","family",0]],"arms":["retained","window"],"shared_candidate":"preview_group","WTN_timed":false}),
         ],
         "preview_group_costs" => [
             json!({"query":["work","preview_group"],"probe":[13,87],

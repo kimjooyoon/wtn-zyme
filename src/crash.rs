@@ -155,6 +155,35 @@ fn difference(serial: &Value, reopened: &Value, offsets: &Value) -> Option<Value
     Some(json!(ranges))
 }
 
+type Results = BTreeMap<u16, (u16, Vec<u8>)>;
+
+fn response(results: &Results, request: &Value) -> Option<Value> {
+    let [key, intent] = rows(request)? else {
+        return None;
+    };
+    let (key, intent) = (id(key)?, id(intent)?);
+    Some(match results.get(&intent) {
+        Some((group, reply)) if *group == key => {
+            json!(["recorded", hex::encode(reply), false])
+        }
+        _ => json!(["hold", null, false]),
+    })
+}
+
+pub(crate) struct Replies(Result<Results, (usize, &'static str)>);
+
+impl Replies {
+    pub(crate) fn parse(input: &Value) -> Option<Self> {
+        Some(Self(Log::scan(input)?.map(|log| log.results)))
+    }
+    pub(crate) fn query(&self, request: &Value) -> Option<Value> {
+        match &self.0 {
+            Ok(results) => response(results, request),
+            Err((at, reason)) => Some(json!(["quarantine", at, reason])),
+        }
+    }
+}
+
 fn decide(name: &str, args: &[&Value]) -> Option<Value> {
     if let ("crash_diff", [serial, reopened, offsets]) = (name, args) {
         return difference(serial, reopened, offsets);
@@ -167,18 +196,7 @@ fn decide(name: &str, args: &[&Value]) -> Option<Value> {
     match (name, rest) {
         ("crash_prefix", []) => Some(json!(["prefix", log.safe, log.ignored])),
         ("crash_gap", []) => Some(json!(["clean", log.safe])),
-        ("crash_reply", [request]) => {
-            let [key, intent] = rows(request)? else {
-                return None;
-            };
-            let (key, intent) = (id(key)?, id(intent)?);
-            Some(match log.results.get(&intent) {
-                Some((group, reply)) if *group == key => {
-                    json!(["recorded", hex::encode(reply), false])
-                }
-                _ => json!(["hold", null, false]),
-            })
-        }
+        ("crash_reply", [request]) => response(&log.results, request),
         ("crash_frontier", [ack, graph]) => frontier(&log, ack, graph),
         _ => replay::decide(&log, name, rest),
     }

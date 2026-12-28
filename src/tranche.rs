@@ -1,5 +1,8 @@
 use crate::{R, Value, json};
 
+pub(crate) const PREVIEW_PREFIX: [(u16, u8); 6] =
+    [(865, 2), (869, 2), (882, 1), (900, 1), (904, 1), (924, 2)];
+
 pub(crate) struct Step {
     pub id: u16,
     pub key: &'static str,

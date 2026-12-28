@@ -71,3 +71,6 @@ fn no_mixed_actions_handles_or_partial_programs() {
 
 #[path = "group.rs"]
 mod group;
+
+#[path = "window.rs"]
+mod window;
