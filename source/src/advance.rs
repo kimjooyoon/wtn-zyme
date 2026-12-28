@@ -2,6 +2,7 @@ mod archive;
 mod checkpoint;
 pub(crate) use checkpoint::coverage;
 mod remote;
+mod snapshot;
 #[cfg(test)]
 mod tests;
 
@@ -259,6 +260,11 @@ fn pair(refs: &[String; 2], explicit: Option<[u64; 2]>) -> Result<[Run; 2]> {
 }
 
 pub(super) fn entry(args: &[String]) -> Result<bool> {
+    if let [op, sha, id, dest] = args
+        && op == "6"
+    {
+        return snapshot::entry(sha, id.parse()?, dest);
+    }
     let (op, explicit) = match args {
         [] => (1, None),
         [o] if matches!(o.as_str(), "0" | "5" | "17") => (o.parse::<u8>()?, None),

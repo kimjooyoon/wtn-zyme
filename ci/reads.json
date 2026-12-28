@@ -38,6 +38,7 @@
   "proof/induction/choice/scope.json",
   "protocol.json",
   "src/actions.rs",
+  "src/actions/claim.rs",
   "src/actions/cost.rs",
   "src/actions/index.rs",
   "src/actions/original.rs",

@@ -241,6 +241,7 @@ impl Agent {
                 Ok(json!([27, a.arity(), a.comparison(&b)?]))
             }
             [op, v, windows] if op == 55 && v == 2 => crate::actions::place::select(windows),
+            [op, v, p, c] if op == 55 && v == 9 => crate::actions::claim::select(p, c),
             [op, v, s, e] if op == 55 && v == 6 => crate::actions::index::select(s, e),
             [op, v, s, e] if op == 55 && v == 7 => crate::actions::original::select(s, e),
             [op, v, scope, observation] if op == 55 && v == 4 => {

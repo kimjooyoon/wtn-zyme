@@ -5,6 +5,11 @@ pub(super) fn catalog() -> Vec<(Value, String)> {
     let mut entries = vec![
         json!([
             "work",
+            "claim_build|[claim_build,receipt_sha256]",
+            "claim Cargo reuse compiler library reference rebuilds elapsed peak evidence"
+        ]),
+        json!([
+            "work",
             "push_range|[push_range,index0]",
             "55 8 verified push before to exact head, ordered parents, changed files and original build"
         ]),

@@ -101,5 +101,81 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
     ] {
         g.link(range, CheckedBy, file)?;
     }
+    let name = "claim_build";
+    let snapshot = "verified_snapshot";
+    g.add(
+        1656,
+        name,
+        Wire(55),
+        "claim build compiler cargo library fresh ms peak reuse locked dependencies adapter",
+    )?;
+    g.add(
+        1657,
+        snapshot,
+        Tool,
+        "main CI verify pin report run artifact offline graph MCP snapshot replay",
+    )?;
+    for (a, rel, b) in [
+        ("actions", Offers, name),
+        ("claim_host", Uses, name),
+        (name, Requires, "ci_reference"),
+        (name, Requires, "build_cache"),
+        (name, MeasuredBy, "phase_wall"),
+        (name, MeasuredBy, "phase_peak"),
+        (name, Excludes, "implicit_write"),
+        ("source_graph", Offers, snapshot),
+        ("advance_batch", Offers, snapshot),
+        (snapshot, Uses, name),
+        (snapshot, Excludes, "implicit_write"),
+    ] {
+        g.link(a, rel, b)?;
+    }
+    for (i, file) in [
+        "src/actions/claim.rs",
+        "source/src/native/claim_build.rs",
+        "source/src/native/claim_build/artifacts.rs",
+        "source/src/native/claim_build/proof.rs",
+        "proof/ledger/claim_build.smt2",
+        "ci/claim-build.sh",
+        "source/src/report/claim.rs",
+        "source/src/advance/snapshot.rs",
+        "source/src/report.rs",
+        "tests/meta/claim_build.rs",
+        "src/agent.rs",
+        "source/src/native/claim_build/tests.rs",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        g.add(
+            1658 + i as u16,
+            file,
+            Check,
+            "claim build verified cargo compiler cost and snapshot",
+        )?;
+        for node in [name, snapshot] {
+            g.link(node, CheckedBy, file)?;
+        }
+    }
+    for file in [
+        "ci/selected.sh",
+        "ci/ledger-pairs.sh",
+        "bridge/claim/Cargo.toml",
+        "source/src/native.rs",
+        "source/src/plan/work/request.rs",
+        "source/src/query/api.rs",
+        "src/agent/context/calls/capabilities/query/show/push.rs",
+    ] {
+        g.link(name, CheckedBy, file)?;
+    }
+    for file in [
+        "source/src/query/api/native.rs",
+        "source/src/advance.rs",
+        "source/src/advance/archive.rs",
+        "source/src/advance/remote.rs",
+        "source/src/advance/endpoint.rs",
+    ] {
+        g.link(snapshot, CheckedBy, file)?;
+    }
     Ok(())
 }

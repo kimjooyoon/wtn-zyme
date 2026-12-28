@@ -41,10 +41,21 @@ phase() {
     fi
 }
 bridge=$base/wtn-zyme/bridge/Cargo.toml
+shared=
+if [ -n "$graph" ] && [ "${GITHUB_ACTIONS:-}" = true ] && [ "${GITHUB_REPOSITORY:-}" = kimjooyoon/wtn-zyme ] && [ "${GITHUB_EVENT_NAME:-}" = push ]; then
+    case "${GITHUB_JOB:-}" in
+        z0|l0)
+            "$tool" 13 92 0 >"$base/manifest"
+            mv "$base/manifest" "$bridge"
+            shared="$target/evidence/bridge-build.json"
+            ;;
+    esac
+fi
 phase 1 bridge.test cargo test -q --locked --manifest-path "$bridge" --target-dir "$target" --bin wtn-zyme-bridge native::matched >&2
 set -- cargo build -q --locked --release --manifest-path "$bridge" --target-dir "$target" --bin wtn-zyme-bridge
 if [ -n "$graph" ]; then set -- "$@" --example zyme-meter --example zyme-heap --message-format=json-render-diagnostics; fi
 phase 2 bridge.meter "$@" >"$base/artifacts"
+if [ -n "$shared" ]; then "$tool" 13 92 1 "$base/artifacts" "$target" >"$shared"; fi
 phase 3 wtn.reference sh ci/ledger-reference.sh "$tool" "$base" "$target"
 test "$(git hash-object --no-filters "$base/wtn/Cargo.lock")" = "$lock"
 export WTN="$base/verified/wtn" ZYME_BRIDGE="$target/release/wtn-zyme-bridge"

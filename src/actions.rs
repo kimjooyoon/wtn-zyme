@@ -5,6 +5,7 @@ use crate::{
 use serde_json::{Value, json};
 use std::sync::OnceLock;
 
+pub(crate) mod claim;
 pub(crate) mod cost;
 pub(crate) mod index;
 pub(crate) mod original;

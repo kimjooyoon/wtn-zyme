@@ -1,5 +1,6 @@
 use crate::{Graph, Result, Value, hash, json};
 pub(crate) mod bundle;
+pub(crate) mod claim;
 pub(crate) mod fold;
 mod period;
 pub(crate) mod prefix;
@@ -183,6 +184,7 @@ pub fn attach(g: &mut Graph, gate: &Value, bytes: &[u8], pin: &str) -> Result<()
             );
         }
     }
+    claim::attach(g, &report, gate)?;
     g.epoch = hash(format!("{}:{pin}", g.epoch).as_bytes());
     g.report = Some(report);
     Ok(())

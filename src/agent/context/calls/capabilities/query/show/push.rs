@@ -2,6 +2,23 @@ use super::*;
 
 pub(super) fn describe(n: &Node) -> Option<[Value; 2]> {
     let spec = match n.key {
+        "claim_build" => {
+            return Some([
+                json!({"wire":[55,9,"producer","clock_or_consumer"],"clock":[["sha","run","attempt","platform","toolchain"],"s"],
+                "out":[55,9,"ticket","reason","observed","compiler_reused",false],"read":["work","claim_build"],
+                "case":["work",["claim_build","ticket"]],"dispatch":false,"ttl_s":3600}),
+                json!({"row":["scope","s","role","digests","fresh_mask","total","fresh","bin"],"mask":["zyme","deals","lines"],
+                "role":["bridge","claim"],"reason":["match","scope","clock","expired","digest","rebuilt","origin"],
+                "authority":[],"measurements_reused":false,"always":"cargo_locked"}),
+            ]);
+        }
+        "verified_snapshot" => {
+            return Some([
+                json!({"exe":"wtn-zyme-source","argv":[12,6,"main_sha","run","new_dir"],"source":"github_actions","requires":"explicit","dispatch":false}),
+                json!({"bind":["current_main","exact_attempt","artifact_sha256","pins","checkpoint","gate","report"],"out":"receipt.json",
+                "query":["query","mcp"],"overwrite":false,"authority":[],"next":1656}),
+            ]);
+        }
         "push_range" => json!({
             "wire":[55,8,["before","head"],["[child,parent]"]],"edges":[1,crate::span::MAX],"order":"head_first","reject":["gap","merge","cycle","unknown"],
             "out":[55,8,"before","head","n","edges_sha256",false],"query":["work","push_range"],"cache":1577,"dispatch":false}),

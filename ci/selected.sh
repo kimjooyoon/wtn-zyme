@@ -33,8 +33,7 @@ if [ "$1" = run ]; then
         source=$(grep -F "source = \"git+https://github.com/kimjooyoon/$lib#" "$d/3/Cargo.lock")
         test "$source" = "$(grep -F "source = \"git+https://github.com/kimjooyoon/$lib#" bridge/claim/Cargo.lock)"
     done
-    cargo build --locked --offline --release --manifest-path bridge/claim/Cargo.toml --target-dir "$d/build"
-    sh ci/arm.sh bin "$d/build/release/wtn-zyme-claim"
+    sh ci/claim-build.sh "$d"
     WTN="$d/wtn-3" ZYME_ADAPTERS="$d/build/release" \
         "${ZYME_EVIDENCE:-target/release/examples/evidence}" 676 >"$d/claims"
     test "$(shasum -a 256 <"${ZYME:-target/release/wtn-zyme}"|cut -d' ' -f1)" = "$(jq -er '.rows[3].decision[0][2][6][1][1]' "$d/claims")"

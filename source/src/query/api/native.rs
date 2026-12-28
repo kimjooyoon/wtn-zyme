@@ -3,6 +3,12 @@ pub(super) fn append(entries: &mut Vec<Value>) {
     entries.extend([
         json!([
             "native",
+            [12, 6, "main_sha", "run", "new_dir"],
+            "verified_snapshot explicit GitHub main replay then offline graph and MCP",
+            "host_only"
+        ]),
+        json!([
+            "native",
             [
                 13,
                 60,

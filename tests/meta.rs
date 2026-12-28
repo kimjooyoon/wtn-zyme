@@ -5,6 +5,7 @@ include!("meta/place.rs");
 include!("meta/phases.rs");
 include!("meta/references.rs");
 include!("meta/push_range.rs");
+include!("meta/claim_build.rs");
 
 #[test]
 fn workflows_are_compiled() {

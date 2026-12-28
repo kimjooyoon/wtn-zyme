@@ -1,0 +1,50 @@
+use super::*;
+
+#[test]
+fn only_the_local_root_can_change() {
+    let src = include_str!("../../../../bridge/Cargo.toml");
+    let root = Path::new("/tmp/r elease");
+    let s = manifest(root, src).unwrap();
+    assert_eq!(s.replace("/tmp/r elease", ".."), src);
+    assert!(manifest(root, &s).is_err());
+    assert!(manifest(root, &src.repeat(2)).is_err());
+    for bad in ["wtn", "/tmp/\n", "/tmp/\"", "/tmp/\\"] {
+        assert!(manifest(Path::new(bad), src).is_err());
+    }
+}
+
+#[test]
+fn evidence_matches_the_compile_and_scope() {
+    let proof = proof::verify(true).unwrap();
+    assert_eq!(proof[1], 192);
+    let d = |s: &str| s.repeat(64);
+    let host = json!(["1".repeat(40), 2, 1, "arm64_apple", d("e")]);
+    let p = json!([host, 1, 0, [d("1"), d("2"), d("3")], 0, 40, 10, d("4")]);
+    let q = json!([host, 3]);
+    let r = json!([host, 4, 1, [d("1"), d("5"), d("6")], 1, 30, 9, d("7")]);
+    let v = json!([
+        p,
+        q,
+        select(&p, &q).unwrap(),
+        r,
+        select(&p, &r).unwrap(),
+        [7, "claim.compile", 0, 2, 3],
+        proof
+    ]);
+    verify(&v).unwrap();
+    for (path, value) in [
+        ("/0/1", json!(4)),
+        ("/1/1", json!(5)),
+        ("/2/3", json!(4)),
+        ("/3/6", json!(10)),
+        ("/4/5", json!(false)),
+        ("/5/1", json!("bridge.meter")),
+        ("/5/2", json!(1)),
+        ("/5/4", json!(0)),
+        ("/6/1", json!(191)),
+    ] {
+        let mut changed = v.clone();
+        *changed.pointer_mut(path).unwrap() = value;
+        assert!(verify(&changed).is_err(), "{path}");
+    }
+}

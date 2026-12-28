@@ -1,4 +1,5 @@
 mod bundle;
+pub(crate) mod claim_build;
 mod deciles;
 pub(crate) mod duel;
 mod enrollment;
@@ -262,6 +263,7 @@ pub(super) fn entry(args: &[String]) -> Result<bool> {
             return review::entry(&bin, op, rest);
         }
         [op, repeats] if op == "18" => enrollment::compare(&bin, repeats.parse()?)?,
+        [op, rest @ ..] if op == "92" => return claim_build::entry(rest),
         [op] if op == "67" => octets::capture(&bin, false)?,
         [op, mode] if op == "67" && mode == "1" => octets::capture(&bin, true)?,
         [op, mode, args @ ..] if op == "67" && mode == "2" => duel::entry(op, args)?,

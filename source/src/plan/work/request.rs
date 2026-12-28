@@ -15,6 +15,7 @@ pub(super) fn series(name: Option<&str>) -> bool {
                 | "event_history"
                 | "event_pick"
                 | "push_range"
+                | "claim_build"
                 | "preview_group"
                 | "preview_window"
                 | "pair_storage"
@@ -31,6 +32,9 @@ pub(super) fn series(name: Option<&str>) -> bool {
 }
 
 pub(super) fn ledger(g: &Graph, key: &Value) -> Option<Vec<Value>> {
+    if key == "claim_build" {
+        return crate::report::claim::rows(g, None);
+    }
     if key == "push_range" {
         return g.push_rows(None);
     }
@@ -155,6 +159,7 @@ pub(super) fn query(g: &Graph, op: &str, args: &[Value]) -> Option<Vec<Value>> {
             }
             columns(g, op, Some(id))
         }
+        "claim_build" if args.len() == 1 => crate::report::claim::rows(g, args.first()),
         "push_range" if args.len() == 1 => g.push_rows(args.first()),
         "event_history" | "event_pick" => crate::native::duel::history_query(g, op, args),
         "preview_group" | "preview_window" => {
