@@ -171,20 +171,29 @@ fn fresh(dir: &Path, mut read: impl FnMut(&Path) -> Fetch) -> Fetch {
 }
 
 fn acquire(dir: &Path, pin @ [_, repo, rev]: Pin<'_>, graph: bool) -> bool {
+    let url = format!("https://github.com/kimjooyoon/{repo}.git");
+    materialize(dir, pin, graph, |stage| {
+        let mut cmd = git(stage);
+        cmd.args(["fetch", "-q", "--no-tags", "--depth=1", &url, rev]);
+        attempt(&mut cmd, BUDGET)
+    })
+}
+
+fn materialize(
+    dir: &Path,
+    pin @ [_, _, rev]: Pin<'_>,
+    graph: bool,
+    mut read: impl FnMut(&Path) -> Fetch,
+) -> bool {
     if fs::create_dir(dir).is_err() {
         return false;
     }
-    let url = format!("https://github.com/kimjooyoon/{repo}.git");
     if !fetch(
         pin,
         || {
-            fresh(dir, |stage| {
-                let mut cmd = git(stage);
-                cmd.args(["fetch", "-q", "--no-tags", "--depth=1", &url, rev]);
-                match attempt(&mut cmd, BUDGET) {
-                    Fetch::Ready if !at(stage, "FETCH_HEAD^{commit}", rev) => Fetch::Rejected,
-                    other => other,
-                }
+            fresh(dir, |stage| match read(stage) {
+                Fetch::Ready if !at(stage, "FETCH_HEAD^{commit}", rev) => Fetch::Rejected,
+                other => other,
             })
         },
         || std::thread::sleep(Duration::from_secs(1)),

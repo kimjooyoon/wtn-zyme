@@ -136,3 +136,73 @@ fn an_existing_target_refuses_the_whole_set_before_fetch() {
     fs::remove_dir(root.join("lines")).unwrap();
     fs::remove_dir(root).unwrap();
 }
+
+#[test]
+fn local_git_replay_materializes_only_the_exact_fetched_commit() {
+    let base = env::temp_dir().join(format!("zyme-peer-test-{}", std::process::id()));
+    fs::create_dir(&base).unwrap();
+    let repo = base.join("repo");
+    fs::create_dir(&repo).unwrap();
+    assert!(run(&repo, &["init", "-q", "--template="]));
+    fs::write(repo.join("unit"), b"one").unwrap();
+    assert!(run(&repo, &["add", "--", "unit"]));
+    let tree = git(&repo).arg("write-tree").output().unwrap();
+    assert!(tree.status.success());
+    let head = git(&repo)
+        .args([
+            "-c",
+            "user.name=zyme",
+            "-c",
+            "user.email=zyme@example.invalid",
+            "-c",
+            "commit.gpgsign=false",
+            "commit-tree",
+            std::str::from_utf8(&tree.stdout).unwrap().trim(),
+            "-m",
+            "unit",
+        ])
+        .output()
+        .unwrap();
+    assert!(head.status.success());
+    let rev = std::str::from_utf8(&head.stdout).unwrap().trim();
+    assert!(span::revision(rev));
+    assert!(run(&repo, &["update-ref", "HEAD", rev]));
+    let copy = |dir: &Path| {
+        let mut cmd = git(dir);
+        cmd.env("GIT_ALLOW_PROTOCOL", "file")
+            .args(["fetch", "-q", "--no-tags", "--depth=1"])
+            .arg(&repo)
+            .arg(rev);
+        attempt(&mut cmd, BUDGET)
+    };
+    let pin = ["native", "wtn", rev];
+    let target = base.join(pin[0]);
+    assert!(materialize(&target, pin, false, copy));
+    assert_eq!(fs::read(target.join("unit")).unwrap(), b"one");
+    assert!(batch("verify", &base, &[pin]));
+    fs::write(target.join("unit"), b"two").unwrap();
+    assert!(!batch("verify", &base, &[pin]));
+    assert!(!materialize(&target, pin, false, |_| panic!()));
+    assert_eq!(fs::read(target.join("unit")).unwrap(), b"two");
+    let graph = base.join("graph");
+    assert!(materialize(&graph, ["graph", "wtn", rev], true, copy));
+    assert!(!graph.join("unit").exists());
+    assert!(at(&graph, "HEAD^{commit}", rev));
+    let bad = base.join("mismatch");
+    let mut calls = 0;
+    let other = [
+        "mismatch",
+        "wtn",
+        "11223344556677889900aabbccddeeff00112233",
+    ];
+    assert!(!materialize(&bad, other, false, |dir| {
+        calls += 1;
+        let r = copy(dir);
+        assert_eq!(r, Fetch::Ready);
+        r
+    }));
+    assert_eq!(calls, 1);
+    assert!(!bad.join("unit").exists());
+    assert!(!bad.join(".git").exists());
+    fs::remove_dir_all(base).unwrap();
+}
