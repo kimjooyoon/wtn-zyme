@@ -155,3 +155,56 @@ fn join_composes_snapshot_and_window_recoveries_with_full_logical_read_budget() 
     words[8] = "12".into();
     assert_eq!(replay(&d.0, &words, &input).unwrap_err().0, 18);
 }
+
+#[test]
+fn joined_grants_cover_every_cut_in_both_orders() {
+    for queries in [
+        ["phase_counts c7 c4 c4\n", "phase_runs c3 c5\n"],
+        ["phase_runs c3 c5\n", "phase_counts c7 c4 c4\n"],
+    ] {
+        let d = Scratch::new();
+        let file = d.0.join("market.deals");
+        let mut log = SEED.to_vec();
+        fs::write(&file, &log).unwrap();
+        let mut a = Agent::open(None).unwrap();
+        let mut input = vec![];
+        let mut receipts = vec![];
+        let mut maps = vec![];
+        let mut views = vec![];
+        for query in queries {
+            let (mut g, f, t) = windows::prepare(142, &log, json!(query));
+            let map = json!([142, query]);
+            let view = a.request(&json!([64, 120, t, map, 8192])).unwrap();
+            g[6] = view[3][2].to_string();
+            let result = submit(&d.0, &g, &f).unwrap();
+            views.extend_from_slice(result.strip_prefix(b"{\"added\":2}\n").unwrap());
+            log.extend(WRITE);
+            input.extend(prefix(json!([64, 129, t, view, view[3][1], false])));
+            receipts.push(t);
+            maps.push(map);
+        }
+        let ticket = a.request(&json!([64, 117, receipts])).unwrap();
+        let plan = a.request(&json!([64, 120, ticket, maps, 8192])).unwrap();
+        let (mut grant, frame) = recover(&plan, &log, views.len());
+        assert_eq!(grant[4..], ["5", "3", "7", "5"]);
+        assert_eq!(read(&d.0, &grant, &frame).unwrap(), views);
+        grant.insert(0, "2".into());
+        for flags in 1..=7 {
+            for lo in [0, 3, 4] {
+                for hi in [6, 7, 65535] {
+                    for charge in [None, Some(4), Some(5), Some(6)] {
+                        let mut args = grant[..5].to_vec();
+                        args.extend([flags, lo, hi].map(|n| n.to_string()));
+                        args.extend(charge.map(|n| n.to_string()));
+                        let got = replay(&d.0, &args, &input);
+                        if flags & 5 == 5 && lo <= 3 && hi >= 7 && charge >= Some(5) {
+                            assert_eq!(got.as_ref().unwrap(), &views);
+                        } else {
+                            assert_eq!(got.unwrap_err().0, 18);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

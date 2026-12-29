@@ -76,6 +76,7 @@ pub(crate) fn link_ledger(g: &mut crate::Graph, node: &str) {
             g.data.link(node, "measured_by", file);
         }
     }
+    history::scope::link(g);
     if let Some(rows) = g.ledger.as_ref().and_then(Value::as_array) {
         for (name, key, model, file) in history::links() {
             for row in rows {

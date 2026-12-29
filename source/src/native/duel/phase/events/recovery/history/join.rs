@@ -22,9 +22,11 @@ pub(crate) const LINKS: [(&str, &str); 3] = [
     ("wtn-zyme#wtn_history_join", FILE),
     ("wtn-zyme#history_join_costs", FILE),
 ];
-pub(crate) const PATHS: [&str; 5] = [
+pub(crate) const PATHS: [&str; 7] = [
     "source/src/native/duel/phase/events/recovery/history/join.rs",
     PROOF.0,
+    "source/src/native/duel/phase/events/recovery/history/scope.rs",
+    super::scope::PROOF.0,
     "src/book/fused/history/join.rs",
     "bridge/src/native/matched/phase/events/tests/snapshot/join.rs",
     "tests/capabilities/phase/join.rs",

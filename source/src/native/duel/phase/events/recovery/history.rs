@@ -1,6 +1,7 @@
 use super::*;
 pub(in crate::native) mod join;
 pub(in crate::native) mod resume;
+pub(in crate::native) mod scope;
 mod trial;
 use trial::Trial;
 use wtn_zyme::book::fused::history::{OP, OUTPUT, pick};
