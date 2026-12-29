@@ -10,6 +10,29 @@ fn count(book: &PhaseBook, low: usize, width: usize) -> [usize; 2] {
 }
 
 impl Batch<'_> {
+    pub(super) fn affine(&self) -> Option<[i32; 4]> {
+        let Storage::Frame(frame) = self.storage else {
+            return None;
+        };
+        if frame.len() <= sweep::FRAME {
+            return None;
+        }
+        let mut rows = ranges(frame);
+        let n = rows.len();
+        let (first, width) = rows.next()?;
+        let (second, w) = rows.next()?;
+        let step = second as i32 - first as i32;
+        if step == 0
+            || w != width
+            || !rows
+                .enumerate()
+                .all(|(i, (at, w))| width == w && first as i32 + step * (i as i32 + 2) == at as i32)
+        {
+            return None;
+        }
+        Some([first as i32, width as i32, step, n as i32])
+    }
+
     fn replicate(&self, mut row: Vec<u8>) -> R<Vec<u8>> {
         let size = row.len().checked_mul(self.rows()).ok_or((4, 0))?;
         if size > self.limit {

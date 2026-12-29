@@ -13,6 +13,28 @@ pub(super) use residual::residual;
 mod render;
 pub(super) use render::inspect;
 
+pub(super) fn dispatch(args: &[Value]) -> Option<R<Value>> {
+    use batch::{compact, snapshot};
+    Some(match args {
+        [mode, ..] if mode == matrix::OP => matrix::compile(args),
+        [mode, rev, rows, cap] if mode == 127 => batch::compile(rev, rows, cap),
+        [mode, rev, rows, cap] if mode == 130 => batch::runs::compile(rev, rows, cap),
+        [mode, rev, rows, cap] if mode == 132 => batch::runs::lower(rev, rows, cap),
+        [mode, rev, window, cap] if mode == 126 => sweep::compile(rev, window, cap),
+        [op, src, by, cap] if op == compact::patch::OP => compact::patch::compile(src, by, cap),
+        [mode, src, cap] if mode == compact::OP => compact::compile(src, cap),
+        [mode, parts, cap] if mode == pack::OP => pack::plan(parts, cap),
+        [mode, tag, raw, cap] if mode == 124 => residual(tag, raw, cap),
+        [mode, tag, raw] if mode == 125 => reduction(tag, raw),
+        [mode, rev, mask, spans] if mode == 115 => inspect(rev, mask, spans),
+        [mode, rev, mask, spans, cap] if mode == OP => compile(rev, mask, spans, cap),
+        [mode, rev, text, reply, cap] if mode == snapshot::OP => {
+            snapshot::inline(rev, text, reply, cap)
+        }
+        _ => return None,
+    })
+}
+
 const OP: u8 = 112;
 const HEAD: usize = 35;
 const WIDTH: usize = 10;

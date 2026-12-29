@@ -6,6 +6,8 @@ use wtn_zyme::book::phase::sweep::{FRAME, MAX_READS, MAX_REPLY, Sweep};
 #[cfg(test)]
 mod program;
 #[cfg(test)]
+mod snapshot;
+#[cfg(test)]
 mod table;
 
 fn claim(id: u16, buf: &mut [u8; 6]) -> &str {
@@ -27,9 +29,13 @@ impl Host {
         mode: &str,
         root: &Path,
         grant: &[String],
-        input: impl Read,
+        input: impl std::io::BufRead,
         mut output: impl Write,
     ) -> R<()> {
+        let (pin, grant) = match (mode, grant) {
+            ("138", [pin, rest @ ..]) => (Some(pin), rest),
+            _ => (None, grant),
+        };
         let [tag, lo, hi, reads, bytes] = grant else {
             return Err((27, 2));
         };
@@ -46,17 +52,29 @@ impl Host {
         if hex::encode(approved) != *tag {
             return Err((27, 2));
         }
-        let max = match mode {
-            "126" => FRAME,
-            "135" => matrix::MAX_FRAME,
-            "127" | "130" => batch::MAX_FRAME,
-            _ => return Err((27, 2)),
+        let (code, frame, approved) = if let Some(pin) = pin {
+            let rev = revision(pin).map_err(|_| (27, 2))?;
+            if hex::encode(rev) != *pin {
+                return Err((27, 2));
+            }
+            let plan = batch::snapshot::compile(&rev, input, bytes)?;
+            let (op, seal, data) = plan.release(&approved)?;
+            (op, data, revision(&seal)?)
+        } else {
+            let (code, max) = match mode {
+                "126" => (126, FRAME),
+                "135" => (135, matrix::MAX_FRAME),
+                "127" => (127, batch::MAX_FRAME),
+                "130" => (130, batch::MAX_FRAME),
+                _ => return Err((27, 2)),
+            };
+            let mut frame = Vec::with_capacity(FRAME + 1);
+            input
+                .take((max + 1) as u64)
+                .read_to_end(&mut frame)
+                .map_err(|_| (11, 0))?;
+            (code, frame, approved)
         };
-        let mut frame = Vec::with_capacity(FRAME + 1);
-        input
-            .take((max + 1) as u64)
-            .read_to_end(&mut frame)
-            .map_err(|_| (11, 0))?;
         let open = |bounds, positions, limit| {
             scope.permit_phases(bounds)?;
             if positions > reads || limit > bytes {
@@ -64,7 +82,7 @@ impl Host {
             }
             Self::access(root, scope, false)
         };
-        let (answer, _) = if mode == "135" {
+        let (answer, _) = if code == 135 {
             let m = matrix::Matrix::open(&frame, &approved)?;
             open(m.bounds(), m.positions(), m.limit())?.phase_view(
                 m.revision(),
@@ -72,8 +90,8 @@ impl Host {
                 |book| m.indexed(book),
                 |doc| m.snapshot(doc.day, lookup(doc)),
             )?
-        } else if mode != "126" {
-            let batch = if mode == "130" {
+        } else if code != 126 {
+            let batch = if code == 130 {
                 batch::runs::direct(&frame, &approved)?
             } else {
                 Batch::open(&frame, &approved)?

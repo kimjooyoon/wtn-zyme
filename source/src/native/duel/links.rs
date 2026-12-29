@@ -1,5 +1,4 @@
 use super::*;
-
 pub(crate) fn link_ledger(g: &mut crate::Graph, node: &str) {
     for (id, file) in [
         (REVIEW_ID, REVIEW_FILE),
@@ -382,6 +381,7 @@ pub(crate) fn link_ledger(g: &mut crate::Graph, node: &str) {
     .chain(phase::sweep::PATHS)
     .chain(phase::sweep::batch::PATHS)
     .chain(phase::sweep::program::PATHS)
+    .chain(phase::sweep::ingest::PATHS)
     .chain(phase::sweep::cursor::PATHS)
     .chain(phase::sweep::lowering::PATHS)
     .chain(phase::sweep::minimize::PATHS)

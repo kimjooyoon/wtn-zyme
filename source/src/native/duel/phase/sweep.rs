@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 
 pub(in crate::native) mod batch;
 pub(in crate::native) mod cursor;
+pub(in crate::native) mod ingest;
 mod input;
 pub(in crate::native) mod lowering;
 pub(in crate::native) mod minimize;
@@ -12,7 +13,10 @@ pub(in crate::native) mod program;
 use input::Input;
 
 pub(crate) const FILE: &str = "wtn-zyme/source/src/native/duel/phase/sweep.rs";
-pub(crate) const LINKS: [(&str, &str); 21] = [
+pub(crate) const LINKS: [(&str, &str); 24] = [
+    ("wtn-zyme#phase_ingest", ingest::FILE),
+    ("wtn-zyme#wtn_phase_ingest", ingest::FILE),
+    ("wtn-zyme#phase_ingest_costs", ingest::FILE),
     ("wtn-zyme#phase_matrix", matrix::FILE),
     ("wtn-zyme#wtn_phase_matrix", matrix::FILE),
     ("wtn-zyme#phase_matrix_costs", matrix::FILE),
@@ -118,6 +122,7 @@ pub(super) fn control(
         out.status.success() && out.stderr.is_empty() && out.stdout == answers,
         "sweep_ledger_native",
     )?;
+    ingest::control(zy, dir, ledger, reads.as_bytes(), &answers)?;
     batch::control(wt, zy, dir, ledger, day, names)
 }
 
@@ -128,7 +133,7 @@ fn pairs(
     meter: &Path,
     op: &str,
     extra: Option<&program::Candidate>,
-) -> Result<[Vec<Row>; 2]> {
+) -> Result<[Vec<Row>; 3]> {
     let parts = job.parts();
     let run = |native: Option<(&str, &str, &[u8])>| -> Result<[u64; 2]> {
         let root = launch::fresh(&job.batch)?;
@@ -154,6 +159,12 @@ fn pairs(
     let mut rows = Vec::with_capacity(PAIRS);
     let mut compact = Vec::new();
     let host = Some((op, job.tag.as_str(), job.frame.as_slice()));
+    let mut imported = Vec::new();
+    let ingest = || {
+        extra
+            .map(|_| ingest::timed(job, zy, meter, &parts))
+            .transpose()
+    };
     let packed = || {
         extra
             .map(|p| run(Some(("130", &p.tag, &p.frame))))
@@ -161,22 +172,26 @@ fn pairs(
     };
     for j in 0..WARM + PAIRS {
         let reverse = !(j + WARM).is_multiple_of(2);
-        let ([a, b], [c, d], third) = if reverse {
+        let ([a, b], [c, d], third, fourth) = if reverse {
+            let fourth = ingest()?;
             let third = packed()?;
             let direct = run(host)?;
-            (run(None)?, direct, third)
+            (run(None)?, direct, third, fourth)
         } else {
-            (run(None)?, run(host)?, packed()?)
+            (run(None)?, run(host)?, packed()?, ingest()?)
         };
         if j >= WARM {
             let i = (j - WARM) as u64;
             rows.push([i, u64::from(reverse), a, b, c, d]);
+            if let Some([time, memory]) = fourth {
+                imported.push([i, u64::from(reverse), a, b, time, memory]);
+            }
             if let Some([time, memory]) = third {
                 compact.push([i, u64::from(reverse), a, b, time, memory]);
             }
         }
     }
-    Ok([rows, compact])
+    Ok([rows, compact, imported])
 }
 
 pub(in crate::native::duel) fn collect(wt: &Path, zy: &Path, meter: &Path) -> Result<Value> {
@@ -196,7 +211,7 @@ pub(in crate::native::duel) fn series(
         } else {
             Input::new(i)?
         };
-        let [rows, _] = pairs(&job, wt, zy, meter, if mixed { "127" } else { "126" }, None)?;
+        let [rows, _, _] = pairs(&job, wt, zy, meter, if mixed { "127" } else { "126" }, None)?;
         trials.push(json!([job.identity, job.compile_ns, rows]));
     }
     let proof = if mixed { batch::header() } else { header() };

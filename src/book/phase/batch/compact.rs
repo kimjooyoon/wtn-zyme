@@ -17,7 +17,7 @@ pub(crate) fn templates() -> impl Iterator<Item = Value> {
             [1,3,[select,[64,132,{"1":[1]},{"0":[0,4]},{"1":[2]}]],roots]]),
         json!(["phase_quote_min",["ranges_or_receipt","pre_revision","key45","src2","params"],
             [1,5,[select,[64,131,{"1":[1]},{"1":[2]},{"1":[3]},{"1":[4]},{"0":[0,4]},0]],roots]])
-    ].into_iter().chain(patch::templates())
+    ].into_iter().chain(patch::templates()).chain(super::snapshot::templates())
 }
 
 struct Count(usize);
@@ -36,7 +36,7 @@ fn size(value: &Value) -> R<usize> {
     Ok(count.0)
 }
 
-fn previous(input: &Value) -> R<(u8, Vec<u8>)> {
+pub(super) fn previous(input: &Value) -> R<(u8, Vec<u8>)> {
     let [_, code, shape, length, tag, raw, flag] = input.as_array().ok_or((27, 2))?.as_slice()
     else {
         return Err((27, 2));

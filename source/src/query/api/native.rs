@@ -168,6 +168,17 @@ pub(super) fn append(entries: &mut Vec<Value>) {
         json!([
             "native",
             [13, 100],
+            "phase_ingest 138 original WTN snapshot input, stream compilation included",
+            "temporary_only"
+        ]),
+        json!([
+            "work",
+            "phase_ingest",
+            "same stdin as WTN, 127 and 130 share the WTN observation, elapsed_ns peak_bytes"
+        ]),
+        json!([
+            "native",
+            [13, 100],
             "phase_program 130 shares one WTN snapshot per pair with 127",
             "temporary_only"
         ]),

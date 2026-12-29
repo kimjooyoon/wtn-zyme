@@ -102,16 +102,23 @@ pub(super) fn identity(i: usize) -> Result<&'static Value> {
     Ok(cell.get_or_init(|| id))
 }
 
-pub(in crate::native::duel) fn dual(wt: &Path, zy: &Path, meter: &Path) -> Result<[Value; 2]> {
+pub(in crate::native::duel) fn dual(wt: &Path, zy: &Path, meter: &Path) -> Result<[Value; 3]> {
+    let mut imported = vec![];
     let (mut classic, mut packed) = (vec![], vec![]);
     for i in 0..2 {
         let job = Input::mixed(i)?;
         let candidate = Candidate::new(&job, i)?;
-        let [direct, other] = pairs(&job, wt, zy, meter, "127", Some(&candidate))?;
+        let identity = ingest::bind(&job, &candidate.id)?;
+        let [direct, other, stream] = pairs(&job, wt, zy, meter, "127", Some(&candidate))?;
+        imported.push(json!([identity, 138, stream]));
         classic.push(json!([job.identity, job.compile_ns, direct]));
         packed.push(json!([candidate.id, candidate.ns, other]));
     }
-    Ok([json!([batch::header(), classic]), json!([header(), packed])])
+    Ok([
+        json!([batch::header(), classic]),
+        json!([header(), packed]),
+        json!([ingest::header(), imported]),
+    ])
 }
 
 fn contrast(a: &Value, b: &Value) -> Result<Vec<Row>> {
@@ -188,11 +195,11 @@ pub(in crate::native) fn probe() -> Result<Value> {
     super::super::super::rules::prove()?;
     let (wt, zy, meter) = (path("WTN")?, path("ZYME_BRIDGE")?, path("ZYME_METER")?);
     let history = lifecycle::verify(Some((&wt, &zy)))?;
-    let [base, raw] = dual(&wt, &zy, &meter)?;
+    let [base, raw, source] = dual(&wt, &zy, &meter)?;
     let prior = verify(&base, &history, true)?;
     let pages = replay(&base, &raw, &history)?;
     Ok(
-        json!({"base":base,"prior":prior,"pages":pages,"raw":raw,"history":history,"authority":[],"dispatch":false,"retry":false,"promote":false}),
+        json!({"ingest":source,"ingest_pages":ingest::replay(&source,&raw)?,"base":base,"prior":prior,"pages":pages,"raw":raw,"history":history,"authority":[],"dispatch":false,"retry":false,"promote":false}),
     )
 }
 

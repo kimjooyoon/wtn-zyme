@@ -128,18 +128,20 @@ pub(super) fn suite(wt: &Path, zy: &Path, meter: &Path, heap: &Path) -> Result<V
     let wire = wire::collect(heap, &packed)?;
     records.extend([packed, wire, reduced]);
     records.push(sweep::collect(wt, zy, meter)?);
-    records.extend(sweep::program::dual(wt, zy, meter)?);
+    let [batch, program, ingest] = sweep::program::dual(wt, zy, meter)?;
+    records.extend([batch, program]);
     records.push(sweep::cursor::collect(heap)?);
     records.push(sweep::lowering::collect(heap)?);
     records.push(sweep::minimize::collect(heap)?);
     records.push(sweep::patch::collect(heap)?);
     records.push(matrix::collect(wt, zy, meter)?);
+    records.push(ingest);
     Ok(phase)
 }
 
 pub(super) fn replay(v: &Value) -> Result<Vec<Value>> {
     check(
-        v.as_array().is_some_and(|a| matches!(a.len(), 2..=16)) && v[0] == control(None)?,
+        v.as_array().is_some_and(|a| matches!(a.len(), 2..=17)) && v[0] == control(None)?,
         "phase_control",
     )?;
     let series = v[1].as_array().ok_or("phase_series")?;
@@ -258,6 +260,9 @@ pub(super) fn replay(v: &Value) -> Result<Vec<Value>> {
                 pages.extend(self::sweep::verify(batch, &v[2][1], true)?);
                 if let Some(program) = v.get(10) {
                     pages.extend(self::sweep::program::replay(batch, program, &v[2][1])?);
+                    if let Some(record) = v.get(16) {
+                        pages.extend(sweep::ingest::replay(record, program)?);
+                    }
                     if let Some(record) = v.get(15) {
                         pages.extend(matrix::replay(record)?);
                     }

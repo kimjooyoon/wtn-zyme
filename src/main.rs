@@ -194,6 +194,22 @@ fn run() -> Result<(), Fault> {
                 writeln!(out, "{receipt}").map_err(ioerr)?;
             }
         }
+        [mode, op, rev, reply, cap] if mode == "64" && op == "138" => {
+            let number = |x: &str| {
+                x.parse::<u64>()
+                    .ok()
+                    .filter(|n| n.to_string() == x)
+                    .map(Value::from)
+                    .ok_or((27, 3))
+            };
+            let v = wtn_zyme::book::phase::batch::snapshot::request(
+                &json!(rev),
+                stdin,
+                &number(reply)?,
+                &number(cap)?,
+            )?;
+            writeln!(out, "{v}").map_err(ioerr)?;
+        }
         [mode, op, tag, cap] if mode == "64" && op == "122" => {
             use wtn_zyme::book::fused::history::pick;
             let max = cap.parse::<usize>().map_err(|_| (27, 3))?;

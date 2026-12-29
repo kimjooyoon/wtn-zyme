@@ -175,6 +175,7 @@ pub(super) fn control(
         original.status.success() && original.stderr.is_empty() && original.stdout == expected,
         "batch_wtn",
     )?;
+    ingest::control(zy, dir, ledger, reads.as_bytes(), &expected)?;
     let (program, packed, _) = program::compile(ledger, &CONTROL, &frame)?;
     for (op, compiled, frame) in [("127", compiled, frame), ("130", program, packed)] {
         let mut cmd = Command::new(zy);

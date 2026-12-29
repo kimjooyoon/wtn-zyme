@@ -1,4 +1,4 @@
-use super::{Event, MAX_EVENTS, R, Value, held, json, phase, phase::batch::compact};
+use super::{Event, MAX_EVENTS, R, Value, held, json, phase};
 use sha2::{Digest, Sha256};
 use std::fmt::Write;
 pub mod input;
@@ -225,25 +225,16 @@ pub(super) fn revision(rev: &Value) -> R<[u8; 32]> {
     Ok(pin)
 }
 pub(crate) fn dispatch(args: &[Value], bank: &crate::library::Bank) -> R<Value> {
+    if let Some(result) = phase::dispatch(args) {
+        return result;
+    }
     match args {
-        [mode, ..] if mode == phase::matrix::OP => phase::matrix::compile(args),
-        [mode, rev, rows, cap] if mode == 127 => phase::batch::compile(rev, rows, cap),
-        [mode, rev, rows, cap] if mode == 130 => phase::batch::runs::compile(rev, rows, cap),
-        [mode, rev, rows, cap] if mode == 132 => phase::batch::runs::lower(rev, rows, cap),
-        [mode, rev, window, cap] if mode == 126 => phase::sweep::compile(rev, window, cap),
-        [op, src, by, cap] if op == compact::patch::OP => compact::patch::compile(src, by, cap),
-        [mode, src, cap] if mode == compact::OP => compact::compile(src, cap),
-        [mode, parts, cap] if mode == phase::pack::OP => phase::pack::plan(parts, cap),
-        [mode, tag, raw, cap] if mode == 124 => phase::residual(tag, raw, cap),
-        [mode, tag, raw] if mode == 125 => phase::reduction(tag, raw),
         [mode, ..] if matches!(mode.as_u64(), Some(120..=122)) => {
             super::fused::history::compile(args)
         }
         [mode, ..] if matches!(mode.as_u64(), Some(117 | 129 | 137)) => {
             super::fused::recovery::compile(args, bank)
         }
-        [mode, rev, mask, spans] if mode == 115 => phase::inspect(rev, mask, spans),
-        [mode, rev, mask, spans, cap] if mode == 112 => phase::compile(rev, mask, spans, cap),
         [mode, rest @ ..] if mode == 108 => crate::grants::retained(rest).ok_or((27, 1)),
         [mode, ..] if matches!(mode.as_u64(), Some(106 | 107 | 109..=111 | 116 | 118 | 119)) => {
             crate::Agent::column_request(args)

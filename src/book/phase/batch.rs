@@ -3,6 +3,7 @@ use super::{PhaseBook, R, Span, Value, json, post, render, sweep};
 pub(crate) mod compact;
 mod evaluate;
 pub mod runs;
+pub mod snapshot;
 #[cfg(test)]
 mod tests;
 
@@ -224,29 +225,6 @@ impl<'a> Batch<'a> {
         };
         f
     }
-
-    fn affine(&self) -> Option<[i32; 4]> {
-        let Storage::Frame(frame) = self.storage else {
-            return None;
-        };
-        if frame.len() <= sweep::FRAME {
-            return None;
-        }
-        let mut rows = ranges(frame);
-        let n = rows.len();
-        let (first, width) = rows.next()?;
-        let (second, w) = rows.next()?;
-        let step = second as i32 - first as i32;
-        if step == 0
-            || w != width
-            || !rows
-                .enumerate()
-                .all(|(i, (at, w))| width == w && first as i32 + step * (i as i32 + 2) == at as i32)
-        {
-            return None;
-        }
-        Some([first as i32, width as i32, step, n as i32])
-    }
 }
 
 fn decode(row: &Value, i: usize, used: usize) -> R<(u16, u16, i32, u16)> {
@@ -288,7 +266,11 @@ pub(in crate::book) fn compile(pin: &Value, input: &Value, cap: &Value) -> R<Val
 fn request(pin: &Value, input: &Value, cap: &Value, compact: bool) -> R<Value> {
     let (rev, rows, limit) = preflight(pin, input, cap)?;
     let chosen = lower(rev, rows, Some(limit))?;
-    Ok(match chosen {
+    Ok(quote(chosen, limit, compact))
+}
+
+fn quote(chosen: Selection, limit: u32, compact: bool) -> Value {
+    match chosen {
         Selection::Slide(bytes, s, spec, cost) => sweep::reply(&json!(spec), &bytes, &s, cost),
         Selection::Union(bytes, tag, bounds, cost) => {
             let n = (bytes.len() - HEAD) / WIDTH;
@@ -301,7 +283,7 @@ fn request(pin: &Value, input: &Value, cap: &Value, compact: bool) -> R<Value> {
             };
             runs::quote(&bytes, tag, n, bounds, cost, limit)
         }
-    })
+    }
 }
 
 fn preflight<'a>(pin: &Value, input: &'a Value, cap: &Value) -> R<([u8; 32], &'a [Value], u32)> {
@@ -363,6 +345,9 @@ fn lower(rev: [u8; 32], rows: &[Value], limit: Option<u32>) -> R<Selection> {
     for (i, row) in rows.iter().enumerate() {
         expand(&mut frame, row, i)?;
     }
+    select(rev, frame, limit)
+}
+fn select(rev: [u8; 32], mut frame: Vec<u8>, limit: Option<u32>) -> R<Selection> {
     let limit = limit.unwrap_or_else(|| (((frame.len() - HEAD) / WIDTH) * ROW_BYTES) as u32);
     frame[HEAD - 4..HEAD].copy_from_slice(&limit.to_le_bytes());
     let tag = seal(&frame);

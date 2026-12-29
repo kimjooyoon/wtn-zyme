@@ -165,7 +165,8 @@
       "claim_hi",
       "max_positions"
     ],
-    [130,"dir","seal","claim_min","claim_max","positions","reply_B"]
+    [130,"dir","seal","claim_min","claim_max","positions","reply_B"],
+    [138,"dir","revision","approved_source_sha256","lo","hi","positions","reply_B"]
   ],
   "balances":{
     "argv":[5,"dir"],
@@ -1211,6 +1212,96 @@
       "snapshot":"exact_revision",
       "stale":19,
       "stdin":"frame"
+    },
+    "phase_ingest":{
+      "compile":[
+        {
+          "argv":[64,138,"revision","reply_B","max_hex_B"],
+          "costs":1892,
+          "dispatch":false,
+          "host":1891,
+          "inverse":"ordered_ranges",
+          "out":[
+            64,
+            138,
+            ["source_B","rows","positions"],
+            "sha256",
+            "quote",
+            false
+          ],
+          "quote":[126,127,130],
+          "stdin":"raw",
+          "wire":[64,138,"revision","phase_counts_lf","reply_B","max_hex_B"]
+        },
+        {
+          "args":"wire[2..]",
+          "authority":[],
+          "example":[
+            64,
+            138,
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "phase_counts c9 c10\nphase_counts c3\n",
+            512,
+            96
+          ],
+          "min":["phase_ingest_min","ranges_B"],
+          "next":[133,134],
+          "reuse":[4],
+          "task":"phase_ingest"
+        }
+      ],
+      "costs":[
+        {
+          "pages":"ingest_pages",
+          "pairs":[
+            "work",
+            ["pairs","phase_ingest","holdout",0]
+          ],
+          "probe":[13,100],
+          "proof":"phase_ingest.smt2",
+          "query":["work","phase_ingest"],
+          "raw":"/ledger/raw/phase/16"
+        },
+        {
+          "authority":[],
+          "baseline":"WTN.snapshot",
+          "candidate":138,
+          "dispatch":false,
+          "include":["input","verify","compile","read","output"],
+          "metrics":["elapsed_ns","peak_bytes"],
+          "same_stdin":true,
+          "shared_WTN":"phase_program"
+        }
+      ],
+      "host":[
+        {
+          "argv":[138,"dir","revision","approved_source_sha256","lo","hi","positions","reply_B"],
+          "compile":1890,
+          "costs":1892,
+          "dispatch":false,
+          "out":"WTN.snapshot.jsonl",
+          "read_only":true,
+          "retry":false,
+          "schema":"bridge/protocol.json#/matched/phase_ingest",
+          "stdin":"phase_counts_lf"
+        },
+        {
+          "approval":"exact_stdin_from_host",
+          "ids_per_row":[1,32768],
+          "input_B":234894336,
+          "leading_zero":false,
+          "ledger":"pinned",
+          "line":[
+            "phase_counts",
+            [" c","u16","step=1"],
+            "LF"
+          ],
+          "positions":[1,33554432],
+          "reply_B":[1,1048576],
+          "rows":[1,1024],
+          "unknown":"reject"
+        }
+      ]
     },
     "phase_matrix":{
       "compile":[

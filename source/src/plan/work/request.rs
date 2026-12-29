@@ -31,6 +31,7 @@ pub(super) fn series(name: Option<&str>) -> bool {
                 | "phase_sweep"
                 | "phase_batch"
                 | "phase_program"
+                | "phase_ingest"
                 | "phase_cursor"
                 | "phase_lowering"
                 | "phase_minimize"

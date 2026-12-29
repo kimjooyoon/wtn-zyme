@@ -1,4 +1,5 @@
 use super::*;
+mod ingest;
 mod matrix;
 use crate::book::fused::{
     history::{OP, OUTPUT, WIRE, pick},
@@ -109,6 +110,7 @@ pub(super) fn describe(n: &Node) -> Option<[Value; 2]> {
             json!({"baseline":"WTN.add+snapshot","candidate":128,"gate":"both","parts":["train","holdout"],
                 "proof":"event_windows.smt2","dispatch":false,"retry":false,"authority":[]}),
         ],
+        "phase_ingest" | "wtn_phase_ingest" | "phase_ingest_costs" => ingest::describe(n.key)?,
         "phase_matrix" | "wtn_phase_matrix" | "phase_matrix_costs" | "commit_matrix"
         | "matrix_prepare" | "wtn_commit_matrix" | "event_matrix_costs" => matrix::describe(n.key)?,
         "phase_patch" => [

@@ -22,6 +22,13 @@ pub(in crate::native::duel) fn version(g: &Value, v: &Value) -> Result<()> {
     let raw = &v["raw"];
     check(
         g["files"]
+            .get(super::super::phase::sweep::ingest::FILE)
+            .is_some()
+            == raw["phase"].get(16).is_some(),
+        "phase_ingest_version",
+    )?;
+    check(
+        g["files"]
             .get(super::super::phase::events::matrix::FILE)
             .is_some()
             == raw["phase"][3].get(9).is_some(),
