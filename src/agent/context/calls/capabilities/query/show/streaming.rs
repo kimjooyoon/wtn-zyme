@@ -223,7 +223,7 @@ pub(super) fn details(n: &Node) -> Option<Value> {
             "uncertain":[21,"reconcile"],"schema":"bridge/protocol.json#/matched/fused",
             "evidence":["work","fused"],"dispatch":false,"retry":false}),
         Wire(64) if n.key == "event_recovery" => json!({
-            "wire":[64,117,"before_B","host_approved_sha256","request114_cap0"],"also":[128,1750],"program":[131,1790],"matrix":[136,1870],
+            "wire":[64,117,"before_B","host_approved_sha256","request114_cap0"],"also":[128,1750],"program":[131,1790],"matrix":[136,1870],"snapshot":[142,1940],
             "out":[64,117,"key","plan",false],"plan":[117,1,"windows[]"],
             "window":["before_B","append_B","pre_revision","seal114","approved_sha256"],
             "max":[1024,67108864,262144],"authority":[],"dispatch":false,"retry":false}),

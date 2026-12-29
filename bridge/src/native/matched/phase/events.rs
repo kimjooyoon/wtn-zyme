@@ -2,7 +2,7 @@ use super::*;
 use crate::judgment;
 use wtn_zyme::book::fused::events::{Batch, MAX_BYTES, MAX_FRAME, MAX_ROWS};
 use wtn_zyme::book::{
-    fused::{matrix, windows},
+    fused::{matrix, snapshot, windows},
     phase::sweep::MAX_READS,
 };
 
@@ -163,6 +163,29 @@ impl Host {
         grant.submit(root, batch, bounds, out, |plan, doc, _| render(plan, doc))
     }
 
+    pub fn commit_snapshot(
+        root: &Path,
+        words: &[String],
+        input: impl Read,
+        out: impl Write,
+    ) -> R<bool> {
+        let [base @ .., reads, reply] = words else {
+            return Err((27, 2));
+        };
+        let reads = number(reads, MAX_READS as u64)? as usize;
+        let reply = number(reply, windows::MAX_VIEW as u64)? as usize;
+        let (grant, frame) = Grant::read(base, input, snapshot::MAX_FRAME)?;
+        let batch =
+            snapshot::Commit::open_snapshot(&frame, &grant.pin, &grant.seal, &grant.digest)?;
+        let view = &batch.reads;
+        if view.reads() > reads || view.view_bound() > reply {
+            return Err((18, 0));
+        }
+        let bounds = view.bounds();
+        grant.submit(root, batch, bounds, out, |plan, doc, _| {
+            plan.render(doc.day, sweep::lookup(doc))
+        })
+    }
     pub fn commit_matrix(
         root: &Path,
         words: &[String],

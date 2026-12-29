@@ -137,7 +137,7 @@ impl Trial {
     }
 }
 
-fn mixed(i: usize) -> Result<Task> {
+pub(super) fn mixed(i: usize) -> Result<Task> {
     use std::fmt::Write;
     let batch = b"deposit a0 100\noffer c0 a0 20\noffer c1 a0 20\ncancel c0 a0\nday\n".to_vec();
     let mut ids = String::new();

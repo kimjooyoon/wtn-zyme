@@ -1,4 +1,4 @@
-use super::{R, Value, events, json, matrix, phase, post, recovery, windows};
+use super::{R, Value, events, json, matrix, phase, post, recovery, snapshot, windows};
 use sha2::{Digest, Sha256};
 use std::io::{BufRead, Read};
 
@@ -52,7 +52,10 @@ pub(in crate::book) fn compile(args: &[Value]) -> R<Value> {
                 return Err((27, i));
             };
             let at = bytes.len();
-            if mask == matrix::OP {
+            if mask == snapshot::OP {
+                let map = snapshot::directory(&[0; 32], spans)?;
+                resume::snapshot_map(&map, &mut bytes)?;
+            } else if mask == matrix::OP {
                 let pin = post::revision(&entry[2])?;
                 resume::program(
                     matrix::OP,
@@ -132,6 +135,9 @@ pub struct History<'a> {
 pub trait Projection {
     fn apply(&mut self, at: u64, raw: &str) -> R<()>;
     fn project(&mut self, query: &phase::Plan<'_>) -> R<Vec<u8>>;
+    fn snapshot(&mut self, _: &snapshot::View<'_>, _: bool) -> R<Vec<u8>> {
+        Err((18, 0))
+    }
     fn matrix(&mut self, _: &phase::matrix::Matrix<'_>, _: bool) -> R<Vec<u8>> {
         Err((18, 0))
     }
@@ -170,7 +176,7 @@ impl<'a> History<'a> {
             {
                 return Err((4, i));
             }
-            let width = usize::from(u16::from_le_bytes([h[8], h[9]]));
+            let width = resume::width(usize::from(u16::from_le_bytes([h[8], h[9]])), tail)?;
             let (selector, tail) = tail.split_at_checked(width).ok_or((25, i))?;
             bytes = tail;
             if width > 0 {
@@ -248,7 +254,8 @@ impl<'a> History<'a> {
             let (op, size) = if let Some((t, _)) = &packed {
                 t.header()
             } else {
-                (resume::restore(cut.map, &pin, &mut map)?, map.len() as u16)
+                let op = resume::restore(cut.map, &pin, &mut map)?;
+                (op, events::directory_code(op, map.len())?)
             };
             let [a, b] = size.to_le_bytes();
             let mut binding = post::Binding::new(op, &pin, &[op, 1, a, b]);
@@ -277,7 +284,14 @@ impl<'a> History<'a> {
             key.update(&encoded);
             if !over {
                 let keep = self.pick.as_ref().is_none_or(|s| s.includes(i));
-                let result = if op == matrix::OP {
+                let result = if op == snapshot::OP {
+                    let view = snapshot::View::open(&map, &pin)?;
+                    let data = doc.snapshot(&view, keep)?;
+                    if !keep {
+                        continue;
+                    }
+                    data
+                } else if op == matrix::OP {
                     let revision = stream.hash.clone().finalize().into();
                     let view = phase::matrix::Matrix::embedded(&map, revision)?;
                     let data = doc.matrix(&view, keep)?;

@@ -4,6 +4,7 @@ pub mod events;
 pub mod history;
 pub mod matrix;
 pub mod recovery;
+pub mod snapshot;
 pub mod windows;
 pub const MODE: u8 = 104;
 pub const PHASE: u8 = 113;
@@ -262,7 +263,11 @@ impl Prepared {
                     rows,
                     lo,
                     hi,
-                    usize::from(rows) * phase::batch::ROW_BYTES
+                    if self.bytes[0] == snapshot::OP {
+                        snapshot::view_bound(rows as u8, reads as usize)
+                    } else {
+                        usize::from(rows) * phase::batch::ROW_BYTES
+                    }
                 ]
             ])
         } else {
@@ -293,6 +298,9 @@ pub(crate) fn prepare(args: &[Value], bank: &crate::library::Bank) -> R<Prepared
         }
         [mode, rev, key, src, inputs, ranges] if mode == windows::PROGRAM => {
             events::compile(rev, key, src, inputs, events::Selector::Program, ranges)
+        }
+        [mode, rev, key, src, inputs, spec] if mode == snapshot::OP => {
+            events::compile(rev, key, src, inputs, events::Selector::Snapshot, spec)
         }
         [mode, rev, key, src, inputs, spec] if mode == matrix::OP => {
             events::compile(rev, key, src, inputs, events::Selector::Matrix, spec)

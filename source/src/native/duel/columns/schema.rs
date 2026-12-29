@@ -47,6 +47,13 @@ pub(in crate::native::duel) fn version(g: &Value, v: &Value) -> Result<()> {
         "event_matrix_version",
     )?;
     check(
+        g["files"]
+            .get(super::super::phase::events::snapshot::FILE)
+            .is_some()
+            == raw["phase"][3].get(10).is_some(),
+        "event_snapshot_version",
+    )?;
+    check(
         g["files"].get(super::super::phase::matrix::FILE).is_some()
             == raw["phase"].get(15).is_some(),
         "phase_matrix_version",

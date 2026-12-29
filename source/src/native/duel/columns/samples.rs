@@ -145,6 +145,7 @@ impl Index {
                     (c.get(6), "event_windows", "/6", scope),
                     (c.get(8), "event_program", "/8", scope),
                     (c.get(9), "event_matrix", "/9", "add_mcp_sum_ns_max_peak"),
+                    (c.get(10), "event_snapshot", "/10", scope),
                 ] {
                     let Some(v) = label else { continue };
                     table.insert(

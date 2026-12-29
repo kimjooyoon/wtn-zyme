@@ -213,21 +213,12 @@ fn run() -> Result<(), Fault> {
             };
             writeln!(out, "{v}").map_err(ioerr)?;
         }
-        [mode, op, tag, cap] if mode == "64" && op == "122" => {
-            use wtn_zyme::book::fused::history::pick;
-            let max = cap.parse::<usize>().map_err(|_| (27, 3))?;
-            let mut grant = [0u8; 32];
-            hex::decode_to_slice(tag, &mut grant).map_err(|_| (27, 2))?;
-            let bytes = input(stdin)?;
-            if bytes.len() > LIMIT {
-                return Err((4, LIMIT));
-            }
-            let frame = serde_json::from_slice(&bytes).map_err(|_| (13, 0))?;
-            out.write_all(&pick::release(&frame, &grant, max)?)
-                .map_err(ioerr)?;
+        [m, op, args @ ..] if m == "64" && matches!(op.as_str(), "142" | "143") => {
+            wtn_zyme::book::fused::snapshot::native(op, args, stdin, &mut out)?
         }
         [mode, op, tag, cap] if mode == "64" => {
             let opcode = match op.as_str() {
+                "122" => wtn_zyme::book::fused::history::pick::PREFIX,
                 "104" => wtn_zyme::book::fused::MODE,
                 "113" => wtn_zyme::book::fused::PHASE,
                 "114" => wtn_zyme::book::fused::events::OP,
@@ -244,12 +235,19 @@ fn run() -> Result<(), Fault> {
                 return Err((4, LIMIT));
             }
             let frame: Value = serde_json::from_slice(&data).map_err(|_| (13, 0))?;
-            if frame.get(1) != Some(&Value::from(opcode)) {
-                return Err((27, 1));
-            }
-            let compiled = Agent::open(None)?.prepare_commit(&frame)?;
-            out.write_all(&compiled.release(&expected, max)?)
+            if opcode == wtn_zyme::book::fused::history::pick::PREFIX {
+                out.write_all(&wtn_zyme::book::fused::history::pick::release(
+                    &frame, &expected, max,
+                )?)
                 .map_err(ioerr)?;
+            } else {
+                if frame.get(1) != Some(&Value::from(opcode)) {
+                    return Err((27, 1));
+                }
+                let compiled = Agent::open(None)?.prepare_commit(&frame)?;
+                out.write_all(&compiled.release(&expected, max)?)
+                    .map_err(ioerr)?;
+            }
         }
         [mode, rest @ ..] if mode == "3" => return ledger::run(rest, input(stdin)?),
         [mode] if mode == "17" => return serve_agent(stdin, out, None),

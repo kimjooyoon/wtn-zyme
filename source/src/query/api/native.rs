@@ -2,6 +2,8 @@ use crate::{Value, json};
 pub(super) fn append(entries: &mut Vec<Value>) {
     let work = |name: &str, cost: &str| json!(["work", name, cost]);
     entries.extend([
+        json!(["native",[13,109],"event_snapshot commit 142 recover 120 vs WTN add and snapshot","temporary_only"]),
+        work("event_snapshot","paired sum ns max RSS prepare 143 separate train holdout"),
         json!(["native",[13,108],"cost.test route_check stages limits elapsed_ns peak_rss_B","plan"]),
         json!([
             "native",

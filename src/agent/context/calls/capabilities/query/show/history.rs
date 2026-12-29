@@ -1,6 +1,7 @@
 use super::*;
 mod ingest;
 mod matrix;
+mod snapshot;
 use crate::book::fused::{
     history::{OP, OUTPUT, WIRE, pick},
     recovery::{CAP, MAX},
@@ -62,7 +63,7 @@ pub(super) fn describe(n: &Node) -> Option<[Value; 2]> {
             let q = streaming::more("event_recovery").first()?["example"].clone();
             let req = &q[4];
             [
-                json!({"wire":[64,129,"before_B","host_approved_sha256","request114_or_128_or_131_or_136_cap0","max_hex_B"],
+                json!({"wire":[64,129,"before_B","host_approved_sha256","request114_or_128_or_131_or_136_or_142_cap0","max_hex_B"],
                     "out":[64,129,"ticket117","read120","positions_or_null",false],
                     "task":task(129,4),
                     "host":1761,"costs":1762,"save":"before_submit","authority":[],"dispatch":false,"retry":false}),
@@ -74,7 +75,7 @@ pub(super) fn describe(n: &Node) -> Option<[Value; 2]> {
             json!({"argv":[120,"dir","independent_host_key_117","current_head_sha256","ledger_B","max_output_B","read_mask","claim_lo","claim_hi","max_positions"],
                 "stdin":"unhex(read120[4])","read_only":true,"ack":false,"dispatch":false,"retry":false,
                 "out":"ordered_historical_phase_rows_jsonl","compile":1760,"costs":1762}),
-            json!({"selector":[128,"original_ranges"],"program":[131,"original_ranges"],"matrix":[136,"original_windows"],"modes":[120,121],"selected":1645,"grant":"all_cuts_including_skipped",
+            json!({"selector":[128,"original_ranges"],"program":[131,"original_ranges"],"matrix":[136,"original_windows"],"snapshot":[142,"snapshot_lf"],"modes":[120,121],"selected":1645,"grant":"all_cuts_including_skipped",
                 "positions":[1,33554432],"unknown":"hold","ordinary_114":1622,"observe":1591,"schema":"bridge/protocol.json#/matched/event_resume"}),
         ],
         "event_resume_costs" => [
@@ -110,6 +111,9 @@ pub(super) fn describe(n: &Node) -> Option<[Value; 2]> {
             json!({"baseline":"WTN.add+snapshot","candidate":128,"gate":"both","parts":["train","holdout"],
                 "proof":"event_windows.smt2","dispatch":false,"retry":false,"authority":[]}),
         ],
+        "commit_snapshot" | "snapshot_prepare" | "wtn_commit_snapshot" | "event_snapshot_costs" => {
+            snapshot::describe(n.key)?
+        }
         "phase_source"
         | "wtn_phase_source"
         | "wtn_phase_literal"

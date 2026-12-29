@@ -168,7 +168,22 @@
     [130,"dir","seal","claim_min","claim_max","positions","reply_B"],
     [138,"dir","revision","approved_source_sha256","lo","hi","positions","reply_B"],
     [140,"dir","revision","approved_source_sha256","lo","hi","reads","reply_B"],
-    [141,"dir","approved_literal_seal","lo","hi","reads","reply_B"]
+    [141,"dir","approved_literal_seal","lo","hi","reads","reply_B"],
+    [
+      142,
+      "dir",
+      "pre_revision",
+      "seal",
+      "approved_events_sha256",
+      "verbs",
+      "row_cap",
+      "byte_cap",
+      "read_mask",
+      "lo",
+      "hi",
+      "max_reads",
+      "view_B"
+    ]
   ],
   "balances":{
     "argv":[5,"dir"],
@@ -849,13 +864,14 @@
       "read_only":true,
       "retry":false,
       "scope":["disjoint","ascending","valid_grant_per_host"],
+      "snapshot":[64,117,"before_B","host_approved_sha256","request142_cap0"],
       "states":["unchanged","at_head","followed","unknown"],
       "stdin":"plan",
       "window":["before_B","append_B","pre_revision","seal114","approved_sha256"]
     },
     "event_resume":{
       "authority":[],
-      "compile":[64,129,"before_B","host_approved_sha256","request114_or_128_or_131_or_136_cap0","max_hex_B"],
+      "compile":[64,129,"before_B","host_approved_sha256","request114_or_128_or_131_or_136_or_142_cap0","max_hex_B"],
       "costs":{
         "pairs":[
           "work",
@@ -901,6 +917,7 @@
         "schema":"bridge/protocol.json#/matched/event_resume",
         "selected":1645,
         "selector":[128,"original_ranges"],
+        "snapshot":[142,"snapshot_lf"],
         "unknown":"hold"
       },
       "output":[64,129,"ticket117","read120","positions_or_null",false],
@@ -934,6 +951,189 @@
         "retry":false
       },
       "retry":false
+    },
+    "event_snapshot":{
+      "compile":[
+        {
+          "args":"wire[2..7]",
+          "costs":1943,
+          "dispatch":false,
+          "emit":[64,142,"seal","max_B"],
+          "host":1942,
+          "preflight":1941,
+          "source":1920,
+          "stats":[
+            "rows",
+            "verbs",
+            "reads",
+            "visits",
+            "frame_B",
+            ["112|141","mask","lo","hi","view_bound_B"]
+          ],
+          "stdin":"wire|null[6]+LF+source",
+          "task":"commit_snapshot",
+          "wire":[64,142,"pre_revision","key45","src2","params","snapshot_lf",0]
+        },
+        {
+          "authority":[],
+          "dispatch":false,
+          "example":[
+            64,
+            142,
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "c763448c18d999e317ba351b0cfc0749871f95fb4370828da269d7537b71f489",
+            [
+              2,
+              [
+                [
+                  0,
+                  1,
+                  [112]
+                ],
+                [1,0],
+                [
+                  5,
+                  1,
+                  [0,1]
+                ],
+                [
+                  5,
+                  17,
+                  []
+                ]
+              ]
+            ],
+            [30],
+            "phase_counts c7 c3 c3 c0\nphases c7 c3 c3 c0\nphase_runs c7 c3 c3 c0\n",
+            0
+          ],
+          "retry":false,
+          "ticket":[64,117,"before_B","host_approved_sha256","request142_cap0"]
+        }
+      ],
+      "costs":[
+        {
+          "pairs":[
+            "work",
+            ["pairs","event_snapshot","holdout",0]
+          ],
+          "probe":[13,109],
+          "proof":"event_snapshot.smt2",
+          "query":["work","event_snapshot"],
+          "raw":"/ledger/raw/phase/3/10"
+        },
+        {
+          "authority":[],
+          "baseline":"WTN.add+snapshot",
+          "candidate":142,
+          "check":["receipt","payload","file","cut","later_head"],
+          "dispatch":false,
+          "metrics":["sum_ns","max_peak_B"],
+          "promote":false,
+          "retry":false,
+          "separate":["prepare_143_ns","replay_120"]
+        }
+      ],
+      "host":[
+        {
+          "argv":[
+            142,
+            "dir",
+            "pre_revision",
+            "seal",
+            "approved_events_sha256",
+            "verbs",
+            "row_cap",
+            "byte_cap",
+            "read_mask",
+            "lo",
+            "hi",
+            "max_reads",
+            "view_B"
+          ],
+          "compile":1940,
+          "mask":[1,2,4,8,16],
+          "out":["wtn.add_lf","WTN.snapshot_at_cut_jsonl"],
+          "prepare":1941,
+          "reads":"ids*lines",
+          "stdin":"frame",
+          "view_bound_B":"384*lines+ids*code_lines"
+        },
+        {
+          "dispatch":false,
+          "frame":[142,1,"payload_words:u16le","frame112_or_141:35+2*words","events46:ascii_lf"],
+          "history":["words:u16le",142,"112|141","mask","payload"],
+          "recover":[117,120,121],
+          "retry":false,
+          "schema":"bridge/protocol.json#/matched/event_snapshot",
+          "stale":19,
+          "uncertain":21
+        }
+      ],
+      "prepare":[
+        {
+          "args":"wire[2..]",
+          "argv":[64,143],
+          "dispatch":false,
+          "out":[64,143,"quote142","resume129",false],
+          "release":[64,143,"key117","max_B"],
+          "replay":1761,
+          "retry":false,
+          "save":"out[3]_before_submit",
+          "stdin":"wire|null[6]+LF+source",
+          "task":"snapshot_prepare",
+          "wire":[
+            64,
+            143,
+            "pre_revision",
+            "key45",
+            "src2",
+            "params",
+            "snapshot_lf",
+            "before_B",
+            "approved_sha256",
+            "recovery_hex_B"
+          ]
+        },
+        {
+          "authority":[],
+          "example":[
+            64,
+            143,
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "c763448c18d999e317ba351b0cfc0749871f95fb4370828da269d7537b71f489",
+            [
+              2,
+              [
+                [
+                  0,
+                  1,
+                  [112]
+                ],
+                [1,0],
+                [
+                  5,
+                  1,
+                  [0,1]
+                ],
+                [
+                  5,
+                  17,
+                  []
+                ]
+              ]
+            ],
+            [30],
+            "phase_counts c7 c3 c3 c0\nphases c7 c3 c3 c0\nphase_runs c7 c3 c3 c0\n",
+            0,
+            "c1b8b04678018ca3325d0be969fdef09f95f4c77f1c3c3ea4e1b3e68ff302e3d",
+            0
+          ],
+          "key":[3,2,2],
+          "size":[3,3,3,4],
+          "unknown":"hold"
+        }
+      ]
     },
     "event_windows":{
       "argv":[

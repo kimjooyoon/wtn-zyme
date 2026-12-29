@@ -69,6 +69,16 @@ fn seal(frame: &[u8]) -> [u8; 32] {
 }
 impl<'a> Literal<'a> {
     pub fn open(frame: &'a [u8], approved: &[u8; 32]) -> R<Self> {
+        Self::decode(frame, Some(approved))
+    }
+    pub(in crate::book) fn embedded(frame: &'a [u8], pin: &[u8; 32]) -> R<Self> {
+        let view = Self::decode(frame, None)?;
+        if view.revision() != *pin {
+            return Err((19, 0));
+        }
+        Ok(view)
+    }
+    fn decode(frame: &'a [u8], approved: Option<&[u8; 32]>) -> R<Self> {
         if !(HEAD + 2..=MAX_FRAME).contains(&frame.len())
             || frame[..2] != [LITERAL, 1]
             || !(1..=7).contains(&frame[2])
@@ -79,7 +89,7 @@ impl<'a> Literal<'a> {
         if !tail.is_empty() {
             return Err((27, 0));
         }
-        if &seal(frame) != approved {
+        if approved.is_some_and(|tag| &seal(frame) != tag) {
             return Err((31, 0));
         }
         let mut bounds = [u16::MAX, 0];
@@ -130,6 +140,9 @@ pub struct Compiled {
 }
 
 impl Compiled {
+    pub(in crate::book) fn frame(self) -> Vec<u8> {
+        self.frame
+    }
     pub fn receipt(&self, cap: u64) -> Value {
         let code = self.frame[0];
         let mask = self.frame[2];

@@ -39,61 +39,10 @@ pub(crate) use epochs::{FILE as EPOCH_FILE, ids as epoch_ids};
 pub(crate) use review::close::{FILE as CLOSE_FILE, IDS as CLOSE_IDS, PROOF as CLOSE_PROOF};
 pub(crate) use review::flights::{FILE as FLIGHT_FILE, IDS as FLIGHT_IDS, PROOF as FLIGHT_PROOF};
 pub(crate) use review::tickets::FILE as TABLE_FILE;
+pub(crate) use rules::OPTIONAL_PROOFS;
 pub(crate) use scale::FILE as SCALE_FILE;
 pub(crate) use scatter::FILE as SCATTER_FILE;
 pub(crate) use scatter::short::FILE as SHORT_FILE;
-pub(crate) const OPTIONAL_PROOFS: [(&str, (&str, &[u8])); 50] = [
-    (phase::source::FILE, phase::source::PROOF),
-    (phase::sweep::refresh::FILE, phase::sweep::refresh::PROOF),
-    (phase::sweep::ingest::FILE, phase::sweep::ingest::PROOF),
-    (phase::events::matrix::FILE, phase::events::matrix::PROOF),
-    (phase::matrix::FILE, phase::matrix::PROOF),
-    (phase::sweep::patch::FILE, phase::sweep::patch::PROOF),
-    (phase::sweep::minimize::FILE, phase::sweep::minimize::PROOF),
-    (phase::events::program::FILE, phase::events::program::PROOF),
-    (phase::sweep::lowering::FILE, phase::sweep::lowering::PROOF),
-    (phase::sweep::cursor::FILE, phase::sweep::cursor::PROOF),
-    (phase::sweep::program::FILE, phase::sweep::program::PROOF),
-    (history::resume::FILE, history::resume::PROOF),
-    (phase::events::windows::FILE, phase::events::windows::PROOF),
-    (phase::sweep::batch::FILE, phase::sweep::batch::PROOF),
-    (original::FILE, original::MODEL),
-    (crate::change::FILE, crate::change::MODEL),
-    (REVIEW_FILE, REVIEW_PROOF),
-    (GATHER_FILE, GATHER_PROOF),
-    (FLIGHT_FILE, FLIGHT_PROOF),
-    (CLOSE_FILE, CLOSE_PROOF),
-    (SCALE_FILE, scale::PROOF),
-    (SCATTER_FILE, scatter::PROOF),
-    (TABLE_FILE, review::tickets::PROOF),
-    (fused::FILE, fused::PROOF),
-    (EPOCH_FILE, epochs::PROOF),
-    (phase::FILE, phase::PROOF),
-    (phase::commit::FILE, phase::commit::PROOF),
-    (phase::events::FILE, phase::events::PROOF),
-    (recovery::FILE, recovery::PROOF),
-    (phase::layout::FILE, phase::layout::PROOF),
-    (phase::pack::FILE, phase::pack::PROOF),
-    (phase::wire::FILE, phase::wire::PROOF),
-    (phase::reduce::FILE, phase::reduce::PROOF),
-    (phase::sweep::FILE, phase::sweep::PROOF),
-    (phase::sweep::WINDOW, phase::sweep::MODEL),
-    (columns::delta::FILE, columns::delta::PROOF),
-    (columns::optimize::FILE, columns::optimize::PROOF),
-    (columns::group::FILE, columns::group::PROOF),
-    (columns::group::window::FILE, columns::group::window::PROOF),
-    (history::FILE, history::PROOF),
-    (history::PICK_FILE, history::PICK_PROOF),
-    (columns::FILE, columns::PROOF),
-    (columns::ACCESS_FILE, columns::ACCESS_PROOF),
-    (columns::resident::FILE, columns::resident::PROOF),
-    (columns::heap::FILE, columns::heap::PROOF),
-    (columns::bindings::FILE, columns::bindings::PROOF),
-    (columns::schedule::FILE, columns::schedule::PROOF),
-    (columns::restart::FILE, columns::restart::PROOF),
-    (columns::lookup::FILE, columns::lookup::PROOF),
-    (columns::lookup::cache::FILE, columns::lookup::cache::MODEL),
-];
 pub(crate) const REVIEW_FILE: &str = review::PATH;
 pub(crate) const REVIEW_PROOF: (&str, &[u8]) = review::PROOF;
 const SCOPE: [u64; 10] = [
@@ -113,7 +62,6 @@ const WARM: usize = 3;
 const SUBJECTS: [(usize, u16); 2] = [(512, 0), (683, 97)];
 const VARIANTS: [u8; 4] = [70, 72, 71, 73];
 type Row = [u64; 6];
-
 pub(super) fn check(ok: bool, reason: &'static str) -> Result<()> {
     if ok { Ok(()) } else { Err(reason.into()) }
 }

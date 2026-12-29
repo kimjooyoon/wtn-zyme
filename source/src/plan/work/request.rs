@@ -14,6 +14,7 @@ pub(super) fn series(name: Option<&str>) -> bool {
                 | "event_windows"
                 | "event_program"
                 | "event_matrix"
+                | "event_snapshot"
                 | "event_resume"
                 | "event_recovery"
                 | "event_history"

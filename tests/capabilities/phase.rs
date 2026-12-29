@@ -2,7 +2,7 @@ include!("phase/batch.rs");
 include!("phase/lowering.rs");
 include!("phase/windows.rs");
 include!("phase/commit.rs");
-
+include!("phase/snapshot.rs");
 #[test]
 fn phase_sweep_compiles_scoped_windows_without_acquiring_authority() {
     let mut a = fresh();

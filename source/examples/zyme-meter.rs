@@ -185,7 +185,7 @@ fn main() -> io::Result<()> {
                     lo,
                     hi,
                     post @ ..,
-                ] if matches!(op.to_str(), Some("114" | "128" | "131" | "136"))
+                ] if matches!(op.to_str(), Some("114" | "128" | "131" | "136" | "142"))
                     && dir == root.as_os_str() =>
                 {
                     let within = |arg: &std::ffi::OsStr, max| {

@@ -1,4 +1,4 @@
-use super::super::{Prepared, matrix};
+use super::super::{Prepared, matrix, snapshot};
 use super::{History, POSITIONS, R, Revision, Value, events, json, phase, post, windows};
 use crate::book::phase::batch::runs;
 
@@ -60,8 +60,30 @@ pub(super) fn packed<'a>(
     Ok(Some((Source::Legacy(tape), view)))
 }
 
+pub(super) fn snapshot_map(raw: &[u8], out: &mut Vec<u8>) -> R<()> {
+    let words = events::directory_code(snapshot::OP, raw.len())?;
+    out.extend(words.to_le_bytes());
+    out.extend([snapshot::OP, raw[0], raw[2]]);
+    out.extend(&raw[phase::HEAD..]);
+    Ok(())
+}
+
+pub(super) fn width(width: usize, tail: &[u8]) -> R<usize> {
+    if width != 0 && tail.first() == Some(&snapshot::OP) {
+        Ok(3 + snapshot::payload(width)?)
+    } else {
+        Ok(width)
+    }
+}
+
 pub(super) fn restore(selector: &[u8], pin: &Revision, buf: &mut Vec<u8>) -> R<u8> {
-    if let [matrix::OP, rest @ ..] = selector {
+    if let [snapshot::OP, code, mask, rest @ ..] = selector {
+        buf.clear();
+        buf.extend([*code, 1, *mask]);
+        buf.extend(pin);
+        buf.extend(rest);
+        Ok(snapshot::OP)
+    } else if let [matrix::OP, rest @ ..] = selector {
         buf.clear();
         buf.extend_from_slice(rest);
         Ok(matrix::OP)
@@ -105,7 +127,10 @@ impl Budget {
             return Ok(());
         }
         let op = restore(selector, &pin, buf)?;
-        let (n, mask, bounds) = if op == matrix::OP {
+        let (n, mask, bounds) = if op == snapshot::OP {
+            let view = snapshot::View::open(buf, &pin)?;
+            (view.reads(), view.mask(), view.bounds())
+        } else if op == matrix::OP {
             let view = phase::matrix::Matrix::embedded(buf, pin)?;
             (view.positions(), 1, view.bounds())
         } else if op == windows::OP {
@@ -122,7 +147,7 @@ impl Budget {
     pub fn account(&mut self, i: usize) -> R<(u8, [u16; 2])> {
         let (op, n, mask, bounds) = self.step.ok_or((27, i))?;
         self.total += n;
-        if matches!(op, windows::OP | matrix::OP) {
+        if matches!(op, windows::OP | matrix::OP | snapshot::OP) {
             self.mixed = true;
         } else {
             self.classic += n;
@@ -135,22 +160,36 @@ impl Budget {
 }
 
 impl Prepared {
-    pub fn resume(&self, start: u64, approved: &Revision, cap: u64) -> R<Value> {
+    pub(in crate::book::fused) fn replay_bytes(
+        &self,
+        start: u64,
+        approved: &Revision,
+    ) -> R<(Value, Vec<u8>)> {
         let ticket = self.recovery(start, approved)?;
-        let key = &ticket[2];
-        let dir = u16::from_le_bytes([self.bytes[2], self.bytes[3]]) as usize;
+        let dir = events::directory_len(
+            self.bytes[0],
+            u16::from_le_bytes([self.bytes[2], self.bytes[3]]),
+        )?;
         let map = &self.bytes[4..4 + dir];
         let mut bytes = Vec::with_capacity(14 + dir);
         bytes.extend([super::OP, 1, 1, 0]);
         bytes.extend((start as u32).to_le_bytes());
         bytes.extend(((self.bytes.len() - 4 - dir) as u32).to_le_bytes());
-        if matches!(self.bytes[0], windows::PROGRAM | matrix::OP) {
+        if self.bytes[0] == snapshot::OP {
+            snapshot_map(map, &mut bytes)?;
+        } else if matches!(self.bytes[0], windows::PROGRAM | matrix::OP) {
             program(self.bytes[0], map, &mut bytes);
         } else if self.bytes[0] == windows::OP {
             compact(map, &mut bytes);
         } else {
             phase::compact(map, &mut bytes);
         }
+        Ok((ticket, bytes))
+    }
+
+    pub fn resume(&self, start: u64, approved: &Revision, cap: u64) -> R<Value> {
+        let (ticket, bytes) = self.replay_bytes(start, approved)?;
+        let key = &ticket[2];
         let history = History::open(&bytes, &post::revision(key)?)?;
         let read = history.reply(key, &bytes, cap);
         Ok(json!([

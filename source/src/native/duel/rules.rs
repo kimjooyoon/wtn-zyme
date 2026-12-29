@@ -1,5 +1,62 @@
-use super::{Result, Value, hash, json, pipe};
+use super::*;
 use std::process::Command;
+
+pub(crate) const OPTIONAL_PROOFS: [(&str, (&str, &[u8])); 51] = [
+    (
+        phase::events::snapshot::FILE,
+        phase::events::snapshot::PROOF,
+    ),
+    (phase::source::FILE, phase::source::PROOF),
+    (phase::sweep::refresh::FILE, phase::sweep::refresh::PROOF),
+    (phase::sweep::ingest::FILE, phase::sweep::ingest::PROOF),
+    (phase::events::matrix::FILE, phase::events::matrix::PROOF),
+    (phase::matrix::FILE, phase::matrix::PROOF),
+    (phase::sweep::patch::FILE, phase::sweep::patch::PROOF),
+    (phase::sweep::minimize::FILE, phase::sweep::minimize::PROOF),
+    (phase::events::program::FILE, phase::events::program::PROOF),
+    (phase::sweep::lowering::FILE, phase::sweep::lowering::PROOF),
+    (phase::sweep::cursor::FILE, phase::sweep::cursor::PROOF),
+    (phase::sweep::program::FILE, phase::sweep::program::PROOF),
+    (history::resume::FILE, history::resume::PROOF),
+    (phase::events::windows::FILE, phase::events::windows::PROOF),
+    (phase::sweep::batch::FILE, phase::sweep::batch::PROOF),
+    (original::FILE, original::MODEL),
+    (crate::change::FILE, crate::change::MODEL),
+    (REVIEW_FILE, REVIEW_PROOF),
+    (GATHER_FILE, GATHER_PROOF),
+    (FLIGHT_FILE, FLIGHT_PROOF),
+    (CLOSE_FILE, CLOSE_PROOF),
+    (SCALE_FILE, scale::PROOF),
+    (SCATTER_FILE, scatter::PROOF),
+    (TABLE_FILE, review::tickets::PROOF),
+    (fused::FILE, fused::PROOF),
+    (EPOCH_FILE, epochs::PROOF),
+    (phase::FILE, phase::PROOF),
+    (phase::commit::FILE, phase::commit::PROOF),
+    (phase::events::FILE, phase::events::PROOF),
+    (recovery::FILE, recovery::PROOF),
+    (phase::layout::FILE, phase::layout::PROOF),
+    (phase::pack::FILE, phase::pack::PROOF),
+    (phase::wire::FILE, phase::wire::PROOF),
+    (phase::reduce::FILE, phase::reduce::PROOF),
+    (phase::sweep::FILE, phase::sweep::PROOF),
+    (phase::sweep::WINDOW, phase::sweep::MODEL),
+    (columns::delta::FILE, columns::delta::PROOF),
+    (columns::optimize::FILE, columns::optimize::PROOF),
+    (columns::group::FILE, columns::group::PROOF),
+    (columns::group::window::FILE, columns::group::window::PROOF),
+    (history::FILE, history::PROOF),
+    (history::PICK_FILE, history::PICK_PROOF),
+    (columns::FILE, columns::PROOF),
+    (columns::ACCESS_FILE, columns::ACCESS_PROOF),
+    (columns::resident::FILE, columns::resident::PROOF),
+    (columns::heap::FILE, columns::heap::PROOF),
+    (columns::bindings::FILE, columns::bindings::PROOF),
+    (columns::schedule::FILE, columns::schedule::PROOF),
+    (columns::restart::FILE, columns::restart::PROOF),
+    (columns::lookup::FILE, columns::lookup::PROOF),
+    (columns::lookup::cache::FILE, columns::lookup::cache::MODEL),
+];
 
 pub(super) const MODELS: [(&str, &[u8]); 3] = [
     (
@@ -43,10 +100,7 @@ fn verify(path: &str, result: &[u8]) -> Result<()> {
 }
 
 pub(super) fn prove() -> Result<()> {
-    for (path, model) in MODELS
-        .into_iter()
-        .chain(super::OPTIONAL_PROOFS.map(|(_, p)| p))
-    {
+    for (path, model) in MODELS.into_iter().chain(OPTIONAL_PROOFS.map(|(_, p)| p)) {
         let result = pipe::exchange(
             Command::new("z3").args(["-T:8", "-in", "-smt2"]),
             model,

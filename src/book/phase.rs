@@ -41,7 +41,7 @@ pub(super) fn dispatch(args: &[Value]) -> Option<R<Value>> {
 }
 
 const OP: u8 = 112;
-const HEAD: usize = 35;
+pub(super) const HEAD: usize = 35;
 const WIDTH: usize = 10;
 const LIMIT: usize = 32768;
 pub const MAX_FRAME: usize = HEAD + WIDTH * 512;

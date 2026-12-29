@@ -1,4 +1,4 @@
-use super::{Prepared, R, Value, phase, post, windows};
+use super::{Prepared, R, Value, phase, post, snapshot, windows};
 use crate::{agent::Reply, target};
 use sha2::{Digest, Sha256};
 
@@ -56,7 +56,7 @@ impl<'a, Q> Batch<'a, Q> {
         if frame.len() > max {
             return Err((4, 0));
         }
-        let width = usize::from(u16::from_le_bytes([*lo, *hi]));
+        let width = directory_len(op, u16::from_le_bytes([*lo, *hi]))?;
         let (map, data) = body.split_at_checked(width).ok_or((25, 0))?;
         if post::seal(op, revision, frame) != *seal {
             return Err((31, 0));
@@ -89,11 +89,38 @@ impl<'a> Batch<'a> {
     }
 }
 
+pub(super) fn directory_len(op: u8, width: u16) -> R<usize> {
+    let width = usize::from(width);
+    if op == snapshot::OP {
+        snapshot::payload(width).map(|n| phase::HEAD + n)
+    } else {
+        Ok(width)
+    }
+}
+
+pub(super) fn directory_code(op: u8, len: usize) -> R<u16> {
+    let width = if op == snapshot::OP {
+        let n = len.checked_sub(phase::HEAD).ok_or((4, 0))?;
+        if n % 2 != 0 {
+            return Err((4, 0));
+        }
+        n / 2
+    } else {
+        len
+    };
+    let code = u16::try_from(width).map_err(|_| (4, 0))?;
+    if directory_len(op, code)? != len {
+        return Err((4, 0));
+    }
+    Ok(code)
+}
+
 pub(super) enum Selector<'a> {
     Phases(&'a Value),
     Windows,
     Program,
     Matrix,
+    Snapshot,
 }
 
 pub(super) fn compile(
@@ -117,6 +144,14 @@ pub(super) fn compile(
         Selector::Windows => {
             let map = phase::batch::poststate(pin, spans)?;
             (windows::OP, map.frame, map.shape, Some(map.info))
+        }
+        Selector::Snapshot => {
+            let map = snapshot::directory(&pin, spans)?;
+            let view = snapshot::View::open(&map, &pin)?;
+            let [lo, hi] = view.bounds();
+            let info = [u16::from(map[0]), u16::from(map[2]), lo, hi];
+            let shape = [view.reads(), view.visits()];
+            (snapshot::OP, map, shape, Some(info))
         }
         Selector::Matrix => {
             let directory = phase::matrix::directory(&pin, spans)?;
@@ -149,7 +184,7 @@ pub(super) fn compile(
     data.resize(prefix + len, 0);
     data.copy_within(..len, prefix);
     data[..2].copy_from_slice(&[op, 1]);
-    data[2..4].copy_from_slice(&(map.len() as u16).to_le_bytes());
+    data[2..4].copy_from_slice(&directory_code(op, map.len())?.to_le_bytes());
     data[4..prefix].copy_from_slice(&map);
     Ok(Prepared {
         tag: post::seal(op, &pin, &data),
