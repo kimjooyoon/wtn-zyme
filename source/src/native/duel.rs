@@ -41,6 +41,7 @@ pub(crate) use review::flights::{FILE as FLIGHT_FILE, IDS as FLIGHT_IDS, PROOF a
 pub(crate) use review::tickets::FILE as TABLE_FILE;
 pub(crate) use rules::OPTIONAL_PROOFS;
 pub(crate) use scale::FILE as SCALE_FILE;
+pub(super) use scale::build::LABELS as BUILD_LABELS;
 pub(crate) use scatter::FILE as SCATTER_FILE;
 pub(crate) use scatter::short::FILE as SHORT_FILE;
 pub(crate) const REVIEW_FILE: &str = review::PATH;

@@ -1,0 +1,100 @@
+use super::*;
+fn emit(bytes: &mut Vec<u8>, value: Value) {
+    serde_json::to_writer(&mut *bytes, &value).unwrap();
+    bytes.push(b'\n');
+}
+
+fn build(reuse: bool) -> Vec<u8> {
+    let mut log = vec![];
+    let mut stack = Vec::<u64>::new();
+    for k in ORDER.into_iter().chain([0]) {
+        if k == 6 && !reuse {
+            continue;
+        }
+        let (tag, parent) = if k == 0 { ("", None) } else { spec(k).unwrap() };
+        while stack.last().copied() != parent {
+            let key = stack.pop().unwrap();
+            let t = match key {
+                161 => 400,
+                164 => 350,
+                5 => 260,
+                _ => 5,
+            };
+            emit(
+                &mut log,
+                json!([
+                    key,
+                    spec(key).unwrap().0,
+                    0,
+                    t,
+                    if key == 3 { 999 } else { 10 }
+                ]),
+            );
+        }
+        if k != 0 {
+            stack.push(k);
+            emit(&mut log, json!([k, tag]));
+        }
+    }
+    log
+}
+#[test]
+fn aggregate_is_nested_and_every_partial_line_or_lost_close_holds() {
+    for reuse in [true, false] {
+        let bytes = build(reuse);
+        let report = read(&bytes[..], true).unwrap();
+        let data = &report[3];
+        assert_eq!(data["complete"], true);
+        assert_eq!(data["peak_rss_B"], json!([3, 999]));
+        assert_eq!(data["max_self_ms"], json!([5, 260]));
+        assert_eq!(
+            data["rows"].as_array().unwrap().len(),
+            13 + usize::from(reuse)
+        );
+        for n in 0..bytes.len() {
+            let cut = &bytes[..n];
+            assert!(read(cut, true).is_err());
+            if cut.is_empty() || cut.ends_with(b"\n") {
+                assert_eq!(read(cut, false).unwrap()[3]["complete"], false);
+            }
+        }
+        assert!(read(std::io::repeat(b'a'), false).is_err());
+        assert!(read(bytes.repeat(2).as_slice(), false).is_err());
+    }
+}
+#[test]
+fn nested_failure_stays_bound_to_first_exit_and_never_echoes_input() {
+    let bytes = build(false);
+    let mut log = vec![];
+    for raw in bytes.split_inclusive(|&b| b == 10) {
+        let mut v = record(raw).unwrap();
+        if v[0] == 3 && v.as_array().unwrap().len() == 5 {
+            let now = read(&log[..], false).unwrap();
+            assert_eq!(now[3]["open_inner_first"], json!([3, 164, 161]));
+            for (i, bad) in [
+                (0, json!(2)),
+                (1, json!("private")),
+                (2, json!(-1)),
+                (3, json!("1")),
+                (4, json!(0)),
+            ] {
+                let mut trial = log.clone();
+                let mut changed = v.clone();
+                changed[i] = bad;
+                emit(&mut trial, changed);
+                assert!(read(trial.as_slice(), false).is_err());
+            }
+            v[2] = json!(19);
+            emit(&mut log, v);
+            break;
+        }
+        emit(&mut log, v);
+    }
+    for k in [164, 161] {
+        emit(&mut log, json!([k, spec(k).unwrap().0, 1, 68, 200]));
+    }
+    let report = read(&log[..], false).unwrap();
+    assert_eq!(report[3]["failed"], json!([3, 19]));
+    assert_eq!(report[3]["complete"], false);
+    assert!(read(&log[..], true).is_err());
+}

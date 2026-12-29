@@ -2,7 +2,7 @@ use super::super::columns::lookup;
 use super::{Path, Result, Value, check, json};
 use crate::{gate::read, record::record};
 
-const LABELS: [&str; 6] = [
+pub(in crate::native) const LABELS: [&str; 6] = [
     "bridge.test",
     "bridge.meter",
     "wtn.reference",

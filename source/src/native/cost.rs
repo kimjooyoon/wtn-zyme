@@ -34,6 +34,7 @@ fn limited(child: &mut Child, deadline: std::time::Instant) -> io::Result<(ExitS
     Ok((status, rss, expired))
 }
 
+mod queue;
 #[cfg(test)]
 mod tests;
 
@@ -259,6 +260,7 @@ fn cost(rows: &mut Vec<Value>) -> Result<()> {
 pub(super) fn run(mode: &str) -> Result<Value> {
     let mut rows = vec![];
     match mode {
+        "queue" | "queue-check" => return queue::read(io::stdin().lock(), mode == "queue-check"),
         "route" => run_step(&mut rows, 0)?,
         "cost" => cost(&mut rows)?,
         _ => return Err("cost_mode".into()),

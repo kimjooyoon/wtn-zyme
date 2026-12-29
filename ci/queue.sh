@@ -39,3 +39,4 @@ ZYME_TICKET=$("$z" 18 1 "$rev" "$pin" "$env_pin")
 export ZYME_TICKET
 ZYME_QUEUE_TRACE=1 ZYME_PHASE='target/debug/wtn-zyme 18 "$ZYME_TICKET" > target/evidence/37.json' sh ci/observe.sh 160 test
 "$z" 18 2 "$ZYME_TICKET" "$rev" <"$out/37.json"
+target/debug/wtn-zyme-source 13 108 queue-check <"$out/queue.jsonl" >"$out/queue-times.json"
