@@ -137,7 +137,7 @@
           }
         }
       ],
-      "timeout-minutes":15
+      "timeout-minutes":25
     },
     "z0":{
       "env":{
@@ -230,7 +230,7 @@
           }
         }
       ],
-      "timeout-minutes":15
+      "timeout-minutes":25
     }
   },
   "name":"z7",

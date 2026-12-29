@@ -301,6 +301,15 @@ fn correctness_lane_is_compiled_and_cannot_import_cost_stages() {
         j["host"]["outputs"]["original"],
         "${{ steps.route.outputs.original }}"
     );
+    let main = a.request(&json!([30, 3])).unwrap();
+    let main = a.request(&main).unwrap();
+    for tag in ["z0", "l0"] {
+        assert_eq!(j[tag]["timeout-minutes"], product[1][0][2]);
+        assert_eq!(
+            j[tag]["timeout-minutes"],
+            main[3]["jobs"][tag]["timeout-minutes"]
+        );
+    }
     let depth = wtn_zyme::span::MAX + 1;
     assert_eq!(j["host"]["steps"][0]["with"]["fetch-depth"], depth);
     for tag in ["z0", "l0"] {
