@@ -197,8 +197,10 @@ fn main() -> io::Result<()> {
                     lo,
                     hi,
                     post @ ..,
-                ] if matches!(op.to_str(), Some("114" | "128" | "131" | "136" | "142"))
-                    && dir == root.as_os_str() =>
+                ] if matches!(
+                    op.to_str(),
+                    Some("114" | "128" | "131" | "136" | "142" | "145")
+                ) && dir == root.as_os_str() =>
                 {
                     let within = |arg: &std::ffi::OsStr, max| {
                         arg.to_str()
@@ -206,7 +208,13 @@ fn main() -> io::Result<()> {
                     };
                     let valid = match post {
                         [] => op == "114",
-                        [positions, view] => {
+                        [positions, view, ticket] => {
+                            op == "145"
+                                && digest(ticket)
+                                && within(positions, 98304)
+                                && within(view, 393_216)
+                        }
+                        [positions, view] if op != "145" => {
                             op != "114" && within(positions, 33_554_432) && within(view, 393_216)
                         }
                         _ => false,

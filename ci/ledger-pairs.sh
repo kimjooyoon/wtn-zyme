@@ -53,7 +53,7 @@ if [ -n "$graph" ] && [ "${GITHUB_ACTIONS:-}" = true ] && [ "${GITHUB_REPOSITORY
 fi
 phase 1 bridge.test cargo test -q --locked --manifest-path "$bridge" --target-dir "$target" --bin wtn-zyme-bridge native::matched >&2
 set -- cargo build -q --locked --release --manifest-path "$bridge" --target-dir "$target" --bin wtn-zyme-bridge
-if [ -n "$graph" ]; then set -- "$@" --example zyme-meter --example zyme-heap --message-format=json-render-diagnostics; fi
+if [ -n "$graph" ]; then set -- "$@" --bin wtn-zyme-stage --example zyme-meter --example zyme-heap --message-format=json-render-diagnostics; fi
 if [ -n "$shared" ]; then set -- env CARGO_BUILD_BUILD_DIR="$target" "$@"; fi
 phase 2 bridge.meter "$@" >"$base/artifacts"
 if [ -n "$shared" ]; then "$tool" 13 92 1 "$base/artifacts" "$target" >"$shared"; fi
@@ -63,6 +63,8 @@ export WTN="$base/verified/wtn" ZYME_BRIDGE="$target/release/wtn-zyme-bridge"
 sh ci/arm.sh bin "$WTN"
 sh ci/arm.sh bin "$ZYME_BRIDGE"
 if [ -n "$graph" ]; then
+    export ZYME_STAGE="$target/release/wtn-zyme-stage"
+    sh ci/arm.sh bin "$ZYME_STAGE"
     export ZYME_METER="$target/release/examples/zyme-meter"
     export ZYME_HEAP="$target/release/examples/zyme-heap"
     sh ci/arm.sh bin "$ZYME_METER"

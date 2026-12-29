@@ -4,6 +4,7 @@ mod matrix;
 mod program;
 mod recovery;
 mod resume;
+mod session;
 mod snapshot;
 mod windows;
 use crate::native::matched::check::{Interrupt, Scratch};

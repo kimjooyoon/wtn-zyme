@@ -106,6 +106,20 @@ fn serve(
 
 fn entry() -> R<bool> {
     let opts: Vec<_> = env::args().skip(1).collect();
+    if env!("CARGO_BIN_NAME") == "wtn-zyme-stage" {
+        let [mode, dir, words @ ..] = opts.as_slice() else {
+            return Err((27, 0));
+        };
+        if mode != "145" {
+            return Err((27, 0));
+        }
+        return Host::commit_session(
+            Path::new(dir),
+            words,
+            io::stdin().lock(),
+            io::BufWriter::new(io::stdout().lock()),
+        );
+    }
     if env!("CARGO_BIN_NAME") == "wtn-zyme-bridge"
         && let [mode, dir, words @ ..] = opts.as_slice()
         && matches!(mode.as_str(), "114" | "128" | "131" | "136" | "142")

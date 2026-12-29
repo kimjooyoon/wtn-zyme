@@ -23,6 +23,13 @@ pub(in crate::native::duel) fn version(g: &Value, v: &Value) -> Result<()> {
     let stage = raw["phase"][3].get(11);
     check(
         g["files"]
+            .get(super::super::phase::events::snapshot::session::FILE)
+            .is_some()
+            == raw["phase"][3].get(12).is_some(),
+        "event_session_version",
+    )?;
+    check(
+        g["files"]
             .get(super::super::phase::events::snapshot::stage::FILE)
             .is_some()
             == stage.is_some()
@@ -217,6 +224,10 @@ pub(in crate::native::duel) fn version(g: &Value, v: &Value) -> Result<()> {
         )?;
     }
     if !raw["scale"][0].is_null() {
+        check(
+            raw["scale"][0][1].get(4).is_some() == raw["phase"][3].get(12).is_some(),
+            "session_build",
+        )?;
         check(
             raw["scale"][0][1].get(3).is_some() == raw["columns"].get(5).is_some(),
             "heap_build",

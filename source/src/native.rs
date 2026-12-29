@@ -302,6 +302,7 @@ pub(super) fn entry(args: &[String]) -> Result<bool> {
         [op] if op == "101" => duel::phase::sweep::cursor::probe()?,
         [op] if op == "109" => duel::phase::events::snapshot::probe()?,
         [op] if op == "110" => duel::phase::events::snapshot::stage::probe()?,
+        [op] if op == "111" => duel::phase::events::snapshot::session::probe()?,
         [op] if op == "107" => duel::phase::events::matrix::probe()?,
         [op] if op == "106" => duel::phase::matrix::probe()?,
         [op] if op == "105" => duel::phase::sweep::patch::probe()?,

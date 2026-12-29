@@ -173,7 +173,8 @@ fn tools(binding: &Value, platform: &str, base: Option<&str>) -> Result<Value> {
     let zy = path("ZYME_BRIDGE")?;
     let meter = path("ZYME_METER")?;
     let heap = path("ZYME_HEAP")?;
-    let build = scale::build::collect(base, [&zy, &meter, &heap])?;
+    let session = path("ZYME_STAGE")?;
+    let build = scale::build::collect(base, [&zy, &meter, &heap, &session])?;
     scale::build::verify(&build, binding["source"][1].as_u64().ok_or("pair_run")?)?;
     let mut start = std::time::Instant::now();
     let mut elapsed = || {
@@ -183,6 +184,7 @@ fn tools(binding: &Value, platform: &str, base: Option<&str>) -> Result<Value> {
         delta
     };
     let digests = |path: &Path| -> Result<String> { Ok(hash(&fs::read(path)?)) };
+    let session_hash = digests(&session)?;
     let bins = [digests(&wt)?, digests(&zy)?];
     check(bins[0] != bins[1], "pair_same_binary")?;
     let monitor = digests(&meter)?;
@@ -207,6 +209,10 @@ fn tools(binding: &Value, platform: &str, base: Option<&str>) -> Result<Value> {
     let epochs = epochs::collect(&meter, [&wt, &zy])?;
     let columns = columns::collect(&meter)?;
     let phase = phase::suite(&wt, &zy, &meter, &heap)?;
+    check(
+        phase[3][12][1] == session_hash && session_hash == digests(&session)?,
+        "pair_session_changed",
+    )?;
     check(
         columns[5][0] == allocator && allocator == digests(&heap)?,
         "pair_heap_changed",

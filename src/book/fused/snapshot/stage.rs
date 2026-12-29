@@ -27,7 +27,7 @@ struct Acknowledgement {
     saved: [u8; 32],
 }
 
-fn prepare(input: &mut impl BufRead) -> R<(Value, Pending)> {
+fn prepare(input: &mut impl BufRead) -> R<(Value, Pending, u64)> {
     let req = line(input, crate::LIMIT, 0)?;
     let [mode, op, pin, key, src, params, body, offset, digest, cap] = req.as_slice() else {
         return Err((27, 0));
@@ -55,7 +55,7 @@ fn prepare(input: &mut impl BufRead) -> R<(Value, Pending)> {
     let (resume, read) = history::resume::Staged::new(draft, start, &approved)?;
     let key = post::revision(&resume[2][2])?;
     let quote = json!([64, PREPARE, head, resume, false]);
-    Ok((quote, Pending { read, key }))
+    Ok((quote, Pending { read, key }, start))
 }
 
 impl Pending {
@@ -98,8 +98,15 @@ impl Acknowledgement {
     }
 }
 
-pub fn serve(mut input: impl BufRead, mut out: impl Write) -> R<()> {
-    let (quote, pending) = prepare(&mut input)?;
+fn issue(
+    mut input: impl BufRead,
+    mut out: impl Write,
+    expected: Option<&[u8; 32]>,
+) -> R<(Vec<u8>, u64)> {
+    let (quote, pending, start) = prepare(&mut input)?;
+    if expected.is_some_and(|key| *key != pending.key) {
+        return Err((31, 0));
+    }
     writeln!(out, "{quote}")
         .and_then(|_| out.flush())
         .map_err(|_| (11, 0))?;
@@ -112,5 +119,14 @@ pub fn serve(mut input: impl BufRead, mut out: impl Write) -> R<()> {
     let frame = ack.release(&grant)?;
     out.write_all(&frame)
         .and_then(|_| out.flush())
-        .map_err(|_| (11, 2))
+        .map_err(|_| (11, 2))?;
+    Ok((frame, start))
+}
+
+pub fn serve(input: impl BufRead, out: impl Write) -> R<()> {
+    issue(input, out, None).map(drop)
+}
+
+pub fn approved(input: impl BufRead, out: impl Write, ticket: &[u8; 32]) -> R<(Vec<u8>, u64)> {
+    issue(input, out, Some(ticket))
 }

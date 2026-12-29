@@ -39,6 +39,18 @@ pub(super) fn describe(key: &str) -> Option<[Value; 2]> {
             json!({"bytes":["quote[3][3][3][4]","quote[2][2][4]"],"save":"recovery120_before_write_grant",
             "unknown":"hold","partial":"discard","read_only_replay":1761,"costs":1961,"limit_B":[crate::LIMIT,crate::book::phase::source::MAX_INPUT,crate::book::fused::snapshot::stage::MAX_GRANT]}),
         ],
+        "wtn_snapshot_session" => [
+            json!({"bin":"wtn-zyme-stage","argv":[145,"dir","pre_revision","seal","approved_events_sha256","verbs","row_cap","byte_cap","read_mask","lo","hi","max_reads","view_B","key117"],
+            "stdin":1960,"stdout":["quote143_LF","recovery120","frame142","wtn.add_lf","WTN.snapshot_at_cut_jsonl"],"host":1942,"costs":1971}),
+            json!({"stage":1960,"owner":"trusted_host_stdin","before_write_grant":"save_recovery120","cut":"locked_size=before_B","stale":19,
+            "uncertain":21,"missing_ack":"read_only_recovery","recover":[117,120,121],"receipt":"add_lf_only","dispatch":false,"retry":false,"authority":[]}),
+        ],
+        "event_session_costs" => [
+            json!({"query":["work","event_session"],"probe":[13,111],"pairs":["work",["pairs","event_session","holdout",0]],
+            "split":["work",["pairs","session_split","holdout",0]],"proof":"event_session.smt2","raw":"/ledger/raw/phase/3/12"}),
+            json!({"baseline":["WTN.add+snapshot","144+142"],"candidate":145,"metrics":["sum_ns","max_rss_B"],
+            "equal":["143","120","142","ack","snapshot","file"],"synthetic_grants":true,"durable_ack":false,"dispatch":false,"retry":false,"promote":false}),
+        ],
         "event_stage_costs" => [
             json!({"query":["work","event_stage"],"probe":[13,110],"pairs":["work",["pairs","event_stage","holdout",0]],
             "proof":"event_stage.smt2","raw":"/ledger/raw/phase/3/11","prepared":1943}),

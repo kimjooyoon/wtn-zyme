@@ -1,5 +1,6 @@
 use super::*;
 mod fixture;
+pub(in crate::native) mod session;
 pub(in crate::native) mod stage;
 
 const KEY: &str = "event_snapshot";
@@ -27,6 +28,10 @@ pub(crate) const PATHS: [&str; 10] = [
     "proof/ledger/phase_source.smt2",
     "source/src/native/duel/rules.rs",
 ];
+
+pub(in crate::native::duel) fn paths() -> impl Iterator<Item = &'static str> {
+    PATHS.into_iter().chain(stage::PATHS).chain(session::PATHS)
+}
 
 fn header() -> Value {
     json!([

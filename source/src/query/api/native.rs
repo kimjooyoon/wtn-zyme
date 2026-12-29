@@ -1,12 +1,9 @@
 use crate::{Value, json};
+mod snapshots;
 pub(super) fn append(entries: &mut Vec<Value>) {
     let work = |name: &str, cost: &str| json!(["work", name, cost]);
+    snapshots::append(entries);
     entries.extend([
-        json!(["native",[13,110],"event_stage stage_compile one preparation then 120 and 142 vs WTN add + snapshot","temporary_only"]),
-        work("event_stage","paired 144 + 142 total elapsed ns max RSS"),
-        work("stage_compile","compiler 143 143 142 vs 144 same bytes ns and heap"),
-        json!(["native",[13,109],"event_snapshot commit 142 recover 120 vs WTN add and snapshot","temporary_only"]),
-        work("event_snapshot","paired sum ns max RSS prepare 143 separate train holdout"),
         json!(["native",[13,108],"cost.test route_check stages limits elapsed_ns peak_rss_B","plan"]),
         json!([
             "native",
@@ -359,7 +356,7 @@ pub(super) fn append(entries: &mut Vec<Value>) {
                 "attempt",
                 "build_dir? local only if absent"
             ],
-            "WTN ZYME ZYME_BRIDGE ZYME_METER ZYME_HEAP release matched ledger pairs",
+            "WTN ZYME ZYME_BRIDGE ZYME_STAGE ZYME_METER ZYME_HEAP release matched ledger pairs",
             "temporary_only"
         ]),
         json!([

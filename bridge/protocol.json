@@ -952,6 +952,74 @@
       },
       "retry":false
     },
+    "event_session":{
+      "costs":[
+        {
+          "pairs":[
+            "work",
+            ["pairs","event_session","holdout",0]
+          ],
+          "probe":[13,111],
+          "proof":"event_session.smt2",
+          "query":["work","event_session"],
+          "raw":"/ledger/raw/phase/3/12",
+          "split":[
+            "work",
+            ["pairs","session_split","holdout",0]
+          ]
+        },
+        {
+          "baseline":["WTN.add+snapshot","144+142"],
+          "candidate":145,
+          "dispatch":false,
+          "durable_ack":false,
+          "equal":["143","120","142","ack","snapshot","file"],
+          "metrics":["sum_ns","max_rss_B"],
+          "promote":false,
+          "retry":false,
+          "synthetic_grants":true
+        }
+      ],
+      "host":[
+        {
+          "argv":[
+            145,
+            "dir",
+            "pre_revision",
+            "seal",
+            "approved_events_sha256",
+            "verbs",
+            "row_cap",
+            "byte_cap",
+            "read_mask",
+            "lo",
+            "hi",
+            "max_reads",
+            "view_B",
+            "key117"
+          ],
+          "bin":"wtn-zyme-stage",
+          "costs":1971,
+          "host":1942,
+          "stdin":1960,
+          "stdout":["quote143_LF","recovery120","frame142","wtn.add_lf","WTN.snapshot_at_cut_jsonl"]
+        },
+        {
+          "authority":[],
+          "before_write_grant":"save_recovery120",
+          "cut":"locked_size=before_B",
+          "dispatch":false,
+          "missing_ack":"read_only_recovery",
+          "owner":"trusted_host_stdin",
+          "receipt":"add_lf_only",
+          "recover":[117,120,121],
+          "retry":false,
+          "stage":1960,
+          "stale":19,
+          "uncertain":21
+        }
+      ]
+    },
     "event_snapshot":{
       "compile":[
         {

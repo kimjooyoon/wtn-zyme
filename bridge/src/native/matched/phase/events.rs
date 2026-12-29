@@ -1,5 +1,6 @@
 use super::*;
 use crate::judgment;
+mod session;
 use wtn_zyme::book::fused::events::{Batch, MAX_BYTES, MAX_FRAME, MAX_ROWS};
 use wtn_zyme::book::{
     fused::{matrix, snapshot, windows},
@@ -41,7 +42,7 @@ struct Grant {
 }
 
 impl Grant {
-    fn read(words: &[String], input: impl Read, max: usize) -> R<(Self, Vec<u8>)> {
+    fn parse(words: &[String]) -> R<Self> {
         let [rev, tag, approved, verbs, rows, bytes, reads, lo, hi] = words else {
             return Err((27, 2));
         };
@@ -53,7 +54,21 @@ impl Grant {
         let bytes = number(bytes, MAX_BYTES as u64)? as usize;
         let reads = number(reads, 31)? as u8;
         let scope = Scope::read_claims(&[lo.clone(), hi.clone()])?;
-        let cap = max - MAX_BYTES + bytes;
+        Ok(Self {
+            pin,
+            seal,
+            digest,
+            verbs,
+            rows,
+            bytes,
+            reads,
+            scope,
+        })
+    }
+
+    fn read(words: &[String], input: impl Read, max: usize) -> R<(Self, Vec<u8>)> {
+        let grant = Self::parse(words)?;
+        let cap = max - MAX_BYTES + grant.bytes;
         let mut frame = Vec::new();
         input
             .take(cap as u64 + 1)
@@ -62,19 +77,7 @@ impl Grant {
         if frame.len() > cap {
             return Err((4, 0));
         }
-        Ok((
-            Self {
-                pin,
-                seal,
-                digest,
-                verbs,
-                rows,
-                bytes,
-                reads,
-                scope,
-            },
-            frame,
-        ))
+        Ok((grant, frame))
     }
 
     fn submit<Q>(
@@ -82,6 +85,7 @@ impl Grant {
         root: &Path,
         batch: Batch<'_, Q>,
         bounds: [u16; 2],
+        start: Option<u64>,
         mut out: impl Write,
         project: impl FnOnce(&Q, &Ledger, &str) -> R<Vec<u8>>,
     ) -> R<bool> {
@@ -103,7 +107,10 @@ impl Grant {
         }
         scope.permit_phases(bounds)?;
         let mut host = Host::access(root, scope, false)?;
-        let (guard, _) = host.lock(true)?;
+        let (guard, size) = host.lock(true)?;
+        if start.is_some_and(|v| v != size) {
+            return Err((19, 0));
+        }
         let parts: Vec<_> = batch.statements.lines().collect();
         let (before, version) = host.store.read_versioned().map_err(|_| (10, 0))?;
         if revision(&version)? != pin {
@@ -160,32 +167,11 @@ impl Host {
         let (grant, frame) = Grant::read(words, input, MAX_FRAME)?;
         let batch = Batch::open(&frame, &grant.pin, &grant.seal, &grant.digest)?;
         let bounds = batch.reads.bounds();
-        grant.submit(root, batch, bounds, out, |plan, doc, _| render(plan, doc))
-    }
-
-    pub fn commit_snapshot(
-        root: &Path,
-        words: &[String],
-        input: impl Read,
-        out: impl Write,
-    ) -> R<bool> {
-        let [base @ .., reads, reply] = words else {
-            return Err((27, 2));
-        };
-        let reads = number(reads, MAX_READS as u64)? as usize;
-        let reply = number(reply, windows::MAX_VIEW as u64)? as usize;
-        let (grant, frame) = Grant::read(base, input, snapshot::MAX_FRAME)?;
-        let batch =
-            snapshot::Commit::open_snapshot(&frame, &grant.pin, &grant.seal, &grant.digest)?;
-        let view = &batch.reads;
-        if view.reads() > reads || view.view_bound() > reply {
-            return Err((18, 0));
-        }
-        let bounds = view.bounds();
-        grant.submit(root, batch, bounds, out, |plan, doc, _| {
-            plan.render(doc.day, sweep::lookup(doc))
+        grant.submit(root, batch, bounds, None, out, |plan, doc, _| {
+            render(plan, doc)
         })
     }
+
     pub fn commit_matrix(
         root: &Path,
         words: &[String],
@@ -203,7 +189,7 @@ impl Host {
         if batch.reads.positions() > positions || batch.reads.limit() > view {
             return Err((18, 0));
         }
-        grant.submit(root, batch, bounds, out, |plan, doc, next| {
+        grant.submit(root, batch, bounds, None, out, |plan, doc, next| {
             matrix::project(plan, revision(next)?, doc.day, sweep::lookup(doc))
         })
     }
@@ -254,7 +240,7 @@ impl Host {
         if batch.reads.positions() > positions || batch.reads.view_bound() > view {
             return Err((18, 0));
         }
-        grant.submit(root, batch, bounds, out, |plan, doc, _| {
+        grant.submit(root, batch, bounds, None, out, |plan, doc, _| {
             plan.snapshot(doc.day, sweep::lookup(doc))
         })
     }

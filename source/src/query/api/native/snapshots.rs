@@ -1,0 +1,41 @@
+use crate::{Value, json};
+pub(super) fn append(entries: &mut Vec<Value>) {
+    let work = |name: &str, cost: &str| json!(["work", name, cost]);
+    entries.extend([
+        json!([
+            "native",
+            [13, 111],
+            "one host process guarded recovery and snapshot 145",
+            "temporary_only"
+        ]),
+        work(
+            "event_session",
+            "paired WTN add + snapshot vs 145 elapsed ns peak RSS",
+        ),
+        work(
+            "session_split",
+            "paired 144 + 142 vs 145 with identical transcript",
+        ),
+        json!([
+            "native",
+            [13, 110],
+            "event_stage stage_compile one preparation then 120 and 142 vs WTN add + snapshot",
+            "temporary_only"
+        ]),
+        work("event_stage", "paired 144 + 142 total elapsed ns max RSS"),
+        work(
+            "stage_compile",
+            "compiler 143 143 142 vs 144 same bytes ns and heap",
+        ),
+        json!([
+            "native",
+            [13, 109],
+            "event_snapshot commit 142 recover 120 vs WTN add and snapshot",
+            "temporary_only"
+        ]),
+        work(
+            "event_snapshot",
+            "paired sum ns max RSS prepare 143 separate train holdout",
+        ),
+    ]);
+}

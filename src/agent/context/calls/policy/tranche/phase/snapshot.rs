@@ -85,6 +85,61 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
             g.link(k, CheckedBy, f)?;
         }
     }
+    let host_session = "wtn_snapshot_session";
+    let session_costs = "event_session_costs";
+    g.add(
+        1970,
+        host_session,
+        Bridge(145, 3),
+        "one process supervised append and read at retained cut ticket scope saved receipt",
+    )?;
+    g.add(
+        1971,
+        session_costs,
+        Contract,
+        "single process session versus WTN and split process elapsed RSS train holdout",
+    )?;
+    g.link("wtn", Offers, host_session)?;
+    g.link(stage, Offers, host_session)?;
+    g.link(host_session, MeasuredBy, session_costs)?;
+    g.link(session_costs, Uses, meter)?;
+    g.link(meter, Offers, session_costs)?;
+    for k in [host, stage, "event_resume"] {
+        g.link(host_session, Uses, k)?;
+    }
+    for k in [
+        "host_authority",
+        "verify_before_commit",
+        "exact_ledger",
+        "bounded_context",
+    ] {
+        g.link(host_session, Requires, k)?;
+    }
+    for k in ["implicit_write", "retry_uncertain_write"] {
+        g.link(host_session, Excludes, k)?;
+    }
+    for (i, f) in (1972..).zip([
+        "bridge/src/bin/wtn-zyme-stage.rs",
+        "bridge/src/native/matched/phase/events/session.rs",
+        "bridge/src/native/matched/phase/events/tests/session.rs",
+        "proof/ledger/event_session.smt2",
+        "source/src/native/duel/phase/events/snapshot/session.rs",
+        "source/src/query/api/native/snapshots.rs",
+    ]) {
+        g.add(
+            i,
+            f,
+            Check,
+            "ticket bound execution and poststate equivalence",
+        )?;
+        for k in [host_session, session_costs] {
+            g.link(k, CheckedBy, f)?;
+        }
+    }
+    for f in new_files {
+        g.link(host_session, CheckedBy, f)?;
+        g.link(session_costs, CheckedBy, f)?;
+    }
     let paths = [
         "src/book/fused/snapshot.rs",
         "bridge/src/native/matched/phase/events/tests/snapshot.rs",
@@ -141,7 +196,16 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         "source/src/query/api/native.rs",
         "tests/capabilities/phase.rs",
     ]) {
-        for k in [plan, prep, host, costs, stage, meter] {
+        for k in [
+            plan,
+            prep,
+            host,
+            costs,
+            stage,
+            meter,
+            host_session,
+            session_costs,
+        ] {
             g.link(k, CheckedBy, f)?;
         }
     }

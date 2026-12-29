@@ -29,6 +29,16 @@ mod staged_snapshot {
         assert_eq!(costs[1]["probe"], json!([13, 110]));
         assert_eq!(spec["stage"], json!(&stage[1..3]));
         assert_eq!(spec["costs"], json!(&costs[1..3]));
+        let host = all(&mut a, json!(["show", "wtn_snapshot_session"]));
+        let session = all(&mut a, json!(["show", host[1]["costs"]]));
+        assert_eq!(host[0][2], "needs_bridge");
+        assert_eq!(host[1]["argv"][0], 145);
+        assert_eq!(host[1]["stdin"], 1960);
+        assert_eq!(host[2]["retry"], false);
+        assert_eq!(session[1]["probe"], json!([13, 111]));
+        let spec = &table["matched"]["event_session"];
+        assert_eq!(spec["host"], json!(&host[1..3]));
+        assert_eq!(spec["costs"], json!(&session[1..3]));
     }
     fn sample() -> Value {
         all(&mut fresh(), json!(["show", "snapshot_prepare"]))[2]["example"].clone()

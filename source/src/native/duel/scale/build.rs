@@ -10,15 +10,16 @@ const LABELS: [&str; 6] = [
     "formal.index",
     "formal.reuse",
 ];
-const TARGETS: [(&str, &str); 4] = [
+const TARGETS: [(&str, &str); 5] = [
     ("wtn_zyme", "lib"),
     ("wtn-zyme-bridge", "bin"),
     ("zyme-meter", "example"),
     ("zyme-heap", "example"),
+    ("wtn-zyme-stage", "bin"),
 ];
 
-fn artifacts(input: &[u8], binaries: [&Path; 3]) -> Result<[bool; 4]> {
-    let mut seen = [None; 4];
+fn artifacts(input: &[u8], binaries: [&Path; 4]) -> Result<[bool; 5]> {
+    let mut seen = [None; 5];
     let mut finished = false;
     for line in input.split_inclusive(|b| *b == b'\n') {
         check(!finished, "build_trailing")?;
@@ -54,14 +55,14 @@ fn artifacts(input: &[u8], binaries: [&Path; 3]) -> Result<[bool; 4]> {
         }
         seen[i] = Some(row["fresh"].as_bool().ok_or("build_fresh")?);
     }
-    let [Some(lib), Some(bin), Some(meter), Some(heap)] = seen else {
+    let [Some(lib), Some(bin), Some(meter), Some(heap), Some(stage)] = seen else {
         return Err("build_targets".into());
     };
     check(finished, "build_eof")?;
-    Ok([lib, bin, meter, heap])
+    Ok([lib, bin, meter, heap, stage])
 }
 
-pub(in super::super) fn collect(base: Option<&str>, binaries: [&Path; 3]) -> Result<Value> {
+pub(in super::super) fn collect(base: Option<&str>, binaries: [&Path; 4]) -> Result<Value> {
     let Some(dir) = base else {
         return Ok(Value::Null);
     };
@@ -108,7 +109,10 @@ pub(in super::super) fn verify(data: &Value, run: u64) -> Result<Vec<Value>> {
         extra
     };
     let flags: Vec<bool> = serde_json::from_value(cache.clone())?;
-    check(matches!(flags.len(), 3 | 4), "build_count")?;
+    check(
+        matches!(flags.len(), 3 | 4) || flags.len() == 5 && super::super::original::present(data),
+        "build_count",
+    )?;
     let rows: Vec<[Value; 5]> = serde_json::from_value(costs.clone())?;
     check(
         matches!((extra.len(), rows.len()), (0, 3) | (1, 5) | (2, 6)),
@@ -166,11 +170,11 @@ mod tests {
         })).to_vec();
         let read = |v: &[Value]| {
             let bytes = v.iter().map(|r| format!("{r}\n")).collect::<String>();
-            artifacts(bytes.as_bytes(), [&path, &path, &path])
+            artifacts(bytes.as_bytes(), [&path; 4])
         };
         assert!(read(&lines).is_err());
         lines.push(json!({"reason":"build-finished","success":true}));
-        assert_eq!(read(&lines)?, [true; 4]);
+        assert_eq!(read(&lines)?, [true; 5]);
         for i in 0..TARGETS.len() {
             let mut missing = lines.clone();
             missing.remove(i);

@@ -41,8 +41,8 @@ fn header() -> Value {
 }
 
 pub(super) struct Input {
-    wire: Vec<u8>,
-    reply: Vec<u8>,
+    pub(super) wire: Vec<u8>,
+    pub(super) reply: Vec<u8>,
     grant_at: usize,
 }
 impl Input {
@@ -86,10 +86,15 @@ impl Input {
         wt: &Path,
         zy: &Path,
         meter: &Path,
+        mut candidate: Option<&mut session::Trial>,
     ) -> Result<(Vec<Sample>, Vec<[u64; 4]>)> {
         let mut costs = Vec::with_capacity(PAIRS);
         let mut n = 0;
         let pairs = e.paired(wt, || {
+            let first = (n + WARM) % 2 == 1;
+            if first && let Some(t) = candidate.as_deref_mut() {
+                t.sample(e, meter, self, n)?;
+            }
             let dir = launch::fresh(b"")?;
             let mut cmd = Command::new(meter);
             cmd.arg("144");
@@ -102,6 +107,9 @@ impl Input {
                 let i = (n - WARM) as u64;
                 costs.push([i, i % 2, out.costs[0], out.costs[1]]);
             }
+            if !first && let Some(t) = candidate.as_deref_mut() {
+                t.sample(e, meter, self, n)?;
+            }
             n += 1;
             Ok(run)
         })?;
@@ -113,17 +121,21 @@ fn link(id: &str, samples: &Value, data: &Value) -> Result<String> {
     Ok(hash(&serde_json::to_vec(&(id, samples, data))?))
 }
 
-pub(in crate::native::duel::phase::events) fn collect(
+pub(super) fn collect(
     wt: &Path,
     zy: &Path,
     meter: &Path,
     heap: &Path,
+    mut trial: Option<&mut session::Trial>,
 ) -> Result<[Value; 2]> {
     let exe = hash(&std::fs::read(heap)?);
     let mut parts = Vec::new();
     let parent = super::gather(wt, zy, meter, |e, input| {
         let compiler = input.costs(heap)?;
-        let (pairs, rows) = input.paired(e, wt, zy, meter)?;
+        let (pairs, rows) = input.paired(e, wt, zy, meter, trial.as_deref_mut())?;
+        if let Some(t) = trial.as_deref_mut() {
+            t.finish()?;
+        }
         let data = json!([rows, compiler]);
         let stamp = link(&e.id, &json!(pairs), &data)?;
         parts.push(json!([stamp, data]));
@@ -273,6 +285,7 @@ pub(in crate::native) fn probe() -> Result<Value> {
         &path("ZYME_BRIDGE")?,
         &path("ZYME_METER")?,
         &path("ZYME_HEAP")?,
+        None,
     )?;
     super::replay(&parent)?;
     Ok(

@@ -16,6 +16,8 @@ pub(super) fn series(name: Option<&str>) -> bool {
                 | "event_matrix"
                 | "event_snapshot"
                 | "event_stage"
+                | "event_session"
+                | "session_split"
                 | "stage_compile"
                 | "event_resume"
                 | "event_recovery"
