@@ -204,15 +204,6 @@ fn contrast(base: &Value, raw: &Value) -> Result<Vec<Row>> {
         .collect()
 }
 
-pub(in crate::native) fn stable(m: &Value) -> Option<bool> {
-    Some(
-        m["reasons"]
-            .as_array()?
-            .iter()
-            .all(|v| v == "no_drop_gt_3pct"),
-    )
-}
-
 pub(super) fn replay(
     base: &Value,
     v: &Value,
@@ -264,7 +255,11 @@ pub(super) fn replay(
         let delta = contrast(&x[2], &y[2])?;
         let m = choice::assess(&delta).ok_or("program_128")?;
         let mut joint = choice::assess(&aggregate(&y[2])?).ok_or("program_WTN")?;
-        let stable = stable(&m).ok_or("program_reasons")?;
+        let stable = m["reasons"]
+            .as_array()
+            .ok_or("program_reasons")?
+            .iter()
+            .all(|v| v == "no_drop_gt_3pct");
         joint["eligible"] = json!(stable && joint["eligible"] == true);
         let sizes = |u: &Unit, r: &Value| {
             json!([

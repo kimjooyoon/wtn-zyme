@@ -1,6 +1,6 @@
 use super::{Index, PAIRS, PARTS, Row, Value, choice, json, measure, origin, phase};
 use crate::{Graph, hash};
-use phase::events::{program, recovery::history};
+use phase::events::recovery::history;
 
 mod binding;
 #[cfg(test)]
@@ -74,7 +74,7 @@ impl Card {
                 let previous = measure(index, "event_windows", part)?;
                 let contrast = binding::contrast(&previous, &rows)?;
                 let legacy = choice::assess(&contrast)?;
-                if !program::stable(&legacy)? {
+                if !binding::no_loss(&legacy)? {
                     m["eligible"] = json!(false);
                     if why.is_none() {
                         why = Witness::first(&contrast, &legacy, true)?;

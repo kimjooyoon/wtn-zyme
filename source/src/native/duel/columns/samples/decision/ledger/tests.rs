@@ -230,7 +230,7 @@ fn no_gain_needs_both_metrics_and_a_faster_program_cannot_regress_vs_windows() {
         w.points.as_ref(),
         [[2, 0, 100], [4, 0, 97], [3, 0, 200], [5, 0, 194]]
     );
-    assert!(program::stable(&m).unwrap());
+    assert!(binding::no_loss(&m).unwrap());
     for row in &mut rows {
         row[4] = 50;
     }
@@ -239,7 +239,7 @@ fn no_gain_needs_both_metrics_and_a_faster_program_cannot_regress_vs_windows() {
     assert_eq!(choice::assess(&rows).unwrap()["eligible"], true);
     let peer = binding::contrast(&previous, &rows).unwrap();
     let m = choice::assess(&peer).unwrap();
-    assert!(!program::stable(&m).unwrap());
+    assert!(!binding::no_loss(&m).unwrap());
     let w = Witness::first(&peer, &m, true).unwrap().unwrap();
     assert!(w.peer);
     assert_eq!(w.points.as_ref(), [[2, 30, 48], [2, 0, 50]]);

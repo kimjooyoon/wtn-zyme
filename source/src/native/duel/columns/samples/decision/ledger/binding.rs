@@ -1,6 +1,15 @@
 use super::{PAIRS, PARTS, READ, Row, Spec, Value, hash, history, phase};
 use phase::events::snapshot::stage;
 
+pub(super) fn no_loss(score: &Value) -> Option<bool> {
+    let reasons = score["reasons"].as_array()?;
+    Some(match reasons.as_slice() {
+        [] => true,
+        [only] => only == "no_drop_gt_3pct",
+        _ => false,
+    })
+}
+
 pub(super) fn contrast(a: &[Row; PAIRS], b: &[Row; PAIRS]) -> Option<[Row; PAIRS]> {
     if a.iter().zip(b).any(|(x, y)| x[..4] != y[..4]) {
         return None;
