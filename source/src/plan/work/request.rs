@@ -207,6 +207,7 @@ pub(super) fn query(g: &Graph, op: &str, args: &[Value]) -> Option<Vec<Value>> {
         "screen" => g.screen(args),
         "spread" => g.spread(args),
         "phase_rebind" => crate::native::duel::rebind(g, args),
+        "decide" => crate::native::duel::columns::samples::decision::query(g, args),
         "pairs" => g.paired.query(args, g.ledger.as_ref()),
         "gaps" => super::gaps::rows(g, args),
         "frontier" => {

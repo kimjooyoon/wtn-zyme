@@ -73,6 +73,7 @@ pub(crate) fn link_ledger(g: &mut crate::Graph, node: &str) {
     .chain(phase::events::snapshot::LINKS)
     .chain(phase::events::snapshot::stage::LINKS)
     .chain(phase::events::snapshot::session::LINKS)
+    .chain(columns::samples::decision::LINKS)
     .chain(history::resume::LINKS)
     {
         if g.data.files.contains(file) {

@@ -1,13 +1,18 @@
+pub(crate) mod decision;
+mod packed;
 mod source;
 use super::{super::phase::events, PAIRS, Result, Row, Value, check, delta, json};
 use std::collections::BTreeMap;
 struct Series {
-    data: Box<[u8]>,
+    data: packed::Pairs,
     ptr: Value,
     scope: &'static str,
 }
 #[derive(Default)]
-pub(crate) struct Index(BTreeMap<&'static str, BTreeMap<String, Series>>);
+pub(crate) struct Index(
+    BTreeMap<&'static str, BTreeMap<String, Series>>,
+    std::sync::OnceLock<Option<Box<[Value]>>>,
+);
 impl Index {
     fn insert(
         &mut self,
@@ -17,7 +22,7 @@ impl Index {
         rows: &[Row],
         scope: &'static str,
     ) -> Result<()> {
-        let data = serde_json::to_vec(&delta::encode(rows)?)?.into_boxed_slice();
+        let data = packed::Pairs::build(rows)?;
         let ptr = ptr.into();
         let entry = Series { data, ptr, scope };
         let series = self.0.entry(key).or_default();
@@ -220,9 +225,7 @@ impl Index {
                 .collect::<Result<Vec<Row>>>()?;
             if let Some(series) = self.get("columns", id) {
                 check(
-                    paths.len() == 1
-                        && paths[0] == series.ptr
-                        && delta::decode(&serde_json::from_slice(&series.data)?)? == rows,
+                    paths.len() == 1 && paths[0] == series.ptr && series.data.matches(&rows),
                     "sample_binding",
                 )?;
                 continue;
@@ -267,7 +270,6 @@ impl Index {
             [i] => Some(usize::try_from(i.as_u64()?).ok().filter(|x| *x < PAIRS)?),
             _ => return None,
         };
-        let rows = delta::decode(&serde_json::from_slice(&series.data).ok()?).ok()?;
         let mut out = vec![
             json!(["source", source[1], source[2], source[3]]),
             json!(["pairs", table, id, series.scope, series.ptr, PAIRS]),
@@ -280,10 +282,11 @@ impl Index {
                 "candidate_peak_B"
             ]),
         ];
-        for (i, row) in rows.iter().enumerate() {
-            if one.is_none_or(|j| j == i) {
-                out.push(json!(row));
-            }
+        let start = one.unwrap_or(0);
+        let end = one.map_or(PAIRS, |i| i + 1);
+        out.reserve(end - start);
+        for i in start..end {
+            out.push(json!(series.data.at(i)?));
         }
         Some(out)
     }

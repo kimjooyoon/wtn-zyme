@@ -12,6 +12,16 @@ pub(super) fn append(entries: &mut Vec<Value>) {
             "event_session",
             "paired WTN add + snapshot vs 145 elapsed ns peak RSS",
         ),
+        json!([
+            "work",
+            ["decide", "event_session"],
+            "145 vs both baselines train holdout ratio spread hold reason no dispatch"
+        ]),
+        json!([
+            "work",
+            ["decide", "session_split", "holdout"],
+            "event_session or session_split min max pair witnesses"
+        ]),
         work(
             "session_split",
             "paired 144 + 142 vs 145 with identical transcript",

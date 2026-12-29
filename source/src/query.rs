@@ -1,6 +1,7 @@
 use crate::{BTreeSet, Graph, LIMIT, Result, Value, git, hash, json};
 use std::io::{BufRead, Read};
 mod api;
+mod page;
 pub fn line(input: &mut impl BufRead) -> Result<Option<Vec<u8>>> {
     let mut buf = Vec::new();
     if input.take(4097).read_until(b'\n', &mut buf)? == 0 {
@@ -226,7 +227,7 @@ impl Graph {
         if !(128..=4096).contains(&cap) {
             return None;
         }
-        let domain = if op == "api" { "api/4" } else { op };
+        let domain = if op == "api" { "api/5" } else { op };
         let mut stamp = hash(format!("{}\0{domain}\0{key}", self.epoch).as_bytes());
         stamp.truncate(32);
         let start = if let Some(cursor) = fields.get(3) {
@@ -252,28 +253,6 @@ impl Graph {
             "slice" => self.slice(key)?,
             _ => self.rows(op, key.as_str()?)?,
         };
-        if start > rows.len() {
-            return None;
-        }
-        let mut page = vec![];
-        let mut last = json!([stamp, rows.len(), null, []]);
-        for (i, row) in rows.iter().enumerate().skip(start) {
-            page.push(row);
-            let next = if i + 1 == rows.len() {
-                Value::Null
-            } else {
-                json!([stamp, i + 1])
-            };
-            let trial = json!([stamp, rows.len(), next, page]);
-            let n = serde_json::to_vec(&trial).ok()?.len() + 1;
-            if n > cap {
-                if i == start {
-                    return Some(json!([-1, 4, n]));
-                }
-                break;
-            }
-            last = trial;
-        }
-        Some(last)
+        page::emit(stamp, start, rows, cap)
     }
 }

@@ -209,5 +209,59 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
             g.link(k, CheckedBy, f)?;
         }
     }
+    let decision = "session_decision";
+    g.add(
+        1980,
+        decision,
+        Contract,
+        "decide event_session compare ledger routes paired time memory hold reasons witness",
+    )?;
+    g.link(session_costs, Offers, decision)?;
+    g.link(decision, Uses, session_costs)?;
+    g.link(host_session, MeasuredBy, decision)?;
+    for k in ["bounded_context", "host_authority", "verify_before_commit"] {
+        g.link(decision, Requires, k)?;
+    }
+    for k in ["implicit_write", "retry_uncertain_write"] {
+        g.link(decision, Excludes, k)?;
+    }
+    for (i, f) in (1981..).zip([
+        "source/src/native/duel/columns/samples/decision.rs",
+        "source/src/native/duel/columns/samples/decision/tests.rs",
+        "source/src/native/duel/columns/samples/packed.rs",
+        "source/src/query/page.rs",
+        "proof/ledger/session_decision.smt2",
+        "source/src/native/duel/choice.rs",
+    ]) {
+        g.add(
+            i,
+            f,
+            Check,
+            "session decision replay page bounds and paired witness",
+        )?;
+        g.link(decision, CheckedBy, f)?;
+    }
+    for f in [
+        "source/src/query.rs",
+        "source/src/query/api/native/snapshots.rs",
+        "source/src/plan/work/request.rs",
+        "source/src/native/duel/phase.rs",
+        "source/src/native/duel/phase/events/snapshot/session.rs",
+        "source/src/native/duel/rules.rs",
+        "source/src/native/duel/links.rs",
+        "source/src/native/duel/columns/delta.rs",
+        "source/src/native/duel/columns/samples.rs",
+        "tests/capabilities/phase/snapshot.rs",
+        "src/agent/context/calls/capabilities/query/show/history/snapshot.rs",
+        "src/agent/context/calls/policy/tranche/phase/snapshot.rs",
+    ] {
+        g.link(decision, CheckedBy, f)?;
+    }
+    g.link("source_graph", CheckedBy, "source/src/query/page.rs")?;
+    g.link(
+        "pair_storage",
+        CheckedBy,
+        "source/src/native/duel/columns/samples/packed.rs",
+    )?;
     Ok(())
 }

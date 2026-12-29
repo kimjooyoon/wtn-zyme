@@ -5,7 +5,7 @@ pub(crate) const PROOF: (&str, &[u8]) = (
 );
 pub(crate) const FILE: &str = "wtn-zyme/source/src/native/duel/columns/delta.rs";
 
-fn parameters(rows: &[Row]) -> Result<(u64, [u64; 4])> {
+pub(super) fn parameters(rows: &[Row]) -> Result<(u64, [u64; 4])> {
     check(rows.len() == PAIRS, "delta_count")?;
     let mut low = [u64::MAX; 4];
     let mut unit = 4096;

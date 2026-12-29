@@ -128,7 +128,7 @@ fn outcome(train: bool, holdout: bool) -> &'static str {
     }
 }
 
-fn route(op: u64, fallback: &str, results: &[Value]) -> Value {
+pub(in crate::native::duel) fn route(op: u64, fallback: &str, results: &[Value]) -> Value {
     let decision = outcome(
         results[0]["eligible"] == true,
         results[1]["eligible"] == true,

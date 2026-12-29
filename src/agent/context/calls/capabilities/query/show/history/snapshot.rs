@@ -45,6 +45,13 @@ pub(super) fn describe(key: &str) -> Option<[Value; 2]> {
             json!({"stage":1960,"owner":"trusted_host_stdin","before_write_grant":"save_recovery120","cut":"locked_size=before_B","stale":19,
             "uncertain":21,"missing_ack":"read_only_recovery","recover":[117,120,121],"receipt":"add_lf_only","dispatch":false,"retry":false,"authority":[]}),
         ],
+        "session_decision" => [
+            json!({"query":["work",["decide","event_session"]],"explain":["work",["decide","session_split","holdout"]],
+            "pair":["work",["pairs","session_split","holdout",0]],"proof":"session_decision.smt2","costs":1971}),
+            json!({"require_all":[["event_session","session_split"],["train","holdout"]],
+                "order":["sum_ns","max_process_peak_B"],"bound":"min_baseline/max_candidate",
+                "fallback":"144+142","dispatch":false,"retry":false,"authority":[],"promote":false}),
+        ],
         "event_session_costs" => [
             json!({"query":["work","event_session"],"probe":[13,111],"pairs":["work",["pairs","event_session","holdout",0]],
             "split":["work",["pairs","session_split","holdout",0]],"proof":"event_session.smt2","raw":"/ledger/raw/phase/3/12"}),
