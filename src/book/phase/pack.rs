@@ -133,6 +133,55 @@ pub(super) fn frame(parts: &Value, pin: &[u8; 32], mask: u8) -> R<Vec<u8>> {
     Ok(bytes(Packed::choose(parts)?, pin, mask))
 }
 
+pub(super) struct Fold {
+    pack: Packed,
+    id: u16,
+    weight: u16,
+}
+
+impl Fold {
+    pub(super) fn start(id: u16) -> Self {
+        Self {
+            pack: Packed {
+                spans: Vec::new(),
+                positions: 1,
+                before: 0,
+                visits: 0,
+                folded: true,
+            },
+            id,
+            weight: 1,
+        }
+    }
+    pub(super) fn push(&mut self, id: u16) -> bool {
+        if self.pack.positions == LIMIT {
+            return false;
+        }
+        self.pack.positions += 1;
+        if id == self.id {
+            self.weight += 1;
+            return true;
+        }
+        if !self.pack.emit(point(self.id, self.weight), 512) {
+            return false;
+        }
+        self.id = id;
+        self.weight = 1;
+        true
+    }
+    fn finish(mut self) -> Option<Packed> {
+        if !self.pack.emit(point(self.id, self.weight), 512) {
+            return None;
+        }
+        self.pack.before = self.pack.positions;
+        Some(self.pack)
+    }
+    pub(super) fn compact(self, pin: &[u8; 32], mask: u8) -> Option<Vec<u8>> {
+        let packed = self.finish()?;
+        (packed.spans.len() * WIDTH <= 2 * packed.positions).then(|| bytes(packed, pin, mask))
+    }
+}
+
 fn bytes(pack: Packed, pin: &[u8; 32], mask: u8) -> Vec<u8> {
     let mut frame = Vec::with_capacity(HEAD + WIDTH * pack.spans.len());
     frame.extend([super::OP, 1, mask]);

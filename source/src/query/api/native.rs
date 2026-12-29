@@ -166,6 +166,8 @@ pub(super) fn append(entries: &mut Vec<Value>) {
             "phase_ingest 138 original WTN snapshot input, stream compilation included",
             "temporary_only"
         ]),
+        work("phase_source","140 same stdin phase_counts phases phase_runs, pairs {counts|phases|runs|mixed}_{train|holdout}, approval required"),
+        json!(["native",[13,79],"phase_source same WTN input and prepared frame comparison","temporary_only"]),
         work(
             "phase_ingest",
             "same stdin as WTN, 127 and 130 share the WTN observation, elapsed_ns peak_bytes",

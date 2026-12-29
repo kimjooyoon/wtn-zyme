@@ -136,6 +136,7 @@ pub(super) fn collect(
     zy: &Path,
     meter: &Path,
     indexed: bool,
+    mut sources: Option<&mut Vec<Value>>,
 ) -> Result<(Vec<Value>, Value, Value)> {
     let mut records = Vec::new();
     let mut series = Vec::new();
@@ -146,7 +147,14 @@ pub(super) fn collect(
             p.task.run(wt, 0)?;
             p.task.run(zy, 72)?;
             let mut third = Vec::new();
-            let points = measure(&p, wt, zy, meter, indexed.then_some(&mut third))?;
+            let points = measure(
+                &p,
+                wt,
+                zy,
+                meter,
+                indexed.then_some(&mut third),
+                sources.as_deref_mut(),
+            )?;
             let record = json!([meta[1], p.ns, points]);
             let key = hash(&serde_json::to_vec(&record)?);
             if indexed {
@@ -274,6 +282,7 @@ pub(in crate::native) fn probe() -> Result<Value> {
         &path("ZYME_BRIDGE")?,
         &path("ZYME_METER")?,
         false,
+        None,
     )?;
     Ok(
         json!({"pages":replay(&raw,&series)?,"raw":raw,"series":series,"authority":[],"promote":false,"dispatch":false,"retry":false}),

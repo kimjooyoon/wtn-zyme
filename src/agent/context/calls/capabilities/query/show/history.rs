@@ -110,7 +110,11 @@ pub(super) fn describe(n: &Node) -> Option<[Value; 2]> {
             json!({"baseline":"WTN.add+snapshot","candidate":128,"gate":"both","parts":["train","holdout"],
                 "proof":"event_windows.smt2","dispatch":false,"retry":false,"authority":[]}),
         ],
-        "phase_ingest"
+        "phase_source"
+        | "wtn_phase_source"
+        | "wtn_phase_literal"
+        | "phase_source_costs"
+        | "phase_ingest"
         | "wtn_phase_ingest"
         | "phase_ingest_costs"
         | "phase_refresh"

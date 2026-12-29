@@ -21,6 +21,11 @@ pub(in crate::native::duel) fn points(entry: &Value) -> Result<Vec<Row>> {
 pub(in crate::native::duel) fn version(g: &Value, v: &Value) -> Result<()> {
     let raw = &v["raw"];
     check(
+        g["files"].get(super::super::phase::source::FILE).is_some()
+            == raw["phase"].get(18).is_some(),
+        "phase_source_version",
+    )?;
+    check(
         g["files"]
             .get(super::super::phase::sweep::refresh::FILE)
             .is_some()

@@ -115,13 +115,14 @@ fn main() -> io::Result<()> {
                     digest(tag) && lo == "0" && hi == "65535"
                 }
                 [op, dir, rev, source, lo, hi, positions, bytes]
-                    if op == "138" && dir == root.as_os_str() =>
+                    if (op == "138" || op == "140") && dir == root.as_os_str() =>
                 {
                     digest(rev)
                         && digest(source)
                         && lo == "0"
                         && hi == "65535"
-                        && positions == "33554432"
+                        && ((op == "138" && positions == "33554432")
+                            || (op == "140" && positions == "98304"))
                         && bytes == "1048576"
                 }
                 [op, dir, tag, lo, hi, positions, bytes]

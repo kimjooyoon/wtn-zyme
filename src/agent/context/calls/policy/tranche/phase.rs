@@ -10,6 +10,7 @@ mod reduce;
 mod refresh;
 mod resume;
 mod runs;
+mod source;
 mod sweep;
 mod windows;
 mod wire;
@@ -211,7 +212,8 @@ pub(super) fn attach_pack(g: &mut Graph) -> R<()> {
     patch::attach(g)?;
     matrix::attach(g)?;
     ingest::attach(g)?;
-    refresh::attach(g)
+    refresh::attach(g)?;
+    source::attach(g)
 }
 
 fn attach_events(g: &mut Graph) -> R<()> {

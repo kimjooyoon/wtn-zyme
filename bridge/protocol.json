@@ -166,7 +166,9 @@
       "max_positions"
     ],
     [130,"dir","seal","claim_min","claim_max","positions","reply_B"],
-    [138,"dir","revision","approved_source_sha256","lo","hi","positions","reply_B"]
+    [138,"dir","revision","approved_source_sha256","lo","hi","positions","reply_B"],
+    [140,"dir","revision","approved_source_sha256","lo","hi","reads","reply_B"],
+    [141,"dir","approved_literal_seal","lo","hi","reads","reply_B"]
   ],
   "balances":{
     "argv":[5,"dir"],
@@ -1489,6 +1491,100 @@
         "retry":false,
         "share":"phase_batch.WTN_same_pair"
       }
+    },
+    "phase_source":{
+      "compile":[
+        {
+          "argv":[64,140,"revision","max_hex_B"],
+          "costs":1923,
+          "dispatch":false,
+          "host":1921,
+          "out":[
+            64,
+            140,
+            ["source_B","mask","reads"],
+            "sha256",
+            "quote",
+            false
+          ],
+          "quote":[112,141],
+          "stdin":"raw",
+          "wire":[64,140,"revision","snapshot_lf","max_hex_B"]
+        },
+        {
+          "args":"wire[2..]",
+          "authority":[],
+          "example":[
+            64,
+            140,
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "phases c3 c1 c1\nphase_runs c3 c1 c1\n",
+            128
+          ],
+          "task":"phase_source"
+        }
+      ],
+      "costs":[
+        {
+          "pages":"source_pages",
+          "pairs":[
+            "work",
+            ["pairs","phase_source","mixed_holdout",0]
+          ],
+          "probe":[13,79],
+          "query":["work","phase_source"],
+          "raw":"/ledger/raw/phase/18"
+        },
+        {
+          "authority":[],
+          "baseline":"WTN.snapshot",
+          "candidate":140,
+          "dispatch":false,
+          "include":["compile","approve","read","render"],
+          "proof":"phase_source.smt2",
+          "same_stdin":true
+        }
+      ],
+      "host":[
+        {
+          "argv":[140,"dir","revision","approved_source_sha256","lo","hi","reads","reply_B"],
+          "compile":1920,
+          "costs":1923,
+          "dispatch":false,
+          "out":"WTN.snapshot.jsonl",
+          "read_only":true,
+          "retry":false,
+          "stdin":"snapshot_lf"
+        },
+        {
+          "approval":"exact_stdin_from_host",
+          "ids":[1,32768],
+          "input_B":688159,
+          "literal":1922,
+          "name":"c+canonical_u16",
+          "ordered_subset":["phase_counts","phases","phase_runs"],
+          "reads":"ids*lines",
+          "repeat":true,
+          "same_ids":true
+        }
+      ],
+      "literal":[
+        {
+          "argv":[141,"dir","approved_literal_seal","lo","hi","reads","reply_B"],
+          "compile":1920,
+          "dispatch":false,
+          "read_only":true,
+          "retry":false,
+          "stdin":"literal_frame"
+        },
+        {
+          "frame":[141,1,"mask","revision_32","ids_u16le"],
+          "ids":[1,32768],
+          "independent_approval":true,
+          "reply_B":[1,1048576],
+          "source":1921
+        }
+      ]
     },
     "phase_sweep":{
       "argv":[126,"dir","seal","claim_min","claim_max","positions","reply_B"],

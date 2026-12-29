@@ -199,7 +199,7 @@ pub(in crate::native) fn probe() -> Result<Value> {
     let (wt, zy, meter) = (path("WTN")?, path("ZYME_BRIDGE")?, path("ZYME_METER")?);
     let controls = control(Some((&wt, &zy, &meter)))?;
     let history = lifecycle::verify(Some((&wt, &zy)))?;
-    let (series, pack, raw) = pack::collect(&wt, &zy, &meter, true)?;
+    let (series, pack, raw) = pack::collect(&wt, &zy, &meter, true, None)?;
     let pages = replay(&raw, &series, &history)?;
     Ok(
         json!({"pages":pages,"raw":raw,"history":history,"controls":controls,"pack":pack,"series":series,"authority":[],"promote":false,"dispatch":false,"retry":false}),

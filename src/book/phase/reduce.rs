@@ -11,6 +11,13 @@ pub struct PhaseBook {
 }
 
 impl PhaseBook {
+    pub(super) fn label(&self, id: u16) -> Option<&'static str> {
+        match self.book.claim(usize::from(id)).phase {
+            1 => Some("offered"),
+            2 => Some("cancelled"),
+            _ => None,
+        }
+    }
     pub fn accepts(&self, e: Event) -> bool {
         post::valid(e) && self.book.accepts(e)
     }

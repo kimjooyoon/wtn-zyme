@@ -1,5 +1,6 @@
 include!("program.rs");
 include!("ingest.rs");
+include!("source.rs");
 include!("refresh.rs");
 
 #[test]

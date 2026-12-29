@@ -4,6 +4,7 @@ pub mod matrix;
 pub(super) mod pack;
 mod reduce;
 mod residual;
+pub mod source;
 pub mod sweep;
 pub(crate) use pack::wire;
 pub use reduce::PhaseBook;
@@ -16,6 +17,7 @@ pub(super) use render::inspect;
 pub(super) fn dispatch(args: &[Value]) -> Option<R<Value>> {
     use batch::{compact, snapshot};
     Some(match args {
+        [mode, rev, text, cap] if mode == source::OP => source::inline(rev, text, cap),
         [mode, ..] if mode == matrix::OP => matrix::compile(args),
         [mode, rev, rows, cap] if mode == 127 => batch::compile(rev, rows, cap),
         [mode, rev, rows, cap] if mode == 130 => batch::runs::compile(rev, rows, cap),

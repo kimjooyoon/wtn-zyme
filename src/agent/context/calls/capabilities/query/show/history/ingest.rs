@@ -1,6 +1,23 @@
 use super::*;
 pub(super) fn describe(key: &str) -> Option<[Value; 2]> {
     Some(match key {
+        "phase_source" => [
+            json!({"wire":[64,140,"revision","snapshot_lf","max_hex_B"],"out":[64,140,["source_B","mask","reads"],"sha256","quote",false],
+            "quote":[112,141],"argv":[64,140,"revision","max_hex_B"],"stdin":"raw","host":1921,"costs":1923,"dispatch":false}),
+            json!({"example":[64,140,"a".repeat(64),"phases c3 c1 c1\nphase_runs c3 c1 c1\n",128],"task":"phase_source","args":"wire[2..]","authority":[]}),
+        ],
+        "wtn_phase_source" => [
+            json!({"argv":[140,"dir","revision","approved_source_sha256","lo","hi","reads","reply_B"],"stdin":"snapshot_lf","out":"WTN.snapshot.jsonl","compile":1920,"costs":1923,"read_only":true,"dispatch":false,"retry":false}),
+            json!({"ordered_subset":["phase_counts","phases","phase_runs"],"same_ids":true,"name":"c+canonical_u16","ids":[1,32768],"repeat":true,"reads":"ids*lines","input_B":crate::book::phase::source::MAX_INPUT,"approval":"exact_stdin_from_host","literal":1922}),
+        ],
+        "wtn_phase_literal" => [
+            json!({"argv":[141,"dir","approved_literal_seal","lo","hi","reads","reply_B"],"stdin":"literal_frame","compile":1920,"read_only":true,"dispatch":false,"retry":false}),
+            json!({"frame":[141,1,"mask","revision_32","ids_u16le"],"ids":[1,32768],"independent_approval":true,"source":1921,"reply_B":[1,1048576]}),
+        ],
+        "phase_source_costs" => [
+            json!({"query":["work","phase_source"],"pairs":["work",["pairs","phase_source","mixed_holdout",0]],"probe":[13,79],"pages":"source_pages","raw":"/ledger/raw/phase/18"}),
+            json!({"baseline":"WTN.snapshot","candidate":140,"same_stdin":true,"include":["compile","approve","read","render"],"proof":"phase_source.smt2","dispatch":false,"authority":[]}),
+        ],
         "phase_ingest" => [
             json!({"wire":[64,138,"revision","phase_counts_lf","reply_B","max_hex_B"],
                 "out":[64,138,["source_B","rows","positions"],"sha256","quote",false],

@@ -182,75 +182,85 @@ impl Runs {
 
 impl Plan<'_> {
     pub fn layout(&self) -> [usize; 3] {
-        let mask = self.frame[2];
-        if mask & 6 == 0 {
-            return [0, 0, 0];
-        }
-        let max = if mask & 4 == 0 {
-            0
-        } else {
-            self.positions.saturating_sub(11) / 7
-        };
-        let mode = if max == 0 {
-            1
-        } else if self.visits <= max {
-            2
-        } else {
-            3
-        };
-        [
-            mode,
-            max.min(self.visits),
-            usize::from(mask & 2 != 0 || max == 0) * self.positions,
-        ]
+        plan_layout(self.frame[2], self.shape())
     }
+    pub fn render<'a>(&self, day: u64, read: impl FnMut(u16) -> Option<&'a str>) -> R<Vec<u8>> {
+        emit(self.frame[2], self.shape(), self.segments(), day, read)
+    }
+}
+fn plan_layout(mask: u8, [positions, visits]: [usize; 2]) -> [usize; 3] {
+    if mask & 6 == 0 {
+        return [0, 0, 0];
+    }
+    let max = if mask & 4 == 0 {
+        0
+    } else {
+        positions.saturating_sub(11) / 7
+    };
+    let mode = if max == 0 {
+        1
+    } else if visits <= max {
+        2
+    } else {
+        3
+    };
+    [
+        mode,
+        max.min(visits),
+        usize::from(mask & 2 != 0 || max == 0) * positions,
+    ]
+}
 
-    pub fn render<'a>(&self, day: u64, mut read: impl FnMut(u16) -> Option<&'a str>) -> R<Vec<u8>> {
-        let mask = self.frame[2];
-        let [mode, limit, dense] = self.layout();
-        let mut table = Labels::default();
-        let mut out = Vec::with_capacity(dense + if dense > 128 { 144 } else { 64 });
-        let mut runs = Runs {
-            limit,
-            expanded: dense != 0,
-            ends: Vec::new(),
-            last: 0,
-            seen: 0,
-        };
-        if mode != 0 {
-            out.extend(OPEN);
-        }
-        for (id, n) in self.segments() {
-            let byte = table.push(read(id), n)?;
-            if mode != 0 {
-                runs.push(&mut out, byte, n, self.positions);
-            }
-        }
-        if mode != 0 {
-            if runs.ends.is_empty() {
-                table.finish(&mut out, day, &[])?;
-                if mask & 6 == 6 {
-                    out.extend_from_within(..);
-                }
-            } else {
-                if runs.expanded {
-                    table.finish(&mut out, day, &[])?;
-                    out.extend(OPEN);
-                    let mut from = OPEN.len();
-                    for &end in &runs.ends {
-                        out.push(out[from]);
-                        from = OPEN.len() + usize::from(end);
-                    }
-                }
-                table.finish(&mut out, day, &runs.ends)?;
-            }
-        }
-        if mask & 1 != 0 {
-            let before = out.len();
-            table.counts(&mut out, day)?;
-            out.rotate_left(before);
-        }
-        out.shrink_to_fit();
-        Ok(out)
+pub(super) fn emit<'a>(
+    mask: u8,
+    shape: [usize; 2],
+    segments: impl Iterator<Item = (u16, usize)>,
+    day: u64,
+    mut read: impl FnMut(u16) -> Option<&'a str>,
+) -> R<Vec<u8>> {
+    let [mode, limit, dense] = plan_layout(mask, shape);
+    let mut table = Labels::default();
+    let mut out = Vec::with_capacity(dense + if dense > 128 { 144 } else { 64 });
+    let mut runs = Runs {
+        limit,
+        expanded: dense != 0,
+        ends: Vec::new(),
+        last: 0,
+        seen: 0,
+    };
+    if mode != 0 {
+        out.extend(OPEN);
     }
+    for (id, n) in segments {
+        let byte = table.push(read(id), n)?;
+        if mode != 0 {
+            runs.push(&mut out, byte, n, shape[0]);
+        }
+    }
+    if mode != 0 {
+        if runs.ends.is_empty() {
+            table.finish(&mut out, day, &[])?;
+            if mask & 6 == 6 {
+                out.extend_from_within(..);
+            }
+        } else {
+            if runs.expanded {
+                table.finish(&mut out, day, &[])?;
+                out.extend(OPEN);
+                let mut from = OPEN.len();
+                for &end in &runs.ends {
+                    out.push(out[from]);
+                    from = OPEN.len() + usize::from(end);
+                }
+            }
+            table.finish(&mut out, day, &runs.ends)?;
+        }
+    }
+    if mask & 1 != 0 {
+        let before = out.len();
+        table.counts(&mut out, day)?;
+        out.rotate_left(before);
+    }
+    out.shrink_to_fit();
+    Ok(out)
 }

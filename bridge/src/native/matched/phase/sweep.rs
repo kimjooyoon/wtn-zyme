@@ -1,10 +1,12 @@
 use super::*;
 use wtn_zyme::book::phase::batch::{self, Batch};
-use wtn_zyme::book::phase::matrix;
 use wtn_zyme::book::phase::sweep::{FRAME, MAX_READS, MAX_REPLY, Sweep};
+use wtn_zyme::book::phase::{matrix, source};
 
 #[cfg(test)]
 mod program;
+#[cfg(test)]
+mod selectors;
 #[cfg(test)]
 mod snapshot;
 #[cfg(test)]
@@ -33,7 +35,8 @@ impl Host {
         mut output: impl Write,
     ) -> R<()> {
         let (pin, grant) = match (mode, grant) {
-            ("138", [pin, rest @ ..]) => (Some(pin), rest),
+            ("138" | "140", [pin, rest @ ..]) => (Some(pin), rest),
+            ("138" | "140", _) => return Err((27, 2)),
             _ => (None, grant),
         };
         let [tag, lo, hi, reads, bytes] = grant else {
@@ -57,15 +60,21 @@ impl Host {
             if hex::encode(rev) != *pin {
                 return Err((27, 2));
             }
-            let plan = batch::snapshot::compile(&rev, input, bytes)?;
-            let (op, seal, data) = plan.release(&approved)?;
-            (op, data, revision(&seal)?)
+            if mode == "140" {
+                let (tag, data) = source::read(&rev, input)?.release(&approved)?;
+                (data[0], data, tag)
+            } else {
+                let plan = batch::snapshot::compile(&rev, input, bytes)?;
+                let (op, seal, data) = plan.release(&approved)?;
+                (op, data, revision(&seal)?)
+            }
         } else {
             let (code, max) = match mode {
                 "126" => (126, FRAME),
                 "135" => (135, matrix::MAX_FRAME),
                 "127" => (127, batch::MAX_FRAME),
                 "130" => (130, batch::MAX_FRAME),
+                "141" => (source::LITERAL, source::MAX_FRAME),
                 _ => return Err((27, 2)),
             };
             let mut frame = Vec::with_capacity(FRAME + 1);
@@ -82,7 +91,19 @@ impl Host {
             }
             Self::access(root, scope, false)
         };
-        let (answer, _) = if code == 135 {
+        let (answer, _) = if code == source::LITERAL {
+            let literal = source::Literal::open(&frame, &approved)?;
+            open(literal.bounds(), literal.reads(), bytes)?.phase_view(
+                literal.revision(),
+                true,
+                |book| literal.indexed(book),
+                |doc| literal.render(doc.day, lookup(doc)),
+            )?
+        } else if code == 112 {
+            let plan = Plan::open(&frame, &approved)?;
+            let reads = plan.shape()[0] * plan.names().count();
+            open(plan.bounds(), reads, bytes)?.phase_answer(&plan, true)?
+        } else if code == 135 {
             let m = matrix::Matrix::open(&frame, &approved)?;
             open(m.bounds(), m.positions(), m.limit())?.phase_view(
                 m.revision(),
@@ -111,6 +132,9 @@ impl Host {
                 |doc| sweep.snapshot(doc.day, lookup(doc)),
             )?
         };
+        if answer.len() > bytes {
+            return Err((4, 0));
+        }
         output
             .write_all(&answer)
             .and_then(|_| output.flush())

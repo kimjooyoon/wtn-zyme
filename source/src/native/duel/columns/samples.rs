@@ -1,3 +1,4 @@
+mod source;
 use super::{super::phase::events, PAIRS, Result, Row, Value, check, delta, json};
 use std::collections::BTreeMap;
 struct Series {
@@ -81,27 +82,7 @@ impl Index {
             }
         }
         let p = &raw["phase"];
-        if let Some(w) = p.get(6) {
-            for (i, id) in super::super::phase::wire::CASES.into_iter().enumerate() {
-                for (key, arm, scope) in [
-                    ("phase_wire", 1, "compiler_release_json_stream_heap"),
-                    (
-                        "phase_reuse",
-                        2,
-                        "compiler_release_residual_heap_setup_separate",
-                    ),
-                ] {
-                    let rows: Vec<Row> = serde_json::from_value(w[2][i][arm].clone())?;
-                    table.insert(
-                        key,
-                        id,
-                        format!("/ledger/raw/phase/6/2/{i}/{arm}"),
-                        &rows,
-                        scope,
-                    )?;
-                }
-            }
-        }
+        source::add(&mut table, p)?;
         for (i, part) in ["train", "holdout"].into_iter().enumerate() {
             for (slot, arm, key, scope) in [
                 (8, 2, "phase_sweep", "wtn_snapshot_vs_sweep_126"),

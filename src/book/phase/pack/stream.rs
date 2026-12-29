@@ -1,5 +1,5 @@
 use super::super::{Compiled, post, render};
-use super::{LIMIT, OP, Packed, bytes, point, view};
+use super::{Fold, OP, Packed, bytes, view};
 use crate::agent::Reply;
 use serde::{
     Deserialize,
@@ -17,37 +17,18 @@ impl<'de> Deserialize<'de> for Ordered {
                 f.write_str("u16[]")
             }
             fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Ordered, A::Error> {
-                let mut last = seq
+                let first = seq
                     .next_element::<u16>()?
                     .ok_or_else(|| Error::custom("empty"))?;
-                let mut weight = 1u16;
-                let mut p = Packed {
-                    spans: Vec::new(),
-                    positions: 1,
-                    before: 0,
-                    visits: 0,
-                    folded: true,
-                };
+                let mut fold = Fold::start(first);
                 while let Some(id) = seq.next_element::<u16>()? {
-                    if p.positions == LIMIT {
-                        return Err(Error::custom("positions"));
-                    }
-                    p.positions += 1;
-                    if id == last {
-                        weight += 1;
-                    } else {
-                        if !p.emit(point(last, weight), 512) {
-                            return Err(Error::custom("spans"));
-                        }
-                        last = id;
-                        weight = 1;
+                    if !fold.push(id) {
+                        return Err(Error::custom("ordered"));
                     }
                 }
-                if !p.emit(point(last, weight), 512) {
-                    return Err(Error::custom("tail"));
-                }
-                p.before = p.positions;
-                Ok(Ordered(p))
+                fold.finish()
+                    .map(Ordered)
+                    .ok_or_else(|| Error::custom("tail"))
             }
         }
         d.deserialize_seq(Ids)

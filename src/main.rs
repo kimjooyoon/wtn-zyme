@@ -194,7 +194,8 @@ fn run() -> Result<(), Fault> {
                 writeln!(out, "{receipt}").map_err(ioerr)?;
             }
         }
-        [mode, op, rev, reply, cap] if mode == "64" && op == "138" => {
+        [mode, op, rev, rest @ ..] if mode == "64" && matches!(op.as_str(), "138" | "140") => {
+            use wtn_zyme::book::phase::{batch::snapshot, source};
             let number = |x: &str| {
                 x.parse::<u64>()
                     .ok()
@@ -202,12 +203,14 @@ fn run() -> Result<(), Fault> {
                     .map(Value::from)
                     .ok_or((27, 3))
             };
-            let v = wtn_zyme::book::phase::batch::snapshot::request(
-                &json!(rev),
-                stdin,
-                &number(reply)?,
-                &number(cap)?,
-            )?;
+            let rev = json!(rev);
+            let v = match (op.as_str(), rest) {
+                ("138", [reply, cap]) => {
+                    snapshot::request(&rev, stdin, &number(reply)?, &number(cap)?)?
+                }
+                ("140", [cap]) => source::request(&rev, stdin, &number(cap)?)?,
+                _ => return Err((27, 2)),
+            };
             writeln!(out, "{v}").map_err(ioerr)?;
         }
         [mode, op, tag, cap] if mode == "64" && op == "122" => {

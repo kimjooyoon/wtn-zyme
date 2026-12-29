@@ -206,7 +206,10 @@ fn run(opts: &[String]) -> R<()> {
             io::stdout().lock(),
         );
     }
-    if matches!(mode.as_str(), "126" | "127" | "130" | "135" | "138") {
+    if matches!(
+        mode.as_str(),
+        "126" | "127" | "130" | "135" | "138" | "140" | "141"
+    ) {
         return Host::phase_sweep(
             mode,
             Path::new(dir),
