@@ -259,6 +259,10 @@ fn pair(refs: &[String; 2], explicit: Option<[u64; 2]>) -> Result<[Run; 2]> {
     })
 }
 
+pub(crate) fn comparison_epoch(epoch: &str, result: &Value) -> Result<String> {
+    Ok(hash(&serde_json::to_vec(&(epoch, result))?))
+}
+
 pub(super) fn entry(args: &[String]) -> Result<bool> {
     if let [op, sha, id, dest] = args
         && op == "6"
@@ -306,7 +310,7 @@ pub(super) fn entry(args: &[String]) -> Result<bool> {
         return Ok(result["eligible"] == true);
     }
     let graph = &mut candidate.graph;
-    graph.epoch = hash(&serde_json::to_vec(&(&graph.epoch, &result))?);
+    graph.epoch = comparison_epoch(&graph.epoch, &result)?;
     graph.comparison = Some(result);
     if op == 17 {
         crate::tool::serve(candidate.graph)

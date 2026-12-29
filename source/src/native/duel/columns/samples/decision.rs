@@ -186,8 +186,8 @@ pub(crate) fn query(g: &crate::Graph, args: &[Value]) -> Option<Vec<Value>> {
         || source[1][2].as_u64()? == 0
         || !matches!(source[2].as_str(), Some("arm64_linux" | "arm64_apple"))
         || !crate::record::digest(&source[3])
-        || match &g.report {
-            Some(report) => {
+        || match (&g.report, &g.comparison) {
+            (Some(report), None) => {
                 let binding = &report["binding"];
                 binding["graph"] != review.source
                     || binding["run"] != source[1][1]
@@ -197,9 +197,20 @@ pub(crate) fn query(g: &crate::Graph, args: &[Value]) -> Option<Vec<Value>> {
                         .nodes
                         .contains(&format!("evidence/{}", review.digest))
             }
-            None => {
-                g.epoch != crate::hash(format!("{}:{}", review.source, review.digest).as_bytes())
+            (None, compare) => {
+                let original =
+                    crate::hash(format!("{}:{}", review.source, review.digest).as_bytes());
+                if let Some(result) = compare {
+                    let to = &result["to"];
+                    to[0] != *g.repos.get("wtn-zyme")?
+                        || to[1] != source[1][1]
+                        || to[2] != source[1][2]
+                        || g.epoch != crate::advance::comparison_epoch(&original, result).ok()?
+                } else {
+                    g.epoch != original
+                }
             }
+            (Some(_), Some(_)) => true,
         }
     {
         return None;

@@ -180,3 +180,30 @@ fn attached_report_keeps_the_gate_scope_through_the_epoch_change() -> Result<()>
     }
     Ok(())
 }
+
+#[test]
+fn comparison_scope_is_the_destination_of_the_verified_advance() -> Result<()> {
+    let mut g = fixture(false)?;
+    let sha = "e".repeat(40);
+    g.repos.insert("wtn-zyme".into(), sha.clone());
+    let origin = g.epoch.clone();
+    let mut r = json!({"to":[sha,11,1],"hold":["minimum"],"dispatch":false,"authority":[]});
+    g.comparison = Some(r.clone());
+    assert!(g.ask(&decision()).is_none());
+    g.epoch = crate::advance::comparison_epoch(&origin, &r)?;
+    let answer = g.ask(&decision()).unwrap();
+    assert_eq!(answer[3][1][2]["promote"], false);
+    assert_eq!(answer[3][1][2]["dispatch"], false);
+    for (j, other) in [json!("f".repeat(40)), json!(12), json!(2)]
+        .into_iter()
+        .enumerate()
+    {
+        let keep = r["to"][j].take();
+        r["to"][j] = other;
+        g.epoch = crate::advance::comparison_epoch(&origin, &r)?;
+        g.comparison = Some(r.clone());
+        assert!(g.ask(&decision()).is_none());
+        r["to"][j] = keep;
+    }
+    Ok(())
+}
