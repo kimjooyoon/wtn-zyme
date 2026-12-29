@@ -50,7 +50,7 @@ fn measure(meter: &Path, bin: &Path, part: usize) -> Result<Value> {
             let mut cmd = Command::new(meter);
             cmd.arg("1").arg(bin).arg(arm.to_string());
             let out = launch::isolated(cmd, &dir.0, &input, 1 << 20)?;
-            launch::pair_image(&dir.0, &f.deals, &f.needs)?;
+            super::review::verify_pair(&dir.0, &f.deals, &f.needs)?;
             let v = crate::record::record(&out.stdout)?;
             let [pages, ids, send, rx, child] = v.as_array().ok_or("cover_response")?.as_slice()
             else {

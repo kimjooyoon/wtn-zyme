@@ -18,6 +18,12 @@ pub(super) mod reopen;
 mod scope;
 pub(super) mod tickets;
 
+pub(super) fn verify_pair(root: &Path, deals: &[u8], needs: &[u8]) -> Result<()> {
+    market::pinned(&root.join("market.deals"), deals)?;
+    market::pinned(&root.join("market.needs"), needs)?;
+    Ok(())
+}
+
 pub(super) const ID: &str = "wtn-zyme#recovery_step.review_recovery_capsule";
 pub(super) const PATH: &str = "wtn-zyme/source/src/native/duel/review.rs";
 pub(super) const PROOF: (&str, &[u8]) = (

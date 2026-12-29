@@ -37,11 +37,7 @@ pub(super) fn fresh(seed: &[u8]) -> Result<super::Session> {
 }
 
 pub(super) fn image(root: &Path, expected: &[u8]) -> Result<()> {
-    pair_image(root, expected, b"")
-}
-
-pub(super) fn pair_image(root: &Path, expected: &[u8], needs: &[u8]) -> Result<()> {
-    for (file, bytes) in [("market.deals", expected), ("market.needs", needs)] {
+    for (file, bytes) in [("market.deals", expected), ("market.needs", &[][..])] {
         let path = root.join(file);
         let meta = fs::symlink_metadata(&path)?;
         if !meta.is_file() || meta.len() != bytes.len() as u64 || fs::read(path)? != bytes {
