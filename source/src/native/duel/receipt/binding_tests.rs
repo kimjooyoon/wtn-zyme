@@ -217,3 +217,40 @@ fn even_extreme_synthetic_ratios_supply_only_the_stage_fifty_rejection_observati
     assert_eq!(receipt["promote"], false);
     assert_eq!(receipt["authority"], json!([]));
 }
+
+#[test]
+fn restore_never_changes_the_parent_of_gather_or_a_paired_trial() {
+    let (_, raw) = inputs();
+    let slots = [
+        "review", "meter", "gather", "paired", "seal", "flights", "close", "scale", "scatter",
+        "fused", "epochs", "columns", "phase", "restore",
+    ];
+    let mut accepted = Vec::new();
+    for mask in 0..(1u32 << slots.len()) {
+        let mut data = json!({"bins":[],"samples":[],"rejected":[],"winners":[]});
+        for (j, k) in slots.iter().enumerate() {
+            if (mask >> j) & 1 == 1 {
+                data[*k] = json!(true);
+            }
+        }
+        if layout(&data).is_ok() {
+            accepted.push(mask);
+        }
+    }
+    assert_eq!(
+        accepted,
+        [0, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14].map(|k| (1u32 << k) - 1)
+    );
+    let mut full = raw;
+    for key in slots.into_iter().rev() {
+        full[key] = json!(true);
+    }
+    layout(&full).unwrap();
+    for key in ["bins", "samples", "rejected", "winners"] {
+        let mut copy = full.clone();
+        copy.as_object_mut().unwrap().remove(key);
+        assert!(layout(&copy).is_err());
+    }
+    full["unknown"] = json!(true);
+    assert!(layout(&full).is_err());
+}

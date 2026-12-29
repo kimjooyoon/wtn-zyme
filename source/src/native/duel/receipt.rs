@@ -85,13 +85,52 @@ pub(super) fn identity(t: &Task, mode: u8) -> Value {
     ])
 }
 
+fn layout(raw: &Value) -> Result<()> {
+    let fields = raw.as_object().ok_or("pair_controls")?;
+    for key in ["bins", "samples", "rejected", "winners"] {
+        check(fields.contains_key(key), "pair_controls")?;
+    }
+    let mut expected = 4;
+    for (child, parent, reason) in [
+        ("review", "bins", "pair_bins"),
+        ("meter", "review", "pair_meter"),
+        ("gather", "meter", "gather_parent"),
+        ("paired", "gather", "trial_seal"),
+        ("seal", "paired", "trial_seal"),
+        ("flights", "seal", "flight_parent"),
+        ("close", "flights", "close_parent"),
+        ("scale", "close", "scale_parent"),
+        ("scatter", "scale", "scatter_parent"),
+        ("fused", "scatter", "fused_parent"),
+        ("epochs", "fused", "epochs_parent"),
+        ("columns", "epochs", "columns_parent"),
+        ("phase", "columns", "phase_parent"),
+        ("restore", "phase", "restore_parent"),
+    ] {
+        if fields.contains_key(child) {
+            check(fields.contains_key(parent), reason)?;
+            expected += 1;
+        }
+    }
+    check(
+        fields.contains_key("review") == fields.contains_key("meter"),
+        "pair_meter",
+    )?;
+    check(
+        fields.contains_key("paired") == fields.contains_key("seal"),
+        "trial_seal",
+    )?;
+    check(fields.len() == expected, "pair_controls")
+}
+
 pub(super) fn issue(binding: &Value, platform: &str, raw: &Value) -> Result<Value> {
     check(
         matches!(platform, "arm64_apple" | "arm64_linux"),
         "pair_host",
     )?;
     let bins = raw["bins"].as_array().ok_or("pair_bins")?;
-    let mut fields = if let Some(review) = raw.get("review") {
+    layout(raw)?;
+    if let Some(review) = raw.get("review") {
         check(
             review == &super::review::collect(None)?,
             "pair_review_replay",
@@ -107,59 +146,31 @@ pub(super) fn issue(binding: &Value, platform: &str, raw: &Value) -> Result<Valu
                 && b.saturating_sub(a) >= 8 << 20,
             "pair_meter_probe",
         )?;
-        6
-    } else {
-        4
-    };
-    let restore = raw.get("restore").map(super::restore::verify).transpose()?;
-    if restore.is_some() {
-        check(raw.get("phase").is_some(), "restore_parent")?;
-        fields += 1;
     }
     let gather = raw.get("gather").map(super::gather::replay).transpose()?;
-    if gather.is_some() {
-        check(fields == 6, "gather_parent")?;
-        fields += 1;
-    }
     if let Some(series) = raw.get("paired") {
         check(
-            fields == 7
-                && raw["gather"]["trace"] == 1
+            raw["gather"]["trace"] == 1
                 && raw["seal"] == super::trials::seal(binding, platform, raw)?,
             "trial_seal",
         )?;
         super::review::paired::replay(series)?;
-        fields += 2;
-        if let Some(r) = raw.get("flights") {
-            super::review::flights::verify(r)?;
-            fields += 1;
-            if let Some(close) = raw.get("close") {
-                super::review::close::verify(close)?;
-                fields += 1;
-                if raw.get("scale").is_some() {
-                    fields += 1;
-                    if raw.get("scatter").is_some() {
-                        fields += 1;
-                        if raw.get("fused").is_some() {
-                            fields += 1;
-                            if let Some(r) = raw.get("epochs") {
-                                super::epochs::verify(r)?;
-                                fields += 1;
-                                if let Some(c) = raw.get("columns") {
-                                    super::columns::verify(c, binding)?;
-                                    fields += usize::from(raw.get("phase").is_some());
-                                    fields += 1;
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
     }
+    if let Some(r) = raw.get("flights") {
+        super::review::flights::verify(r)?;
+    }
+    if let Some(r) = raw.get("close") {
+        super::review::close::verify(r)?;
+    }
+    if let Some(r) = raw.get("epochs") {
+        super::epochs::verify(r)?;
+    }
+    if let Some(c) = raw.get("columns") {
+        super::columns::verify(c, binding)?;
+    }
+    let restore = raw.get("restore").map(super::restore::verify).transpose()?;
     check(
-        raw.as_object().is_some_and(|v| v.len() == fields)
-            && bins.len() == 2
+        bins.len() == 2
             && bins[0] != bins[1]
             && bins.iter().all(crate::record::digest)
             && raw["rejected"] == json!([2, 22, 22])
