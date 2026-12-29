@@ -28,12 +28,21 @@ fi
 if [ "$scale" = 1024 ]; then
     set -- -f 'real %e\n%M maximum resident' "$@"
 fi
+trace=
+if [ "${ZYME_QUEUE_TRACE:-}" = 1 ]; then
+    case "$key" in ''|*[!0-9]*) exit 2 ;; esac
+    case "$tag" in ''|*[!a-zA-Z0-9_.-]*) exit 2 ;; esac
+    trace=target/evidence/queue.jsonl
+    printf '[%d,"%s"]\n' "$key" "$tag" >>"$trace"
+fi
 LC_NUMERIC=C /usr/bin/time "$opts" -o "$log" "$@" || code=$?
-LC_ALL=C awk -v scale="$scale" -v k="$key" -v tag="$tag" -v code="$code" '
+LC_ALL=C awk -v scale="$scale" -v k="$key" -v tag="$tag" -v code="$code" -v trace="$trace" '
 $1=="real" { t=$2 }
 $2=="maximum" && $3=="resident" { r=$1 }
 END {
  if(t==""||r=="") exit 1
- printf "[%d,\"%s\",%d,%.0f,%.0f]\n",k,tag,code,t*1000,r*scale
+ row=sprintf("[%d,\"%s\",%d,%.0f,%.0f]",k,tag,code,t*1000,r*scale)
+ print row
+ if(trace!="") print row >>trace
 }' "$log" >>"$dest"
 exit "$code"

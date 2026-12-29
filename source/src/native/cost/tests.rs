@@ -71,3 +71,70 @@ fn shared_queue_covers_each_runner_before_return() {
         }
     }
 }
+
+#[test]
+fn queue_trace_preserves_nested_failure_and_never_copies_arguments() -> Result<()> {
+    let dir = std::env::temp_dir().join(format!("zyme-queue-trace-{}", std::process::id()));
+    fs::create_dir(&dir)?;
+    fs::write(
+        dir.join("observe"),
+        include_bytes!("../../../../ci/observe.sh"),
+    )?;
+    let run = |trace: bool| {
+        let mut command = Command::new("sh");
+        command
+            .current_dir(&dir)
+            .env_remove("ZYME_QUEUE_TRACE")
+            .args([
+                "observe",
+                "164",
+                "graph.pairs",
+                "timing",
+                "sh",
+                "observe",
+                "2",
+                "bridge.meter",
+                "timing",
+                "sh",
+                "-c",
+                "exit 19",
+                "sensitive",
+            ]);
+        if trace {
+            command.env("ZYME_QUEUE_TRACE", "1");
+        }
+        command.output()
+    };
+    let plain = run(false)?;
+    let file = dir.join("target/evidence/queue.jsonl");
+    assert!(!file.exists());
+    let nested = run(true)?;
+    let progress = fs::read_to_string(file)?;
+    let timing = fs::read_to_string(dir.join("timing"))?;
+    fs::remove_dir_all(dir)?;
+    for child in [&plain, &nested] {
+        assert_eq!(child.status.code(), Some(19), "{child:?}");
+        assert!(child.stdout.is_empty());
+    }
+    let decode = |lines: &str| {
+        lines
+            .lines()
+            .map(serde_json::from_str::<Value>)
+            .collect::<serde_json::Result<Vec<_>>>()
+    };
+    let rows = decode(&progress)?;
+    let data = decode(&timing)?;
+    assert_eq!(rows.len(), 4);
+    assert_eq!(data.len(), 4);
+    assert_eq!(rows[0], json!([164, "graph.pairs"]));
+    assert_eq!(rows[1], json!([2, "bridge.meter"]));
+    assert_eq!(&rows[2..], &data[2..]);
+    for i in 2..4 {
+        let row = rows[i].as_array().unwrap();
+        assert_eq!(row.len(), 5);
+        assert_eq!(&row[..2], rows[3 - i].as_array().unwrap());
+        assert_eq!(row[2], 19);
+        assert!(row[3].is_u64() && row[4].as_u64().unwrap() > 0);
+    }
+    Ok(())
+}

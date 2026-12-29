@@ -11,12 +11,16 @@ pub(super) fn wire(w: &mut Value) -> R<()> {
     host["steps"][1]["env"]["ZYME_BEFORE"] = json!("${{ github.event.before }}");
     host["outputs"]["original"] = json!("${{ steps.route.outputs.original }}");
     for job in ["z0", "l0"] {
+        let limit = w["jobs"][job]["timeout-minutes"].as_u64().ok_or((35, 0))?;
         let step = w["jobs"][job]["steps"]
             .as_array_mut()
             .ok_or((35, 0))?
             .iter_mut()
             .find(|s| s["name"] == "test" && s["run"] == "sh ci/queue.sh")
             .ok_or((35, 0))?;
+        if limit > 5 {
+            step["timeout-minutes"] = json!(limit - 5);
+        }
         step["env"]["ZYME_BEFORE"] = json!("${{ github.event.before }}");
         step["env"]["ZYME_DEPTH"] = json!(depth.to_string());
         step["env"]["ZYME_ORIGINAL"] = json!("${{ needs.host.outputs.original }}");

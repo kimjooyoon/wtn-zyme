@@ -6,10 +6,13 @@ cargo build --locked --bin wtn-zyme --example wtn-zyme-trial --example trial-fra
 z=target/debug/wtn-zyme
 sh ci/author.sh "$z" "$out/45.json"
 sh ci/record-set-test.sh
+export ZYME_QUEUE_TRACE=1
+: >"$out/queue.jsonl"
 ZYME="$z" ZYME_PHASE='sh ci/source.sh target/evidence/62.json original' sh ci/observe.sh 161 graph.original
 ZYME="$z" target/debug/wtn-zyme-source 13 71 1 >"$out/bundle-gate.json"
 ZYME="$z" target/debug/wtn-zyme-source 13 22 1 >"$out/stream-gate.json"
 ZYME="$z" ZYME_PHASE='sh ci/checkpoint.sh target/evidence >target/evidence/checkpoint.json' sh ci/observe.sh 162 graph.execution
+unset ZYME_QUEUE_TRACE
 sh ci/fixtures.sh run "$out" >"$out/fixtures.json"
 "$z" 20 audit trial >"$out/54.json" || { cat "$out/54.json"; exit 1; }
 target/debug/wtn-zyme-source 13 53 >"$out/53.json"
@@ -34,5 +37,5 @@ trap 'rm -r "$root"' EXIT
 export ZYME_QUEUE_ROOT="$root/state"
 ZYME_TICKET=$("$z" 18 1 "$rev" "$pin" "$env_pin")
 export ZYME_TICKET
-ZYME_PHASE='target/debug/wtn-zyme 18 "$ZYME_TICKET" > target/evidence/37.json' sh ci/observe.sh 160 test
+ZYME_QUEUE_TRACE=1 ZYME_PHASE='target/debug/wtn-zyme 18 "$ZYME_TICKET" > target/evidence/37.json' sh ci/observe.sh 160 test
 "$z" 18 2 "$ZYME_TICKET" "$rev" <"$out/37.json"

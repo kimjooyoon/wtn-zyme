@@ -48,12 +48,15 @@ fn push_range_is_a_check_not_authority_and_selects_no_build() {
         let plan = a.request(&json!([30, profile])).unwrap();
         let jobs = &a.request(&plan).unwrap()[3]["jobs"];
         for id in ["z0", "l0"] {
-            let env = &jobs[id]["steps"]
+            let step = jobs[id]["steps"]
                 .as_array()
                 .unwrap()
                 .iter()
                 .find(|s| s["run"] == "sh ci/queue.sh")
-                .unwrap()["env"];
+                .unwrap();
+            assert_eq!(step["timeout-minutes"], 20);
+            assert_eq!(jobs[id]["timeout-minutes"], 25);
+            let env = &step["env"];
             assert_eq!(env["ZYME_BEFORE"], "${{ github.event.before }}");
             assert_eq!(env["ZYME_DEPTH"], (wtn_zyme::span::MAX + 1).to_string());
             assert_eq!(env["ZYME_ORIGINAL"], "${{ needs.host.outputs.original }}");

@@ -19,20 +19,30 @@ set -- .
 while read -r slug repo sha; do
     set -- "$@" "$stage/$slug"
 done <"$stage/pins"
-sh ci/route.sh graph "$stage"
+measure() {
+    k=$1
+    label=$2
+    shift 2
+    if [ "${ZYME_QUEUE_TRACE:-}" = 1 ]; then
+        sh ci/observe.sh "$k" "$label" "$stage/steps" "$@"
+    else
+        "$@"
+    fi
+}
+measure 163 graph.peers sh ci/route.sh graph "$stage"
 "$src" 2 "$@" >"$out" || { "$src" 13 62 "$out" "$(git rev-parse HEAD)"; exit 1; }
 "$src" 13 62 "$out" "$(git rev-parse HEAD)"
 if [ "$mode" = original ]; then
-    sh ci/ledger-pairs.sh "$stage" "$out" >"$stage/ledger-pairs.json"
-    sh ci/plan.sh "$out" "$stage/ledger-pairs.json"
+    measure 164 graph.pairs sh ci/ledger-pairs.sh "$stage" "$out" >"$stage/ledger-pairs.json"
+    measure 165 graph.plan sh ci/plan.sh "$out" "$stage/ledger-pairs.json"
 else
     sh ci/plan.sh "$out"
 fi
 if [ "$mode" = original ]; then
-    sh ci/original.sh "$stage" "$out" >"$stage/original"
+    measure 166 graph.reference sh ci/original.sh "$stage" "$out" >"$stage/original"
     cp "$stage/resale" "$(dirname "$out")/resale.json"
     sh ci/resale-proof.sh >"$(dirname "$out")/resale-proof.json"
     sh ci/resale-record.sh "$(dirname "$out")" "$(git rev-parse HEAD)"
     "$src" 13 66 "$stage/original" >"$(dirname "$out")/original.json"
-    sh ci/external.sh "$stage" >"$(dirname "$out")/external.json"
+    measure 167 graph.external sh ci/external.sh "$stage" >"$(dirname "$out")/external.json"
 fi

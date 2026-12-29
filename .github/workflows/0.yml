@@ -137,7 +137,8 @@
             "ZYME_ORIGINAL":"${{ needs.host.outputs.original }}"
           },
           "name":"test",
-          "run":"sh ci/queue.sh"
+          "run":"sh ci/queue.sh",
+          "timeout-minutes":20
         },
         {
           "name":"relations",
@@ -876,7 +877,8 @@
             "ZYME_ORIGINAL":"${{ needs.host.outputs.original }}"
           },
           "name":"test",
-          "run":"sh ci/queue.sh"
+          "run":"sh ci/queue.sh",
+          "timeout-minutes":20
         },
         {
           "name":"relations",
