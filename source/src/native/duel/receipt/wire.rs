@@ -21,12 +21,16 @@ pub(in crate::native::duel) fn encode(v: Value) -> Result<Value> {
     }
     drop(v);
     bound(raw.len(), MAX)?;
-    let mut writer = ZlibEncoder::new(Vec::new(), Compression::fast());
+    let mut writer = ZlibEncoder::new(Vec::new(), Compression::new(4));
     writer.write_all(&raw)?;
     let packed = writer.finish()?;
-    bound(2 * packed.len(), WIRE)?;
-    let frame = json!([68, 1, raw.len(), hash(&raw), hex::encode(packed)]);
-    bound(serde_json::to_vec(&frame)?.len() + 1, WIRE)?;
+    let mut frame = json!([68, 1, raw.len(), hash(&raw), ""]);
+    drop(raw);
+    bound(
+        serde_json::to_vec(&frame)?.len() + 2 * packed.len() + 1,
+        WIRE,
+    )?;
+    frame[4] = Value::String(hex::encode(packed));
     Ok(frame)
 }
 
@@ -85,6 +89,33 @@ mod tests {
     fn record(n: usize) -> Value {
         let key = json!({"raw":""});
         json!({"raw":"a".repeat(n-key.to_string().len())})
+    }
+
+    #[test]
+    fn full_pair_sheet_preserves_all_samples_under_the_wire_limit() -> Result<()> {
+        let mut seed = 517u32;
+        let mut sample = || {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            1_000_000 + seed % 9_000_000
+        };
+        let rows: Vec<_> = (0..360 * 31)
+            .map(|i| {
+                [
+                    i % 31,
+                    i % 2,
+                    sample(),
+                    (900 + sample() % 256) * 4096,
+                    sample(),
+                    (800 + sample() % 256) * 4096,
+                ]
+            })
+            .collect();
+        let receipt = json!({"raw":rows});
+        let frame = encode(receipt.clone())?;
+        assert_eq!(frame[0], 68);
+        assert!(serde_json::to_vec(&frame)?.len() < WIRE);
+        assert_eq!(decode(frame)?, receipt);
+        Ok(())
     }
 
     #[test]
