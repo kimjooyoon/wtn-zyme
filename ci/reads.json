@@ -148,6 +148,7 @@
   "src/book/fused.rs",
   "src/book/fused/events.rs",
   "src/book/fused/history.rs",
+  "src/book/fused/history/join.rs",
   "src/book/fused/history/pick.rs",
   "src/book/fused/history/resume.rs",
   "src/book/fused/matrix.rs",
