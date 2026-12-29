@@ -202,7 +202,7 @@ pub(crate) fn query(g: &crate::Graph, args: &[Value]) -> Option<Vec<Value>> {
         return Some(out);
     };
     let resident = lookup("resident", id)?;
-    let pin = g.review_digest.as_ref()?;
+    let pin = &g.review.as_ref()?.digest;
     out.push(row.clone());
     out.push(json!([
         "resident_block",

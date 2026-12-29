@@ -56,6 +56,11 @@ struct Data {
     registry: registry::Tools,
 }
 
+struct Review {
+    source: String,
+    digest: String,
+}
+
 #[derive(Default)]
 struct Graph {
     repos: BTreeMap<String, String>,
@@ -68,7 +73,7 @@ struct Graph {
     inventory: inventory::Inventory,
     report: Option<Value>,
     ledger: Option<Value>,
-    review_digest: Option<String>,
+    review: Option<Review>,
     paired: native::duel::columns::samples::Index,
     trials: BTreeMap<String, Value>,
     comparison: Option<Value>,

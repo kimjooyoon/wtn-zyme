@@ -62,14 +62,24 @@ fn graph_choice_is_a_scoped_pure_call() -> Result<()> {
         let epoch = "3f".repeat(32);
         let mut ledger = vec![json!(["source", [epoch, 52, 1]])];
         ledger.extend(replay(candidate, &raw[2], Some(&program))?);
+        let gate = json!({"graph":epoch,"verified":[],"ledger":ledger});
+        let digest = crate::hash(&serde_json::to_vec(&gate)?);
         let mut g = crate::Graph {
-            epoch,
-            ledger: Some(json!(ledger)),
+            epoch: epoch.clone(),
             ..Default::default()
         };
-        assert!(rebind(&g, &args).is_none());
-        g.review_digest = Some("bb".repeat(32));
-        let rows = rebind(&g, &args).ok_or("rebind")?;
+        let q = json!([
+            "work",
+            ["phase_rebind", args[0], args[1], args[2], args[3]],
+            1024
+        ]);
+        assert!(g.ask(&q).is_none());
+        crate::gate::bind_review(&mut g, &gate, &digest)?;
+        assert_ne!(g.epoch, epoch);
+        assert!(crate::gate::bind_review(&mut g, &gate, &digest).is_err());
+        let reply = g.ask(&q).ok_or("reviewed_rebind")?;
+        let rows = &reply[3];
+        assert_eq!(rows[0], ledger[0]);
         assert_eq!(rows[1][2], stage);
         assert_eq!(rows[1][3]["args"][1], name);
         assert_eq!(rows[1][4], usize::from(name == "phase_read_min"));
@@ -83,6 +93,24 @@ fn graph_choice_is_a_scoped_pure_call() -> Result<()> {
             bad[k] = v;
             assert!(rebind(&g, &bad).is_none());
         }
+        let mut swapped = crate::Graph {
+            epoch: "9a".repeat(32),
+            ..Default::default()
+        };
+        assert!(crate::gate::bind_review(&mut swapped, &gate, &digest).is_err());
+        let mut mixed = gate.clone();
+        mixed["graph"] = json!(swapped.epoch);
+        assert!(crate::gate::bind_review(&mut swapped, &mixed, &digest).is_err());
+        assert!(
+            swapped.review.is_none() && swapped.ledger.is_none() && swapped.data.nodes.is_empty()
+        );
+        g.epoch = crate::hash(format!("{}:{}", g.epoch, "1d".repeat(32)).as_bytes());
+        let latest = g.ask(&q).ok_or("report_rebind")?;
+        assert_ne!(latest[0], reply[0]);
+        assert_eq!(latest[3], reply[3]);
+        g.ledger.as_mut().unwrap()[0][1][0] = json!("fe".repeat(32));
+        assert!(g.ask(&q).is_none());
+        g.ledger.as_mut().unwrap()[0] = ledger[0].clone();
         g.ledger.as_mut().unwrap()[12][2]["selected"] = json!(999);
         assert!(rebind(&g, &args).is_none());
         Ok(rows[1][3].clone())

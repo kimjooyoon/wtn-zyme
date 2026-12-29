@@ -216,7 +216,7 @@ pub(crate) fn rebind(g: &crate::Graph, args: &[Value]) -> Option<Vec<Value>> {
     }
     let ledger = g.ledger.as_ref()?.as_array()?;
     let source = ledger.first()?;
-    if source[0] != "source" || source[1][0] != g.epoch || g.review_digest.is_none() {
+    if source[0] != "source" || source[1][0] != g.review.as_ref()?.source {
         return None;
     }
     let mut items = ledger.iter().filter(|v| v[0] == KEY);

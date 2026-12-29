@@ -32,6 +32,36 @@ pub(super) fn wtn_pin() -> Result<String> {
 }
 
 fn verify_queries(graph: &Graph, plan: &Value, gate: &Value, attached: bool) -> Result<()> {
+    if attached
+        && let Some(ledger) = gate.get("ledger")
+        && let Some(route) = ledger
+            .as_array()
+            .ok_or("ledger")?
+            .iter()
+            .find(|row| row[0] == "phase_patch" && row[1] == "route")
+    {
+        let page = graph
+            .ask(&json!([
+                "work",
+                ["phase_rebind", 1, 0, "c1".repeat(32), 8192],
+                1024
+            ]))
+            .ok_or("reviewed_rebind")?;
+        let reply = &page[3][1];
+        let selected = route[2]["selected"] == 134;
+        if page[3][0] != ledger[0]
+            || reply[2] != route[2]["decision"]
+            || reply[3]["args"][1]
+                != if selected {
+                    "phase_read_patch"
+                } else {
+                    "phase_read_min"
+                }
+            || reply[4] != usize::from(!selected)
+        {
+            return Err("rebind_route".into());
+        }
+    }
     let queries = probes::queries(gate, attached)?;
     let replies: Vec<Value> = queries
         .iter()

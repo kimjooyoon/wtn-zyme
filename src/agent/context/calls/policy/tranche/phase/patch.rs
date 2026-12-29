@@ -47,6 +47,8 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         (1838, "source/examples/zyme-heap/patch.rs"),
         (1839, "source/src/native/duel/phase/sweep/patch.rs"),
         (1840, "source/src/native/duel/phase/sweep/patch/tests.rs"),
+        (1841, "source/src/gate.rs"),
+        (1842, "source/src/native/review.rs"),
     ];
     for (id, file) in paths {
         g.add(
@@ -57,6 +59,8 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         )?
     }
     for file in paths.map(|(_, file)| file).into_iter().chain([
+        "source/src/main.rs",
+        "source/src/native/duel/columns/optimize.rs",
         "src/book/phase/batch/compact.rs",
         "src/book/phase/batch/compact/solver.rs",
         "src/book/phase/batch/compact/tests.rs",

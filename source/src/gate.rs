@@ -326,6 +326,10 @@ pub fn attach(
 }
 
 pub(crate) fn bind_review(g: &mut crate::Graph, gate: &V, digest: &str) -> Result<()> {
+    check(g.review.is_none() && gate["graph"] == g.epoch)?;
+    if let Some(rows) = gate.get("ledger") {
+        check(rows[0][0] == "source" && rows[0][1][0] == g.epoch)?;
+    }
     let node = format!("evidence/{digest}");
     g.data.nodes.insert(node.clone());
     g.data.link(&crate::plan::catalog().anchor, "review", &node);
@@ -350,7 +354,10 @@ pub(crate) fn bind_review(g: &mut crate::Graph, gate: &V, digest: &str) -> Resul
         g.data.link(id, "state", "state/done");
         g.data.link(id, "verified_by", &node);
     }
-    g.review_digest = Some(digest.to_owned());
+    g.review = Some(crate::Review {
+        source: g.epoch.clone(),
+        digest: digest.to_owned(),
+    });
     g.epoch = hash(format!("{}:{}", g.epoch, digest).as_bytes());
     Ok(())
 }
