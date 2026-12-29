@@ -94,6 +94,19 @@ pub(super) fn ledger(g: &Graph, key: &Value) -> Option<Vec<Value>> {
         return columns(g, op, None);
     }
     let base = key == "ledger";
+    if let Some(pair) = &g.replica {
+        if base {
+            return pair.decisions("ledger", None);
+        }
+        let id = if key == "session_split" {
+            "event_session"
+        } else {
+            key.as_str()?
+        };
+        if let Some(rows) = pair.decisions("ledger", Some(id)) {
+            return Some(rows);
+        }
+    }
     if let Some(v) = &g.ledger {
         let rows = v.as_array()?;
         if base || rows.iter().any(|r| &r[0] == key) {
@@ -197,6 +210,12 @@ pub(super) fn query(g: &Graph, op: &str, args: &[Value]) -> Option<Vec<Value>> {
         "preview_group" | "preview_window" | "preview_rows" | "replay_cover" => {
             let [family] = args else { return None };
             let name = family.as_str()?;
+            if let Some(pair) = &g.replica
+                && op == "replay_cover"
+                && name == "route"
+            {
+                return pair.decisions("ledger", Some(op));
+            }
             let rows: Vec<_> = g
                 .ledger
                 .as_ref()?
@@ -207,6 +226,7 @@ pub(super) fn query(g: &Graph, op: &str, args: &[Value]) -> Option<Vec<Value>> {
                 .collect();
             (!rows.is_empty()).then_some(rows)
         }
+        "replicate" => crate::advance::repeat::query(g, args),
         "optimize" => crate::native::duel::columns::optimize::query(g, args),
         "screen" => g.screen(args),
         "spread" => g.spread(args),

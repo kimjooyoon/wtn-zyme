@@ -77,6 +77,7 @@ struct Graph {
     paired: native::duel::columns::samples::Index,
     trials: BTreeMap<String, Value>,
     comparison: Option<Value>,
+    replica: Option<Box<advance::repeat::Index>>,
 }
 
 impl Graph {
@@ -207,10 +208,14 @@ fn run() -> Result<bool> {
         if let Some(dir) = args.next() {
             let digest = args.next().ok_or("gate_digest")?;
             let report = args.next();
-            if args.next().is_some() {
-                return Err("args".into());
-            }
             gate::attach(&mut graph, &path, &dir, &digest, report.as_deref())?;
+            if let Some(other) = args.next() {
+                let pin = args.next().ok_or("replica_digest")?;
+                if args.next().is_some() {
+                    return Err("args".into());
+                }
+                advance::repeat::attach(&mut graph, &other, &pin)?;
+            }
         }
         return if mode == "17" {
             tool::serve(graph)

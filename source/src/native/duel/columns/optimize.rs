@@ -3,6 +3,7 @@ use crate::plan;
 use std::collections::BTreeMap;
 mod compiler;
 pub(in crate::native) use compiler::emit;
+pub(crate) use compiler::write;
 
 pub(crate) const FILE: &str = "wtn-zyme/source/src/native/duel/columns/optimize.rs";
 pub(in crate::native::duel) const PROOF: (&str, &[u8]) = (
@@ -170,6 +171,9 @@ pub(crate) fn query(g: &crate::Graph, args: &[Value]) -> Option<Vec<Value>> {
         [id] => Some(id.as_str()?),
         _ => return None,
     };
+    if let Some(pair) = &g.replica {
+        return pair.decisions("resident", target);
+    }
     let rows = g.ledger.as_ref().and_then(Value::as_array);
     let lookup = |op: &str, id: &str| rows?.iter().find(|r| r[0] == op && r[1] == id);
     let Some(summary) = lookup("optimize", "summary") else {

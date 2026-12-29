@@ -4,6 +4,7 @@ pub(super) fn append(entries: &mut Vec<Value>) {
     let work = |name: &str, cost: &str| json!(["work", name, cost]);
     snapshots::append(entries);
     entries.extend(crate::native::duel::cover::api());
+    entries.extend(crate::advance::repeat::api());
     entries.extend([
         json!(["native",[13,108],"cost.test route_check stages limits elapsed_ns peak_rss_B","plan"]),
         json!(["native",[13,108,"queue"],"queue.jsonl stdin <=4096 B trial graph suite last open first exit peak RSS slowest self time","diagnostic_only"]),

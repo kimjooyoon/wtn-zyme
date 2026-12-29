@@ -11,7 +11,7 @@ pub(crate) const LINKS: [(&str, &str); 1] = [("wtn-zyme#session_decision", FILE)
 const TABLES: [&str; 2] = ["event_session", "session_split"];
 const PARTS: [&str; 2] = ["train", "holdout"];
 
-fn measure(index: &Index, table: &str, part: &str) -> Option<[Row; PAIRS]> {
+pub(super) fn measure(index: &Index, table: &str, part: &str) -> Option<[Row; PAIRS]> {
     let data = &index.get(table, part)?.data;
     let mut rows = [[0; 6]; PAIRS];
     for (i, row) in rows.iter_mut().enumerate() {
@@ -215,6 +215,9 @@ pub(crate) fn query(g: &crate::Graph, args: &[Value]) -> Option<Vec<Value>> {
         }
         _ => return None,
     };
+    if let Some(pair) = &g.replica {
+        return pair.decisions("ledger", Some(TABLES[0]));
+    }
     let hold = || {
         Some(vec![
             json!(["hold","unmeasured","event_session",{"authority":[],"retry":false,"dispatch":false,"selected":null}]),

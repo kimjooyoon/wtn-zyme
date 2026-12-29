@@ -4,6 +4,7 @@ mod history;
 pub(crate) use checkpoint::coverage;
 pub(crate) use history::guide as history_guide;
 mod remote;
+pub(crate) mod repeat;
 mod snapshot;
 #[cfg(test)]
 mod tests;
@@ -266,6 +267,11 @@ pub(crate) fn comparison_epoch(epoch: &str, result: &Value) -> Result<String> {
 }
 
 pub(super) fn entry(args: &[String]) -> Result<bool> {
+    if let [op, tail @ ..] = args
+        && op == "8"
+    {
+        return repeat::entry(tail);
+    }
     if let [op, request @ ..] = args
         && op.as_bytes() == [b'0' + history::OP]
     {

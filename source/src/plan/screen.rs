@@ -103,7 +103,7 @@ pub(crate) fn skipped(row: &Value) -> bool {
     scheduled(row) && row[8][1].is_string()
 }
 
-pub(super) fn columns(g: &Graph) -> std::collections::BTreeMap<&str, &Value> {
+pub(crate) fn columns(g: &Graph) -> std::collections::BTreeMap<&str, &Value> {
     g.ledger
         .as_ref()
         .and_then(Value::as_array)

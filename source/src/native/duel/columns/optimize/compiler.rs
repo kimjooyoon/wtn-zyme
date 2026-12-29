@@ -125,7 +125,7 @@ pub(in crate::native) fn emit(bin: &Path, args: &[String]) -> Result<bool> {
     if rest.is_empty() {
         return audit(bin, dir, digest, &ledger[0]);
     }
-    let [id, code, reply, mode @ ..] = rest else {
+    let [id, ..] = rest else {
         return Err("opt_args".into());
     };
     let mut found = ledger
@@ -133,6 +133,14 @@ pub(in crate::native) fn emit(bin: &Path, args: &[String]) -> Result<bool> {
         .filter(|r| r[0] == "optimize" && r[1] == *id && id != "summary");
     let row = found.next().ok_or("opt_missing")?;
     check(found.next().is_none(), "opt_multiple")?;
+    write(bin, row, rest)
+}
+
+pub(crate) fn write(bin: &Path, row: &Value, rest: &[String]) -> Result<bool> {
+    let [id, code, reply, mode @ ..] = rest else {
+        return Err("opt_args".into());
+    };
+    check(row[1] == *id, "opt_target")?;
     let n = budget(row, code.parse()?, reply.parse()?)?;
     let input = match mode {
         [] => {

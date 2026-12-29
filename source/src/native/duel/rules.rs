@@ -1,7 +1,8 @@
 use super::*;
 use std::process::Command;
 
-pub(crate) const OPTIONAL_PROOFS: [(&str, (&str, &[u8])); 60] = [
+pub(crate) const OPTIONAL_PROOFS: [(&str, (&str, &[u8])); 61] = [
+    (crate::advance::repeat::FILE, crate::advance::repeat::PROOF),
     (cover::FILE, cover::PROOF),
     (
         columns::group::projection::FILE,

@@ -10,7 +10,7 @@ pub(super) fn no_loss(score: &Value) -> Option<bool> {
     })
 }
 
-pub(super) fn contrast(a: &[Row; PAIRS], b: &[Row; PAIRS]) -> Option<[Row; PAIRS]> {
+pub(crate) fn contrast(a: &[Row; PAIRS], b: &[Row; PAIRS]) -> Option<[Row; PAIRS]> {
     if a.iter().zip(b).any(|(x, y)| x[..4] != y[..4]) {
         return None;
     }
@@ -165,7 +165,7 @@ pub(super) fn check(
     ptr: &Value,
     m: &Value,
     peer: Option<&Value>,
-) -> Option<String> {
+) -> Option<(String, String)> {
     let (name, op, _, base, _) = spec;
     let rows: Vec<_> = pages.iter().filter(|v| v[0] == name).collect();
     let contract = unique(&rows, |v| v[1] == "scope" || v[1] == "contract")?;
@@ -189,15 +189,30 @@ pub(super) fn check(
     }
     let subject = subject(spec, i, events, &rows, ptr)?;
     points(&rows, spec, PARTS[i], ptr, m, peer)?;
-    Some(hash(
-        &serde_json::to_vec(&(
-            "zyme.ledger.decision.1",
-            &pages[0],
-            spec,
-            PARTS[i],
-            subject,
-            ptr,
-        ))
-        .ok()?,
+    let workload = if spec.2 == 11 {
+        let shape = unique(&rows, |r| r[1] == PARTS[i] && r[2] == "shape")?;
+        if shape.as_array()?.len() != 9
+            || [3, 7, 8].iter().any(|&j| !crate::record::digest(&shape[j]))
+        {
+            return None;
+        }
+        shape
+    } else {
+        subject
+    };
+    let identity = hash(&serde_json::to_vec(&(spec, PARTS[i], workload, ptr)).ok()?);
+    Some((
+        identity,
+        hash(
+            &serde_json::to_vec(&(
+                "zyme.ledger.decision.1",
+                &pages[0],
+                spec,
+                PARTS[i],
+                subject,
+                ptr,
+            ))
+            .ok()?,
+        ),
     ))
 }

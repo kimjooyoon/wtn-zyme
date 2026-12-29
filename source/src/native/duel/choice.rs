@@ -23,15 +23,28 @@ fn summary(rows: &[[u64; 6]], column: usize) -> Option<[u64; 6]> {
     ])
 }
 
-pub(super) fn assess(rows: &[[u64; 6]]) -> Option<Value> {
+pub(crate) fn assess(rows: &[[u64; 6]]) -> Option<Value> {
     if !(1..=4096).contains(&rows.len()) {
         return None;
     }
-    for (i, row) in rows.iter().enumerate() {
-        if row[0] != i as u64 || row[1] != (i % 2) as u64 || row[2..].contains(&0) {
-            return None;
-        }
+    valid(rows).then_some(())?;
+    score(rows)
+}
+
+fn valid(rows: &[[u64; 6]]) -> bool {
+    rows.iter()
+        .enumerate()
+        .all(|(i, r)| r[..2] == [i as u64, (i % 2) as u64] && !r[2..].contains(&0))
+}
+
+pub(crate) fn repeated(a: &[[u64; 6]], b: &[[u64; 6]]) -> Option<Value> {
+    if a.len() != MIN_PAIRS || b.len() != MIN_PAIRS || a == b || !valid(a) || !valid(b) {
+        return None;
     }
+    score(&[a, b].concat())
+}
+
+fn score(rows: &[[u64; 6]]) -> Option<Value> {
     let metrics = ["elapsed_ns", "peak_bytes"];
     let baseline = [summary(rows, 2)?, summary(rows, 3)?];
     let candidate = [summary(rows, 4)?, summary(rows, 5)?];

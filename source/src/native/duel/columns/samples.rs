@@ -299,6 +299,22 @@ impl Index {
         }
         self.0.get(table)?.get(id)
     }
+    pub(crate) fn replicate(
+        &self,
+        other: &Self,
+        table: &str,
+        id: &str,
+    ) -> Option<[[Row; PAIRS]; 2]> {
+        let a = self.get(table, id)?;
+        let b = other.get(table, id)?;
+        if a.scope != b.scope || a.ptr != b.ptr {
+            return None;
+        }
+        Some([
+            decision::measure(self, table, id)?,
+            decision::measure(other, table, id)?,
+        ])
+    }
 
     pub(crate) fn next(&self, table: &str, id: &str) -> Option<Value> {
         self.get(table, id)?;

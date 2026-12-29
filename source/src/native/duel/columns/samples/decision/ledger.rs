@@ -29,6 +29,7 @@ struct Card {
 }
 struct Part {
     stamp: String,
+    identity: String,
     ratio: [u64; 2],
     why: Option<Witness>,
 }
@@ -61,6 +62,19 @@ impl Book {
     }
 }
 
+pub(crate) fn repetition<'a>(g: &'a Graph, table: &str, part: usize) -> Option<(&'a str, bool)> {
+    let book = g.paired.2.as_ref()?;
+    let source = g.ledger.as_ref()?.as_array()?;
+    if origin(g, source)? != &book.source {
+        return None;
+    }
+    let c = book.cards.iter().find(|c| c.spec.0 == table)?;
+    let member = c.parts.get(part)?;
+    Some((&member.identity, member.why.is_none()))
+}
+
+pub(crate) use binding::contrast;
+
 impl Card {
     fn build(index: &Index, events: &Value, pages: &[Value], spec: Spec) -> Option<Self> {
         let (name, op, _, base, _) = spec;
@@ -88,8 +102,9 @@ impl Card {
                 return None;
             }
             let ptr = &index.get(name, part)?.ptr;
-            let stamp = binding::check(spec, i, events, pages, ptr, &m, peer.as_ref())?;
+            let (identity, stamp) = binding::check(spec, i, events, pages, ptr, &m, peer.as_ref())?;
             parts.push(Part {
+                identity,
                 stamp,
                 why,
                 ratio: serde_json::from_value(m["ratio_milli"].clone()).ok()?,
@@ -225,6 +240,9 @@ pub(super) fn query(g: &Graph, args: &[Value]) -> Option<Vec<Value>> {
         g.review.as_ref()?.digest
     ])];
     if table == "ledger" && arg.is_none() {
+        if let Some(pair) = &g.replica {
+            return pair.decisions("ledger", None);
+        }
         out.push(json!([
             "read_only",
             "before_submission",
@@ -252,6 +270,9 @@ pub(super) fn query(g: &Graph, args: &[Value]) -> Option<Vec<Value>> {
     };
     if matches.next().is_some() {
         return None;
+    }
+    if let Some(pair) = &g.replica {
+        return pair.decisions("ledger", Some(c.spec.0));
     }
     if let Some(k) = part {
         let p = &c.parts[k];

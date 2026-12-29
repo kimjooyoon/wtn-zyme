@@ -116,6 +116,9 @@ impl Graph {
     }
 
     pub fn work_rows(&self, key: &Value) -> Option<Vec<Value>> {
+        if key == "replicate" {
+            return crate::advance::repeat::query(self, &[]);
+        }
         if let Some((op, tail)) = key.as_array().and_then(|v| v.split_first())
             && let Some(op) = op.as_str()
         {
@@ -185,6 +188,7 @@ impl Graph {
                 json!(["serve", ["wtn-zyme-source", 12, 17], "read_only"]),
             ];
             rows.extend(crate::advance::history_guide(self));
+            rows.extend(crate::advance::repeat::guide(self));
             return Some(rows);
         }
         let c = catalog();
