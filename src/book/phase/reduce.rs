@@ -39,7 +39,7 @@ impl PhaseBook {
         Ok(row)
     }
 
-    fn word(&self, n: usize) -> Word {
+    pub(super) fn word(&self, n: usize) -> Word {
         self.blocks
             .get(n / 16)
             .and_then(Option::as_deref)

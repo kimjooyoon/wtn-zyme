@@ -113,6 +113,7 @@ impl Index {
                 (13, 2, "phase_minimize", "compiler_130_vs_min_130_ns_heap_B"),
                 (13, 4, "phase_pipeline", "compiler_130_vs_min_132_ns_heap_B"),
                 (14, 2, "phase_patch", "rebind_133_132_vs_134_132_ns_heap_B"),
+                (15, 2, "phase_matrix", "wtn_mcp_phases_vs_135_ns_rss_B"),
             ] {
                 if let Some(value) = p.get(slot) {
                     let rows: Vec<Row> = serde_json::from_value(value[1][i][arm].clone())?;

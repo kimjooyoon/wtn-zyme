@@ -1,9 +1,12 @@
 use super::*;
 use wtn_zyme::book::phase::batch::{self, Batch};
+use wtn_zyme::book::phase::matrix;
 use wtn_zyme::book::phase::sweep::{FRAME, MAX_READS, MAX_REPLY, Sweep};
 
 #[cfg(test)]
 mod program;
+#[cfg(test)]
+mod table;
 
 fn claim(id: u16, buf: &mut [u8; 6]) -> &str {
     let (mut n, mut pos) = (id, buf.len());
@@ -45,6 +48,7 @@ impl Host {
         }
         let max = match mode {
             "126" => FRAME,
+            "135" => matrix::MAX_FRAME,
             "127" | "130" => batch::MAX_FRAME,
             _ => return Err((27, 2)),
         };
@@ -60,7 +64,15 @@ impl Host {
             }
             Self::access(root, scope, false)
         };
-        let (answer, _) = if mode != "126" {
+        let (answer, _) = if mode == "135" {
+            let m = matrix::Matrix::open(&frame, &approved)?;
+            open(m.bounds(), m.positions(), m.limit())?.phase_view(
+                m.revision(),
+                true,
+                |book| m.indexed(book),
+                |doc| m.snapshot(doc.day, lookup(doc)),
+            )?
+        } else if mode != "126" {
             let batch = if mode == "130" {
                 batch::runs::direct(&frame, &approved)?
             } else {

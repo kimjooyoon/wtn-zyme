@@ -1,4 +1,5 @@
 use super::*;
+mod matrix;
 use crate::book::fused::{
     history::{OP, OUTPUT, WIRE, pick},
     recovery::{CAP, MAX},
@@ -108,6 +109,7 @@ pub(super) fn describe(n: &Node) -> Option<[Value; 2]> {
             json!({"baseline":"WTN.add+snapshot","candidate":128,"gate":"both","parts":["train","holdout"],
                 "proof":"event_windows.smt2","dispatch":false,"retry":false,"authority":[]}),
         ],
+        "phase_matrix" | "wtn_phase_matrix" | "phase_matrix_costs" => matrix::describe(n.key)?,
         "phase_patch" => [
             json!({"wire":[64,134,"source","edits","max_hex_B"],"source":["ranges",126,127,130,134],
                 "edits":[["at0","drop","insert_ranges"]],"at0":"original_strict_nonoverlap","rows":[1,1024],

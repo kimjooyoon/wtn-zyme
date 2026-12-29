@@ -1,3 +1,4 @@
+include!("matrix.rs");
 include!("patch.rs");
 
 #[test]

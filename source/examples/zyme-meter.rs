@@ -6,6 +6,8 @@ mod pipe;
 mod record;
 #[path = "../src/native/duel/review/execute.rs"]
 mod recover;
+#[path = "../src/native/duel/phase/matrix/wire.rs"]
+mod wire;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
@@ -31,8 +33,20 @@ fn digest(value: &std::ffi::OsStr) -> bool {
     })
 }
 
+fn phases(bytes: &[u8]) -> bool {
+    let Some(row) = bytes.split(|&v| v == 10).nth(1) else {
+        return false;
+    };
+    let Ok(value) = serde_json::from_slice::<Value>(row) else {
+        return false;
+    };
+    let args = &value["params"]["arguments"];
+    args["windows"].is_array() && args["ids"].is_object() && wire::request(args) == bytes
+}
+
 fn main() -> io::Result<()> {
     let args: Vec<_> = env::args_os().skip(1).collect();
+    let mut prepared = None;
     let mut cmd = match args.as_slice() {
         [op, repeats]
             if !cfg!(debug_assertions) && (op == "5" || op == "6" || op == "7" || op == "8") =>
@@ -88,6 +102,7 @@ fn main() -> io::Result<()> {
         [bin, params @ ..] if Path::new(bin).is_absolute() => {
             let root = env::current_dir()?;
             let valid = match params {
+                [dir, op] if dir == root.as_os_str() && op == "mcp" => true,
                 [dir, cmd, tail] if dir == root.as_os_str() => {
                     (cmd == "add" || cmd == "snapshot") && tail == "-"
                 }
@@ -100,7 +115,8 @@ fn main() -> io::Result<()> {
                     digest(tag) && lo == "0" && hi == "65535"
                 }
                 [op, dir, tag, lo, hi, positions, bytes]
-                    if (op == "126" || op == "127" || op == "130") && dir == root.as_os_str() =>
+                    if (op == "126" || op == "127" || op == "130" || op == "135")
+                        && dir == root.as_os_str() =>
                 {
                     digest(tag)
                         && lo == "0"
@@ -194,6 +210,15 @@ fn main() -> io::Result<()> {
                 return Err(io::ErrorKind::InvalidInput.into());
             }
             let mut c = Command::new(bin);
+            if params[0] == "135" || params.get(1).is_some_and(|s| s == "mcp") {
+                let input = pipe::receive(io::stdin().lock(), 16384)
+                    .map_err(|_| io::ErrorKind::InvalidData)?;
+                if params[0] != "135" && !phases(&input) {
+                    return Err(io::ErrorKind::InvalidInput.into());
+                }
+                prepared = Some(input);
+                c.stdin(std::process::Stdio::piped());
+            }
             c.args(params);
             c
         }
@@ -201,6 +226,17 @@ fn main() -> io::Result<()> {
     };
     let start = Instant::now();
     let mut child = cmd.spawn()?;
+    if let Some(data) = prepared {
+        let sent = child
+            .stdin
+            .take()
+            .ok_or(io::ErrorKind::InvalidData)?
+            .write_all(&data);
+        if let Err(e) = sent {
+            let _ = meter::wait(&mut child);
+            return Err(e);
+        }
+    }
     let inside = child
         .stderr
         .take()
@@ -288,4 +324,13 @@ fn columns() -> io::Result<()> {
         out.write_all(b"\n")?;
     }
     out.flush()
+}
+
+#[test]
+fn fixed_read_rejects_extra_frames_and_changed_method() {
+    let frame = wire::request(&serde_json::json!({"ids":{},"windows":[]}));
+    assert!(phases(&frame));
+    assert!(!phases(&[&frame[..], &frame].concat()));
+    let altered = String::from_utf8(frame).unwrap().replace("phases", "other");
+    assert!(!phases(altered.as_bytes()));
 }

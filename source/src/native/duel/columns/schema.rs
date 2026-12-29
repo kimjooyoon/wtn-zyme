@@ -20,6 +20,11 @@ pub(in crate::native::duel) fn points(entry: &Value) -> Result<Vec<Row>> {
 
 pub(in crate::native::duel) fn version(g: &Value, v: &Value) -> Result<()> {
     let raw = &v["raw"];
+    check(
+        g["files"].get(super::super::phase::matrix::FILE).is_some()
+            == raw["phase"].get(15).is_some(),
+        "phase_matrix_version",
+    )?;
     delta::version(g, &raw["columns"])?;
     check(
         g["files"]

@@ -178,6 +178,17 @@ pub(super) fn append(entries: &mut Vec<Value>) {
         ]),
         json!([
             "native",
+            [13, 106],
+            "phase_matrix 135 WTN numbered windows MCP vs binary",
+            "temporary_only"
+        ]),
+        json!([
+            "work",
+            "phase_matrix",
+            "prepared inputs separate compile_ns paired elapsed_ns and peak_bytes"
+        ]),
+        json!([
+            "native",
             [13, 105],
             "phase_patch edit read and reuse verified selectors",
             "temporary_only"

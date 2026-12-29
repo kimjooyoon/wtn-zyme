@@ -20,7 +20,8 @@ fn catalog() -> &'static Value {
             crate::recovery::templates()
                 .chain(crate::grants::templates())
                 .chain(crate::tranche::templates())
-                .chain(crate::book::phase::batch::compact::templates()),
+                .chain(crate::book::phase::batch::compact::templates())
+                .chain(crate::book::phase::matrix::templates()),
         );
         value
     })

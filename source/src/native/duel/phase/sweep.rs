@@ -12,7 +12,10 @@ pub(in crate::native) mod program;
 use input::Input;
 
 pub(crate) const FILE: &str = "wtn-zyme/source/src/native/duel/phase/sweep.rs";
-pub(crate) const LINKS: [(&str, &str); 18] = [
+pub(crate) const LINKS: [(&str, &str); 21] = [
+    ("wtn-zyme#phase_matrix", matrix::FILE),
+    ("wtn-zyme#wtn_phase_matrix", matrix::FILE),
+    ("wtn-zyme#phase_matrix_costs", matrix::FILE),
     ("wtn-zyme#phase_patch", patch::FILE),
     ("wtn-zyme#phase_rebind", patch::FILE),
     ("wtn-zyme#phase_patch_costs", patch::FILE),
@@ -52,7 +55,7 @@ pub(crate) const PROOF: (&str, &[u8]) = (
     "proof/ledger/phase_sweep.smt2",
     include_bytes!("../../../../../proof/ledger/phase_sweep.smt2"),
 );
-const SCOPE: [&str; 4] = ["0", "65535", "33554432", "1048576"];
+pub(super) const SCOPE: [&str; 4] = ["0", "65535", "33554432", "1048576"];
 const KEY: &str = "phase_sweep";
 const PARTS: [&str; 2] = ["train", "holdout"];
 
