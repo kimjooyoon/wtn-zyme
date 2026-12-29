@@ -2,6 +2,7 @@ use super::{Event, MAX_EVENTS, R, Value, held, json, phase, post, scatter, serie
 
 pub mod events;
 pub mod history;
+pub mod matrix;
 pub mod recovery;
 pub mod windows;
 pub const MODE: u8 = 104;
@@ -292,6 +293,9 @@ pub(crate) fn prepare(args: &[Value], bank: &crate::library::Bank) -> R<Prepared
         }
         [mode, rev, key, src, inputs, ranges] if mode == windows::PROGRAM => {
             events::compile(rev, key, src, inputs, events::Selector::Program, ranges)
+        }
+        [mode, rev, key, src, inputs, spec] if mode == matrix::OP => {
+            events::compile(rev, key, src, inputs, events::Selector::Matrix, spec)
         }
         [mode, rev, rows, queries] if mode == MODE => {
             compile(rev, rows, Directory::Balances(queries), None)

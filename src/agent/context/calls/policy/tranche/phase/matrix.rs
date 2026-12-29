@@ -1,4 +1,5 @@
 use super::*;
+mod commit;
 
 pub(super) fn attach(g: &mut Graph) -> R<()> {
     let (plan, host, costs) = ("phase_matrix", "wtn_phase_matrix", "phase_matrix_costs");
@@ -77,5 +78,5 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
             g.link(key, CheckedBy, file)?;
         }
     }
-    Ok(())
+    commit::attach(g)
 }

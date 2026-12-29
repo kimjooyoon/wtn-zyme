@@ -115,11 +115,8 @@ fn reference(s: &Shape, labels: &[&str], pin: &str) -> Result<Vec<u8>> {
     )?)
 }
 
-pub(super) fn make(i: usize) -> Result<Job> {
-    let shape = shape(i)?;
-    let (ledger, labels) = seed(i, &shape)?;
+fn request(i: usize, shape: &Shape, pin: &str) -> Value {
     let [first, step, n, repeat] = shape.dims;
-    let pin = hash(ledger.as_bytes());
     let mut args = json!({
         "revision":pin,"ids":{"prefix":"c","first":first.to_string(),"step":step,"count":n,"grow":true},
         "windows":shape.windows,"repeat":repeat
@@ -127,6 +124,15 @@ pub(super) fn make(i: usize) -> Result<Job> {
     if i == 4 {
         args["counts_only"] = json!(true)
     }
+    args
+}
+
+pub(super) fn make(i: usize) -> Result<Job> {
+    let shape = shape(i)?;
+    let (ledger, labels) = seed(i, &shape)?;
+    let [first, step, n, repeat] = shape.dims;
+    let pin = hash(ledger.as_bytes());
+    let args = request(i, &shape, &pin);
     let original = wire::request(&args);
     let target = json!([64, 135, pin, args, 1048576, 4096]);
     let mut agent = Agent::open(None).map_err(|_| "matrix_agent")?;
@@ -190,5 +196,52 @@ pub(super) fn make(i: usize) -> Result<Job> {
         answer,
         id,
         compile_ns,
+    })
+}
+
+pub(in crate::native::duel::phase) struct Transition {
+    pub before: Vec<u8>,
+    pub delta: Vec<u8>,
+    pub args: Value,
+    pub source: Value,
+    pub expected: Vec<u8>,
+    pub compact: Value,
+}
+
+pub(in crate::native::duel::phase) fn transition(i: usize) -> Result<Transition> {
+    let s = shape(i)?;
+    let (ledger, mut labels) = seed(i, &s)?;
+    let [first, step, _, _] = s.dims;
+    let old = labels
+        .iter()
+        .position(|&v| v == "offered")
+        .ok_or("post_old")?;
+    let new = labels
+        .iter()
+        .position(|&v| v == "missing")
+        .ok_or("post_new")?;
+    let (cancel, offer) = (
+        format!("c{}", first + old * step),
+        format!("c{}", first + new * step),
+    );
+    let delta = format!("cancel {cancel} a0\noffer {offer} a0 20\n").into_bytes();
+    let schema = serde_json::from_slice(lifecycle::SCHEMA)?;
+    let source = lifecycle::source(
+        &[json!([5, cancel, "a0"]), json!([4, offer, "a0", 20])],
+        &[],
+        &schema,
+    )?;
+    let pin = hash(&[ledger.as_bytes(), &delta].concat());
+    let args = request(i, &s, &pin);
+    labels[old] = "cancelled";
+    labels[new] = "offered";
+    let expected = reference(&s, &labels, &pin)?;
+    Ok(Transition {
+        before: ledger.into_bytes(),
+        delta,
+        args,
+        source,
+        expected,
+        compact: json!([s.dims, s.compact]),
     })
 }

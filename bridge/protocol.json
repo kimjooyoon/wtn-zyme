@@ -127,6 +127,21 @@
       "view_B"
     ],
     [
+      136,
+      "dir",
+      "pre_revision",
+      "seal",
+      "approved_events_sha256",
+      "verbs",
+      "row_cap",
+      "byte_cap",
+      "read_mask",
+      "lo",
+      "hi",
+      "positions",
+      "view_B"
+    ],
+    [
       120,
       "dir",
       "independent_host_key_117",
@@ -416,6 +431,198 @@
       ],
       "selector":["original_mask","original_spans"]
     },
+    "event_matrix":{
+      "compile":[
+        {
+          "args":"wire[2..7]",
+          "costs":1873,
+          "dispatch":false,
+          "host":1872,
+          "matrix":[
+            ["base","windows"],
+            "phases_args_without_revision",
+            "sealed_135_at_pre_revision"
+          ],
+          "preflight":1871,
+          "prior":"reply_B>=384*rows",
+          "task":"commit_matrix",
+          "wire":[64,136,"pre_revision","key45","src2","params","matrix",0]
+        },
+        {
+          "authority":[],
+          "emit":[64,136,"host_approved_seal","max_B"],
+          "example":[
+            64,
+            136,
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "c763448c18d999e317ba351b0cfc0749871f95fb4370828da269d7537b71f489",
+            [
+              2,
+              [
+                [
+                  0,
+                  1,
+                  [112]
+                ],
+                [1,0],
+                [
+                  5,
+                  1,
+                  [0,1]
+                ],
+                [
+                  5,
+                  17,
+                  []
+                ]
+              ]
+            ],
+            [30],
+            [
+              [1,2,5,3],
+              [
+                [1,3],
+                [3,1,2],
+                [1,3]
+              ]
+            ],
+            0
+          ],
+          "retry":false,
+          "stdin":"wire",
+          "ticket":[64,117,"before_B","host_approved_sha256","request136_cap0"]
+        }
+      ],
+      "costs":[
+        {
+          "pairs":[
+            "work",
+            ["pairs","event_matrix","holdout",0]
+          ],
+          "probe":[13,107],
+          "proof":"event_matrix.smt2",
+          "query":["work","event_matrix"],
+          "raw":"/ledger/raw/phase/3/9"
+        },
+        {
+          "authority":[],
+          "baseline":"WTN.add+mcp.initialize.phases",
+          "candidate":136,
+          "check":["receipt","payload","file","cut","later_head"],
+          "dispatch":false,
+          "metrics":["sum_ns","max_peak_B"],
+          "retry":false,
+          "separate":["prepare_137_ns","replay_120"]
+        }
+      ],
+      "host":[
+        {
+          "argv":[
+            136,
+            "dir",
+            "pre_revision",
+            "seal",
+            "approved_events_sha256",
+            "verbs",
+            "row_cap",
+            "byte_cap",
+            "read_mask",
+            "lo",
+            "hi",
+            "positions",
+            "view_B"
+          ],
+          "compile":1870,
+          "mask":[1,8,16],
+          "out":["wtn.add_lf","phases_at_commit_lf"],
+          "positions":"repeat*(count+sum(n))",
+          "prepare":1871,
+          "scope":"whole_base",
+          "stdin":"frame",
+          "view_B":"384*rows"
+        },
+        {
+          "dispatch":false,
+          "frame":[136,1,"directory_B:u16le","base:4xu16le","windows:3xu16le[]","events46:ascii_lf"],
+          "recover":[117,120,121],
+          "retry":false,
+          "schema":"bridge/protocol.json#/matched/event_matrix",
+          "seal":"post.seal(136,pre_revision,frame)",
+          "stale":19,
+          "uncertain":21
+        }
+      ],
+      "prepare":[
+        {
+          "args":"wire[2..]",
+          "authority":[],
+          "dispatch":false,
+          "min_hex_B":"2*(23+6*rows)",
+          "out":[64,137,"quote136","resume129",false],
+          "retry":false,
+          "save_before_submit":"out[3]",
+          "scoped":[
+            4,
+            ["ref",0]
+          ],
+          "task":"matrix_prepare",
+          "unknown":"hold",
+          "wire":[
+            64,
+            137,
+            "pre_revision",
+            "key45",
+            "src2",
+            "params",
+            "matrix",
+            "before_B",
+            "approved_sha256",
+            "recovery_hex_B"
+          ]
+        },
+        {
+          "example":[
+            64,
+            137,
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "c763448c18d999e317ba351b0cfc0749871f95fb4370828da269d7537b71f489",
+            [
+              2,
+              [
+                [
+                  0,
+                  1,
+                  [112]
+                ],
+                [1,0],
+                [
+                  5,
+                  1,
+                  [0,1]
+                ],
+                [
+                  5,
+                  17,
+                  []
+                ]
+              ]
+            ],
+            [30],
+            [
+              [1,2,5,3],
+              [
+                [1,3],
+                [3,1,2],
+                [1,3]
+              ]
+            ],
+            0,
+            "c1b8b04678018ca3325d0be969fdef09f95f4c77f1c3c3ea4e1b3e68ff302e3d",
+            1024
+          ]
+        }
+      ]
+    },
     "event_pick":{
       "choose":"min(bytes,layout)",
       "compile":[64,121,"saved_117","selector_or_ordered_selectors","ordered_indices","max_hex_B"],
@@ -631,6 +838,7 @@
       ],
       "issuer":"trusted_host",
       "join":[64,117,"ordered_saved_replies[]"],
+      "matrix":[64,117,"before_B","host_approved_sha256","request136_cap0"],
       "max":[1024,67108864,262144],
       "out":[117,"key","states[]","observed_revision","ledger_B","scan_B","flags"],
       "plan":[117,1,"windows[]"],
@@ -644,7 +852,7 @@
     },
     "event_resume":{
       "authority":[],
-      "compile":[64,129,"before_B","host_approved_sha256","request114_or_128_or_131_cap0","max_hex_B"],
+      "compile":[64,129,"before_B","host_approved_sha256","request114_or_128_or_131_or_136_cap0","max_hex_B"],
       "costs":{
         "pairs":[
           "work",
@@ -681,6 +889,7 @@
       },
       "limits":{
         "grant":"all_cuts_including_skipped",
+        "matrix":[136,"original_windows"],
         "modes":[120,121],
         "observe":1591,
         "ordinary_114":1622,

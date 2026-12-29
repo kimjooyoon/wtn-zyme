@@ -2,6 +2,7 @@ use super::*;
 use crate::native::duel::path;
 
 mod corpus;
+pub(in crate::native) mod matrix;
 pub(in crate::native) mod program;
 pub(in crate::native) mod recovery;
 #[cfg(test)]
@@ -129,7 +130,8 @@ pub(in crate::native::duel) fn collect(wt: &Path, zy: &Path, meter: &Path) -> Re
             zy,
             meter
         )?,
-        compact
+        compact,
+        matrix::collect(wt, zy, meter)?
     ]))
 }
 
@@ -166,7 +168,7 @@ pub(super) fn replay(raw: &Value) -> Result<Vec<Value>> {
         corpus::controls(None)?
     };
     check(
-        extra.len() <= 6 && *model == hash(PROOF.1) && *control == anchor,
+        extra.len() <= 7 && *model == hash(PROOF.1) && *control == anchor,
         "events_evidence",
     )?;
     check(
@@ -306,6 +308,9 @@ pub(super) fn replay(raw: &Value) -> Result<Vec<Value>> {
     }
     if let Some(record) = extra.get(5) {
         rows.extend(program::replay(&extra[3], record, &log, control)?);
+    }
+    if let Some(record) = extra.get(6) {
+        rows.extend(matrix::replay(record)?);
     }
     Ok(rows)
 }

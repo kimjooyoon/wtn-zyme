@@ -6,9 +6,12 @@ mod tests;
 
 pub const OP: u8 = 135;
 const WIDTH: usize = 6;
-const HEAD: usize = 46;
+const HEADER: usize = 38;
+const BASE: usize = 8;
+const HEAD: usize = HEADER + BASE;
 const MAX: usize = 256;
 pub const MAX_FRAME: usize = HEAD + WIDTH * MAX;
+pub(in crate::book) const MAX_DIR: usize = MAX_FRAME - HEADER;
 
 pub struct Matrix<'a> {
     revision: [u8; 32],
@@ -65,9 +68,16 @@ impl<'a> Matrix<'a> {
         }
         let revision = frame[2..34].try_into().map_err(|_| (27, 0))?;
         let limit = u32::from_le_bytes(frame[34..38].try_into().map_err(|_| (27, 0))?) as usize;
-        let [start, step, n, repeat] = fields(&frame[38..HEAD]);
+        Self::parse(&frame[HEADER..], revision, limit)
+    }
+
+    fn parse(dir: &'a [u8], revision: [u8; 32], limit: usize) -> R<Self> {
+        if !(BASE + WIDTH..=MAX_DIR).contains(&dir.len()) {
+            return Err((27, 0));
+        }
+        let [start, step, n, repeat] = fields(&dir[..BASE]);
         let base = Seq { start, step, n };
-        let (rows, tail) = frame[HEAD..].as_chunks::<WIDTH>();
+        let (rows, tail) = dir[BASE..].as_chunks::<WIDTH>();
         if !tail.is_empty()
             || !(1..=sweep::MAX_REPLY).contains(&limit)
             || step == 0
@@ -94,6 +104,37 @@ impl<'a> Matrix<'a> {
             rows,
             logical: logical * repeat,
         })
+    }
+
+    pub(in crate::book) fn embedded(dir: &'a [u8], rev: [u8; 32]) -> R<Self> {
+        let n = dir.len().saturating_sub(BASE) / WIDTH;
+        Self::parse(dir, rev, n * super::batch::ROW_BYTES)
+    }
+
+    pub(in crate::book) fn base_len(&self) -> usize {
+        self.base.n
+    }
+
+    pub fn row_count(&self) -> usize {
+        self.rows.len()
+    }
+
+    pub(in crate::book) fn poststate(
+        &self,
+        rev: [u8; 32],
+        day: u64,
+        lookup: impl FnMut(u16) -> Option<&'static str>,
+    ) -> R<Vec<u8>> {
+        let view = Self {
+            revision: rev,
+            ..*self
+        };
+        let mut bytes = view.snapshot(day, lookup)?;
+        if bytes.len() >= self.limit {
+            return Err((4, 0));
+        }
+        bytes.push(b'\n');
+        Ok(bytes)
     }
 
     pub fn revision(&self) -> [u8; 32] {
@@ -203,10 +244,52 @@ fn named<'a>(v: &'a Value, pin: &Value) -> R<([u16; 4], &'a Value)> {
     ))
 }
 
+fn base_fields(dims: &Value) -> R<[u16; 4]> {
+    <[u16; 4] as serde::Deserialize>::deserialize(dims).map_err(|_| (27, 3))
+}
+
+pub(in crate::book) fn directory(pin: &[u8; 32], input: &Value) -> R<Vec<u8>> {
+    let (dims, rows, compact) = match input.as_array().map(Vec::as_slice) {
+        Some([dims, rows]) => (base_fields(dims)?, rows, true),
+        Some([family, op, shape, len, tag, raw, flag])
+            if family == 64 && op == OP && flag == false =>
+        {
+            let hex = raw
+                .as_str()
+                .filter(|s| s.len() <= 2 * MAX_FRAME)
+                .ok_or((27, 6))?;
+            let frame = hex::decode(hex).map_err(|_| (27, 6))?;
+            let m = Matrix::open(&frame, &post::revision(tag)?)?;
+            if &m.revision() != pin
+                || len != frame.len()
+                || *shape != json!([m.row_count(), m.bounds(), m.prices(), m.limit()])
+                || m.limit() < m.row_count() * super::batch::ROW_BYTES
+                || hex != hex::encode(&frame)
+            {
+                return Err((31, 6));
+            }
+            return Ok(frame[HEADER..].to_vec());
+        }
+        None if input.is_object() && input.get("revision").is_none() => {
+            let (dims, rows) = named(input, &Value::Null)?;
+            (dims, rows, false)
+        }
+        _ => return Err((27, 6)),
+    };
+    let mut bytes =
+        Vec::with_capacity(BASE + WIDTH * rows.as_array().map_or(0, |r| r.len().min(MAX)));
+    for item in dims {
+        bytes.extend(item.to_le_bytes())
+    }
+    encode(rows, compact, &mut bytes)?;
+    Matrix::embedded(&bytes, *pin)?;
+    Ok(bytes)
+}
+
 pub(in crate::book) fn compile(args: &[Value]) -> R<Value> {
     let (pin, dims, rows, reply, cap, compact) = match args {
         [_, pin, dims, rows, reply, cap] => {
-            let dims = <[u16; 4] as serde::Deserialize>::deserialize(dims).map_err(|_| (27, 3))?;
+            let dims = base_fields(dims)?;
             (pin, dims, rows, reply, cap, true)
         }
         [_, pin, v, reply, cap] => {
@@ -252,4 +335,5 @@ pub(crate) fn templates() -> impl Iterator<Item = Value> {
             [1,4,[[64,OP,{"1":[0]},{"1":[1]},{"1":[2]},{"1":[3]}]],[{"0":[0]}]]]),
     ]
     .into_iter()
+    .chain(crate::book::fused::matrix::templates())
 }

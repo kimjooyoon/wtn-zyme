@@ -1,4 +1,4 @@
-use super::super::Prepared;
+use super::super::{Prepared, matrix};
 use super::{History, POSITIONS, R, Revision, Value, events, json, phase, post, windows};
 use crate::book::phase::batch::runs;
 
@@ -13,9 +13,9 @@ pub(super) fn compact(map: &[u8], out: &mut Vec<u8>) {
     out.extend(&map[HEADER..]);
 }
 
-pub(super) fn program(tokens: &[u8], out: &mut Vec<u8>) {
+pub(super) fn program(op: u8, tokens: &[u8], out: &mut Vec<u8>) {
     out.extend(((tokens.len() + 1) as u16).to_le_bytes());
-    out.push(windows::PROGRAM);
+    out.push(op);
     out.extend_from_slice(tokens);
 }
 
@@ -61,7 +61,11 @@ pub(super) fn packed<'a>(
 }
 
 pub(super) fn restore(selector: &[u8], pin: &Revision, buf: &mut Vec<u8>) -> R<u8> {
-    if let [code @ (126 | 127), rest @ ..] = selector {
+    if let [matrix::OP, rest @ ..] = selector {
+        buf.clear();
+        buf.extend_from_slice(rest);
+        Ok(matrix::OP)
+    } else if let [code @ (126 | 127), rest @ ..] = selector {
         if rest.len() + HEADER > phase::batch::MAX_FRAME {
             return Err((4, 0));
         }
@@ -101,7 +105,10 @@ impl Budget {
             return Ok(());
         }
         let op = restore(selector, &pin, buf)?;
-        let (n, mask, bounds) = if op == windows::OP {
+        let (n, mask, bounds) = if op == matrix::OP {
+            let view = phase::matrix::Matrix::embedded(buf, pin)?;
+            (view.positions(), 1, view.bounds())
+        } else if op == windows::OP {
             let view = windows::View::open(buf, &pin)?;
             (view.shape()[0], 1, view.bounds())
         } else {
@@ -115,7 +122,7 @@ impl Budget {
     pub fn account(&mut self, i: usize) -> R<(u8, [u16; 2])> {
         let (op, n, mask, bounds) = self.step.ok_or((27, i))?;
         self.total += n;
-        if op == windows::OP {
+        if matches!(op, windows::OP | matrix::OP) {
             self.mixed = true;
         } else {
             self.classic += n;
@@ -137,8 +144,8 @@ impl Prepared {
         bytes.extend([super::OP, 1, 1, 0]);
         bytes.extend((start as u32).to_le_bytes());
         bytes.extend(((self.bytes.len() - 4 - dir) as u32).to_le_bytes());
-        if self.bytes[0] == windows::PROGRAM {
-            program(map, &mut bytes);
+        if matches!(self.bytes[0], windows::PROGRAM | matrix::OP) {
+            program(self.bytes[0], map, &mut bytes);
         } else if self.bytes[0] == windows::OP {
             compact(map, &mut bytes);
         } else {

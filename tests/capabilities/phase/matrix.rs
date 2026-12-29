@@ -1,3 +1,4 @@
+include!("matrix/commit.rs");
 #[test]
 fn matrix_paths_preserve_scope_and_approval_across_tasks() {
     let mut a = fresh();

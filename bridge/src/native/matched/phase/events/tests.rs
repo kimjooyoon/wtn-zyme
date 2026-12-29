@@ -1,5 +1,6 @@
 use super::*;
 mod history;
+mod matrix;
 mod program;
 mod recovery;
 mod resume;

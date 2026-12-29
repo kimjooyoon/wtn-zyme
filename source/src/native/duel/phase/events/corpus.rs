@@ -21,7 +21,7 @@ pub(super) struct Unit {
     pub shape: [usize; 2],
 }
 
-fn digest(s: &str) -> Result<[u8; 32]> {
+pub(super) fn digest(s: &str) -> Result<[u8; 32]> {
     let mut d = [0; 32];
     hex::decode_to_slice(s, &mut d)?;
     Ok(d)

@@ -1,4 +1,4 @@
-use super::{Prepared, R, Value, events, json, post, windows};
+use super::{Prepared, R, Value, events, json, matrix, post, windows};
 use sha2::{Digest, Sha256};
 use std::io::Read;
 
@@ -43,7 +43,11 @@ fn seal(rows: Vec<Value>) -> R<Value> {
 
 impl Prepared {
     pub fn recovery(&self, start: u64, approved: &Revision) -> R<Value> {
-        let size = if self.bytes.first() == Some(&windows::PROGRAM) {
+        let size = if self.bytes.first() == Some(&matrix::OP) {
+            matrix::Commit::open_matrix(&self.bytes, &self.pin, &self.tag, approved)?
+                .statements
+                .len()
+        } else if self.bytes.first() == Some(&windows::PROGRAM) {
             windows::Commit::open_program(&self.bytes, &self.pin, &self.tag, approved)?
                 .statements
                 .len()
@@ -68,6 +72,7 @@ impl Prepared {
 
 pub(in crate::book) fn compile(args: &[Value], bank: &crate::library::Bank) -> R<Value> {
     match args {
+        [op, ..] if op == matrix::PREPARE => matrix::prepare(args),
         [op, offset, approved, request, extra @ ..] => {
             let cap = match extra {
                 [] if op == OP => None,
@@ -79,7 +84,10 @@ pub(in crate::book) fn compile(args: &[Value], bank: &crate::library::Bank) -> R
                 return Err((27, 4));
             };
             if op != 64
-                || (mode != events::OP && mode != windows::OP && mode != windows::PROGRAM)
+                || (mode != events::OP
+                    && mode != windows::OP
+                    && mode != windows::PROGRAM
+                    && mode != matrix::OP)
                 || hex_limit != 0
             {
                 return Err((27, 4));

@@ -93,6 +93,7 @@ pub(super) enum Selector<'a> {
     Phases(&'a Value),
     Windows,
     Program,
+    Matrix,
 }
 
 pub(super) fn compile(
@@ -116,6 +117,15 @@ pub(super) fn compile(
         Selector::Windows => {
             let map = phase::batch::poststate(pin, spans)?;
             (windows::OP, map.frame, map.shape, Some(map.info))
+        }
+        Selector::Matrix => {
+            let directory = phase::matrix::directory(&pin, spans)?;
+            let view = phase::matrix::Matrix::embedded(&directory, pin)?;
+            let [lo, hi] = view.bounds();
+            let op = super::matrix::OP;
+            let info = [u16::from(op), view.row_count() as u16, lo, hi];
+            let shape = [view.positions(), view.base_len()];
+            (op, directory, shape, Some(info))
         }
         Selector::Program => {
             let tokens = phase::batch::runs::directory(spans)?;

@@ -1,4 +1,5 @@
 use super::*;
+mod commit;
 
 pub(super) fn describe(key: &str) -> Option<[Value; 2]> {
     let pin = "00".repeat(32);
@@ -30,6 +31,6 @@ pub(super) fn describe(key: &str) -> Option<[Value; 2]> {
                 "select":"min_per_backend","tie":"flat","storage_probe":["ZYME_MATRIX_PAIRS=1","cargo","test","--release","--lib","matrix_workspace","--","--nocapture"],"scope":"cold_process_warm_files_prepared_requests",
                 "authority":[],"dispatch":false,"retry":false,"promote":false}),
         ],
-        _ => return None,
+        _ => return commit::describe(key),
     })
 }

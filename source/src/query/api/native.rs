@@ -178,6 +178,17 @@ pub(super) fn append(entries: &mut Vec<Value>) {
         ]),
         json!([
             "native",
+            [13, 107],
+            "event_matrix 136 commit and recover 120 with 137 vs WTN add and MCP phases",
+            "temporary_only"
+        ]),
+        json!([
+            "work",
+            "event_matrix",
+            "paired elapsed sum max RSS; 137 prepare time and 120 resume separate"
+        ]),
+        json!([
+            "native",
             [13, 106],
             "phase_matrix 135 WTN numbered windows MCP vs binary",
             "temporary_only"

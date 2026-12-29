@@ -214,6 +214,7 @@ fn run() -> Result<(), Fault> {
                 "114" => wtn_zyme::book::fused::events::OP,
                 "128" => wtn_zyme::book::fused::windows::OP,
                 "131" => wtn_zyme::book::fused::windows::PROGRAM,
+                "136" => wtn_zyme::book::fused::matrix::OP,
                 _ => return Err((12, 0)),
             };
             let max = cap.parse::<usize>().map_err(|_| (27, 3))?;

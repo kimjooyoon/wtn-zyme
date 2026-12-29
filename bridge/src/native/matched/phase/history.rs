@@ -23,6 +23,23 @@ impl Projection for Reader {
         self.0.settle();
         render(query, &self.0)
     }
+    fn matrix(
+        &mut self,
+        view: &wtn_zyme::book::phase::matrix::Matrix<'_>,
+        keep: bool,
+    ) -> R<Vec<u8>> {
+        self.0.settle();
+        if keep {
+            wtn_zyme::book::fused::matrix::project(
+                view,
+                view.revision(),
+                self.0.day,
+                sweep::lookup(&self.0),
+            )
+        } else {
+            Ok(Vec::new())
+        }
+    }
     fn windows(&mut self, view: &View<'_>, keep: bool) -> R<Vec<u8>> {
         self.0.settle();
         if keep {

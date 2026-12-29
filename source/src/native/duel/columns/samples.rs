@@ -158,10 +158,12 @@ impl Index {
                 )?;
             }
             if let Some(c) = p.get(3) {
-                for (label, key, suffix) in [
-                    (Some(c), "event_commit", ""),
-                    (c.get(6), "event_windows", "/6"),
-                    (c.get(8), "event_program", "/8"),
+                let scope = "add_snapshot_sum_ns_max_peak";
+                for (label, key, suffix, scope) in [
+                    (Some(c), "event_commit", "", scope),
+                    (c.get(6), "event_windows", "/6", scope),
+                    (c.get(8), "event_program", "/8", scope),
+                    (c.get(9), "event_matrix", "/9", "add_mcp_sum_ns_max_peak"),
                 ] {
                     let Some(v) = label else { continue };
                     table.insert(
@@ -169,7 +171,7 @@ impl Index {
                         part,
                         format!("/ledger/raw/phase/3{suffix}/2/{i}/2"),
                         &events::aggregate(&v[2][i][2])?,
-                        "add_snapshot_sum_ns_max_peak",
+                        scope,
                     )?;
                 }
                 for (slot, name) in events::recovery::history::slots() {

@@ -1,7 +1,7 @@
 use super::super::path;
 use super::*;
-mod cases;
-mod wire;
+pub(super) mod cases;
+pub(super) mod wire;
 
 const KEY: &str = "phase_matrix";
 pub(crate) const FILE: &str = "wtn-zyme/source/src/native/duel/phase/matrix.rs";
@@ -50,7 +50,7 @@ fn header() -> Value {
     ])
 }
 
-fn original(raw: &[u8], answer: &[u8]) -> Result<()> {
+pub(super) fn original(raw: &[u8], answer: &[u8]) -> Result<()> {
     let rows: Vec<Value> = serde_json::Deserializer::from_slice(raw)
         .into_iter()
         .collect::<std::result::Result<_, _>>()?;

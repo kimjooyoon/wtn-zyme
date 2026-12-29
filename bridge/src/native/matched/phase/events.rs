@@ -1,7 +1,10 @@
 use super::*;
 use crate::judgment;
 use wtn_zyme::book::fused::events::{Batch, MAX_BYTES, MAX_FRAME, MAX_ROWS};
-use wtn_zyme::book::{fused::windows, phase::sweep::MAX_READS};
+use wtn_zyme::book::{
+    fused::{matrix, windows},
+    phase::sweep::MAX_READS,
+};
 
 fn number(s: &str, max: u64) -> R<u64> {
     s.parse::<u64>()
@@ -80,7 +83,7 @@ impl Grant {
         batch: Batch<'_, Q>,
         bounds: [u16; 2],
         mut out: impl Write,
-        project: impl FnOnce(&Q, &Ledger) -> R<Vec<u8>>,
+        project: impl FnOnce(&Q, &Ledger, &str) -> R<Vec<u8>>,
     ) -> R<bool> {
         let Self {
             pin,
@@ -137,7 +140,7 @@ impl Grant {
             .retained(&next)
             .map_err(|_| (21, 0))?
             .ok_or((21, 0))?;
-        let view = project(&batch.reads, doc).map_err(|(_, i)| (21, i))?;
+        let view = project(&batch.reads, doc, &next).map_err(|(_, i)| (21, i))?;
         let receipt = judgment::receipt(doc, batch.count, decision);
         writeln!(out, "{receipt}")
             .and_then(|_| out.write_all(&view))
@@ -157,7 +160,29 @@ impl Host {
         let (grant, frame) = Grant::read(words, input, MAX_FRAME)?;
         let batch = Batch::open(&frame, &grant.pin, &grant.seal, &grant.digest)?;
         let bounds = batch.reads.bounds();
-        grant.submit(root, batch, bounds, out, render)
+        grant.submit(root, batch, bounds, out, |plan, doc, _| render(plan, doc))
+    }
+
+    pub fn commit_matrix(
+        root: &Path,
+        words: &[String],
+        input: impl Read,
+        out: impl Write,
+    ) -> R<bool> {
+        let [base @ .., positions, view] = words else {
+            return Err((27, 2));
+        };
+        let positions = number(positions, MAX_READS as u64)? as usize;
+        let view = number(view, windows::MAX_VIEW as u64)? as usize;
+        let (grant, frame) = Grant::read(base, input, matrix::MAX_FRAME)?;
+        let batch = matrix::Commit::open_matrix(&frame, &grant.pin, &grant.seal, &grant.digest)?;
+        let bounds = batch.reads.bounds();
+        if batch.reads.positions() > positions || batch.reads.limit() > view {
+            return Err((18, 0));
+        }
+        grant.submit(root, batch, bounds, out, |plan, doc, next| {
+            matrix::project(plan, revision(next)?, doc.day, sweep::lookup(doc))
+        })
     }
 
     pub fn commit_windows(
@@ -206,7 +231,7 @@ impl Host {
         if batch.reads.positions() > positions || batch.reads.view_bound() > view {
             return Err((18, 0));
         }
-        grant.submit(root, batch, bounds, out, |plan, doc| {
+        grant.submit(root, batch, bounds, out, |plan, doc, _| {
             plan.snapshot(doc.day, sweep::lookup(doc))
         })
     }

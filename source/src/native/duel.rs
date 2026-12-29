@@ -42,7 +42,8 @@ pub(crate) use review::tickets::FILE as TABLE_FILE;
 pub(crate) use scale::FILE as SCALE_FILE;
 pub(crate) use scatter::FILE as SCATTER_FILE;
 pub(crate) use scatter::short::FILE as SHORT_FILE;
-pub(crate) const OPTIONAL_PROOFS: [(&str, (&str, &[u8])); 46] = [
+pub(crate) const OPTIONAL_PROOFS: [(&str, (&str, &[u8])); 47] = [
+    (phase::events::matrix::FILE, phase::events::matrix::PROOF),
     (phase::matrix::FILE, phase::matrix::PROOF),
     (phase::sweep::patch::FILE, phase::sweep::patch::PROOF),
     (phase::sweep::minimize::FILE, phase::sweep::minimize::PROOF),

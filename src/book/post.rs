@@ -239,7 +239,7 @@ pub(crate) fn dispatch(args: &[Value], bank: &crate::library::Bank) -> R<Value> 
         [mode, ..] if matches!(mode.as_u64(), Some(120..=122)) => {
             super::fused::history::compile(args)
         }
-        [mode, ..] if matches!(mode.as_u64(), Some(117 | 129)) => {
+        [mode, ..] if matches!(mode.as_u64(), Some(117 | 129 | 137)) => {
             super::fused::recovery::compile(args, bank)
         }
         [mode, rev, mask, spans] if mode == 115 => phase::inspect(rev, mask, spans),
@@ -254,7 +254,7 @@ pub(crate) fn dispatch(args: &[Value], bank: &crate::library::Bank) -> R<Value> 
         [kind, count, pattern] if kind == 77 => super::cycle::compile(count, pattern),
         [kind, count, pattern] if kind == 98 => super::cycle::route(count, pattern),
         [mode, rev, queries, limit] if mode == 103 => super::scatter::compile(rev, queries, limit),
-        [mode, .., limit] if matches!(mode.as_u64(), Some(104 | 113 | 114 | 128 | 131)) => {
+        [mode, .., limit] if matches!(mode.as_u64(), Some(104 | 113 | 114 | 128 | 131 | 136)) => {
             let limit = limit.as_u64().ok_or((27, 5))?;
             Ok(super::fused::prepare(&args[..args.len() - 1], bank)?.view(limit))
         }

@@ -1,4 +1,4 @@
-use super::{R, Value, events, json, phase, post, recovery, windows};
+use super::{R, Value, events, json, matrix, phase, post, recovery, windows};
 use sha2::{Digest, Sha256};
 use std::io::{BufRead, Read};
 
@@ -45,15 +45,26 @@ pub(in crate::book) fn compile(args: &[Value]) -> R<Value> {
         for v in &entry.as_array().ok_or((27, i))?[..2] {
             bytes.extend((v.as_u64().ok_or((27, i))? as u32).to_le_bytes());
         }
-        if previous == Some(selector) {
+        if previous == Some(selector) && selector[0] != matrix::OP {
             bytes.extend([0, 0]);
         } else {
             let [mask, spans] = selector.as_array().ok_or((27, i))?.as_slice() else {
                 return Err((27, i));
             };
             let at = bytes.len();
-            if mask == windows::PROGRAM {
-                resume::program(&phase::batch::runs::directory(spans)?, &mut bytes);
+            if mask == matrix::OP {
+                let pin = post::revision(&entry[2])?;
+                resume::program(
+                    matrix::OP,
+                    &phase::matrix::directory(&pin, spans)?,
+                    &mut bytes,
+                )
+            } else if mask == windows::PROGRAM {
+                resume::program(
+                    windows::PROGRAM,
+                    &phase::batch::runs::directory(spans)?,
+                    &mut bytes,
+                );
             } else if mask == windows::OP {
                 let map = phase::batch::poststate([0; 32], spans)?;
                 resume::compact(&map.frame, &mut bytes);
@@ -121,6 +132,9 @@ pub struct History<'a> {
 pub trait Projection {
     fn apply(&mut self, at: u64, raw: &str) -> R<()>;
     fn project(&mut self, query: &phase::Plan<'_>) -> R<Vec<u8>>;
+    fn matrix(&mut self, _: &phase::matrix::Matrix<'_>, _: bool) -> R<Vec<u8>> {
+        Err((18, 0))
+    }
     fn windows(&mut self, _: &windows::View<'_>, _: bool) -> R<Vec<u8>> {
         Err((18, 0))
     }
@@ -263,7 +277,15 @@ impl<'a> History<'a> {
             key.update(&encoded);
             if !over {
                 let keep = self.pick.as_ref().is_none_or(|s| s.includes(i));
-                let result = if matches!(op, windows::OP | windows::PROGRAM) {
+                let result = if op == matrix::OP {
+                    let revision = stream.hash.clone().finalize().into();
+                    let view = phase::matrix::Matrix::embedded(&map, revision)?;
+                    let data = doc.matrix(&view, keep)?;
+                    if !keep {
+                        continue;
+                    }
+                    data
+                } else if matches!(op, windows::OP | windows::PROGRAM) {
                     let view = match packed {
                         Some((_, view)) => view,
                         None => windows::View::open(&map, &pin)?,
