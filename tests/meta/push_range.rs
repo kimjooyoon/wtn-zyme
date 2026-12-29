@@ -48,15 +48,32 @@ fn push_range_is_a_check_not_authority_and_selects_no_build() {
         let plan = a.request(&json!([30, profile])).unwrap();
         let jobs = &a.request(&plan).unwrap()[3]["jobs"];
         for id in ["z0", "l0"] {
-            let step = jobs[id]["steps"]
+            let (at, step) = jobs[id]["steps"]
                 .as_array()
                 .unwrap()
                 .iter()
-                .find(|s| s["run"] == "sh ci/queue.sh")
+                .enumerate()
+                .find(|(_, s)| s["run"] == "sh ci/queue.sh")
                 .unwrap();
             assert_eq!(step["timeout-minutes"], 20);
             assert_eq!(jobs[id]["timeout-minutes"], 25);
             let env = &step["env"];
+            assert_eq!(env["ZYME_QUEUE_STAGE"], "prepare");
+            for (i, phase) in ["graph", "checkpoint", "trial", "suite"].iter().enumerate() {
+                let next = &jobs[id]["steps"][at + 1 + i];
+                assert_eq!(next["name"], format!("queue.{phase}"));
+                assert_eq!(next["run"], format!("sh ci/queue.sh {phase}"));
+                assert!(next["if"].is_null() && next["continue-on-error"].is_null());
+                assert!(next["env"]["ZYME_QUEUE_STAGE"].is_null());
+                for k in ["ZYME_BEFORE", "ZYME_DEPTH", "ZYME_ORIGINAL"] {
+                    assert_eq!(next["env"][k], env[k]);
+                }
+                assert_eq!(next["timeout-minutes"], step["timeout-minutes"]);
+                if *phase == "graph" {
+                    assert_eq!(next["env"]["CARGO_BUILD_JOBS"], "2");
+                    assert_eq!(next["env"]["RUST_TEST_THREADS"], "2");
+                }
+            }
             assert_eq!(env["ZYME_BEFORE"], "${{ github.event.before }}");
             assert_eq!(env["ZYME_DEPTH"], (wtn_zyme::span::MAX + 1).to_string());
             assert_eq!(env["ZYME_ORIGINAL"], "${{ needs.host.outputs.original }}");

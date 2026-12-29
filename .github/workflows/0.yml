@@ -134,10 +134,53 @@
           "env":{
             "ZYME_BEFORE":"${{ github.event.before }}",
             "ZYME_DEPTH":"33",
-            "ZYME_ORIGINAL":"${{ needs.host.outputs.original }}"
+            "ZYME_ORIGINAL":"${{ needs.host.outputs.original }}",
+            "ZYME_QUEUE_STAGE":"prepare"
           },
           "name":"test",
           "run":"sh ci/queue.sh",
+          "timeout-minutes":20
+        },
+        {
+          "env":{
+            "CARGO_BUILD_JOBS":"2",
+            "RUST_TEST_THREADS":"2",
+            "ZYME_BEFORE":"${{ github.event.before }}",
+            "ZYME_DEPTH":"33",
+            "ZYME_ORIGINAL":"${{ needs.host.outputs.original }}"
+          },
+          "name":"queue.graph",
+          "run":"sh ci/queue.sh graph",
+          "timeout-minutes":20
+        },
+        {
+          "env":{
+            "ZYME_BEFORE":"${{ github.event.before }}",
+            "ZYME_DEPTH":"33",
+            "ZYME_ORIGINAL":"${{ needs.host.outputs.original }}"
+          },
+          "name":"queue.checkpoint",
+          "run":"sh ci/queue.sh checkpoint",
+          "timeout-minutes":20
+        },
+        {
+          "env":{
+            "ZYME_BEFORE":"${{ github.event.before }}",
+            "ZYME_DEPTH":"33",
+            "ZYME_ORIGINAL":"${{ needs.host.outputs.original }}"
+          },
+          "name":"queue.trial",
+          "run":"sh ci/queue.sh trial",
+          "timeout-minutes":20
+        },
+        {
+          "env":{
+            "ZYME_BEFORE":"${{ github.event.before }}",
+            "ZYME_DEPTH":"33",
+            "ZYME_ORIGINAL":"${{ needs.host.outputs.original }}"
+          },
+          "name":"queue.suite",
+          "run":"sh ci/queue.sh suite",
           "timeout-minutes":20
         },
         {
@@ -874,10 +917,53 @@
           "env":{
             "ZYME_BEFORE":"${{ github.event.before }}",
             "ZYME_DEPTH":"33",
-            "ZYME_ORIGINAL":"${{ needs.host.outputs.original }}"
+            "ZYME_ORIGINAL":"${{ needs.host.outputs.original }}",
+            "ZYME_QUEUE_STAGE":"prepare"
           },
           "name":"test",
           "run":"sh ci/queue.sh",
+          "timeout-minutes":20
+        },
+        {
+          "env":{
+            "CARGO_BUILD_JOBS":"2",
+            "RUST_TEST_THREADS":"2",
+            "ZYME_BEFORE":"${{ github.event.before }}",
+            "ZYME_DEPTH":"33",
+            "ZYME_ORIGINAL":"${{ needs.host.outputs.original }}"
+          },
+          "name":"queue.graph",
+          "run":"sh ci/queue.sh graph",
+          "timeout-minutes":20
+        },
+        {
+          "env":{
+            "ZYME_BEFORE":"${{ github.event.before }}",
+            "ZYME_DEPTH":"33",
+            "ZYME_ORIGINAL":"${{ needs.host.outputs.original }}"
+          },
+          "name":"queue.checkpoint",
+          "run":"sh ci/queue.sh checkpoint",
+          "timeout-minutes":20
+        },
+        {
+          "env":{
+            "ZYME_BEFORE":"${{ github.event.before }}",
+            "ZYME_DEPTH":"33",
+            "ZYME_ORIGINAL":"${{ needs.host.outputs.original }}"
+          },
+          "name":"queue.trial",
+          "run":"sh ci/queue.sh trial",
+          "timeout-minutes":20
+        },
+        {
+          "env":{
+            "ZYME_BEFORE":"${{ github.event.before }}",
+            "ZYME_DEPTH":"33",
+            "ZYME_ORIGINAL":"${{ needs.host.outputs.original }}"
+          },
+          "name":"queue.suite",
+          "run":"sh ci/queue.sh suite",
           "timeout-minutes":20
         },
         {

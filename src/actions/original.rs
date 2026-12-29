@@ -4,6 +4,32 @@ use super::{
     references::LIFE,
 };
 
+pub(super) const STAGES: [&str; 4] = ["graph", "checkpoint", "trial", "suite"];
+
+pub(super) fn expand(w: &mut Value) -> R<()> {
+    for job in ["z0", "l0"] {
+        let steps = w["jobs"][job]["steps"].as_array_mut().ok_or((35, 0))?;
+        let at = steps
+            .iter()
+            .position(|s| s["run"] == "sh ci/queue.sh")
+            .ok_or((35, 0))?;
+        let test = &mut steps[at];
+        let extra = STAGES.map(|stage| {
+            let mut step = test.clone();
+            step["name"] = json!(format!("queue.{stage}"));
+            step["run"] = json!(format!("sh ci/queue.sh {stage}"));
+            if stage == "graph" {
+                step["env"]["CARGO_BUILD_JOBS"] = json!("2");
+                step["env"]["RUST_TEST_THREADS"] = json!("2");
+            }
+            step
+        });
+        test["env"]["ZYME_QUEUE_STAGE"] = json!("prepare");
+        steps.splice(at + 1..at + 1, extra);
+    }
+    Ok(())
+}
+
 pub(super) fn wire(w: &mut Value) -> R<()> {
     let depth = super::span::MAX + 1;
     let host = &mut w["jobs"]["host"];

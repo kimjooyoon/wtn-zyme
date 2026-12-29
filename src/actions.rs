@@ -209,6 +209,7 @@ pub(super) fn emit(src: &Value, params: &Value, checks: bool) -> R<Value> {
                 json!("${{ needs.host.outputs.verified }}");
         }
         original::wire(&mut workflow)?;
+        original::expand(&mut workflow)?;
         workflow["name"] = json!("z7");
         workflow["on"] = json!({"push":{"branches":["native/check"]}});
         workflow["concurrency"]["group"] = json!("z7-${{ github.ref }}");
@@ -247,13 +248,13 @@ pub(super) fn main_flow(src: &Value, params: &Value) -> R<Value> {
             .ok_or((35, 0))?;
         let source = array(&check[3]["jobs"][job]["steps"], 0)?;
         let phases = source
-            .windows(5)
+            .windows(5 + original::STAGES.len())
             .find(|chunk| {
                 chunk[0]["name"] == "index.slot"
                     && chunk[1]["name"] == "index.restore"
                     && chunk[2]["name"] == "test"
-                    && chunk[3]["name"] == "relations"
-                    && chunk[4]["name"] == "replay"
+                    && chunk[chunk.len() - 2]["name"] == "relations"
+                    && chunk[chunk.len() - 1]["name"] == "replay"
             })
             .ok_or((35, 0))?;
         steps.splice(at..=at, phases.iter().cloned());

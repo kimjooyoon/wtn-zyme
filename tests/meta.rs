@@ -237,7 +237,7 @@ fn main_is_composed_from_the_native_and_correctness_graphs() {
             if i == 0 {
                 let steps = expected["steps"].as_array_mut().unwrap();
                 assert_eq!(steps[9]["name"], "test");
-                let insert = &checks["jobs"][&name]["steps"].as_array().unwrap()[8..13];
+                let insert = &checks["jobs"][&name]["steps"].as_array().unwrap()[8..17];
                 steps.splice(9..=9, insert.iter().cloned());
             }
             assert_eq!(jobs[&name], expected);
@@ -339,8 +339,8 @@ fn correctness_lane_is_compiled_and_cannot_import_cost_stages() {
             .ends_with("${{ steps.index_slot.outputs.slot }}")
     );
     assert_eq!(steps[10]["run"], "sh ci/queue.sh");
-    assert_eq!(steps[11]["run"], "sh ci/relations.sh");
-    assert_eq!(steps[12]["run"], "sh ci/replay.sh");
+    assert_eq!(steps[15]["run"], "sh ci/relations.sh");
+    assert_eq!(steps[16]["run"], "sh ci/replay.sh");
     assert_eq!(
         j["host"]["outputs"]["verified"],
         "${{ steps.route.outputs.verified }}"
@@ -352,7 +352,7 @@ fn correctness_lane_is_compiled_and_cannot_import_cost_stages() {
         )
     }
     assert!(
-        steps[13]["uses"]
+        steps[17]["uses"]
             .as_str()
             .unwrap()
             .starts_with("actions/upload-artifact@")
