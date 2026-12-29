@@ -59,18 +59,41 @@ fn push_range_is_a_check_not_authority_and_selects_no_build() {
             assert_eq!(jobs[id]["timeout-minutes"], 25);
             let env = &step["env"];
             assert_eq!(env["ZYME_QUEUE_STAGE"], "prepare");
-            for (i, phase) in ["graph", "checkpoint", "trial", "suite"].iter().enumerate() {
+            let expected = [
+                ("audit", 2),
+                ("frames", 4),
+                ("compiler", 5),
+                ("feedback", 2),
+                ("matrix", 2),
+                ("protocol", 2),
+                ("route", 3),
+                ("cost", 4),
+                ("graph", 20),
+                ("checkpoint", 4),
+                ("fixtures", 3),
+                ("trial", 2),
+                ("suite", 5),
+            ];
+            assert_eq!(
+                jobs[id]["steps"][at + 1 + expected.len()]["name"],
+                "relations"
+            );
+            for (i, (phase, minutes)) in expected.into_iter().enumerate() {
                 let next = &jobs[id]["steps"][at + 1 + i];
                 assert_eq!(next["name"], format!("queue.{phase}"));
                 assert_eq!(next["run"], format!("sh ci/queue.sh {phase}"));
-                assert!(next["if"].is_null() && next["continue-on-error"].is_null());
+                assert!(next["continue-on-error"].is_null());
+                if phase == "cost" {
+                    assert_eq!(next["if"], "github.ref == 'refs/heads/native/check'");
+                } else {
+                    assert!(next["if"].is_null());
+                }
                 assert!(next["env"]["ZYME_QUEUE_STAGE"].is_null());
                 for k in ["ZYME_BEFORE", "ZYME_DEPTH", "ZYME_ORIGINAL"] {
                     assert_eq!(next["env"][k], env[k]);
                 }
-                assert_eq!(next["timeout-minutes"], step["timeout-minutes"]);
-                if *phase == "graph" {
-                    assert_eq!(next["env"]["CARGO_BUILD_JOBS"], "2");
+                assert_eq!(next["timeout-minutes"], minutes);
+                if phase == "graph" {
                     assert_eq!(next["env"]["RUST_TEST_THREADS"], "2");
                 }
             }

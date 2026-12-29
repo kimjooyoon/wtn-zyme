@@ -15,7 +15,23 @@ struct Stage {
     closed: bool,
 }
 
-const ORDER: [u64; 14] = [161, 163, 164, 1, 2, 3, 4, 5, 6, 165, 166, 167, 162, 160];
+const LEGACY: [u64; 14] = [161, 163, 164, 1, 2, 3, 4, 5, 6, 165, 166, 167, 162, 160];
+const ORDER: [u64; 24] = [
+    168, 169, 170, 171, 172, 173, 174, 175, 161, 163, 164, 1, 2, 3, 4, 5, 6, 165, 166, 167, 162,
+    176, 177, 160,
+];
+const TRIAL: [&str; 10] = [
+    "trial.audit",
+    "trial.frames",
+    "trial.compiler",
+    "trial.feedback",
+    "trial.matrix",
+    "trial.protocol",
+    "trial.route",
+    "trial.cost",
+    "trial.fixtures",
+    "trial.preview",
+];
 
 fn spec(key: u64) -> Result<(&'static str, Option<u64>)> {
     Ok(match key {
@@ -28,11 +44,21 @@ fn spec(key: u64) -> Result<(&'static str, Option<u64>)> {
         165 => ("graph.plan", Some(161)),
         166 => ("graph.reference", Some(161)),
         167 => ("graph.external", Some(161)),
+        168..=177 => (TRIAL[(key - 168) as usize], None),
         _ => return Err("queue_stage".into()),
     })
 }
 
 pub(super) fn read(source: impl Read, require: bool) -> Result<Value> {
+    decode(source, require, None)
+}
+
+pub(super) fn release(source: impl Read, branch: bool) -> Result<Value> {
+    decode(source, true, Some(branch))
+}
+
+fn decode(source: impl Read, require: bool, branch: Option<bool>) -> Result<Value> {
+    let mut order = ORDER.as_slice();
     let raw = pipe::receive(source, 4096)?;
     let mut rows = Vec::<Stage>::with_capacity(ORDER.len());
     let mut open: Option<usize> = None;
@@ -51,11 +77,17 @@ pub(super) fn read(source: impl Read, require: bool) -> Result<Value> {
         }
         match item.as_slice() {
             [_, _] => {
-                if ORDER.get(next) == Some(&6) && key == 165 {
+                if next == 0 && key == 161 && branch.is_none() {
+                    order = &LEGACY;
+                }
+                if (order.get(next) == Some(&6) && key == 165)
+                    || (order.get(next) == Some(&175) && key == 161 && branch != Some(true))
+                {
                     next += 1
                 }
                 if failed.is_some()
-                    || ORDER.get(next) != Some(&key)
+                    || (key == 175 && branch == Some(false))
+                    || order.get(next) != Some(&key)
                     || open.map(|i| rows[i].key) != parent
                 {
                     return Err("queue_order".into());
@@ -90,7 +122,7 @@ pub(super) fn read(source: impl Read, require: bool) -> Result<Value> {
             _ => return Err("queue_shape".into()),
         }
     }
-    let complete = failed.is_none() && open.is_none() && next == ORDER.len();
+    let complete = failed.is_none() && open.is_none() && next == order.len();
     if require && !complete {
         return Err("queue_incomplete".into());
     }
@@ -116,7 +148,7 @@ pub(super) fn read(source: impl Read, require: bool) -> Result<Value> {
         stages.push((s.key, tag, parent, s.elapsed, s.peak, cost(s)));
     }
     Ok(json!([13,108,"queue",{
-        "complete":complete,"failed":failed,"open_inner_first":active,"next_start":ORDER.get(next),
+        "complete":complete,"failed":failed,"open_inner_first":active,"next_start":order.get(next),
         "max_self_ms":slow,"peak_rss_B":peak,
         "columns":["key","tag","parent","ms","peak_rss_B","ms_outside_children"],
         "rows":stages,"authority":[],"dispatch":false

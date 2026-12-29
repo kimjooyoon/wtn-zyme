@@ -49,7 +49,7 @@ fn aggregate_is_nested_and_every_partial_line_or_lost_close_holds() {
         assert_eq!(data["max_self_ms"], json!([5, 260]));
         assert_eq!(
             data["rows"].as_array().unwrap().len(),
-            13 + usize::from(reuse)
+            23 + usize::from(reuse)
         );
         for n in 0..bytes.len() {
             let cut = &bytes[..n];
@@ -97,4 +97,72 @@ fn nested_failure_stays_bound_to_first_exit_and_never_echoes_input() {
     assert_eq!(report[3]["failed"], json!([3, 19]));
     assert_eq!(report[3]["complete"], false);
     assert!(read(&log[..], true).is_err());
+}
+
+#[test]
+fn trial_chain_is_required_before_the_expensive_graph_and_never_confuses_profiles() {
+    let log = build(true);
+    let filter = |omit: &[u64]| {
+        log.split_inclusive(|&b| b == 10)
+            .filter(|row| !omit.contains(&record(row).unwrap()[0].as_u64().unwrap()))
+            .flatten()
+            .copied()
+            .collect::<Vec<_>>()
+    };
+    let main = filter(&[175]);
+    for (bytes, branch) in [(&log, true), (&main, false)] {
+        let verified = release(&bytes[..], branch).unwrap();
+        assert_eq!(verified, read(&bytes[..], false).unwrap());
+        assert!(release(&bytes[..], !branch).is_err());
+        for (start, line) in bytes.split_inclusive(|&b| b == 10).enumerate() {
+            if start % 2 == 0 && start < 14 {
+                let tag = record(line).unwrap();
+                let cut = bytes
+                    .split_inclusive(|&b| b == 10)
+                    .take(start + 1)
+                    .flatten()
+                    .copied()
+                    .collect::<Vec<_>>();
+                assert_eq!(
+                    read(&cut[..], false).unwrap()[3]["open_inner_first"],
+                    json!([tag[0]])
+                );
+                assert!(release(&cut[..], branch).is_err());
+            }
+        }
+    }
+    for key in 168..=177 {
+        let lost = filter(&[key]);
+        assert!(release(&lost[..], true).is_err());
+        if key != 175 {
+            assert!(release(&filter(&[175, key])[..], false).is_err());
+        }
+    }
+    let legacy = filter(&(168..=177).collect::<Vec<_>>());
+    assert!(read(&legacy[..], true).is_ok());
+    assert!(release(&legacy[..], false).is_err());
+    assert!(release(&legacy[..], true).is_err());
+    let valid = filter(&[6, 175]);
+    assert!(release(&valid[..], false).is_ok());
+    let mut incomplete = vec![];
+    emit(&mut incomplete, json!([168, "trial.audit"]));
+    emit(&mut incomplete, json!([168, "trial.audit", 1, 6, 123]));
+    let v = read(&incomplete[..], false).unwrap();
+    assert_eq!(v[3]["failed"], json!([168, 1]));
+    assert_eq!(v[3]["complete"], false);
+}
+
+#[test]
+fn queue_script_executes_each_declared_trial_once_in_order() {
+    let script = include_str!("../../../../../ci/queue.sh");
+    let mut at = 0;
+    for (index, label) in TRIAL.iter().enumerate() {
+        let marker = format!("timed {} {label} ", index + 168);
+        assert_eq!(script.matches(&marker).count(), 1);
+        let offset = script.find(&marker).unwrap();
+        assert!(offset > at);
+        at = offset;
+    }
+    assert!(script.contains("policy=queue-main"));
+    assert!(script.contains("policy=queue-branch"));
 }

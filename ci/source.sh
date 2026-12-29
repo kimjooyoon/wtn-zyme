@@ -1,5 +1,9 @@
 set -eu
 umask 077
+compile_source() {
+    cargo build --quiet --locked --manifest-path source/Cargo.toml --target-dir target --bin wtn-zyme-source
+}
+if [ "$#" = 1 ] && [ "$1" = build ]; then compile_source; exit 0; fi
 out=${1:-target/evidence/62.json}
 mode=${2-}
 case "$mode" in ''|original) ;; *) exit 2 ;; esac
@@ -12,7 +16,7 @@ test "$(git --no-replace-objects rev-parse HEAD^)" = "$base"
 stage=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/zyme-source.XXXXXXXX")
 trap 'rm -r "$stage"' EXIT
 cargo test --quiet --locked --manifest-path source/Cargo.toml --target-dir target
-cargo build --quiet --locked --manifest-path source/Cargo.toml --target-dir target --bin wtn-zyme-source
+compile_source
 src=target/debug/wtn-zyme-source
 "$src" 13 62 >"$stage/pins"
 set -- .

@@ -143,7 +143,87 @@
         },
         {
           "env":{
-            "CARGO_BUILD_JOBS":"2",
+            "ZYME_BEFORE":"${{ github.event.before }}",
+            "ZYME_DEPTH":"33",
+            "ZYME_ORIGINAL":"${{ needs.host.outputs.original }}"
+          },
+          "name":"queue.audit",
+          "run":"sh ci/queue.sh audit",
+          "timeout-minutes":2
+        },
+        {
+          "env":{
+            "ZYME_BEFORE":"${{ github.event.before }}",
+            "ZYME_DEPTH":"33",
+            "ZYME_ORIGINAL":"${{ needs.host.outputs.original }}"
+          },
+          "name":"queue.frames",
+          "run":"sh ci/queue.sh frames",
+          "timeout-minutes":4
+        },
+        {
+          "env":{
+            "ZYME_BEFORE":"${{ github.event.before }}",
+            "ZYME_DEPTH":"33",
+            "ZYME_ORIGINAL":"${{ needs.host.outputs.original }}"
+          },
+          "name":"queue.compiler",
+          "run":"sh ci/queue.sh compiler",
+          "timeout-minutes":5
+        },
+        {
+          "env":{
+            "ZYME_BEFORE":"${{ github.event.before }}",
+            "ZYME_DEPTH":"33",
+            "ZYME_ORIGINAL":"${{ needs.host.outputs.original }}"
+          },
+          "name":"queue.feedback",
+          "run":"sh ci/queue.sh feedback",
+          "timeout-minutes":2
+        },
+        {
+          "env":{
+            "ZYME_BEFORE":"${{ github.event.before }}",
+            "ZYME_DEPTH":"33",
+            "ZYME_ORIGINAL":"${{ needs.host.outputs.original }}"
+          },
+          "name":"queue.matrix",
+          "run":"sh ci/queue.sh matrix",
+          "timeout-minutes":2
+        },
+        {
+          "env":{
+            "ZYME_BEFORE":"${{ github.event.before }}",
+            "ZYME_DEPTH":"33",
+            "ZYME_ORIGINAL":"${{ needs.host.outputs.original }}"
+          },
+          "name":"queue.protocol",
+          "run":"sh ci/queue.sh protocol",
+          "timeout-minutes":2
+        },
+        {
+          "env":{
+            "ZYME_BEFORE":"${{ github.event.before }}",
+            "ZYME_DEPTH":"33",
+            "ZYME_ORIGINAL":"${{ needs.host.outputs.original }}"
+          },
+          "name":"queue.route",
+          "run":"sh ci/queue.sh route",
+          "timeout-minutes":3
+        },
+        {
+          "env":{
+            "ZYME_BEFORE":"${{ github.event.before }}",
+            "ZYME_DEPTH":"33",
+            "ZYME_ORIGINAL":"${{ needs.host.outputs.original }}"
+          },
+          "if":"github.ref == 'refs/heads/native/check'",
+          "name":"queue.cost",
+          "run":"sh ci/queue.sh cost",
+          "timeout-minutes":4
+        },
+        {
+          "env":{
             "RUST_TEST_THREADS":"2",
             "ZYME_BEFORE":"${{ github.event.before }}",
             "ZYME_DEPTH":"33",
@@ -161,7 +241,17 @@
           },
           "name":"queue.checkpoint",
           "run":"sh ci/queue.sh checkpoint",
-          "timeout-minutes":20
+          "timeout-minutes":4
+        },
+        {
+          "env":{
+            "ZYME_BEFORE":"${{ github.event.before }}",
+            "ZYME_DEPTH":"33",
+            "ZYME_ORIGINAL":"${{ needs.host.outputs.original }}"
+          },
+          "name":"queue.fixtures",
+          "run":"sh ci/queue.sh fixtures",
+          "timeout-minutes":3
         },
         {
           "env":{
@@ -171,7 +261,7 @@
           },
           "name":"queue.trial",
           "run":"sh ci/queue.sh trial",
-          "timeout-minutes":20
+          "timeout-minutes":2
         },
         {
           "env":{
@@ -181,7 +271,7 @@
           },
           "name":"queue.suite",
           "run":"sh ci/queue.sh suite",
-          "timeout-minutes":20
+          "timeout-minutes":5
         },
         {
           "name":"relations",
@@ -926,7 +1016,87 @@
         },
         {
           "env":{
-            "CARGO_BUILD_JOBS":"2",
+            "ZYME_BEFORE":"${{ github.event.before }}",
+            "ZYME_DEPTH":"33",
+            "ZYME_ORIGINAL":"${{ needs.host.outputs.original }}"
+          },
+          "name":"queue.audit",
+          "run":"sh ci/queue.sh audit",
+          "timeout-minutes":2
+        },
+        {
+          "env":{
+            "ZYME_BEFORE":"${{ github.event.before }}",
+            "ZYME_DEPTH":"33",
+            "ZYME_ORIGINAL":"${{ needs.host.outputs.original }}"
+          },
+          "name":"queue.frames",
+          "run":"sh ci/queue.sh frames",
+          "timeout-minutes":4
+        },
+        {
+          "env":{
+            "ZYME_BEFORE":"${{ github.event.before }}",
+            "ZYME_DEPTH":"33",
+            "ZYME_ORIGINAL":"${{ needs.host.outputs.original }}"
+          },
+          "name":"queue.compiler",
+          "run":"sh ci/queue.sh compiler",
+          "timeout-minutes":5
+        },
+        {
+          "env":{
+            "ZYME_BEFORE":"${{ github.event.before }}",
+            "ZYME_DEPTH":"33",
+            "ZYME_ORIGINAL":"${{ needs.host.outputs.original }}"
+          },
+          "name":"queue.feedback",
+          "run":"sh ci/queue.sh feedback",
+          "timeout-minutes":2
+        },
+        {
+          "env":{
+            "ZYME_BEFORE":"${{ github.event.before }}",
+            "ZYME_DEPTH":"33",
+            "ZYME_ORIGINAL":"${{ needs.host.outputs.original }}"
+          },
+          "name":"queue.matrix",
+          "run":"sh ci/queue.sh matrix",
+          "timeout-minutes":2
+        },
+        {
+          "env":{
+            "ZYME_BEFORE":"${{ github.event.before }}",
+            "ZYME_DEPTH":"33",
+            "ZYME_ORIGINAL":"${{ needs.host.outputs.original }}"
+          },
+          "name":"queue.protocol",
+          "run":"sh ci/queue.sh protocol",
+          "timeout-minutes":2
+        },
+        {
+          "env":{
+            "ZYME_BEFORE":"${{ github.event.before }}",
+            "ZYME_DEPTH":"33",
+            "ZYME_ORIGINAL":"${{ needs.host.outputs.original }}"
+          },
+          "name":"queue.route",
+          "run":"sh ci/queue.sh route",
+          "timeout-minutes":3
+        },
+        {
+          "env":{
+            "ZYME_BEFORE":"${{ github.event.before }}",
+            "ZYME_DEPTH":"33",
+            "ZYME_ORIGINAL":"${{ needs.host.outputs.original }}"
+          },
+          "if":"github.ref == 'refs/heads/native/check'",
+          "name":"queue.cost",
+          "run":"sh ci/queue.sh cost",
+          "timeout-minutes":4
+        },
+        {
+          "env":{
             "RUST_TEST_THREADS":"2",
             "ZYME_BEFORE":"${{ github.event.before }}",
             "ZYME_DEPTH":"33",
@@ -944,7 +1114,17 @@
           },
           "name":"queue.checkpoint",
           "run":"sh ci/queue.sh checkpoint",
-          "timeout-minutes":20
+          "timeout-minutes":4
+        },
+        {
+          "env":{
+            "ZYME_BEFORE":"${{ github.event.before }}",
+            "ZYME_DEPTH":"33",
+            "ZYME_ORIGINAL":"${{ needs.host.outputs.original }}"
+          },
+          "name":"queue.fixtures",
+          "run":"sh ci/queue.sh fixtures",
+          "timeout-minutes":3
         },
         {
           "env":{
@@ -954,7 +1134,7 @@
           },
           "name":"queue.trial",
           "run":"sh ci/queue.sh trial",
-          "timeout-minutes":20
+          "timeout-minutes":2
         },
         {
           "env":{
@@ -964,7 +1144,7 @@
           },
           "name":"queue.suite",
           "run":"sh ci/queue.sh suite",
-          "timeout-minutes":20
+          "timeout-minutes":5
         },
         {
           "name":"relations",

@@ -5,7 +5,8 @@ pub(super) fn append(entries: &mut Vec<Value>) {
     snapshots::append(entries);
     entries.extend([
         json!(["native",[13,108],"cost.test route_check stages limits elapsed_ns peak_rss_B","plan"]),
-        json!(["native",[13,108,"queue"],"queue.jsonl stdin <=4096 B last open first exit peak RSS slowest self time","diagnostic_only"]),
+        json!(["native",[13,108,"queue"],"queue.jsonl stdin <=4096 B trial graph suite last open first exit peak RSS slowest self time","diagnostic_only"]),
+        json!(["native",[13,108,"queue-branch|queue-main"],"queue.jsonl complete profile including trial receipts","verify_only"]),
         json!([
             "native",
             [12, 6, "main_sha", "run", "new_dir"],

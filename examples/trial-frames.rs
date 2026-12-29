@@ -151,6 +151,54 @@ impl Case {
     }
 }
 
+fn exchange(cmd: &mut Command, bytes: &[u8], cut: usize) -> std::process::Output {
+    let mut p = cmd
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut input = p.stdin.take().unwrap();
+    std::thread::scope(|scope| {
+        let sender = scope.spawn(move || {
+            input.write_all(&bytes[..cut])?;
+            input.write_all(&bytes[cut..])
+        });
+        let result = p.wait_with_output();
+        sender.join().unwrap().unwrap();
+        result.unwrap()
+    })
+}
+
+#[test]
+fn drains_both_outputs_before_the_peer_consumes_the_tail() {
+    use std::io::Read;
+    const FLAG: &str = "ZYME_TRIAL_DUPLEX_TEST";
+    let bytes = vec![b'x'; 1 << 20];
+    if std::env::var_os(FLAG).is_some() {
+        std::thread::spawn(|| {
+            std::thread::sleep(Duration::from_secs(10));
+            std::process::exit(19);
+        });
+        std::io::stdout().write_all(&bytes).unwrap();
+        std::io::stderr().write_all(&bytes).unwrap();
+        let mut input = Vec::new();
+        std::io::stdin().read_to_end(&mut input).unwrap();
+        assert_eq!(input, bytes);
+        return;
+    }
+    let mut cmd = Command::new(std::env::current_exe().unwrap());
+    cmd.env_clear().env(FLAG, "1").args([
+        "--exact",
+        "drains_both_outputs_before_the_peer_consumes_the_tail",
+        "--nocapture",
+    ]);
+    let out = exchange(&mut cmd, &bytes, 1);
+    assert!(out.status.success());
+    assert_eq!(out.stderr, bytes);
+    assert!(out.stdout.split(|&b| b != b'x').any(|p| p == bytes));
+}
+
 fn replay(bin: &str, bytes: &[u8], measure: bool) -> (Vec<u8>, u64) {
     let mut cmd = if measure {
         let mut time = Command::new("/usr/bin/time");
@@ -164,19 +212,8 @@ fn replay(bin: &str, bytes: &[u8], measure: bool) -> (Vec<u8>, u64) {
     } else {
         Command::new(bin)
     };
-    let mut p = cmd
-        .env_clear()
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-    let mut input = p.stdin.take().unwrap();
     let cut = bytes.iter().position(|&b| b == 0xf0).unwrap() + 1;
-    input.write_all(&bytes[..cut]).unwrap();
-    input.write_all(&bytes[cut..]).unwrap();
-    drop(input);
-    let output = p.wait_with_output().unwrap();
+    let output = exchange(cmd.env_clear(), bytes, cut);
     assert!(output.status.success());
     let rss = if measure {
         let log = std::str::from_utf8(&output.stderr).unwrap();
@@ -204,19 +241,22 @@ fn closed(bin: &str, data: &[u8], eof: bool) {
         .spawn()
         .unwrap();
     let mut input = p.stdin.take().unwrap();
-    input.write_all(data).unwrap();
-    if eof {
-        drop(input);
-    }
-    let start = Instant::now();
-    while p.try_wait().unwrap().is_none() {
-        if start.elapsed() > Duration::from_secs(5) {
-            let _ = p.kill();
-            let _ = p.wait();
-            panic!("open");
+    std::thread::scope(|scope| {
+        let sender = scope.spawn(move || {
+            input.write_all(data).unwrap();
+            (!eof).then_some(input)
+        });
+        let start = Instant::now();
+        while p.try_wait().unwrap().is_none() {
+            if start.elapsed() > Duration::from_secs(5) {
+                let _ = p.kill();
+                let _ = p.wait();
+                panic!("open");
+            }
+            std::thread::sleep(Duration::from_millis(2));
         }
-        std::thread::sleep(Duration::from_millis(2));
-    }
+        drop(sender.join().unwrap());
+    });
     let output = p.wait_with_output().unwrap();
     assert!(output.status.success() && output.stdout.is_empty());
 }

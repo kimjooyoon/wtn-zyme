@@ -4,7 +4,21 @@ use super::{
     references::LIFE,
 };
 
-pub(super) const STAGES: [&str; 4] = ["graph", "checkpoint", "trial", "suite"];
+pub(super) const STAGES: [(&str, u64); 13] = [
+    ("audit", 2),
+    ("frames", 4),
+    ("compiler", 5),
+    ("feedback", 2),
+    ("matrix", 2),
+    ("protocol", 2),
+    ("route", 3),
+    ("cost", 4),
+    ("graph", 20),
+    ("checkpoint", 4),
+    ("fixtures", 3),
+    ("trial", 2),
+    ("suite", 5),
+];
 
 pub(super) fn expand(w: &mut Value) -> R<()> {
     for job in ["z0", "l0"] {
@@ -14,12 +28,15 @@ pub(super) fn expand(w: &mut Value) -> R<()> {
             .position(|s| s["run"] == "sh ci/queue.sh")
             .ok_or((35, 0))?;
         let test = &mut steps[at];
-        let extra = STAGES.map(|stage| {
+        let extra = STAGES.map(|(stage, minutes)| {
             let mut step = test.clone();
             step["name"] = json!(format!("queue.{stage}"));
             step["run"] = json!(format!("sh ci/queue.sh {stage}"));
+            step["timeout-minutes"] = json!(minutes);
+            if stage == "cost" {
+                step["if"] = json!("github.ref == 'refs/heads/native/check'");
+            }
             if stage == "graph" {
-                step["env"]["CARGO_BUILD_JOBS"] = json!("2");
                 step["env"]["RUST_TEST_THREADS"] = json!("2");
             }
             step
