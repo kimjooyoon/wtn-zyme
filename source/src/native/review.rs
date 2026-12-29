@@ -62,6 +62,43 @@ fn verify_queries(graph: &Graph, plan: &Value, gate: &Value, attached: bool) -> 
             return Err("rebind_route".into());
         }
     }
+    if attached
+        && let Some(ledger) = gate.get("ledger")
+        && let Some(route) = ledger
+            .as_array()
+            .ok_or("ledger")?
+            .iter()
+            .find(|row| row[0] == "phase_refresh" && row[1] == "route")
+    {
+        let task = if route[2]["selected"] == 139 {
+            json!("phase_refresh")
+        } else {
+            route[2]["fallback"].clone()
+        };
+        for path in [json!([7, 0]), json!([7, 0, 4])] {
+            let page = graph
+                .ask(&json!([
+                    "work",
+                    ["phase_rebind", path, "c1".repeat(32), 8192],
+                    1024
+                ]))
+                .ok_or("reviewed_refresh")?;
+            let reply = &page[3][1];
+            let call = &reply[3];
+            if page[3][0] != ledger[0]
+                || reply[0] != "phase_refresh"
+                || reply[2] != route[2]["decision"]
+                || call["call"] != "task"
+                || call["args"][0] != "scoped"
+                || call["args"][1] != task
+                || call["args"][2][0] != json!({"2":path})
+                || call["args"][3] != json!([[0, path]])
+                || reply[4] != usize::from(task == "phase_read_min")
+            {
+                return Err("refresh_route".into());
+            }
+        }
+    }
     let queries = probes::queries(gate, attached)?;
     let replies: Vec<Value> = queries
         .iter()

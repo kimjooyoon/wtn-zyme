@@ -1,5 +1,6 @@
 include!("program.rs");
 include!("ingest.rs");
+include!("refresh.rs");
 
 #[test]
 fn mixed_windows_are_discoverable_and_pure_for_both_compiler_paths() {

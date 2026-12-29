@@ -21,6 +21,9 @@ pub(super) fn dispatch(args: &[Value]) -> Option<R<Value>> {
         [mode, rev, rows, cap] if mode == 130 => batch::runs::compile(rev, rows, cap),
         [mode, rev, rows, cap] if mode == 132 => batch::runs::lower(rev, rows, cap),
         [mode, rev, window, cap] if mode == 126 => sweep::compile(rev, window, cap),
+        [mode, src, rev, cap] if mode == compact::refresh::OP => {
+            compact::refresh::compile(src, rev, cap)
+        }
         [op, src, by, cap] if op == compact::patch::OP => compact::patch::compile(src, by, cap),
         [mode, src, cap] if mode == compact::OP => compact::compile(src, cap),
         [mode, parts, cap] if mode == pack::OP => pack::plan(parts, cap),

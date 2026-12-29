@@ -20,7 +20,7 @@ pub(crate) const PATHS: [&str; 8] = [
     "source/src/native/duel/phase/sweep/patch/tests.rs",
 ];
 
-fn header() -> Value {
+pub(super) fn header() -> Value {
     json!([
         hash(PROOF.1),
         hash(include_bytes!("patch.rs")),
@@ -57,7 +57,7 @@ fn prior(i: usize, rows: &Value) -> Result<Value> {
             .map_err(|_| "patch_load")?,
     )
 }
-fn input(i: usize) -> Result<Vec<u8>> {
+pub(super) fn input(i: usize) -> Result<Vec<u8>> {
     let old = prior(i, &json!(batch::spec(i)?))?;
     Ok(serde_json::to_vec(&json!([
         old,
@@ -103,8 +103,8 @@ fn verify(i: usize) -> Result<(Value, Value)> {
     ))
 }
 
-pub(in crate::native::duel) fn collect(heap: &Path) -> Result<Value> {
-    lowering::measure(heap, "134", header(), input)
+pub(in crate::native::duel) fn collect(heap: &Path) -> Result<[Value; 2]> {
+    refresh::split(lowering::measure(heap, "139", header(), input)?)
 }
 
 pub(in crate::native::duel::phase) fn replay(
@@ -191,23 +191,29 @@ pub(in crate::native::duel::phase) fn replay(
 
 pub(in crate::native) fn probe() -> Result<Value> {
     super::super::super::rules::prove()?;
-    let raw = collect(&path("ZYME_HEAP")?)?;
+    let [raw, direct] = collect(&path("ZYME_HEAP")?)?;
     let pages = replay(&raw, &raw[2], None)?;
+    let extra = refresh::replay(&direct, &raw, &pages)?;
     Ok(
-        json!({"pages":pages,"raw":raw,"authority":[],"dispatch":false,"retry":false,"promote":false}),
+        json!({"refresh":direct,"refresh_pages":extra,"pages":pages,"raw":raw,"authority":[],"dispatch":false,"retry":false,"promote":false}),
     )
 }
 
 pub(crate) fn rebind(g: &crate::Graph, args: &[Value]) -> Option<Vec<Value>> {
-    let [id, row, rev, cap] = args else {
-        return None;
+    let (key, path, rev, cap) = match args {
+        [id, row, rev, cap] => (KEY, json!([id.as_u64()?, row.as_u64()?]), rev, cap),
+        [path, rev, cap] if matches!(path.as_array()?.as_slice(), [_, _] | [_, _, _]) => {
+            (refresh::KEY, path.clone(), rev, cap)
+        }
+        _ => return None,
     };
-    let id = u32::try_from(id.as_u64()?).ok()?;
-    let row = u32::try_from(row.as_u64()?).ok()?;
+    let id = u32::try_from(path[0].as_u64()?).ok()?;
+    let row = path[1].as_u64()?;
     let rev = rev.as_str()?;
     let cap = cap.as_u64()?;
     if id == 0
         || row >= 32
+        || path.get(2).is_some_and(|slot| slot != 4)
         || rev.len() != 64
         || !rev.bytes().all(|c| matches!(c,b'0'..=b'9'|b'a'..=b'f'))
         || !(1..=1048576).contains(&cap)
@@ -219,19 +225,47 @@ pub(crate) fn rebind(g: &crate::Graph, args: &[Value]) -> Option<Vec<Value>> {
     if source[0] != "source" || source[1][0] != g.review.as_ref()?.source {
         return None;
     }
-    let mut items = ledger.iter().filter(|v| v[0] == KEY);
-    let mut entries = [source; 12];
+    let mut decision = reviewed(ledger, KEY, 134, "phase_read_min")?;
+    let fallback = if decision == "validated" {
+        "phase_read_patch"
+    } else {
+        "phase_read_min"
+    };
+    let mut task = fallback;
+    if key == refresh::KEY {
+        decision = reviewed(ledger, key, 139, fallback)?;
+        if decision == "validated" {
+            task = key;
+        }
+    }
+    let r = json!({"2":path});
+    let params = if task == "phase_read_patch" {
+        json!([r, [], rev, cap])
+    } else {
+        json!([r, rev, cap])
+    };
+    let call = json!({"call":"task","args":["scoped",task,params,[[0,path]]]});
+    Some(vec![
+        source.clone(),
+        json!([
+            key,
+            "rebind",
+            decision,
+            call,
+            usize::from(task == "phase_read_min")
+        ]),
+    ])
+}
+
+fn reviewed(ledger: &[Value], key: &str, op: u64, fallback: &str) -> Option<&'static str> {
+    let mut items = ledger.iter().filter(|v| v[0] == key);
+    let mut entries = [ledger.first()?; 12];
     for slot in &mut entries {
         *slot = items.next()?;
     }
     if items.next().is_some() {
         return None;
     }
-    let response = select(&entries, id, row, rev, cap)?;
-    Some(vec![source.clone(), response])
-}
-
-fn select(entries: &[&Value; 12], id: u32, row: u32, rev: &str, cap: u64) -> Option<Value> {
     if entries[0][1] != "scope" || entries[0][8] != true {
         return None;
     }
@@ -246,8 +280,8 @@ fn select(entries: &[&Value; 12], id: u32, row: u32, rev: &str, cap: u64) -> Opt
         || entries[10][2] != "eligible"
         || entries[11][1] != "route"
         || route["decision"] != decision
-        || route["fallback"] != "phase_read_min"
-        || route["selected"] != json!(selected.then_some(134))
+        || route["fallback"] != fallback
+        || route["selected"] != json!(selected.then_some(op))
         || route["dispatch"] != false
         || route["promote"] != false
         || route["retry"] != false
@@ -255,13 +289,5 @@ fn select(entries: &[&Value; 12], id: u32, row: u32, rev: &str, cap: u64) -> Opt
     {
         return None;
     }
-    let r = json!({"2":[id,row]});
-    let (task, params) = if selected {
-        ("phase_read_patch", json!([r, [], rev, cap]))
-    } else {
-        ("phase_read_min", json!([r, rev, cap]))
-    };
-    Some(
-        json!([KEY,"rebind",decision,{"call":"task","args":["scoped",task,params,[[0,[id,row]]]]},usize::from(!selected)]),
-    )
+    Some(decision)
 }

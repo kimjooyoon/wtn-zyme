@@ -133,15 +133,16 @@ pub(super) fn suite(wt: &Path, zy: &Path, meter: &Path, heap: &Path) -> Result<V
     records.push(sweep::cursor::collect(heap)?);
     records.push(sweep::lowering::collect(heap)?);
     records.push(sweep::minimize::collect(heap)?);
-    records.push(sweep::patch::collect(heap)?);
+    let [edits, refresh] = sweep::patch::collect(heap)?;
+    records.push(edits);
     records.push(matrix::collect(wt, zy, meter)?);
-    records.push(ingest);
+    records.extend([ingest, refresh]);
     Ok(phase)
 }
 
 pub(super) fn replay(v: &Value) -> Result<Vec<Value>> {
     check(
-        v.as_array().is_some_and(|a| matches!(a.len(), 2..=17)) && v[0] == control(None)?,
+        v.as_array().is_some_and(|a| matches!(a.len(), 2..=18)) && v[0] == control(None)?,
         "phase_control",
     )?;
     let series = v[1].as_array().ok_or("phase_series")?;
@@ -267,7 +268,13 @@ pub(super) fn replay(v: &Value) -> Result<Vec<Value>> {
                         pages.extend(matrix::replay(record)?);
                     }
                     if let Some(raw) = v.get(14) {
-                        pages.extend(self::sweep::patch::replay(raw, &v[4][1], Some(program))?);
+                        let edits = self::sweep::patch::replay(raw, &v[4][1], Some(program))?;
+                        let extra = v
+                            .get(17)
+                            .map(|fresh| self::sweep::refresh::replay(fresh, raw, &edits))
+                            .transpose()?;
+                        pages.extend(edits);
+                        pages.extend(extra.into_iter().flatten());
                     }
                     if let Some(record) = v.get(13) {
                         pages.extend(self::sweep::minimize::replay(

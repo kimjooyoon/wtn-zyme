@@ -378,14 +378,7 @@ pub(crate) fn link_ledger(g: &mut crate::Graph, node: &str) {
         "source/src/native/duel/receipt/wire.rs",
     ]
     .into_iter()
-    .chain(phase::sweep::PATHS)
-    .chain(phase::sweep::batch::PATHS)
-    .chain(phase::sweep::program::PATHS)
-    .chain(phase::sweep::ingest::PATHS)
-    .chain(phase::sweep::cursor::PATHS)
-    .chain(phase::sweep::lowering::PATHS)
-    .chain(phase::sweep::minimize::PATHS)
-    .chain(phase::sweep::patch::PATHS)
+    .chain(phase::sweep::paths())
     .chain(phase::matrix::PATHS)
     .chain(phase::events::windows::PATHS)
     .chain(phase::events::program::PATHS)

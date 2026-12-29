@@ -105,6 +105,7 @@ fn main() -> Result<()> {
         std::env::args_os().len() == 2 && std::env::args_os().nth(1).is_some_and(|k| k == "115");
     let compile = std::env::args_os().nth(1).is_some_and(|k| k == "112");
     let cursor = std::env::args_os().nth(1).is_some_and(|k| k == "130");
+    let refresh = std::env::args_os().nth(1).is_some_and(|k| k == "139");
     let patch = std::env::args_os().nth(1).is_some_and(|k| k == "134");
     let minimize = std::env::args_os().nth(1).is_some_and(|k| k == "133");
     let lower = std::env::args_os().nth(1).is_some_and(|k| k == "132");
@@ -127,6 +128,7 @@ fn main() -> Result<()> {
                     && !lower
                     && !minimize
                     && !patch
+                    && !refresh
                     && grouped.is_none()))
     {
         return Err("heap_mode".into());
@@ -140,8 +142,8 @@ fn main() -> Result<()> {
         return Err("heap_input".into());
     }
     control()?;
-    if patch {
-        return patch::compare(&bytes);
+    if patch || refresh {
+        return patch::compare(&bytes, refresh);
     }
     if lower || minimize {
         return lowering::compare(&bytes, minimize);

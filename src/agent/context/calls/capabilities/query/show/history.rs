@@ -110,7 +110,11 @@ pub(super) fn describe(n: &Node) -> Option<[Value; 2]> {
             json!({"baseline":"WTN.add+snapshot","candidate":128,"gate":"both","parts":["train","holdout"],
                 "proof":"event_windows.smt2","dispatch":false,"retry":false,"authority":[]}),
         ],
-        "phase_ingest" | "wtn_phase_ingest" | "phase_ingest_costs" => ingest::describe(n.key)?,
+        "phase_ingest"
+        | "wtn_phase_ingest"
+        | "phase_ingest_costs"
+        | "phase_refresh"
+        | "phase_refresh_costs" => ingest::describe(n.key)?,
         "phase_matrix" | "wtn_phase_matrix" | "phase_matrix_costs" | "commit_matrix"
         | "matrix_prepare" | "wtn_commit_matrix" | "event_matrix_costs" => matrix::describe(n.key)?,
         "phase_patch" => [
@@ -129,6 +133,7 @@ pub(super) fn describe(n: &Node) -> Option<[Value; 2]> {
         ],
         "phase_rebind" => [
             json!({"query":["work",["phase_rebind","ref","row","revision","reply_B"]],"out":["source",["phase_patch","rebind","decision","task","read_row"]],
+                "receipt":["work",["phase_rebind",["ref","row",4],"revision","reply_B"]],"refresh":1910,
                 "gate":"both","selector":1830,"costs":1831,"fallback":"phase_read_min","requires":"reviewed_epoch"}),
             json!({"pair":["run","phase_pair_patch",["source","edits","pre_revision","reply_B","key45","src2","params"]],
                 "out":["read","quote"],"quote_hex_B":0,"save":1760,"before_submit":"host_approved_sha256",

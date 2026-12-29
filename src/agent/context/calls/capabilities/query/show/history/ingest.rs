@@ -23,6 +23,16 @@ pub(super) fn describe(key: &str) -> Option<[Value; 2]> {
             json!({"baseline":"WTN.snapshot","candidate":138,"shared_WTN":"phase_program","same_stdin":true,
             "include":["input","verify","compile","read","output"],"metrics":["elapsed_ns","peak_bytes"],"dispatch":false,"authority":[]}),
         ],
+        "phase_refresh" => [
+            json!({"wire":[64,139,"receipt","revision","reply_B"],"receipt":[126,127,130],
+                "source":1890,"costs":1911,"route":1832}),
+            json!({"task":"phase_refresh","dispatch":false,
+                "query":["work",["phase_rebind",["ref","row",4],"revision","reply_B"]]}),
+        ],
+        "phase_refresh_costs" => [
+            json!({"query":["work","phase_refresh"],"pairs":["work",["pairs","phase_refresh","holdout",0]],"probe":[13,105]}),
+            json!({"baseline":"phase_patch.route","candidate":139,"gate":["train","holdout"],"units":["ns","heap_B"]}),
+        ],
         _ => return None,
     })
 }

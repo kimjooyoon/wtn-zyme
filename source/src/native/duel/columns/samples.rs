@@ -7,7 +7,6 @@ struct Series {
 }
 #[derive(Default)]
 pub(crate) struct Index(BTreeMap<&'static str, BTreeMap<String, Series>>);
-
 impl Index {
     fn insert(
         &mut self,
@@ -114,6 +113,7 @@ impl Index {
                 (14, 2, "phase_patch", "rebind_133_132_vs_134_132_ns_heap_B"),
                 (15, 2, "phase_matrix", "wtn_mcp_phases_vs_135_ns_rss_B"),
                 (16, 2, "phase_ingest", "same_stdin_138_ns_rss_B"),
+                (17, 2, "phase_refresh", "selected_rebind_vs_139_ns_heap_B"),
             ] {
                 if let Some(value) = p.get(slot) {
                     let rows: Vec<Row> = serde_json::from_value(value[1][i][arm].clone())?;

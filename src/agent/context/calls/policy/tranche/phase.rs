@@ -7,6 +7,7 @@ mod minimize;
 mod patch;
 mod program;
 mod reduce;
+mod refresh;
 mod resume;
 mod runs;
 mod sweep;
@@ -209,7 +210,8 @@ pub(super) fn attach_pack(g: &mut Graph) -> R<()> {
     minimize::attach(g)?;
     patch::attach(g)?;
     matrix::attach(g)?;
-    ingest::attach(g)
+    ingest::attach(g)?;
+    refresh::attach(g)
 }
 
 fn attach_events(g: &mut Graph) -> R<()> {

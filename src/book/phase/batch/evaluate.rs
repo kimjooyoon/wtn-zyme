@@ -11,8 +11,9 @@ fn count(book: &PhaseBook, low: usize, width: usize) -> [usize; 2] {
 
 impl Batch<'_> {
     pub(super) fn affine(&self) -> Option<[i32; 4]> {
-        let Storage::Frame(frame) = self.storage else {
-            return None;
+        let frame = match self.storage {
+            Storage::Frame(frame) => frame,
+            Storage::Packed(t) => return t.affine(),
         };
         if frame.len() <= sweep::FRAME {
             return None;

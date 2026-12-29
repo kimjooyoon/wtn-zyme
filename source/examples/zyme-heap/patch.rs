@@ -13,7 +13,7 @@ fn chain(a: &mut Agent, q: &Value, fresh: &mut Value) -> Result<Value> {
     Ok(result.map_err(|_| "patch_bind")?)
 }
 
-pub(super) fn compare(bytes: &[u8]) -> Result<()> {
+pub(super) fn compare(bytes: &[u8], refresh: bool) -> Result<()> {
     let (old, rev, limit): (Value, String, u64) = serde_json::from_slice(bytes)?;
     if old[1] != 130 || limit != 1048576 {
         return Err("patch_query".into());
@@ -28,20 +28,38 @@ pub(super) fn compare(bytes: &[u8]) -> Result<()> {
     if result[1] != 130 || old[4] == result[4] {
         return Err("patch_revision".into());
     }
+    let next = json!([64, 139, old, rev, limit]);
+    let mut timed = Vec::new();
     let mut pairs = Vec::with_capacity(SAMPLES as usize);
     for k in 0..WARM + SAMPLES {
         let order = (k + WARM) % 2;
-        let mut out = [[0; 2]; 2];
-        for arm in [order as usize, 1 - order as usize] {
-            out[arm] = block(&result, || chain(&mut a, &arms[arm], &mut fresh))?;
+        let mut out = [[0; 2]; 3];
+        let order_of_arms = if order == 0 { [0, 1, 2] } else { [2, 1, 0] };
+        for arm in order_of_arms {
+            if arm < 2 {
+                out[arm] = block(&result, || chain(&mut a, &arms[arm], &mut fresh))?;
+            } else if refresh {
+                out[arm] = block(&result, || {
+                    a.request(black_box(&next))
+                        .map_err(|_| "refresh_compile".into())
+                })?;
+            }
         }
         if k >= WARM {
-            let [[t, b], [s, c]] = out;
+            let [[t, b], [s, c], [u, h]] = out;
+            if refresh {
+                timed.push([k - WARM, order, u, h]);
+            }
             pairs.push([k - WARM, order, t, b, s, c]);
         }
     }
     let sha = |s: &[u8]| hex::encode(Sha256::digest(s));
     let id = [sha(bytes), sha(&serde_json::to_vec(&result)?)];
-    serde_json::to_writer(io::stdout().lock(), &(id, [WARM, SAMPLES, BLOCK], pairs))?;
+    let data = (id, [WARM, SAMPLES, BLOCK], pairs);
+    if refresh {
+        serde_json::to_writer(io::stdout().lock(), &(data, timed))?;
+    } else {
+        serde_json::to_writer(io::stdout().lock(), &data)?;
+    }
     Ok(())
 }

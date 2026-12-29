@@ -50,6 +50,13 @@ impl Run {
 }
 
 impl Tape<'_> {
+    pub(in crate::book::phase::batch) fn affine(self) -> Option<[i32; 4]> {
+        if self.groups != 1 {
+            return None;
+        }
+        let r = self.blocks().next()?;
+        (r.step != 0 && r.n >= 3).then_some([r.first, i32::from(r.width), r.step, i32::from(r.n)])
+    }
     fn coverage(self) -> Option<Coverage> {
         if !self.streaming() {
             return None;
@@ -184,18 +191,10 @@ pub(in crate::book) fn compile(pin: &Value, input: &Value, cap: &Value) -> R<Val
     }
     let plan = t.bounded(rev, limit as usize);
     let cost = t.prices(&plan);
-    if t.groups == 1 {
-        let r = t.blocks().next().unwrap();
-        if r.step != 0
-            && let Some(Selection::Slide(bytes, s, spec, price)) = batch::slide(
-                rev,
-                Some([r.first, i32::from(r.width), r.step, i32::from(r.n)]),
-                limit,
-                cost,
-            )?
-        {
-            return Ok(sweep::reply(&json!(spec), &bytes, &s, price));
-        }
+    if let Some(Selection::Slide(bytes, s, spec, price)) =
+        batch::slide(rev, plan.affine(), limit, cost)?
+    {
+        return Ok(sweep::reply(&json!(spec), &bytes, &s, price));
     }
     let mut frame = [0; HEAD + GROUPS * 8];
     let bytes = &mut frame[..HEAD + tokens.len()];

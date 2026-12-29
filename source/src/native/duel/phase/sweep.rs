@@ -10,10 +10,13 @@ pub(in crate::native) mod lowering;
 pub(in crate::native) mod minimize;
 pub(in crate::native) mod patch;
 pub(in crate::native) mod program;
+pub(in crate::native) mod refresh;
 use input::Input;
 
 pub(crate) const FILE: &str = "wtn-zyme/source/src/native/duel/phase/sweep.rs";
-pub(crate) const LINKS: [(&str, &str); 24] = [
+pub(crate) const LINKS: [(&str, &str); 26] = [
+    ("wtn-zyme#phase_refresh", refresh::FILE),
+    ("wtn-zyme#phase_refresh_costs", refresh::FILE),
     ("wtn-zyme#phase_ingest", ingest::FILE),
     ("wtn-zyme#wtn_phase_ingest", ingest::FILE),
     ("wtn-zyme#phase_ingest_costs", ingest::FILE),
@@ -39,6 +42,18 @@ pub(crate) const LINKS: [(&str, &str); 24] = [
     ("wtn-zyme#wtn_phase_batch", batch::FILE),
     ("wtn-zyme#phase_batch_costs", batch::FILE),
 ];
+pub(in crate::native::duel) fn paths() -> impl Iterator<Item = &'static str> {
+    PATHS
+        .into_iter()
+        .chain(batch::PATHS)
+        .chain(program::PATHS)
+        .chain(ingest::PATHS)
+        .chain(refresh::PATHS)
+        .chain(cursor::PATHS)
+        .chain(lowering::PATHS)
+        .chain(minimize::PATHS)
+        .chain(patch::PATHS)
+}
 pub(crate) const WINDOW: &str = "wtn-zyme/src/book/phase/sweep/window.rs";
 pub(crate) const MODEL: (&str, &[u8]) = (
     "proof/ledger/phase_window.smt2",

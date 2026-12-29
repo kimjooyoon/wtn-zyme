@@ -1,5 +1,6 @@
 use crate::{Value, json};
 pub(super) fn append(entries: &mut Vec<Value>) {
+    let work = |name: &str, cost: &str| json!(["work", name, cost]);
     entries.extend([
         json!([
             "native",
@@ -111,16 +112,14 @@ pub(super) fn append(entries: &mut Vec<Value>) {
             "phase_reduce phase_index 125 WTN snapshot 112 matched ledger costs",
             "temporary_only"
         ]),
-        json!([
-            "work",
+        work(
             "phase_reduce",
-            "phase_counts prepared cold WTN snapshot vs 125 exact revision"
-        ]),
-        json!([
-            "work",
+            "phase_counts prepared cold WTN snapshot vs 125 exact revision",
+        ),
+        work(
             "phase_index",
-            "phase_counts same frame 112 vs 125 paired cold time RSS"
-        ]),
+            "phase_counts same frame 112 vs 125 paired cold time RSS",
+        ),
         json!([
             "native",
             [13, 97],
@@ -133,92 +132,92 @@ pub(super) fn append(entries: &mut Vec<Value>) {
             "event_windows 128 WTN add snapshot atomic commit ordered poststate",
             "temporary_only"
         ]),
-        json!([
-            "work",
+        work(
             "event_windows",
-            "event apply window grant rejection receipt byte equivalence time RSS no retry"
-        ]),
+            "event apply window grant rejection receipt byte equivalence time RSS no retry",
+        ),
         json!([
             "native",
             [13, 99],
             "event_resume 129 WTN prefix snapshots vs archived window views",
             "temporary_only"
         ]),
-        json!([
-            "work",
+        work(
             "event_resume|[event_resume,117_key]",
-            "120 verified approval-bound poststates from one final ledger, no ack or writes"
-        ]),
-        json!([
-            "work",
+            "120 verified approval-bound poststates from one final ledger, no ack or writes",
+        ),
+        work(
             "phase_batch",
-            "phase_counts mixed widths ordered duplicates WTN cold time RSS compile bytes"
-        ]),
+            "phase_counts mixed widths ordered duplicates WTN cold time RSS compile bytes",
+        ),
         json!([
             "native",
             [13, 102],
             "event_program exact add and retained read vs WTN and 128 shared oracle",
             "temporary_only"
         ]),
-        json!([
-            "work",
+        work(
             "event_program",
-            "131 bound directory, no retry, inspect 117 and 120"
-        ]),
+            "131 bound directory, no retry, inspect 117 and 120",
+        ),
         json!([
             "native",
             [13, 100],
             "phase_ingest 138 original WTN snapshot input, stream compilation included",
             "temporary_only"
         ]),
-        json!([
-            "work",
+        work(
             "phase_ingest",
-            "same stdin as WTN, 127 and 130 share the WTN observation, elapsed_ns peak_bytes"
-        ]),
+            "same stdin as WTN, 127 and 130 share the WTN observation, elapsed_ns peak_bytes",
+        ),
         json!([
             "native",
             [13, 100],
             "phase_program 130 shares one WTN snapshot per pair with 127",
             "temporary_only"
         ]),
-        json!([
-            "work",
+        work(
             "phase_program",
-            "ordered range IR exact bytes vs 127 WTN costs separate grants"
-        ]),
+            "ordered range IR exact bytes vs 127 WTN costs separate grants",
+        ),
         json!([
             "native",
             [13, 107],
             "event_matrix 136 commit and recover 120 with 137 vs WTN add and MCP phases",
             "temporary_only"
         ]),
-        json!([
-            "work",
+        work(
             "event_matrix",
-            "paired elapsed sum max RSS; 137 prepare time and 120 resume separate"
-        ]),
+            "paired elapsed sum max RSS; 137 prepare time and 120 resume separate",
+        ),
         json!([
             "native",
             [13, 106],
             "phase_matrix 135 WTN numbered windows MCP vs binary",
             "temporary_only"
         ]),
-        json!([
-            "work",
+        work(
             "phase_matrix",
-            "prepared inputs separate compile_ns paired elapsed_ns and peak_bytes"
-        ]),
+            "prepared inputs separate compile_ns paired elapsed_ns and peak_bytes",
+        ),
         json!([
             "native",
             [13, 105],
-            "phase_patch edit read and reuse verified selectors",
+            "phase_patch edit read phase_refresh receipt rebind",
             "temporary_only"
         ]),
+        work(
+            "phase_patch",
+            "paired rebind selector and compiler ns heap_B",
+        ),
+        work(
+            "phase_refresh",
+            "139 vs prior selected receipt route ns heap_B",
+        ),
         json!([
             "work",
-            "phase_patch",
-            "paired rebind including selector and compiler time and heap"
+            ["phase_rebind", ["ref", "row", 4], "revision", "reply_B"],
+            "phase_refresh receipt path [ref,row] or [ref,row,4]"
         ]),
         json!([
             "work",
@@ -231,76 +230,68 @@ pub(super) fn append(entries: &mut Vec<Value>) {
             "phase_minimize minimum selector bytes and same compiler output",
             "temporary_only"
         ]),
-        json!([
-            "work",
+        work(
             "phase_minimize",
-            "expanded vs minimum 130 paired compiler time and peak heap with one-time 133 separate"
-        ]),
-        json!([
-            "work",
+            "expanded vs minimum 130 paired compiler time and peak heap with one-time 133 separate",
+        ),
+        work(
             "phase_pipeline",
-            "shared expanded 130 vs minimum 132 excludes setup and task envelope"
-        ]),
+            "shared expanded 130 vs minimum 132 excludes setup and task envelope",
+        ),
         json!([
             "native",
             [13, 103],
             "phase_lowering 130 vs 132 compiler same IR and seal",
             "temporary_only"
         ]),
-        json!([
-            "work",
+        work(
             "phase_lowering",
-            "paired request ns and live heap only shared phase_program oracle"
-        ]),
+            "paired request ns and live heap only shared phase_program oracle",
+        ),
         json!([
             "native",
             [13, 101],
             "phase_cursor 130 bounded merge vs expanded frame heap",
             "temporary_only"
         ]),
-        json!([
-            "work",
+        work(
             "phase_cursor",
-            "plan and snapshot peak allocator bytes excludes prepared input and RSS"
-        ]),
+            "plan and snapshot peak allocator bytes excludes prepared input and RSS",
+        ),
         json!([
             "native",
             [13, 96],
             "phase_sweep 126 WTN snapshot paired ordered windows",
             "temporary_only"
         ]),
-        json!([
-            "work",
+        work(
             "phase_sweep",
-            "rolling phase_counts vs WTN cold time RSS compile bytes"
-        ]),
+            "rolling phase_counts vs WTN cold time RSS compile bytes",
+        ),
         json!([
             "native",
             [13, 94],
             "phase_wire phase_reuse release compiler JSON timing peak allocated heap",
             "temporary_only"
         ]),
-        json!([
-            "work",
+        work(
             "phase_wire",
-            "ordered selector compiler eager vs typed stream 112 115 123"
-        ]),
-        json!([
-            "work",
+            "ordered selector compiler eager vs typed stream 112 115 123",
+        ),
+        work(
             "phase_reuse",
-            "124 sealed frame residual rebind break even setup"
-        ]),
+            "124 sealed frame residual rebind break even setup",
+        ),
         json!([
             "native",
             [13, 93],
             "phase_pack 123 ordered claims compiler selection WTN snapshot train holdout",
             "temporary_only"
         ]),
-        json!([
-            "work",
+        work(
             "phase_pack",
-            "phase_pack 123 ordered IDs inferred phase selectors WTN exact frame parity"
-        ]),
+            "phase_pack 123 ordered IDs inferred phase selectors WTN exact frame parity",
+        ),
         json!([
             "native",
             [13, 83, "receipt", "[0:columns|1:resident,entry]?"],
