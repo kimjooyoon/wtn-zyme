@@ -148,7 +148,7 @@ pub(super) fn suite(wt: &Path, zy: &Path, meter: &Path, heap: &Path) -> Result<V
     let (mut phase, packed, reduced, text) = collect::<true>(wt, zy, meter)?;
     let records = phase.as_array_mut().ok_or("phase_series")?;
     records.push(commit::collect(wt, zy, meter)?);
-    records.push(events::collect(wt, zy, meter)?);
+    records.push(events::collect(wt, zy, meter, Some(heap))?);
     records.push(layout::collect(wt, zy, meter, heap)?);
     let wire = wire::collect(heap, &packed)?;
     records.extend([packed, wire, reduced]);

@@ -48,6 +48,18 @@ fn main() -> io::Result<()> {
     let args: Vec<_> = env::args_os().skip(1).collect();
     let mut prepared = None;
     let mut cmd = match args.as_slice() {
+        [op] if !cfg!(debug_assertions) && op == "144" => {
+            let mut c = Command::new(env::current_exe()?);
+            c.arg("144").arg("0");
+            c
+        }
+        [op, child] if !cfg!(debug_assertions) && op == "144" && child == "0" => {
+            return wtn_zyme::book::fused::snapshot::stage::serve(
+                io::stdin().lock(),
+                io::BufWriter::new(io::stdout().lock()),
+            )
+            .map_err(|_| io::ErrorKind::InvalidData.into());
+        }
         [op, repeats]
             if !cfg!(debug_assertions) && (op == "5" || op == "6" || op == "7" || op == "8") =>
         {

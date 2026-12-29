@@ -11,7 +11,7 @@ fn definition() -> Value {
     let number = json!({"type":"integer","minimum":0});
     json!({
         "name":"zyme",
-        "description":"WTN. {} recent. q=?term searches all. q=??key explains. Before create, call=task args=[match,name|terms|plan]. No implicit dispatch. tokens in bytes.",
+        "description":"WTN. {} recent. q=?term searches all. q=?+goal ranks up to 3 graph paths with inspect calls. q=??key explains. Before create, call=task args=[match,name|terms|plan]. No implicit dispatch. tokens in bytes.",
         "inputSchema":{"type":"object","additionalProperties":false,"properties":{
             "q":{"type":"string","maxLength":64},
             "call":{"type":"string","maxLength":64},
@@ -212,6 +212,9 @@ fn run() -> Result<(), Fault> {
                 _ => return Err((27, 2)),
             };
             writeln!(out, "{v}").map_err(ioerr)?;
+        }
+        [m, op] if m == "64" && op == "144" => {
+            wtn_zyme::book::fused::snapshot::stage::serve(stdin, &mut out)?
         }
         [m, op, args @ ..] if m == "64" && matches!(op.as_str(), "142" | "143") => {
             wtn_zyme::book::fused::snapshot::native(op, args, stdin, &mut out)?

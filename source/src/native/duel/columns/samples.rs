@@ -156,6 +156,21 @@ impl Index {
                         scope,
                     )?;
                 }
+                if let Some(v) = c.get(11) {
+                    let [cold, accounting] = events::snapshot::stage::paths(i);
+                    let cols = &v[2][i][1];
+                    let total = events::snapshot::stage::joined(&c[10][2][i][2], &cols[0])?;
+                    table.insert(
+                        "event_stage",
+                        part,
+                        cold,
+                        &total,
+                        "add_snapshot_vs_144_142_sum_ns_max_peak",
+                    )?;
+                    let heap: Vec<Row> = serde_json::from_value(cols[1][2].clone())?;
+                    let metric = "143_143_142_vs_144_ns_heap_B";
+                    table.insert("stage_compile", part, accounting, &heap, metric)?;
+                }
                 for (slot, name) in events::recovery::history::slots() {
                     let Some(h) = c.get(slot) else { continue };
                     let id = h[2][i][0].as_u64().ok_or("history_part")? as usize;

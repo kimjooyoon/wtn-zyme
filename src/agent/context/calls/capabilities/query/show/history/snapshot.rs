@@ -31,6 +31,21 @@ pub(super) fn describe(key: &str) -> Option<[Value; 2]> {
             "history":["words:u16le",142,"112|141","mask","payload"],"stale":19,"uncertain":21,"recover":[117,120,121],
             "schema":"bridge/protocol.json#/matched/event_snapshot","dispatch":false,"retry":false}),
         ],
+        "snapshot_stage" => [
+            json!({"argv":[64,144],"stdin":["143_cap0_LF","6=inline|N+raw"],
+            "quote":1941,"read":[120,"key117","cap_B"],"out":["quote143_LF","recovery120","frame142"],
+            "write":[142,"seal142","cap_B","key117","sha256(recovery120)"],"grants":"host_LF_LF_EOF",
+            "authority":[],"dispatch":false,"retry":false}),
+            json!({"bytes":["quote[3][3][3][4]","quote[2][2][4]"],"save":"recovery120_before_write_grant",
+            "unknown":"hold","partial":"discard","read_only_replay":1761,"costs":1961,"limit_B":[crate::LIMIT,crate::book::phase::source::MAX_INPUT,crate::book::fused::snapshot::stage::MAX_GRANT]}),
+        ],
+        "event_stage_costs" => [
+            json!({"query":["work","event_stage"],"probe":[13,110],"pairs":["work",["pairs","event_stage","holdout",0]],
+            "proof":"event_stage.smt2","raw":"/ledger/raw/phase/3/11","prepared":1943}),
+            json!({"baseline":"WTN.add+snapshot","candidate":"144+142","metrics":["sum_ns","max_rss_B"],
+                "compiler":["143+143+142","144","ns","heap_B"],"synthetic_grants":true,"durable_ack":false,
+                "dispatch":false,"retry":false,"promote":false}),
+        ],
         "event_snapshot_costs" => [
             json!({"query":["work","event_snapshot"],"probe":[13,109],"pairs":["work",["pairs","event_snapshot","holdout",0]],"proof":"event_snapshot.smt2","raw":"/ledger/raw/phase/3/10"}),
             json!({"baseline":"WTN.add+snapshot","candidate":142,"metrics":["sum_ns","max_peak_B"],"separate":["prepare_143_ns","replay_120"],"check":["receipt","payload","file","cut","later_head"],"promote":false,"authority":[],"dispatch":false,"retry":false}),

@@ -97,7 +97,7 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         1488,
         heap,
         Contract,
-        "Rust heap allocation peak retained release by frame independent of RSS",
+        "Rust heap allocation peak retained release evidence by frame independent of RSS",
     )?;
     g.add(
         1480,

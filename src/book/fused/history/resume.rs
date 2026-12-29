@@ -60,10 +60,13 @@ pub(super) fn packed<'a>(
     Ok(Some((Source::Legacy(tape), view)))
 }
 
+fn snapshot_head(raw: &[u8]) -> R<[u8; 5]> {
+    let [lo, hi] = events::directory_code(snapshot::OP, raw.len())?.to_le_bytes();
+    Ok([lo, hi, snapshot::OP, raw[0], raw[2]])
+}
+
 pub(super) fn snapshot_map(raw: &[u8], out: &mut Vec<u8>) -> R<()> {
-    let words = events::directory_code(snapshot::OP, raw.len())?;
-    out.extend(words.to_le_bytes());
-    out.extend([snapshot::OP, raw[0], raw[2]]);
+    out.extend(snapshot_head(raw)?);
     out.extend(&raw[phase::HEAD..]);
     Ok(())
 }
@@ -126,6 +129,11 @@ impl Budget {
             self.step = Some((windows::OP, view.positions(), 1, view.bounds()));
             return Ok(());
         }
+        if let [snapshot::OP, phase::source::LITERAL, mask, body @ ..] = selector {
+            let view = phase::source::Literal::body(pin, *mask, body)?;
+            self.step = Some((snapshot::OP, view.reads(), *mask, view.bounds()));
+            return Ok(());
+        }
         let op = restore(selector, &pin, buf)?;
         let (n, mask, bounds) = if op == snapshot::OP {
             let view = snapshot::View::open(buf, &pin)?;
@@ -172,9 +180,7 @@ impl Prepared {
         )?;
         let map = &self.bytes[4..4 + dir];
         let mut bytes = Vec::with_capacity(14 + dir);
-        bytes.extend([super::OP, 1, 1, 0]);
-        bytes.extend((start as u32).to_le_bytes());
-        bytes.extend(((self.bytes.len() - 4 - dir) as u32).to_le_bytes());
+        bytes.extend(prefix(start, self.bytes.len() - 4 - dir)?);
         if self.bytes[0] == snapshot::OP {
             snapshot_map(map, &mut bytes)?;
         } else if matches!(self.bytes[0], windows::PROGRAM | matrix::OP) {
@@ -189,16 +195,77 @@ impl Prepared {
 
     pub fn resume(&self, start: u64, approved: &Revision, cap: u64) -> R<Value> {
         let (ticket, bytes) = self.replay_bytes(start, approved)?;
-        let key = &ticket[2];
-        let history = History::open(&bytes, &post::revision(key)?)?;
-        let read = history.reply(key, &bytes, cap);
-        Ok(json!([
-            64,
-            OP,
-            ticket,
-            read,
-            history.window_positions(),
-            false
-        ]))
+        reply(ticket, &bytes, cap)
+    }
+}
+
+fn reply(ticket: Value, bytes: &[u8], cap: u64) -> R<Value> {
+    let key = &ticket[2];
+    let history = History::open(bytes, &post::revision(key)?)?;
+    let read = history.reply(key, bytes, cap);
+    Ok(json!([
+        64,
+        OP,
+        ticket,
+        read,
+        history.window_positions(),
+        false
+    ]))
+}
+
+fn prefix(start: u64, size: usize) -> R<[u8; 12]> {
+    let mut bytes = [0; 12];
+    bytes[..4].copy_from_slice(&[super::OP, 1, 1, 0]);
+    bytes[4..8].copy_from_slice(&u32::try_from(start).map_err(|_| (4, 0))?.to_le_bytes());
+    bytes[8..].copy_from_slice(&u32::try_from(size).map_err(|_| (4, 0))?.to_le_bytes());
+    Ok(bytes)
+}
+
+const READ_HEAD: usize = 17;
+const BASE: usize = 4 + phase::HEAD - READ_HEAD;
+pub(in crate::book::fused) struct Staged {
+    draft: Prepared,
+    original: [u8; READ_HEAD],
+    end: usize,
+}
+
+impl Staged {
+    pub(in crate::book::fused) fn new(
+        mut draft: Prepared,
+        start: u64,
+        approved: &Revision,
+    ) -> R<(Value, Self)> {
+        if draft.bytes.first() != Some(&snapshot::OP) {
+            return Err((27, 1));
+        }
+        let ticket = draft.recovery(start, approved)?;
+        let end = 4 + events::directory_len(
+            snapshot::OP,
+            u16::from_le_bytes([draft.bytes[2], draft.bytes[3]]),
+        )?;
+        let suffix = snapshot_head(&draft.bytes[4..end])?;
+        let lead = prefix(start, draft.bytes.len() - end)?;
+        let slot = &mut draft.bytes[BASE..BASE + READ_HEAD];
+        let original = slot[..].try_into().map_err(|_| (4, 0))?;
+        slot[..12].copy_from_slice(&lead);
+        slot[12..].copy_from_slice(&suffix);
+        let state = Self {
+            draft,
+            original,
+            end,
+        };
+        Ok((reply(ticket, state.bytes(), 0)?, state))
+    }
+
+    pub(in crate::book::fused) fn bytes(&self) -> &[u8] {
+        &self.draft.bytes[BASE..self.end]
+    }
+
+    pub(in crate::book::fused) fn restore(mut self) -> R<Prepared> {
+        self.draft.bytes[BASE..BASE + READ_HEAD].copy_from_slice(&self.original);
+        if post::seal(snapshot::OP, &self.draft.pin, &self.draft.bytes) != self.draft.tag {
+            return Err((31, 2));
+        }
+        Ok(self.draft)
     }
 }

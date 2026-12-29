@@ -121,6 +121,7 @@ pub(super) enum Selector<'a> {
     Program,
     Matrix,
     Snapshot,
+    Directory(Vec<u8>),
 }
 
 pub(super) fn compile(
@@ -145,8 +146,12 @@ pub(super) fn compile(
             let map = phase::batch::poststate(pin, spans)?;
             (windows::OP, map.frame, map.shape, Some(map.info))
         }
-        Selector::Snapshot => {
-            let map = snapshot::directory(&pin, spans)?;
+        source @ (Selector::Snapshot | Selector::Directory(_)) => {
+            let map = if let Selector::Directory(raw) = source {
+                raw
+            } else {
+                snapshot::directory(&pin, spans)?
+            };
             let view = snapshot::View::open(&map, &pin)?;
             let [lo, hi] = view.bounds();
             let info = [u16::from(map[0]), u16::from(map[2]), lo, hi];
@@ -181,11 +186,21 @@ pub(super) fn compile(
     }
     let prefix = map.len() + 4;
     let len = data.len();
-    data.resize(prefix + len, 0);
-    data.copy_within(..len, prefix);
+    let width = directory_code(op, map.len())?.to_le_bytes();
+    if op == snapshot::OP && map.len() > len {
+        let mut buf = map;
+        buf.reserve_exact(4 + len);
+        buf.resize(prefix, 0);
+        buf.copy_within(..prefix - 4, 4);
+        buf.extend_from_slice(&data);
+        data = buf;
+    } else {
+        data.resize(prefix + len, 0);
+        data.copy_within(..len, prefix);
+        data[4..prefix].copy_from_slice(&map);
+    }
     data[..2].copy_from_slice(&[op, 1]);
-    data[2..4].copy_from_slice(&directory_code(op, map.len())?.to_le_bytes());
-    data[4..prefix].copy_from_slice(&map);
+    data[2..4].copy_from_slice(&width);
     Ok(Prepared {
         tag: post::seal(op, &pin, &data),
         bytes: data,

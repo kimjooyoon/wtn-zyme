@@ -111,20 +111,6 @@ pub(super) fn describe(n: &Node) -> Option<[Value; 2]> {
             json!({"baseline":"WTN.add+snapshot","candidate":128,"gate":"both","parts":["train","holdout"],
                 "proof":"event_windows.smt2","dispatch":false,"retry":false,"authority":[]}),
         ],
-        "commit_snapshot" | "snapshot_prepare" | "wtn_commit_snapshot" | "event_snapshot_costs" => {
-            snapshot::describe(n.key)?
-        }
-        "phase_source"
-        | "wtn_phase_source"
-        | "wtn_phase_literal"
-        | "phase_source_costs"
-        | "phase_ingest"
-        | "wtn_phase_ingest"
-        | "phase_ingest_costs"
-        | "phase_refresh"
-        | "phase_refresh_costs" => ingest::describe(n.key)?,
-        "phase_matrix" | "wtn_phase_matrix" | "phase_matrix_costs" | "commit_matrix"
-        | "matrix_prepare" | "wtn_commit_matrix" | "event_matrix_costs" => matrix::describe(n.key)?,
         "phase_patch" => [
             json!({"wire":[64,134,"source","edits","max_hex_B"],"source":["ranges",126,127,130,134],
                 "edits":[["at0","drop","insert_ranges"]],"at0":"original_strict_nonoverlap","rows":[1,1024],
@@ -392,7 +378,11 @@ pub(super) fn describe(n: &Node) -> Option<[Value; 2]> {
                 "raw":"/ledger/raw/phase/3/5","arms":["WTN.snapshot_at_selected_prefixes",pick::OP],"prepare":"separate","scope":"synthetic","dispatch":false}),
             json!({"query":["work",["event_pick","selection_key"]],"case_extra":["ticket_117","ordinals",["request_B","prefix_request_B","prefix_B","retained_frame_B"]],"metrics":["sum_elapsed_ns","max_process_peak_B"],"fallback":"verified_prefixes_or_hold","retry":false}),
         ],
-        _ => return None,
+        _ => {
+            return snapshot::describe(n.key)
+                .or_else(|| ingest::describe(n.key))
+                .or_else(|| matrix::describe(n.key));
+        }
     };
     Some(rows)
 }

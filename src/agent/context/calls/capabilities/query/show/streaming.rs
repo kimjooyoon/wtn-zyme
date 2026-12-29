@@ -314,7 +314,7 @@ pub(super) fn details(n: &Node) -> Option<Value> {
             json!({"call":"task","args":["match","terms|name|plan"],"reuse":"exact_plan","review":["terms","similar_shape"],"dispatch":false})
         }
         Tool if n.key == "session_start" => {
-            json!({"entry":[52],"window":64,"recent":4,"scope":"session","search":{"q":"?term"},"before_create":["task","match"]})
+            json!({"entry":[52],"window":64,"recent":4,"scope":"session","search":{"q":"?term"},"via":{"q":"?+terms","limit":3,"row":["id","key","state","kind","edge|task|unverified|null","inspect|lookup"],"preview":["?+create wtn demand","omit_commit_revision_and_retain"],"dispatch":false},"before_create":["task","match"]})
         }
         Tool if n.key == "native_matrix" => {
             json!({"argv":["wtn-zyme-source",13,"71|22","0=matrix|1=gate|2=proof"],"dispatch":false})

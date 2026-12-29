@@ -1,6 +1,8 @@
 use super::{HEAD, LIMIT, PhaseBook, Plan, QUERIES, R, Value, json, pack, post, render};
 use sha2::{Digest, Sha256};
 use std::io::Read;
+mod stream;
+pub(in crate::book) use stream::directory;
 #[cfg(test)]
 mod tests;
 
@@ -10,51 +12,73 @@ pub const MAX_FRAME: usize = HEAD + LIMIT * 2;
 pub const MAX_INPUT: usize =
     QUERIES[0].len() + QUERIES[1].len() + QUERIES[2].len() + 3 * (1 + 7 * LIMIT);
 
-fn commands(raw: &[u8]) -> R<(u8, &[u8])> {
-    let mut mask = 0u8;
-    let mut common = None;
-    for (i, line) in raw
-        .strip_suffix(b"\n")
-        .ok_or((27, 0))?
-        .split(|c| *c == 10)
-        .enumerate()
-    {
-        let mut parts = line.splitn(2, |c| *c == b' ');
-        let name = parts.next().ok_or((27, i))?;
-        let mode = QUERIES
-            .iter()
-            .position(|q| q.as_bytes() == name)
-            .ok_or((27, i))?;
-        let args = parts.next().ok_or((27, i))?;
-        let flag = 1 << mode;
-        if mask >= flag || common.is_some_and(|first| first != args) {
-            return Err((27, i));
-        }
-        mask |= flag;
-        common = Some(args);
+fn advance(mask: u8, name: &[u8], i: usize) -> R<u8> {
+    let mode = QUERIES
+        .iter()
+        .position(|q| q.as_bytes() == name)
+        .ok_or((27, i))?;
+    let flag = 1 << mode;
+    if mask >= flag {
+        return Err((27, i));
     }
-    Ok((mask, common.ok_or((27, 0))?))
+    Ok(mask | flag)
+}
+
+fn mode(input: &mut impl std::io::BufRead, mask: u8, i: usize) -> R<u8> {
+    let mut word = [0; 13];
+    for n in 0..word.len() {
+        input.read_exact(&mut word[n..=n]).map_err(|_| (27, i))?;
+        if word[n] == b' ' {
+            return advance(mask, &word[..n], i);
+        }
+    }
+    Err((27, i))
+}
+
+fn commands(mut raw: &[u8]) -> R<(u8, &[u8])> {
+    if raw.last() != Some(&b'\n') {
+        return Err((27, 0));
+    }
+    let mut mask = 0u8;
+    let mut common: Option<&[u8]> = None;
+    while !raw.is_empty() {
+        let i = mask.count_ones() as usize;
+        mask = mode(&mut raw, mask, i)?;
+        if let Some(row) = common {
+            raw = raw.strip_prefix(row).ok_or((27, i))?;
+        } else {
+            let start = raw;
+            let n = std::io::BufRead::skip_until(&mut raw, 10).map_err(|_| (11, i))?;
+            common = Some(&start[..n]);
+        }
+    }
+    let row = common.and_then(|s| s.strip_suffix(b"\n")).ok_or((27, 0))?;
+    Ok((mask, row))
 }
 
 fn ids(raw: &[u8]) -> impl Iterator<Item = R<u16>> + '_ {
-    raw.split(|c| *c == b' ').enumerate().map(|(i, word)| {
-        if i >= LIMIT {
-            return Err((4, i));
-        }
-        let digits = word.strip_prefix(b"c").ok_or((27, i))?;
-        if !(1..=5).contains(&digits.len()) || (digits.len() != 1 && digits[0] == b'0') {
+    raw.split(|c| *c == b' ')
+        .enumerate()
+        .map(|(i, word)| id(word, i))
+}
+
+fn id(word: &[u8], i: usize) -> R<u16> {
+    if i >= LIMIT {
+        return Err((4, i));
+    }
+    let digits = word.strip_prefix(b"c").ok_or((27, i))?;
+    if !(1..=5).contains(&digits.len()) || (digits.len() != 1 && digits[0] == b'0') {
+        return Err((27, i));
+    }
+    let mut id = 0u32;
+    for b in digits {
+        let d = b.wrapping_sub(b'0');
+        if d >= 10 {
             return Err((27, i));
         }
-        let mut id = 0u32;
-        for b in digits {
-            let d = b.wrapping_sub(b'0');
-            if d >= 10 {
-                return Err((27, i));
-            }
-            id = id * 10 + u32::from(d);
-        }
-        u16::try_from(id).map_err(|_| (27, i))
-    })
+        id = id * 10 + u32::from(d);
+    }
+    u16::try_from(id).map_err(|_| (27, i))
 }
 
 pub struct Literal<'a> {
@@ -85,12 +109,20 @@ impl<'a> Literal<'a> {
         {
             return Err((27, 0));
         }
-        let (words, tail) = frame[HEAD..].as_chunks::<2>();
-        if !tail.is_empty() {
-            return Err((27, 0));
-        }
+        let value = Self::body(
+            frame[3..HEAD].try_into().map_err(|_| (27, 0))?,
+            frame[2],
+            &frame[HEAD..],
+        )?;
         if approved.is_some_and(|tag| &seal(frame) != tag) {
             return Err((31, 0));
+        }
+        Ok(value)
+    }
+    pub(in crate::book) fn body(rev: [u8; 32], mask: u8, body: &'a [u8]) -> R<Self> {
+        let (words, tail) = body.as_chunks::<2>();
+        if !tail.is_empty() || !(1..=LIMIT).contains(&words.len()) || !(1..=7).contains(&mask) {
+            return Err((27, 0));
         }
         let mut bounds = [u16::MAX, 0];
         for &word in words {
@@ -98,8 +130,8 @@ impl<'a> Literal<'a> {
             bounds = [bounds[0].min(x), bounds[1].max(x)];
         }
         Ok(Self {
-            rev: frame[3..HEAD].try_into().map_err(|_| (27, 0))?,
-            mask: frame[2],
+            rev,
+            mask,
             words,
             bounds,
         })
@@ -201,12 +233,7 @@ fn check(
     }
 }
 
-pub fn compile(pin: &[u8; 32], raw: &[u8]) -> R<Compiled> {
-    if raw.len() > MAX_INPUT {
-        return Err((4, 0));
-    }
-    let (mask, args) = commands(raw)?;
-    let mut it = ids(args);
+fn fold(mut it: impl Iterator<Item = R<u16>>) -> R<(Option<pack::Fold>, usize)> {
     let mut fold = Some(pack::Fold::start(it.next().ok_or((27, 0))??));
     let mut n = 1;
     for item in it {
@@ -218,6 +245,11 @@ pub fn compile(pin: &[u8; 32], raw: &[u8]) -> R<Compiled> {
             fold = None
         }
     }
+    Ok((fold, n))
+}
+
+fn lower(pin: &[u8; 32], mask: u8, args: &[u8]) -> R<Vec<u8>> {
+    let (fold, n) = fold(ids(args))?;
     let frame = if let Some(v) = fold.and_then(|f| f.compact(pin, mask)) {
         v
     } else {
@@ -229,6 +261,15 @@ pub fn compile(pin: &[u8; 32], raw: &[u8]) -> R<Compiled> {
         }
         out
     };
+    Ok(frame)
+}
+
+pub fn compile(pin: &[u8; 32], raw: &[u8]) -> R<Compiled> {
+    if raw.len() > MAX_INPUT {
+        return Err((4, 0));
+    }
+    let (mask, args) = commands(raw)?;
+    let frame = lower(pin, mask, args)?;
     let (tag, shape, bounds) = check(pin, mask, args, &frame)?;
     Ok(Compiled {
         size: raw.len(),

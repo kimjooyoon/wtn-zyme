@@ -8,7 +8,7 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         "event_snapshot_costs",
     ];
     g.add(1940,plan,Wire(64),"WTN append events then phase_counts phases phase_runs from snapshot source ordered duplicates arbitrary IDs")?;
-    g.add(1941,prep,Wire(64),"prepare snapshot quote and read ticket before writing recover lost view without resubmission")?;
+    g.add(1941,prep,Wire(64),"prepare snapshot recovery quote read ticket before write writing recover lost view without resubmission")?;
     g.add(1942,host,Bridge(142,3),"approved events and poststate snapshot under same retained revision and full logical read grant")?;
     g.add(
         1943,
@@ -41,6 +41,49 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         g.link(k, Requires, "bounded_context")?;
         g.link(k, Excludes, "implicit_write")?;
         g.link(k, Excludes, "retry_uncertain_write")?;
+    }
+    let stage = "snapshot_stage";
+    let meter = "event_stage_costs";
+    g.add(
+        1960,
+        stage,
+        Wire(64),
+        "compile once snapshot recovery host grants save before write frame release stream exact LF binary",
+    )?;
+    g.add(
+        1961,
+        meter,
+        Contract,
+        "compile prepare release heap memory paired compare cost evidence latency saved cut commit original WTN add snapshot",
+    )?;
+    g.link(prep, Offers, stage)?;
+    g.link(stage, Uses, prep)?;
+    g.link(stage, Uses, plan)?;
+    g.link(stage, MeasuredBy, meter)?;
+    g.link(stage, Requires, "host_authority")?;
+    g.link(stage, Requires, "verify_before_commit")?;
+    g.link(stage, Excludes, "implicit_write")?;
+    g.link(stage, Excludes, "retry_uncertain_write")?;
+    g.link(meter, Uses, costs)?;
+    g.link(costs, Offers, meter)?;
+    let new_files = [
+        "src/book/fused/snapshot/stage.rs",
+        "src/book/phase/source/stream.rs",
+        "tests/capabilities/phase/stage.rs",
+        "proof/ledger/event_stage.smt2",
+        "source/src/native/duel/phase/events/snapshot/stage.rs",
+        "source/examples/zyme-heap/stage.rs",
+    ];
+    for (id, f) in (1962..).zip(new_files) {
+        g.add(
+            id,
+            f,
+            Check,
+            "snapshot single compilation and independent release guards",
+        )?;
+        for k in [stage, meter] {
+            g.link(k, CheckedBy, f)?;
+        }
     }
     let paths = [
         "src/book/fused/snapshot.rs",
@@ -84,9 +127,11 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         "bridge/src/native/matched/phase/events/tests/windows.rs",
         "bridge/src/native/matched/phase/history.rs",
         "source/examples/zyme-meter.rs",
+        "source/examples/zyme-heap.rs",
         "source/src/native.rs",
         "source/src/native/duel.rs",
         "source/src/native/duel/links.rs",
+        "source/src/native/duel/phase.rs",
         "source/src/native/duel/phase/events.rs",
         "source/src/native/duel/phase/events/corpus/fixture.rs",
         "source/src/native/duel/columns/schema.rs",
@@ -96,7 +141,7 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         "source/src/query/api/native.rs",
         "tests/capabilities/phase.rs",
     ]) {
-        for k in [plan, prep, host, costs] {
+        for k in [plan, prep, host, costs, stage, meter] {
             g.link(k, CheckedBy, f)?;
         }
     }

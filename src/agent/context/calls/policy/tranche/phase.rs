@@ -304,7 +304,7 @@ pub(super) fn attach_layout(g: &mut Graph) -> R<()> {
         1551,
         costs,
         Contract,
-        "phase layout WTN response bytes phase_runs paired time RSS heap proof",
+        "phase layout WTN response bytes phase_runs paired time RSS heap proof evidence",
     )?;
     g.add(
         1552,

@@ -38,6 +38,12 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         g.link(name, Excludes, "implicit_write")?;
     }
     for (id, file, owner) in [
+        (
+            1968,
+            "src/agent/context/calls/capabilities/query/via.rs",
+            "session_start",
+        ),
+        (1969, "tests/context/via.rs", "session_start"),
         (1399, "src/agent/context/tasks/index.rs", "tool_match"),
         (1400, "tests/context/onboarding.rs", "session_start"),
         (1401, "source/src/native.rs", "native_matrix"),
@@ -92,6 +98,15 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         "src/agent/context/tasks/index.rs",
     )?;
     g.link("tool_match", CheckedBy, "tests/context/onboarding.rs")?;
+    g.link("tool_match", CheckedBy, "src/agent/context/tasks.rs")?;
+    for owner in ["find", "tool_match"] {
+        for path in [
+            "src/agent/context/calls/capabilities/query/via.rs",
+            "tests/context/via.rs",
+        ] {
+            g.link(owner, CheckedBy, path)?;
+        }
+    }
     g.link("parallel_work", Uses, "advance_batch")?;
     g.link("parallel_work", Uses, "queue")?;
     g.link("native_matrix", CheckedBy, "source/src/native/bundle.rs")?;

@@ -20,6 +20,15 @@ pub(in crate::native::duel) fn points(entry: &Value) -> Result<Vec<Row>> {
 
 pub(in crate::native::duel) fn version(g: &Value, v: &Value) -> Result<()> {
     let raw = &v["raw"];
+    let stage = raw["phase"][3].get(11);
+    check(
+        g["files"]
+            .get(super::super::phase::events::snapshot::stage::FILE)
+            .is_some()
+            == stage.is_some()
+            && stage.is_none_or(|sample| sample[1] == raw["columns"][5][0]),
+        "event_stage_version",
+    )?;
     check(
         g["files"].get(super::super::phase::source::FILE).is_some()
             == raw["phase"].get(18).is_some(),

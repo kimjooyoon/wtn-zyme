@@ -15,6 +15,8 @@ mod onboarding;
 mod tool_budget;
 #[path = "context/tool_identity.rs"]
 mod tool_identity;
+#[path = "context/via.rs"]
+mod via;
 
 fn agent() -> Agent {
     Agent::open(None).unwrap()

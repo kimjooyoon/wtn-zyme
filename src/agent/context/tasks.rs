@@ -10,6 +10,9 @@ pub(super) mod bundle;
 mod index;
 mod ops;
 pub(super) use index::tool_links;
+pub(super) fn review_name(name: &str) -> Option<Value> {
+    index::named(name).map(|row| index::hit(row, "exact_name"))
+}
 pub(super) use ops::reuse::{Probe, Snapshot};
 
 fn catalog() -> &'static Value {

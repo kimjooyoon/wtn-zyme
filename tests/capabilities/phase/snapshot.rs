@@ -147,3 +147,5 @@ fn snapshot_stream_full_width_has_separate_binary_read_and_write_grants() {
         }
     }
 }
+
+include!("stage.rs");

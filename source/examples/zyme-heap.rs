@@ -8,6 +8,8 @@ mod meter;
 mod patch;
 #[path = "zyme-heap/phase.rs"]
 mod phase;
+#[path = "zyme-heap/stage.rs"]
+mod stage;
 #[path = "zyme-heap/wire.rs"]
 mod wire;
 use sha2::{Digest, Sha256};
@@ -101,6 +103,7 @@ fn group(bytes: &[u8], mode: Option<bool>) -> Result<()> {
 }
 
 fn main() -> Result<()> {
+    let stage = std::env::args_os().nth(1).is_some_and(|k| k == "144");
     let layout =
         std::env::args_os().len() == 2 && std::env::args_os().nth(1).is_some_and(|k| k == "115");
     let compile = std::env::args_os().nth(1).is_some_and(|k| k == "112");
@@ -122,7 +125,8 @@ fn main() -> Result<()> {
     if cfg!(debug_assertions)
         || (std::env::args_os().len() != 1
             && (std::env::args_os().len() != 2
-                || !layout
+                || !stage
+                    && !layout
                     && !compile
                     && !cursor
                     && !lower
@@ -142,6 +146,9 @@ fn main() -> Result<()> {
         return Err("heap_input".into());
     }
     control()?;
+    if stage {
+        return stage::compare(&bytes);
+    }
     if patch || refresh {
         return patch::compare(&bytes, refresh);
     }

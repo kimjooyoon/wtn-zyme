@@ -1135,6 +1135,55 @@
         }
       ]
     },
+    "event_stage":{
+      "costs":[
+        {
+          "pairs":[
+            "work",
+            ["pairs","event_stage","holdout",0]
+          ],
+          "prepared":1943,
+          "probe":[13,110],
+          "proof":"event_stage.smt2",
+          "query":["work","event_stage"],
+          "raw":"/ledger/raw/phase/3/11"
+        },
+        {
+          "baseline":"WTN.add+snapshot",
+          "candidate":"144+142",
+          "compiler":["143+143+142","144","ns","heap_B"],
+          "dispatch":false,
+          "durable_ack":false,
+          "metrics":["sum_ns","max_rss_B"],
+          "promote":false,
+          "retry":false,
+          "synthetic_grants":true
+        }
+      ],
+      "stage":[
+        {
+          "argv":[64,144],
+          "authority":[],
+          "dispatch":false,
+          "grants":"host_LF_LF_EOF",
+          "out":["quote143_LF","recovery120","frame142"],
+          "quote":1941,
+          "read":[120,"key117","cap_B"],
+          "retry":false,
+          "stdin":["143_cap0_LF","6=inline|N+raw"],
+          "write":[142,"seal142","cap_B","key117","sha256(recovery120)"]
+        },
+        {
+          "bytes":["quote[3][3][3][4]","quote[2][2][4]"],
+          "costs":1961,
+          "limit_B":[65535,688159,256],
+          "partial":"discard",
+          "read_only_replay":1761,
+          "save":"recovery120_before_write_grant",
+          "unknown":"hold"
+        }
+      ]
+    },
     "event_windows":{
       "argv":[
         128,

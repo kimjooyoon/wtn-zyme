@@ -61,6 +61,10 @@ impl Episode {
     }
 
     fn run(&self, zy: &Path, meter: &Path) -> Result<[u64; 2]> {
+        self.run_bytes(zy, meter, &self.unit.frame)
+    }
+
+    fn run_bytes(&self, zy: &Path, meter: &Path, input: &[u8]) -> Result<[u64; 2]> {
         let d = launch::fresh(&self.seed)?;
         let c = self.unit.command(zy, &d.0);
         let mut m = Command::new(meter);
@@ -68,7 +72,7 @@ impl Episode {
         let answer = launch::isolated(
             m,
             &d.0,
-            &self.unit.frame,
+            input,
             self.task.ack.len() + self.task.answers.len(),
         )?;
         launch::image(&d.0, &self.task.batch)?;
@@ -81,16 +85,16 @@ impl Episode {
     }
 
     fn pairs(&self, wt: &Path, zy: &Path, meter: &Path) -> Result<Vec<Sample>> {
+        self.paired(wt, || self.run(zy, meter))
+    }
+    fn paired(&self, wt: &Path, mut run: impl FnMut() -> Result<[u64; 2]>) -> Result<Vec<Sample>> {
         let mut rows = Vec::with_capacity(PAIRS);
         for j in 0..WARM + PAIRS {
             let order = (j + WARM) % 2;
             let (a, b) = if order == 0 {
-                (
-                    launch::original(wt, &self.seed, &self.task)?,
-                    self.run(zy, meter)?,
-                )
+                (launch::original(wt, &self.seed, &self.task)?, run()?)
             } else {
-                let candidate = self.run(zy, meter)?;
+                let candidate = run()?;
                 (launch::original(wt, &self.seed, &self.task)?, candidate)
             };
             if j >= WARM {
@@ -101,7 +105,12 @@ impl Episode {
     }
 }
 
-pub(in crate::native::duel) fn collect(wt: &Path, zy: &Path, meter: &Path) -> Result<Value> {
+pub(in crate::native::duel) fn collect(
+    wt: &Path,
+    zy: &Path,
+    meter: &Path,
+    heap: Option<&Path>,
+) -> Result<Value> {
     let mut log = program::log();
     let (control, cuts) = corpus::exercise(Some((wt, zy)), Some(&mut log))?;
     let mut series = vec![];
@@ -116,7 +125,7 @@ pub(in crate::native::duel) fn collect(wt: &Path, zy: &Path, meter: &Path) -> Re
     let history = recovery::history::collect(recovery::history::FULL, &cuts, wt, zy, meter)?;
     let pick = recovery::history::collect(recovery::history::PICK, &cuts, wt, zy, meter)?;
     let [original, compact] = program::dual(wt, zy, meter, &log)?;
-    Ok(json!([
+    let mut result = json!([
         hash(PROOF.1),
         control,
         series,
@@ -132,9 +141,15 @@ pub(in crate::native::duel) fn collect(wt: &Path, zy: &Path, meter: &Path) -> Re
             meter
         )?,
         compact,
-        matrix::collect(wt, zy, meter)?,
-        snapshot::collect(wt, zy, meter)?
-    ]))
+        matrix::collect(wt, zy, meter)?
+    ]);
+    let rows = result.as_array_mut().ok_or("event_extension")?;
+    if let Some(heap) = heap {
+        rows.extend(snapshot::stage::collect(wt, zy, meter, heap)?);
+    } else {
+        rows.push(snapshot::collect(wt, zy, meter)?);
+    }
+    Ok(result)
 }
 
 pub(in crate::native::duel) fn aggregate(pairs: &Value) -> Result<Vec<Row>> {
@@ -170,7 +185,7 @@ pub(super) fn replay(raw: &Value) -> Result<Vec<Value>> {
         corpus::controls(None)?
     };
     check(
-        extra.len() <= 8 && *model == hash(PROOF.1) && *control == anchor,
+        extra.len() <= 9 && *model == hash(PROOF.1) && *control == anchor,
         "events_evidence",
     )?;
     check(
@@ -316,13 +331,21 @@ pub(super) fn replay(raw: &Value) -> Result<Vec<Value>> {
     }
     if let Some(record) = extra.get(7) {
         rows.extend(snapshot::replay(record)?);
+        if let Some(stage) = extra.get(8) {
+            rows.extend(snapshot::stage::replay(record, stage)?);
+        }
     }
     Ok(rows)
 }
 
 pub(in crate::native) fn probe() -> Result<Value> {
     super::super::rules::prove()?;
-    let raw = collect(&path("WTN")?, &path("ZYME_BRIDGE")?, &path("ZYME_METER")?)?;
+    let raw = collect(
+        &path("WTN")?,
+        &path("ZYME_BRIDGE")?,
+        &path("ZYME_METER")?,
+        None,
+    )?;
     Ok(
         json!({"pages":replay(&raw)?,"raw":raw,"dispatch":false,"retry":false,"authority":[],"promote":false}),
     )

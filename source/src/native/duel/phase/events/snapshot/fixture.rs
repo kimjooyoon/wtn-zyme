@@ -41,6 +41,9 @@ fn inputs(part: usize) -> Result<Task> {
     Ok(task)
 }
 pub(super) fn build(part: usize) -> Result<Episode> {
+    case(part).map(|(episode, _)| episode)
+}
+pub(super) fn case(part: usize) -> Result<(Episode, stage::Input)> {
     let mut task = inputs(part)?;
     let mut agent = Agent::open(None).map_err(|_| "snapshot_agent")?;
     let src = lifecycle::source(
@@ -80,7 +83,8 @@ pub(super) fn build(part: usize) -> Result<Episode> {
         Ok(out)
     };
     let frame = release("142", request.clone(), seal, &info[2][4])?;
-    let history = release("143", prep, &grant, &read[3][4])?;
+    let history = release("143", prep.clone(), &grant, &read[3][4])?;
+    let input = stage::Input::new(prep, &task.reads, &reply, &history, &frame)?;
     let parse = corpus::digest;
     let opened = Commit::open_snapshot(&frame, &parse(&pin)?, &parse(seal)?, &parse(&digest)?)
         .map_err(|_| "snapshot_open")?;
@@ -171,12 +175,15 @@ pub(super) fn build(part: usize) -> Result<Episode> {
         verbs,
         shape: [reads, visits],
     };
-    Ok(Episode {
-        seed,
-        unit,
-        task,
-        id,
-    })
+    Ok((
+        Episode {
+            seed,
+            unit,
+            task,
+            id,
+        },
+        input,
+    ))
 }
 
 pub(super) fn recover(e: &Episode, zy: &Path) -> Result<()> {

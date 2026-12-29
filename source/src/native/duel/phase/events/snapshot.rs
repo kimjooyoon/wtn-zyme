@@ -1,5 +1,6 @@
 use super::*;
 mod fixture;
+pub(in crate::native) mod stage;
 
 const KEY: &str = "event_snapshot";
 const BASE: &str = "wtn.add+snapshot";
@@ -60,15 +61,24 @@ fn header() -> Value {
     ])
 }
 pub(super) fn collect(wt: &Path, zy: &Path, meter: &Path) -> Result<Value> {
+    gather(wt, zy, meter, |e, _| e.pairs(wt, zy, meter))
+}
+
+fn gather(
+    wt: &Path,
+    zy: &Path,
+    meter: &Path,
+    mut pair: impl FnMut(&Episode, &stage::Input) -> Result<Vec<Sample>>,
+) -> Result<Value> {
     let dense = fixture::build(2)?;
     launch::original(wt, &dense.seed, &dense.task)?;
     dense.run(zy, meter)?;
     fixture::recover(&dense, zy)?;
     let mut series = Vec::new();
     for i in 0..PARTS.len() {
-        let e = fixture::build(i)?;
+        let (e, input) = fixture::case(i)?;
         fixture::recover(&e, zy)?;
-        let rows = e.pairs(wt, zy, meter)?;
+        let rows = pair(&e, &input)?;
         series.push(json!([e.id, e.unit.msr, rows]));
     }
     Ok(json!([header(), dense.id, series]))

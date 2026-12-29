@@ -1,6 +1,7 @@
 use super::{R, Value, events, json, phase, post};
 use phase::source::{self, Literal};
 
+pub mod stage;
 pub const OP: u8 = 142;
 pub const PREPARE: u8 = 143;
 pub const MAX_FRAME: usize = 4 + source::MAX_FRAME + events::MAX_BYTES;

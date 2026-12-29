@@ -1,5 +1,6 @@
 mod guard;
 mod show;
+mod via;
 use super::*;
 use crate::agent::context::Retained;
 use crate::agent::context::tasks::tool_links;
@@ -241,6 +242,13 @@ pub(in super::super) fn shorthand(agent: Scope, q: &str) -> R<Vec<Value>> {
         return ask(agent, &[json!(3), json!(s)]).map(|r| r.0);
     }
     let g = Graph::get()?;
+    if let Some(term) = q.strip_prefix('+') {
+        let mut hits = g.via(agent, term)?;
+        if hits.is_empty() {
+            hits.push(json!([0, "unknown"]));
+        }
+        return Ok(hits);
+    }
     let hits = g.search(q)?;
     let mut rows = g.results(agent, &hits);
     if !q.contains('#')
@@ -253,6 +261,15 @@ pub(in super::super) fn shorthand(agent: Scope, q: &str) -> R<Vec<Value>> {
                 rows[0] = g.row(agent, id);
             }
             rows.splice(1..1, links);
+        } else if hits.is_empty()
+            && q.contains(' ')
+            && q.bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b' ' | b'-' | b'_'))
+        {
+            let suggestions = g.via(agent, q)?;
+            if !suggestions.is_empty() {
+                return Ok(suggestions);
+            }
         }
     }
     Ok(rows)

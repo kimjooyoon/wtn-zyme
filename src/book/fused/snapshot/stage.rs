@@ -1,0 +1,116 @@
+use super::{OP, PREPARE, R, Value, events, json, lower, post, source};
+use crate::book::fused::{Prepared, history};
+use sha2::{Digest, Sha256};
+use std::io::{BufRead, Read, Write};
+
+pub const OP_STAGE: u8 = 144;
+pub const MAX_GRANT: usize = 256;
+
+fn line(input: &mut impl BufRead, limit: usize, step: usize) -> R<Vec<Value>> {
+    let mut buf = Vec::new();
+    input
+        .take(limit as u64 + 1)
+        .read_until(b'\n', &mut buf)
+        .map_err(|_| (11, step))?;
+    let bytes = buf.strip_suffix(b"\n").ok_or((25, step))?;
+    serde_json::from_slice(bytes).map_err(|_| (13, step))
+}
+
+struct Pending {
+    read: history::resume::Staged,
+    key: [u8; 32],
+}
+
+struct Acknowledgement {
+    draft: Prepared,
+    key: [u8; 32],
+    saved: [u8; 32],
+}
+
+fn prepare(input: &mut impl BufRead) -> R<(Value, Pending)> {
+    let req = line(input, crate::LIMIT, 0)?;
+    let [mode, op, pin, key, src, params, body, offset, digest, cap] = req.as_slice() else {
+        return Err((27, 0));
+    };
+    if mode != 64 || op != PREPARE || cap != 0 {
+        return Err((27, 0));
+    }
+    let (draft, start, approved, _) = if let Some(n) = body.as_u64() {
+        let start = offset.as_u64().ok_or((27, 7))?;
+        let approved = post::revision(digest)?;
+        let directory = source::directory(&post::revision(pin)?, input, n)?;
+        let draft = events::compile(
+            pin,
+            key,
+            src,
+            params,
+            events::Selector::Directory(directory),
+            body,
+        )?;
+        (draft, start, approved, 0)
+    } else {
+        lower(&req[1..])?
+    };
+    let head = draft.header();
+    let (resume, read) = history::resume::Staged::new(draft, start, &approved)?;
+    let key = post::revision(&resume[2][2])?;
+    let quote = json!([64, PREPARE, head, resume, false]);
+    Ok((quote, Pending { read, key }))
+}
+
+impl Pending {
+    fn release(self, grant: &[Value], out: &mut impl Write) -> R<Acknowledgement> {
+        let [code, key, cap] = grant else {
+            return Err((27, 1));
+        };
+        if code != history::OP || post::revision(key)? != self.key {
+            return Err((31, 1));
+        }
+        let read = self.read.bytes();
+        if cap.as_u64().ok_or((27, 1))? < read.len() as u64 {
+            return Err((4, read.len()));
+        }
+        let saved = Sha256::digest(read).into();
+        out.write_all(read)
+            .and_then(|_| out.flush())
+            .map_err(|_| (11, 1))?;
+        Ok(Acknowledgement {
+            draft: self.read.restore()?,
+            key: self.key,
+            saved,
+        })
+    }
+}
+
+impl Acknowledgement {
+    fn release(self, grant: &[Value]) -> R<Vec<u8>> {
+        let [code, seal, cap, key, saved] = grant else {
+            return Err((27, 2));
+        };
+        if code != OP || post::revision(key)? != self.key || post::revision(saved)? != self.saved {
+            return Err((31, 2));
+        }
+        let max = cap.as_u64().ok_or((27, 2))?;
+        self.draft.release(
+            &post::revision(seal)?,
+            usize::try_from(max).map_err(|_| (27, 2))?,
+        )
+    }
+}
+
+pub fn serve(mut input: impl BufRead, mut out: impl Write) -> R<()> {
+    let (quote, pending) = prepare(&mut input)?;
+    writeln!(out, "{quote}")
+        .and_then(|_| out.flush())
+        .map_err(|_| (11, 0))?;
+    drop(quote);
+    let ack = pending.release(&line(&mut input, MAX_GRANT, 1)?, &mut out)?;
+    let grant = line(&mut input, MAX_GRANT, 2)?;
+    if !input.fill_buf().map_err(|_| (11, 2))?.is_empty() {
+        return Err((25, 2));
+    }
+    let frame = ack.release(&grant)?;
+    out.write_all(&frame)
+        .and_then(|_| out.flush())
+        .map_err(|_| (11, 2))
+}
