@@ -1,6 +1,5 @@
 set -eu
 umask 077
-sh ci/route_test.sh
 out=target/evidence
 mkdir -p "$out"
 head=$(git rev-parse HEAD)

@@ -1,45 +1,22 @@
 set -eu
-export ZYME="$PWD/${ZYME:-target/release/wtn-zyme}"
+umask 077
 base=$PWD
+case ${ZYME:-} in
+    /*) ;;
+    *) ZYME="$base/${ZYME:-target/release/wtn-zyme}" ;;
+esac
+export ZYME
+test -x "$ZYME"
+src="$base/target/debug/wtn-zyme-source"
+test -x "$src"
+out="$base/target/evidence"
+mkdir -p "$out"
 d=$(mktemp -d "${TMPDIR:-/tmp}/zyme-test.XXXXXXXX")
 trap 'rm -r "$d"' EXIT
+export GITHUB_SHA="${GITHUB_SHA:-$(git rev-parse HEAD)}"
 cd "$d"
 ln -s "$base/ci" ci
 ln -s "$base/perf" perf
-export GITHUB_JOB=z0 GITHUB_RUN_ID=11 GITHUB_STEP_SUMMARY=$d/summary
-ZYME_PHASE='true' sh ci/observe.sh 32 compile
-ZYME_PHASE='exit 19' sh ci/observe.sh 64 tests && exit 1 || test "$?" = 19
-jq -se 'length==2 and .[1][2]==19 and all(.[];.[4]>0)' target/evidence/22.jsonl >/dev/null
-sh ci/summary.sh >/dev/null
-test ! -e target/history/last.json
-grep -q 'failed tests' "$GITHUB_STEP_SUMMARY"
-echo '[1,"aarch64-apple-darwin","host","15","rust",128,16384]' >target/evidence/21.json
-printf '%s\n' '[32,"compile",0,200,52428800]' '[64,"tests",0,100,10485760]' >target/evidence/22.jsonl
-echo '[5,false,[],[[0,1,1000000,2000000,1000,false],[0,4,9000000,10000000,1000,false],[0,3,4096,8192,1000,false]]]' >target/evidence/12.json
-sh ci/summary.sh >/dev/null
-test -s target/history/last.json
-export GITHUB_RUN_ID=12
-printf '%s\n' '[32,"compile",0,201,52428800]' '[64,"tests",0,110,104857600]' >target/evidence/22.jsonl
-echo '[5,false,[],[[0,1,1000000,3000000,1000,false],[0,4,9000000,11000000,1000,false],[0,3,4096,8192,1000,false]]]' >target/evidence/12.json
-sh ci/summary.sh >/dev/null
-jq -e '.[1][0]=="11" and .[2][2]==[[[201,32],[110,64]],[[104857600,64],[52428800,32]],[[10,64],[1,32]],[[94371840,64]]]' target/evidence/23.json >/dev/null
-grep -Fq '|tests|110|+10|100|+90|0|' "$GITHUB_STEP_SUMMARY"
-grep -Fq '|setup_plus_run_ns|audit_after_every_credit|2000000|3000000|+1000000|' "$GITHUB_STEP_SUMMARY"
-echo '[1,"aarch64-apple-darwin","other","15","rust",128,16384]' >target/evidence/21.json
-sh ci/summary.sh >/dev/null
-jq -e '.[1][0]==null and .[2][2][2]==[]' target/evidence/23.json >/dev/null
-export GITHUB_ENV="$d/env"
-sh ci/refs.sh check
-grep -qx 'ZYME_REFS=miss' "$GITHUB_ENV"
-for name in release oracle wtn wtn-scale wtn-mdm wtn-vpn; do cp "$ZYME" "target/refs/$name"; done
-sh ci/refs.sh seal
-sh ci/refs.sh check
-test "$(tail -1 "$GITHUB_ENV")" = ZYME_REFS=hit
-echo x >>target/refs/release
-sh ci/refs.sh check 2>/dev/null
-test "$(tail -1 "$GITHUB_ENV")" = ZYME_REFS=miss
-sh ci/route_test.sh
-echo '[1,"aarch64-unknown-linux-gnu","host","15","rust",128,16384]' >target/evidence/21.json
-sh ci/summary.sh >/dev/null
-jq -e '.[1][0]==null and .[2][2][2]==[]' target/evidence/23.json >/dev/null
-grep -q 'GNU time' "$GITHUB_STEP_SUMMARY"
+physical=$(pwd -P)
+export GITHUB_JOB=z0 GITHUB_STEP_SUMMARY="$physical/summary" GITHUB_ENV="$physical/env"
+"$src" 13 108 cost >"$out/cost-test.json"

@@ -160,6 +160,22 @@ impl Graph {
         self.data.link(&start, "executes", &entry);
         self.data
             .link(&entry, "checked_by", &format!("{repo}/ci/route_test.sh"));
+        let trace = format!("{repo}/source/src/native/cost.rs");
+        if self.files.contains_key(&trace) {
+            for script in ["queue", "test"] {
+                self.data
+                    .link(&format!("{repo}/ci/{script}.sh"), "executes", &trace);
+            }
+            for script in ["observe", "summary", "refs", "route_test"] {
+                self.data
+                    .link(&trace, "executes", &format!("{repo}/ci/{script}.sh"));
+            }
+            self.data.link(
+                &trace,
+                "checked_by",
+                &format!("{repo}/source/src/native/cost/tests.rs"),
+            );
+        }
         for (file, body) in self
             .files
             .range(format!("{repo}/.github/workflows/")..)

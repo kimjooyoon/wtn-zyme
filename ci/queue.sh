@@ -17,6 +17,10 @@ target/debug/wtn-zyme-source 13 54
 target/debug/wtn-zyme-source 13 57 >target/trial-grid
 target/debug/examples/trial-frames target/debug/examples/wtn-zyme-trial >target/trial-frames
 target/debug/wtn-zyme-source 13 58 >"$out/58.json"
+target/debug/wtn-zyme-source 13 108 route >"$out/route-check.json"
+if [ "${GITHUB_REF:-}" = refs/heads/native/check ]; then
+    ZYME="$z" sh ci/test.sh
+fi
 if [ "${1-}" = native ]; then
     exec cargo test --locked --no-fail-fast
 fi

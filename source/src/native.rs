@@ -1,5 +1,6 @@
 mod bundle;
 pub(crate) mod claim_build;
+mod cost;
 mod deciles;
 pub(crate) mod duel;
 mod enrollment;
@@ -257,6 +258,8 @@ pub(super) fn entry(args: &[String]) -> Result<bool> {
         .map(PathBuf::from)
         .unwrap_or_else(|| "target/debug/wtn-zyme".into());
     let result = match args {
+        [op] if op == "108" => cost::plan(),
+        [op, step] if op == "108" => cost::run(step)?,
         [op, rest @ ..]
             if matches!(op.as_str(), "60" | "61" | "62" | "63" | "64" | "65" | "66") =>
         {

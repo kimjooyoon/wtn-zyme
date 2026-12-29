@@ -15,7 +15,7 @@ mod fused;
 pub(super) use fused::compare as compare_commits;
 mod gather;
 mod launch;
-mod meter;
+pub(super) mod meter;
 pub(crate) mod original;
 pub(super) mod phase;
 pub(crate) use phase::sweep::patch::rebind;

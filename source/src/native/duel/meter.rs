@@ -7,7 +7,7 @@ use std::{
 pub(super) const UNIT: u64 = if cfg!(target_os = "macos") { 1 } else { 1024 };
 pub(super) const SNAPSHOTS: [&str; 3] = ["71", "73", "75"];
 
-fn collect(
+pub(crate) fn collect(
     id: u32,
     mut reap: impl FnMut(libc::pid_t, &mut libc::c_int, &mut libc::rusage) -> io::Result<libc::pid_t>,
 ) -> io::Result<(ExitStatus, u64)> {
