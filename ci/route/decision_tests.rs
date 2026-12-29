@@ -279,3 +279,43 @@ fn mixed_queue_bounds_lookups_and_keeps_main_evidence() {
         );
     }
 }
+
+#[test]
+fn next_push_recovers_unassigned_mac_without_accepting_the_failed_revision() {
+    let mut history = json!({"workflow_runs":[
+        run(14,"native/check",2,""),run(13,"native/check",2,"failure"),
+        run(12,"native/check",2,"success")
+    ]});
+    history["workflow_runs"][2]["head_sha"] = json!(SHA);
+    let jobs = json!({"jobs":[
+        {"name":"host","labels":[ARM],"status":"completed","conclusion":"success"},
+        {"name":"z0","labels":[MAC],"id":31,"runner_name":"","steps":[],
+         "status":"completed","conclusion":"cancelled",
+         "created_at":"2024-01-01T00:02:45Z","started_at":"2024-01-01T00:02:45Z",
+         "completed_at":"2024-01-01T00:17:47Z"},
+        {"name":"l0","labels":[ARM],"status":"completed","conclusion":"skipped"}
+    ]});
+    let now = NOW + 900;
+    assert_eq!(
+        crate::jobs::observe(&jobs, now),
+        Some(("capacity", Some((Some(31), 902))))
+    );
+    for (runner, host, reason) in [("", ARM, "capacity.13"), ("acquired", MAC, "preferred")] {
+        let mut page = jobs.clone();
+        page["jobs"][1]["runner_name"] = json!(runner);
+        let result = decide(
+            "native/check",
+            (14, 1),
+            || now,
+            &history,
+            |id| {
+                Some(match id {
+                    13 => page.clone(),
+                    12 => json!({"jobs":[]}),
+                    _ => panic!("unexpected lookup {id}"),
+                })
+            },
+        );
+        assert_eq!(result, (Some(SHA.to_owned()), host.into(), reason.into()));
+    }
+}
