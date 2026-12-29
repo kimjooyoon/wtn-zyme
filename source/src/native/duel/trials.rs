@@ -76,9 +76,13 @@ pub(super) fn seal(binding: &Value, platform: &str, raw: &Value) -> Result<Strin
         return Ok(v8);
     };
     let v9 = hash(&serde_json::to_vec(&("zyme.trial.9", v8, p))?);
-    match raw.get("restore") {
-        Some(r) => Ok(hash(&serde_json::to_vec(&("zyme.trial.10", v9, r))?)),
-        None => Ok(v9),
+    let v10 = match raw.get("restore") {
+        Some(r) => hash(&serde_json::to_vec(&("zyme.trial.10", v9, r))?),
+        None => return Ok(v9),
+    };
+    match raw.get("cover") {
+        Some(r) => Ok(hash(&serde_json::to_vec(&("zyme.trial.11", v10, r))?)),
+        None => Ok(v10),
     }
 }
 

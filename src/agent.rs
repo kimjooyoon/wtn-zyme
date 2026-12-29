@@ -249,6 +249,7 @@ impl Agent {
             },
             [op, rows] if op == 71 => context::bundle(rows),
             [op, args @ ..] if op == 76 => crate::preview::request(args),
+            [op, args @ ..] if op == 77 => crate::proof_cover::request(args),
             [op, ..] if matches!(op.as_u64(), Some(72..=75)) => crate::recovery::wire(frame),
             [op, scope] if op == 70 => crate::checks::delivery::lookup(scope),
             [op, args @ ..] if op == 69 => {

@@ -10,6 +10,20 @@ pub(super) fn bundle() -> Value {
 
 pub(super) fn describe(n: &Node) -> Option<[Value; 2]> {
     let rows = match n.key {
+        "replay_cover" => {
+            let q = |p: &str, b: &str| json!({"id":"v","conditions":[{"name":"a","check":"has x","policy":p},{"name":"b","check":"lacks x","policy":b}]});
+            [
+                json!({"wire":[77,"ctx","replay_checks[]","map_B"],
+            "ctx":["market_sha256","actor|null","deals_sha256","needs_sha256","session_sha256","engine_sha256"],
+            "limits":[16,64,262144],"fixed":["id","set(check,input)"],"costs":2051,"out":[77,"pin","owners0","map_B","[slot0,item0][][]|null",false]}),
+                json!({"requests":[q("tested","tested"),q("proved","proved")],"host":"ReplayCover::project","dispatch":false}),
+            ]
+        }
+        "replay_cover_costs" => [
+            json!({"query":["work","replay_cover"],"pairs":["work",["pairs","replay_cover","train",0]],"arms":["distinct_approved","minimum_subset"],"raw":"/ledger/raw/cover"}),
+            json!({"scope":"WTN.MCP.replay_checks","host":"pinned_pair","compile":true,"meter":"cold_worker_wtn_max_peak","dispatch":false,"promote":false,
+              "requires":["approved","immutable_host","matched_trusted_pages"],"condition":["name","check","input?","environment?","policy?"]}),
+        ],
         "preview_rows" => [
             json!({"wire":[76,"program","page0","row0","take","B_LF"],"program":[[71],[64,106],[64,109],[64,118]],
                 "take":[1,512],"B_LF":[64,4096],"out":[76,"page0","row0","total","unique","next0","rows",false],

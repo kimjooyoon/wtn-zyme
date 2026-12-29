@@ -79,6 +79,7 @@ pub(crate) fn link_ledger(g: &mut crate::Graph, node: &str) {
     }
     history::scope::link(g);
     restore::link(g, node);
+    cover::link(g, node);
     columns::group::projection::link(g, node);
     if let Some(rows) = g.ledger.as_ref().and_then(Value::as_array) {
         for (name, key, model, file) in history::links() {

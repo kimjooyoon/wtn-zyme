@@ -6,6 +6,7 @@ pub(super) fn series(name: Option<&str>) -> bool {
         Some(
             "scale"
                 | "restore"
+                | "replay_cover"
                 | "gather"
                 | "scatter"
                 | "fused"
@@ -193,7 +194,7 @@ pub(super) fn query(g: &Graph, op: &str, args: &[Value]) -> Option<Vec<Value>> {
         "event_history" | "event_pick" | "event_resume" | "history_join" => {
             crate::native::duel::history_query(g, op, args)
         }
-        "preview_group" | "preview_window" | "preview_rows" => {
+        "preview_group" | "preview_window" | "preview_rows" | "replay_cover" => {
             let [family] = args else { return None };
             let name = family.as_str()?;
             let rows: Vec<_> = g

@@ -2,6 +2,7 @@ use super::*;
 use std::collections::BTreeSet;
 mod checked;
 mod columns;
+mod cover;
 mod decision;
 mod epochs;
 mod fused;
@@ -336,6 +337,7 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
     history::attach(g)?;
     phase::attach_pack(g)?;
     decision::attach(g)?;
+    cover::attach(g)?;
     g.link("preview_rows", CheckedBy, "source/src/native/duel/rules.rs")?;
     for (id, file) in [
         (1644, "src/agent/context/calls/capabilities/query.rs"),

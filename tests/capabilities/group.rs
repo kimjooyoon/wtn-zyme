@@ -141,3 +141,6 @@ fn every_page_honors_limits_and_a_late_error_releases_no_output() {
 
 #[path = "preview.rs"]
 mod preview;
+
+#[path = "cover.rs"]
+mod cover;

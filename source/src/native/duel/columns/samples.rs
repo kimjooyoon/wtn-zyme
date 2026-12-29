@@ -59,6 +59,18 @@ impl Index {
 
     pub(crate) fn build(raw: &Value) -> Result<Self> {
         let (mut table, v) = (Self::default(), &raw["columns"]);
+        if let Some(r) = raw.get("cover") {
+            use crate::native::duel::cover;
+            for (i, id) in cover::CASES.iter().enumerate() {
+                table.insert(
+                    "replay_cover",
+                    id,
+                    format!("/ledger/raw/cover/{}/1", i + 1),
+                    &cover::pairs(r, i)?,
+                    "cold_worker_wtn_max_peak",
+                )?;
+            }
+        }
         if let Some(r) = raw.get("restore") {
             use crate::native::duel::restore;
             for (i, id) in restore::CASES.iter().enumerate() {

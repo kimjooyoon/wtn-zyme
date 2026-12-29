@@ -53,11 +53,20 @@ pub(super) fn paid() -> Vec<u8> {
 }
 
 pub(super) fn checked(root: &Path, bin: &Path, image: &[u8]) -> crate::Result<Command> {
+    pair(root, bin, image, None)
+}
+
+pub(super) fn pair(
+    root: &Path,
+    bin: &Path,
+    image: &[u8],
+    public_needs: Option<&[u8]>,
+) -> crate::Result<Command> {
     if !bin.is_absolute() || !root.symlink_metadata()?.is_dir() {
         return Err("receipt_market_root".into());
     }
     let files = [
-        pinned(&root.join("market.needs"), b"")?,
+        pinned(&root.join("market.needs"), public_needs.unwrap_or_default())?,
         pinned(&root.join("market.deals"), image)?,
     ];
     let mut entries = fs::read_dir(root)?;
@@ -77,8 +86,10 @@ pub(super) fn checked(root: &Path, bin: &Path, image: &[u8]) -> crate::Result<Co
     let mut cmd = Command::new(bin);
     cmd.current_dir(root)
         .args([".", "mcp", "--market-fds"])
-        .args(fds.map(|fd| fd.to_string()))
-        .args(["--ledger-buyer", "buyer", "0"]);
+        .args(fds.map(|fd| fd.to_string()));
+    if public_needs.is_none() {
+        cmd.args(["--ledger-buyer", "buyer", "0"]);
+    }
     unsafe {
         cmd.pre_exec(move || {
             for file in &files {

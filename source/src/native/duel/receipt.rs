@@ -106,6 +106,7 @@ fn layout(raw: &Value) -> Result<()> {
         ("columns", "epochs", "columns_parent"),
         ("phase", "columns", "phase_parent"),
         ("restore", "phase", "restore_parent"),
+        ("cover", "restore", "cover_parent"),
     ] {
         if fields.contains_key(child) {
             check(fields.contains_key(parent), reason)?;
@@ -206,6 +207,9 @@ pub(super) fn issue(binding: &Value, platform: &str, raw: &Value) -> Result<Valu
         "subjects":subjects,"raw":raw,"measures":measures,"routes":picks,
         "proofs":rules::proofs(),"observed":[[50,"rejected_state_changes",0,"B"]],
         "dispatch":false,"promote":false,"authority":[]});
+    if let Some(r) = raw.get("cover") {
+        result["cover"] = super::cover::verify(r)?.into();
+    }
     if let Some(pages) = restore {
         result["restore"] = pages.into();
     }
@@ -313,6 +317,9 @@ pub(super) fn page(v: &Value, sha: &str) -> Result<Value> {
     }
     if let Some(report) = v.get("gather") {
         rows.extend(super::gather::pages(report)?);
+    }
+    if let Some(pages) = v.get("cover") {
+        rows.extend(pages.as_array().ok_or("cover_pages")?.iter().cloned());
     }
     if let Some(pages) = v.get("restore") {
         rows.extend(pages.as_array().ok_or("restore_pages")?.iter().cloned());

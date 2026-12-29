@@ -258,6 +258,7 @@ pub(super) fn entry(args: &[String]) -> Result<bool> {
         .map(PathBuf::from)
         .unwrap_or_else(|| "target/debug/wtn-zyme".into());
     let result = match args {
+        [op] if op == "113" => duel::cover::probe()?,
         [op] if op == "108" => cost::plan(),
         [op, step] if op == "108" => cost::run(step)?,
         [op, rest @ ..]

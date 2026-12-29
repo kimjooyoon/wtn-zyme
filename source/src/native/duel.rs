@@ -9,6 +9,7 @@ mod controls;
 mod corpus;
 #[cfg(test)]
 mod corpus_tests;
+pub(crate) mod cover;
 mod epochs;
 pub(super) use epochs::probe as probe_epochs;
 mod fused;
@@ -204,6 +205,7 @@ fn tools(binding: &Value, platform: &str, base: Option<&str>) -> Result<Value> {
     let paired = review::paired::collect(&meter, &wt)?;
     let flights = review::flights::collect(&meter, &wt)?;
     let restore = restore::collect(&meter, &wt)?;
+    let cover = cover::collect(&meter, &wt)?;
     let close = review::close::collect(&meter, &wt)?;
     let recovery_ns = elapsed();
     let gather = gather::collect(&wt, &zy)?;
@@ -223,7 +225,7 @@ fn tools(binding: &Value, platform: &str, base: Option<&str>) -> Result<Value> {
     check(bins == [digests(&wt)?, digests(&zy)?], "pair_binary_change")?;
     check(monitor == digests(&meter)?, "pair_meter_changed")?;
     let mut raw = json!({"bins":bins,"rejected":rejected,"winners":winners,"samples":rows,"review":recovery,"gather":gather,
-        "meter":["wait4_child_ns_B",monitor,probe],"paired":paired,"flights":flights,"close":close,"restore":restore,
+        "meter":["wait4_child_ns_B",monitor,probe],"paired":paired,"flights":flights,"close":close,"restore":restore,"cover":cover,
         "scale":[build,clocks,scaled],"scatter":scatter,"fused":fused,"epochs":epochs,"columns":columns,"phase":phase});
     raw["seal"] = trials::seal(binding, platform, &raw)?.into();
     Ok(raw)
@@ -315,6 +317,7 @@ pub(crate) fn replay(
         (TRIAL_FILE, "paired", "review_pairs_version"),
         (FLIGHT_FILE, "flights", "flight_version"),
         (restore::FILE, "restore", "restore_version"),
+        (cover::FILE, "cover", "cover_version"),
         (CLOSE_FILE, "close", "close_version"),
         (SCALE_FILE, "scale", "scale_version"),
         (SCATTER_FILE, "scatter", "scatter_version"),
