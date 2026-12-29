@@ -73,7 +73,7 @@ fn sizes(row: &Value, cap: [usize; 2]) -> Result<[usize; 4]> {
     Ok([count, n, a, b])
 }
 
-pub(super) fn verified(row: &Value, input: &[u8], cap: [usize; 2]) -> Result<Vec<u8>> {
+pub(super) fn verified(row: &Value, input: &[u8], cap: [usize; 2]) -> Result<[Vec<u8>; 2]> {
     let [count, n, a, b] = sizes(row, cap)?;
     check(input.len() == n && row[4][0] == hash(input), "group_input")?;
     let [bytes, reply] = build(input, count, row[2] == 118)?;
@@ -84,7 +84,7 @@ pub(super) fn verified(row: &Value, input: &[u8], cap: [usize; 2]) -> Result<Vec
             && row[4][2] == hash(&reply),
         "group_output",
     )?;
-    Ok(bytes)
+    Ok([bytes, reply])
 }
 
 pub(in crate::native) fn emit(bin: &Path, args: &[String]) -> Result<bool> {
@@ -125,6 +125,13 @@ pub(in crate::native) fn emit(bin: &Path, args: &[String]) -> Result<bool> {
         .filter(|r| r[0] == "preview_group" && r[1] == *family && r[2].is_u64());
     let row = it.next().ok_or("group_missing")?;
     check(it.next().is_none(), "group_duplicate")?;
+    let selection = matches!(mode, [m] if m == "2" || m == "3");
+    if selection {
+        super::session::evidence(rows, row)?;
+    }
+    let row = row.clone();
+    drop(g);
+    let row = &row;
     let caps = [program.parse()?, reply.parse()?];
     let n = sizes(row, caps)?[1];
     let input = match mode {
@@ -133,7 +140,12 @@ pub(in crate::native) fn emit(bin: &Path, args: &[String]) -> Result<bool> {
             io::stdin().lock().take(n as u64 + 1).read_to_end(&mut v)?;
             v
         }
-        [m] if m == "1" => {
+        [m] if m == "2" => {
+            let mut bytes = vec![0; n];
+            io::stdin().lock().read_exact(&mut bytes)?;
+            bytes
+        }
+        [m] if m == "1" || m == "3" => {
             let batch = program::build(bin)?;
             let cases = batch
                 .cases
@@ -146,7 +158,20 @@ pub(in crate::native) fn emit(bin: &Path, args: &[String]) -> Result<bool> {
         }
         _ => return Err("group_mode".into()),
     };
-    let out = verified(row, &input, caps)?;
-    io::stdout().lock().write_all(&out)?;
+    let [out, answer] = verified(row, &input, caps)?;
+    if selection {
+        let stamp = super::session::stamp([key, digest, platform], row)?;
+        drop(input);
+        drop(out);
+        super::session::serve(
+            &stamp,
+            row,
+            &answer,
+            io::stdin().lock(),
+            io::stdout().lock(),
+        )?;
+    } else {
+        io::stdout().lock().write_all(&out)?;
+    }
     Ok(true)
 }

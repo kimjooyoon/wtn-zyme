@@ -79,6 +79,7 @@ pub(crate) fn link_ledger(g: &mut crate::Graph, node: &str) {
     }
     history::scope::link(g);
     restore::link(g, node);
+    columns::group::projection::link(g, node);
     if let Some(rows) = g.ledger.as_ref().and_then(Value::as_array) {
         for (name, key, model, file) in history::links() {
             for row in rows {
@@ -114,11 +115,8 @@ pub(crate) fn link_ledger(g: &mut crate::Graph, node: &str) {
                         g.data.link(id, "compiled_as", subject);
                     }
                 }
-                g.data.link(
-                    subject,
-                    "checked_by",
-                    "wtn-zyme/proof/ledger/preview_group.smt2",
-                );
+                let proof = "wtn-zyme/proof/ledger/preview_group.smt2";
+                g.data.link(subject, "checked_by", proof);
                 g.data.link(subject, "observed_on", node);
                 g.data.link(subject, "measured_by", columns::group::FILE);
                 if g.data.files.contains(columns::group::window::FILE)

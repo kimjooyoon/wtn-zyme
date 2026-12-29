@@ -4,6 +4,8 @@ use super::{
 };
 use std::{fs, time::Instant};
 mod compile;
+pub(crate) mod projection;
+mod session;
 pub(crate) mod window;
 pub(in crate::native) use compile::emit;
 #[cfg(test)]
@@ -319,6 +321,9 @@ pub(super) fn pages(v: &Value) -> Result<Vec<Value>> {
         "promote":false,"dispatch":false,"authority":[],"emit":[13,88],"next":["work",["preview_group","family"]]}]);
     if let Some(report) = window {
         out.extend(report.finish());
+    }
+    if let Some(data) = v.get(13) {
+        out.extend(projection::pages(data, entries)?);
     }
     Ok(out)
 }

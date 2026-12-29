@@ -307,6 +307,21 @@ fn select(source: &Value, limit: usize) -> Option<Value> {
 }
 
 impl Agent {
+    pub(crate) fn preview_reply(program: &Value) -> Option<Vec<u8>> {
+        let grouped = match program.as_array()?.as_slice() {
+            [op, _] if op == 71 => false,
+            [op, kind, ..] if op == 64 && matches!(kind.as_u64(), Some(106 | 109 | 118)) => true,
+            _ => return None,
+        };
+        let mut wire = Vec::with_capacity(length(program, BYTES + 64)?);
+        serde_json::to_writer(&mut wire, program).ok()?;
+        if grouped {
+            Self::stream_columns(&wire)
+        } else {
+            Self::stream_bundle(&wire)
+        }
+    }
+
     pub fn stream_columns(wire: &[u8]) -> Option<Vec<u8>> {
         if wire.starts_with(b"[64,109,") || wire.starts_with(b"[64,118,") {
             return indexed::stream(wire);

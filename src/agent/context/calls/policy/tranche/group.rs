@@ -114,5 +114,58 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
             g.link(op, CheckedBy, file)?;
         }
     }
+    let rows = "preview_rows";
+    g.add(2040, rows, Wire(76), "select preview rows by page range context budget window prefix cursor bytes after full check")?;
+    let oracle = "preview_row_costs";
+    g.add(
+        2046,
+        oracle,
+        Contract,
+        "preview rows oracle evidence reply bytes fixed host selection session",
+    )?;
+    g.link(rows, MeasuredBy, oracle)?;
+    g.link(oracle, Uses, cost)?;
+    for from in ["task_graph", "task_bundle", run, plan] {
+        g.link(from, Offers, rows)?;
+    }
+    for target in ["bounded_context", "pure_runtime"] {
+        g.link(rows, Requires, target)?;
+    }
+    for target in ["implicit_write", "retry_uncertain_write"] {
+        g.link(rows, Excludes, target)?;
+    }
+    for target in ["task_bundle", "indexed_batch", run, cost] {
+        g.link(rows, Uses, target)?;
+    }
+    for (i, file) in (2041..).zip([
+        "src/preview.rs",
+        "tests/capabilities/preview.rs",
+        "proof/ledger/preview_rows.smt2",
+        "source/src/native/duel/columns/group/projection.rs",
+        "source/src/native/duel/columns/group/session.rs",
+    ]) {
+        g.add(
+            i,
+            file,
+            Check,
+            "exact bounded preview projection rows indexed replies refusal pinned oracle",
+        )?;
+        g.link(rows, CheckedBy, file)?;
+        g.link(oracle, CheckedBy, file)?;
+    }
+    for file in [
+        "src/agent.rs",
+        "src/lib.rs",
+        "src/agent/context/calls/capabilities/query/show/group.rs",
+        "src/agent/context/tasks/bundle/stream/columns.rs",
+        "source/src/native/duel/columns/group/compile.rs",
+        "source/src/native/duel/columns/group/tests.rs",
+        "source/src/native/duel/columns/group.rs",
+        "source/src/native/duel/columns/schema.rs",
+        "source/src/plan/work/request.rs",
+        "source/src/query/api/native.rs",
+    ] {
+        g.link(rows, CheckedBy, file)?;
+    }
     Ok(())
 }

@@ -116,6 +116,7 @@ pub(super) fn catalog() -> Vec<(Value, String)> {
         json!([
             "work",
             "preview_group|[preview_group,family]",
+            "preview_rows|[preview_rows,family]",
             "119 ordered preview pages prepared vs 118 timing RSS heap wire no grant"
         ]),
         json!([

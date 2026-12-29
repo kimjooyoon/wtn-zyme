@@ -252,6 +252,7 @@ pub(in crate::native::duel) fn version(g: &Value, v: &Value) -> Result<()> {
         (optimize::FILE, 10, "optimizer_version"),
         (group::FILE, 11, "preview_group_version"),
         (group::window::FILE, 12, "preview_window_version"),
+        (group::projection::FILE, 13, "preview_rows_version"),
     ] {
         check(
             g["files"].get(file).is_some() == v["raw"]["columns"].get(pos).is_some(),
@@ -271,7 +272,7 @@ pub(in crate::native::duel) fn verify(v: &Value, binding: &Value) -> Result<()> 
     let valid = match extra {
         [] => base == DESIGN,
         [ext] => access_design(&base, ext)? == ACCESS_DESIGN,
-        [ext, hot, more @ ..] if more.len() <= 8 => {
+        [ext, hot, more @ ..] if more.len() <= 9 => {
             let positions = more.get(1);
             let restart = more.get(3);
             resident::pages(

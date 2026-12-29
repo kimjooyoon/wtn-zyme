@@ -87,9 +87,10 @@ pub(super) fn append(entries: &mut Vec<Value>) {
                 "family",
                 "program_B",
                 "reply_B",
-                "1?"
+                "1:fixture|2:stdin_rows|3:fixture_rows|omit:stdin"
             ],
-            "preview_group verified code from exact 71 JSONL stdin or fixture 1",
+            "preview_group default exact 71 JSONL stdin, preview_rows [76,pin,page0,row0,take,cap_B] after pinned header",
+            [13,88,4,"preview_rows_fixture_oracle"],
             "no_dispatch"
         ]),
         json!([

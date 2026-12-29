@@ -337,6 +337,7 @@ mod isolate;
 pub use isolate::Epochs;
 mod octets;
 mod payers;
+pub mod preview;
 mod proofplan;
 mod recheck;
 pub mod recovery;

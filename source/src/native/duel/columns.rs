@@ -269,6 +269,9 @@ pub(super) fn collect(meter: &Path) -> Result<Value> {
     v.as_array_mut()
         .ok_or("group_shape")?
         .extend(group::collect(&cases, meter)?);
+    v.as_array_mut()
+        .ok_or("projection_shape")?
+        .push(group::projection::collect(&cases)?);
     Ok(v)
 }
 

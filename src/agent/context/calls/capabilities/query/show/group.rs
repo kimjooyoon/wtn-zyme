@@ -10,6 +10,19 @@ pub(super) fn bundle() -> Value {
 
 pub(super) fn describe(n: &Node) -> Option<[Value; 2]> {
     let rows = match n.key {
+        "preview_rows" => [
+            json!({"wire":[76,"program","page0","row0","take","B_LF"],"program":[[71],[64,106],[64,109],[64,118]],
+                "take":[1,512],"B_LF":[64,4096],"out":[76,"page0","row0","total","unique","next0","rows",false],
+                "fit":"longest_prefix","end":"next0==total"}),
+            json!({"example":[76,[71,[["reader_reset",[[1,2,1,1],[1,2,1,2]]]]],0,0,1,256],
+                "session":2046,"empty":[-1,27,5],"full_check":true,"authority":[],"dispatch":false,"retry":false}),
+        ],
+        "preview_row_costs" => [
+            json!({"session":[13,88,"dir","graph_sha256","gate_sha256","platform","family","program_B","reply_B","mode"],
+                "modes":[[2,"exact_71_JSONL"],[3,"synthetic_fixture"]],"ready":[76,"pin","op","pages","full_B",4096,false]}),
+            json!({"read":[76,"pin","page0","row0","take","B_LF"],"line_B":160,"out":2040,"probe":[13,88,4],
+                "query":["work",["preview_rows","family"]],"scope":"reply_only","dispatch":false}),
+        ],
         "preview_group_plan" => {
             let a = [1, 2, 1, 1];
             let b = [1, 2, 1, 2];

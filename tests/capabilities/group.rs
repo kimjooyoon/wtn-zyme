@@ -138,3 +138,6 @@ fn every_page_honors_limits_and_a_late_error_releases_no_output() {
     }
     assert!(Agent::compile_preview_group(&vec![page(257); 16]).is_err());
 }
+
+#[path = "preview.rs"]
+mod preview;

@@ -298,6 +298,7 @@
   "src/octets/route.rs",
   "src/payers.rs",
   "src/payers/owners.rs",
+  "src/preview.rs",
   "src/proofplan.rs",
   "src/proofplan/terms.rs",
   "src/recheck.rs",
