@@ -178,6 +178,23 @@ pub(super) fn verify_resume(
             saved == replay && old == new && old[3].is_string(),
             "resume_preserve",
         )?;
+        if q[1] == 131 {
+            let mut rows = q[6].as_array().ok_or("patch_spans")?.clone();
+            let original = std::mem::replace(&mut rows[0], json!([65535, 1]));
+            let input = a
+                .request(&json!([64, 130, q[2], rows, 524288]))
+                .map_err(|_| "patch_previous")?;
+            let mut patch = q.clone();
+            patch[6] = a
+                .request(&json!([64, 134, input, [[0, 1, [original]]], 8192]))
+                .map_err(|_| "patch_replace")?;
+            let recovered = a
+                .request(&json!([64, 129, at, digest, patch, 16384]))
+                .map_err(|_| "patch_resume")?;
+            patch[7] = full[7].clone();
+            let changed = a.request(&patch).map_err(|_| "patch_commit")?;
+            check(saved == recovered && old == changed, "patch_preserve")?;
+        }
         json!([q[1], q[6]])
     } else {
         json!([q[6], q[7]])

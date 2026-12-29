@@ -1,3 +1,5 @@
+include!("patch.rs");
+
 #[test]
 fn minimum_ranges_are_reusable_without_transferring_grants() {
     let mut a = fresh();

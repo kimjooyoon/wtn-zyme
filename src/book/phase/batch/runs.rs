@@ -5,6 +5,7 @@ pub(in crate::book) use cursor::Tape;
 pub use cursor::direct;
 pub(in crate::book) use cursor::lower::compile as lower;
 pub(in crate::book) use directory::compile as directory;
+pub(super) use directory::splice;
 
 pub const OP: u8 = 130;
 const REPEAT: u16 = 1 << 15;

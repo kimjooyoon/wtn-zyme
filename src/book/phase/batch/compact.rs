@@ -1,6 +1,7 @@
 use super::{Batch, HEAD, MAX_FRAME, R, Value, json, post, runs, sweep};
 use sha2::{Digest, Sha256};
 use std::io;
+pub(in crate::book) mod patch;
 mod solver;
 #[cfg(test)]
 mod tests;
@@ -16,7 +17,7 @@ pub(crate) fn templates() -> impl Iterator<Item = Value> {
             [1,3,[select,[64,132,{"1":[1]},{"0":[0,4]},{"1":[2]}]],roots]]),
         json!(["phase_quote_min",["ranges_or_receipt","pre_revision","key45","src2","params"],
             [1,5,[select,[64,131,{"1":[1]},{"1":[2]},{"1":[3]},{"1":[4]},{"0":[0,4]},0]],roots]])
-    ].into_iter()
+    ].into_iter().chain(patch::templates())
 }
 
 struct Count(usize);
@@ -69,7 +70,16 @@ fn previous(input: &Value) -> R<(u8, Vec<u8>)> {
         130 => runs::direct(&frame, &seal)?,
         _ => return Err((27, 2)),
     };
-    if shape != &json!([plan.rows(), plan.bounds(), plan.cost(), plan.limit()]) {
+    type Shape = (usize, [u16; 2], [usize; 5], usize);
+    let stated = <Shape as serde::Deserialize>::deserialize(shape).map_err(|_| (31, 2))?;
+    if stated
+        != (
+            plan.rows(),
+            plan.bounds(),
+            plan.receipt_cost(),
+            plan.limit(),
+        )
+    {
         return Err((31, 2));
     }
     let body = &frame[HEAD..];
@@ -81,38 +91,45 @@ fn previous(input: &Value) -> R<(u8, Vec<u8>)> {
     Ok((op, tokens))
 }
 
-pub(in crate::book) fn compile(input: &Value, limit: &Value) -> R<Value> {
-    let budget = limit.as_u64().ok_or((27, 3))?;
-    let (origin, tokens) = if input[0] == 64 {
-        previous(input)?
-    } else {
-        (0, runs::directory(input)?)
-    };
-    let tape = runs::Tape::program(&tokens)?;
-    let before = size(input)?;
-    let plan = solver::Plan::solve(tape.ranges());
-    if origin == 0 && plan.bytes > before {
-        return Err((31, 2));
+fn source(input: &Value) -> R<(u8, Vec<u8>)> {
+    if patch::typed(input) {
+        return Ok((patch::OP, patch::open(input)?));
     }
-    let id = hex::encode(
+    if input[0] == 64 {
+        previous(input)
+    } else {
+        Ok((0, runs::directory(input)?))
+    }
+}
+
+fn identity(tokens: &[u8]) -> String {
+    hex::encode(
         Sha256::new()
             .chain_update(b"zyme.phase.ranges.1\0")
-            .chain_update(&tokens)
+            .chain_update(tokens)
             .finalize(),
-    );
-    let compact = if plan.bytes as u64 <= budget {
-        let compact = plan.emit(tape.ranges())?;
-        if size(&compact)? != plan.bytes || runs::directory(&compact)? != tokens {
-            return Err((31, 2));
-        }
-        Some(compact)
-    } else {
-        None
-    };
+    )
+}
+
+pub(in crate::book) fn compile(input: &Value, limit: &Value) -> R<Value> {
+    let budget = limit.as_u64().ok_or((27, 3))?;
+    let (origin, tokens) = source(input)?;
+    let tape = runs::Tape::program(&tokens)?;
+    let before = size(input)?;
+    let (groups, bytes, compact) = solver::minimize(&tape, budget)?;
+    if origin == 0 && bytes > before {
+        return Err((31, 2));
+    }
+    if let Some(output) = &compact
+        && (size(output)? != bytes || runs::directory(output)? != tokens)
+    {
+        return Err((31, 2));
+    }
+    let id = identity(&tokens);
     Ok(json!([
         64,
         OP,
-        [origin, tape.count, plan.groups, before, plan.bytes],
+        [origin, tape.count, groups, before, bytes],
         id,
         compact,
         false

@@ -18,6 +18,7 @@ mod launch;
 mod meter;
 pub(crate) mod original;
 pub(super) mod phase;
+pub(crate) use phase::sweep::patch::rebind;
 mod race;
 mod receipt;
 pub(crate) use receipt::wire::LIMITS as RECEIPT_LIMITS;
@@ -41,7 +42,8 @@ pub(crate) use review::tickets::FILE as TABLE_FILE;
 pub(crate) use scale::FILE as SCALE_FILE;
 pub(crate) use scatter::FILE as SCATTER_FILE;
 pub(crate) use scatter::short::FILE as SHORT_FILE;
-pub(crate) const OPTIONAL_PROOFS: [(&str, (&str, &[u8])); 44] = [
+pub(crate) const OPTIONAL_PROOFS: [(&str, (&str, &[u8])); 45] = [
+    (phase::sweep::patch::FILE, phase::sweep::patch::PROOF),
     (phase::sweep::minimize::FILE, phase::sweep::minimize::PROOF),
     (phase::events::program::FILE, phase::events::program::PROOF),
     (phase::sweep::lowering::FILE, phase::sweep::lowering::PROOF),

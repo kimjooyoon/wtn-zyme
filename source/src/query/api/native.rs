@@ -178,6 +178,22 @@ pub(super) fn append(entries: &mut Vec<Value>) {
         ]),
         json!([
             "native",
+            [13, 105],
+            "phase_patch edit read and reuse verified selectors",
+            "temporary_only"
+        ]),
+        json!([
+            "work",
+            "phase_patch",
+            "paired rebind including selector and compiler time and heap"
+        ]),
+        json!([
+            "work",
+            ["phase_rebind", "ref", "row", "revision", "reply_B"],
+            "verified scoped task for unchanged prior read"
+        ]),
+        json!([
+            "native",
             [13, 104],
             "phase_minimize minimum selector bytes and same compiler output",
             "temporary_only"

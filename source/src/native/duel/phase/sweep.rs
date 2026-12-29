@@ -7,11 +7,15 @@ pub(in crate::native) mod cursor;
 mod input;
 pub(in crate::native) mod lowering;
 pub(in crate::native) mod minimize;
+pub(in crate::native) mod patch;
 pub(in crate::native) mod program;
 use input::Input;
 
 pub(crate) const FILE: &str = "wtn-zyme/source/src/native/duel/phase/sweep.rs";
-pub(crate) const LINKS: [(&str, &str); 15] = [
+pub(crate) const LINKS: [(&str, &str); 18] = [
+    ("wtn-zyme#phase_patch", patch::FILE),
+    ("wtn-zyme#phase_rebind", patch::FILE),
+    ("wtn-zyme#phase_patch_costs", patch::FILE),
     ("wtn-zyme#phase_minimize", minimize::FILE),
     ("wtn-zyme#phase_pipeline", minimize::FILE),
     ("wtn-zyme#phase_minimize_costs", minimize::FILE),

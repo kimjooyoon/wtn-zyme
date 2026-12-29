@@ -33,7 +33,7 @@ fn every_cut_and_legal_pair() {
             idx /= atlas.len();
             row
         });
-        let p = solver::Plan::solve(rows.into_iter());
+        let p = solver::Plan::<{ solver::SHORT }>::solve(rows.into_iter());
         assert_eq!((p.bytes, p.groups), oracle(&rows), "{rows:?}");
         let v = p.emit(rows.into_iter()).unwrap();
         assert_eq!(size(&v).unwrap(), p.bytes);
@@ -42,7 +42,7 @@ fn every_cut_and_legal_pair() {
     for (a, d, n) in [(7, 2, 5), (9, 1, 6), (120, -10, 8), (99, 0, 10), (60, 3, 6)] {
         let mut rows = vec![(1, 3), (4, 3)];
         rows.extend((0..n).map(|i| ((a + i * d) as usize, 3)));
-        let p = solver::Plan::solve(rows.iter().copied());
+        let p = solver::Plan::<{ solver::SHORT }>::solve(rows.iter().copied());
         assert_eq!((p.bytes, p.groups), oracle(&rows))
     }
 }
@@ -50,7 +50,7 @@ fn every_cut_and_legal_pair() {
 #[test]
 fn decimal_transitions_and_quote_only() {
     let cap = json!(14337);
-    for n in [1, 2, 3, 9, 10, 99, 100, 999, 1000, 1024] {
+    for n in [1, 2, 3, 9, 10, 63, 64, 65, 99, 100, 999, 1000, 1024] {
         let data = json!([[32768, 32768, 0, n]]);
         let full = compile(&data, &cap).unwrap();
         let bytes = size(&full[4]).unwrap();
@@ -162,5 +162,26 @@ fn malformed_never_quotes() {
     }
     for v in [json!(-1), json!(1.1), Value::Null] {
         assert!(compile(&json!([[0, 1]]), &v).is_err())
+    }
+}
+
+#[test]
+fn short_and_full_cut_tables_yield_the_same_bytes() {
+    assert_eq!(std::mem::size_of::<[u16; solver::SHORT]>(), 128);
+    for n in [1, 2, 3, 4, 60, 63, 64, 65, 513, 1024] {
+        let rows: Vec<_> = (0..n)
+            .map(|i| ((i * 17 + 9) % 61, 1 + (i / 5) % 3))
+            .collect();
+        let baseline = solver::Plan::<{ sweep::MAX_ROWS }>::solve(rows.iter().copied());
+        let expected = baseline.emit(rows.iter().copied()).unwrap();
+        let input = json!(rows);
+        let full = compile(&input, &json!(baseline.bytes)).unwrap();
+        assert_eq!(full[4], expected);
+        assert_eq!(full[2][2], baseline.groups);
+        assert_eq!(full[2][4], baseline.bytes);
+        let q = compile(&input, &json!(baseline.bytes - 1)).unwrap();
+        assert_eq!(q[2], full[2]);
+        assert_eq!(q[3], full[3]);
+        assert!(q[4].is_null());
     }
 }

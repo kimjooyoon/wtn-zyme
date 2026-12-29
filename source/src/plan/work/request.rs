@@ -34,6 +34,7 @@ pub(super) fn series(name: Option<&str>) -> bool {
                 | "phase_lowering"
                 | "phase_minimize"
                 | "phase_pipeline"
+                | "phase_patch"
                 | "phase_index"
                 | "optimize"
                 | "original"
@@ -195,6 +196,7 @@ pub(super) fn query(g: &Graph, op: &str, args: &[Value]) -> Option<Vec<Value>> {
         "optimize" => crate::native::duel::columns::optimize::query(g, args),
         "screen" => g.screen(args),
         "spread" => g.spread(args),
+        "phase_rebind" => crate::native::duel::rebind(g, args),
         "pairs" => g.paired.query(args, g.ledger.as_ref()),
         "gaps" => super::gaps::rows(g, args),
         "frontier" => {

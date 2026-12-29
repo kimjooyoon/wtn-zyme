@@ -2,6 +2,7 @@ use super::*;
 mod batch;
 mod lowering;
 mod minimize;
+mod patch;
 mod program;
 mod reduce;
 mod resume;
@@ -203,7 +204,8 @@ pub(super) fn attach_pack(g: &mut Graph) -> R<()> {
     runs::attach(g)?;
     program::attach(g)?;
     lowering::attach(g)?;
-    minimize::attach(g)
+    minimize::attach(g)?;
+    patch::attach(g)
 }
 
 fn attach_events(g: &mut Graph) -> R<()> {

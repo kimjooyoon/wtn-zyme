@@ -2,19 +2,25 @@ use super::{Agent, Digest, Result, Sha256, io, meter};
 use serde_json::{Value, json};
 use std::{hint::black_box, time::Instant};
 
-const SAMPLES: u64 = 31;
-const WARM: u64 = 3;
-const BLOCK: u64 = 64;
+pub(super) const SAMPLES: u64 = 31;
+pub(super) const WARM: u64 = 3;
+pub(super) const BLOCK: u64 = 64;
 
 fn arm(agent: &mut Agent, req: &Value, expected: &Value) -> Result<[u64; 2]> {
+    block(expected, || {
+        agent
+            .request(black_box(req))
+            .map_err(|_| "lowering_compile".into())
+    })
+}
+
+pub(super) fn block(expected: &Value, mut run: impl FnMut() -> Result<Value>) -> Result<[u64; 2]> {
     let mut time = 0;
     let mut peak = None;
     for _ in 0..BLOCK {
         let base = meter::reset();
         let start = Instant::now();
-        let v = agent
-            .request(black_box(req))
-            .map_err(|_| "lowering_compile")?;
+        let v = run()?;
         time += u64::try_from(start.elapsed().as_nanos())?;
         let bytes = u64::try_from(meter::peak(base))?;
         if peak.replace(bytes).is_some_and(|prev| prev != bytes) || &v != expected {

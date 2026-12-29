@@ -225,13 +225,13 @@ pub(super) fn revision(rev: &Value) -> R<[u8; 32]> {
     hex::decode_to_slice(hex, &mut pin).map_err(|_| (27, 2))?;
     Ok(pin)
 }
-
 pub(crate) fn dispatch(args: &[Value], bank: &crate::library::Bank) -> R<Value> {
     match args {
         [mode, rev, rows, cap] if mode == 127 => phase::batch::compile(rev, rows, cap),
         [mode, rev, rows, cap] if mode == 130 => phase::batch::runs::compile(rev, rows, cap),
         [mode, rev, rows, cap] if mode == 132 => phase::batch::runs::lower(rev, rows, cap),
         [mode, rev, window, cap] if mode == 126 => phase::sweep::compile(rev, window, cap),
+        [op, src, by, cap] if op == compact::patch::OP => compact::patch::compile(src, by, cap),
         [mode, src, cap] if mode == compact::OP => compact::compile(src, cap),
         [mode, parts, cap] if mode == phase::pack::OP => phase::pack::plan(parts, cap),
         [mode, tag, raw, cap] if mode == 124 => phase::residual(tag, raw, cap),

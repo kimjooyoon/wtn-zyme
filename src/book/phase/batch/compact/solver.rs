@@ -1,4 +1,4 @@
-use super::{R, Value, json, sweep};
+use super::{R, Value, json, runs, sweep};
 use std::cmp::Reverse;
 
 type Row = (usize, usize);
@@ -37,15 +37,15 @@ struct Active {
     after_first: Score,
 }
 
-pub(super) struct Plan {
+pub(super) struct Plan<const N: usize> {
     pub bytes: usize,
     pub groups: usize,
-    cuts: [u16; sweep::MAX_ROWS],
+    cuts: [u16; N],
 }
 
-impl Plan {
+impl<const N: usize> Plan<N> {
     pub fn solve(rows: impl Iterator<Item = Row>) -> Self {
-        let mut cuts = [0u16; sweep::MAX_ROWS];
+        let mut cuts = [0u16; N];
         let mut best = Score {
             bytes: 1,
             groups: 0,
@@ -122,5 +122,26 @@ impl Plan {
             return Err((31, 0));
         }
         Ok(Value::Array(output))
+    }
+}
+
+pub(super) const SHORT: usize = 64;
+
+#[inline(never)]
+fn bounded<const N: usize>(tape: &runs::Tape<'_>, limit: u64) -> R<(usize, usize, Option<Value>)> {
+    let plan = Plan::<N>::solve(tape.ranges());
+    let output = if plan.bytes as u64 <= limit {
+        Some(plan.emit(tape.ranges())?)
+    } else {
+        None
+    };
+    Ok((plan.groups, plan.bytes, output))
+}
+
+pub(super) fn minimize(tape: &runs::Tape<'_>, limit: u64) -> R<(usize, usize, Option<Value>)> {
+    if tape.count <= SHORT {
+        bounded::<SHORT>(tape, limit)
+    } else {
+        bounded::<{ sweep::MAX_ROWS }>(tape, limit)
     }
 }

@@ -1,5 +1,5 @@
-use super::super::{decode, validate};
-use super::{R, REPEAT, Value};
+use super::super::{compact::patch, decode, sweep, validate};
+use super::{R, REPEAT, Tape, Value};
 
 #[derive(Default)]
 struct Pending {
@@ -58,24 +58,119 @@ impl Pending {
     }
 }
 
-pub(in crate::book) fn compile(input: &Value) -> R<Vec<u8>> {
-    let rows = validate(input)?;
-    let mut pending = Pending::default();
-    let mut out = Vec::with_capacity((rows.len() * 4).max(8));
-    let mut used = 0;
-    for (i, row) in rows.iter().enumerate() {
-        let (first, width, step, n) = decode(row, i, used)?;
-        used += usize::from(n);
+struct Writer {
+    pending: Pending,
+    out: Vec<u8>,
+    count: usize,
+}
+
+impl Writer {
+    fn new(bytes: usize) -> Self {
+        Self {
+            pending: Pending::default(),
+            out: Vec::with_capacity(bytes.max(8)),
+            count: 0,
+        }
+    }
+    fn push(&mut self, first: i32, width: u16, step: i32, n: u16) -> R<()> {
+        if usize::from(n) > sweep::MAX_ROWS - self.count {
+            return Err((4, self.count));
+        }
+        self.count += usize::from(n);
         for k in 0..n {
-            pending.push(i32::from(first) + i32::from(k) * step, width, &mut out);
-            if pending.n >= 2 && pending.step == step {
-                pending.n += n - k - 1;
+            self.pending
+                .push(first + i32::from(k) * step, width, &mut self.out);
+            if self.pending.n >= 2 && self.pending.step == step {
+                self.pending.n += n - k - 1;
                 break;
             }
         }
+        Ok(())
     }
-    pending.flush(&mut out);
-    Ok(out)
+    fn insert(&mut self, rows: &[Value]) -> R<()> {
+        for (i, row) in rows.iter().enumerate() {
+            let (a, w, d, n) = decode(row, i, self.count)?;
+            self.push(i32::from(a), w, d, n)?;
+        }
+        Ok(())
+    }
+    fn finish(mut self) -> R<Vec<u8>> {
+        if self.count == 0 {
+            return Err((4, 0));
+        }
+        self.pending.flush(&mut self.out);
+        Ok(self.out)
+    }
+}
+
+pub(in crate::book) fn compile(input: &Value) -> R<Vec<u8>> {
+    if patch::typed(input) {
+        return patch::open(input);
+    }
+    let rows = validate(input)?;
+    let mut w = Writer::new(rows.len() * 4);
+    w.insert(rows)?;
+    w.finish()
+}
+
+pub(in crate::book::phase::batch) fn splice(tokens: Vec<u8>, edits: &Value) -> R<Vec<u8>> {
+    let tape = Tape::program(&tokens)?;
+    let edits = edits
+        .as_array()
+        .filter(|a| a.len() <= sweep::MAX_ROWS)
+        .ok_or((27, 3))?;
+    if edits.is_empty() {
+        return Ok(tokens);
+    }
+    let mut spans = tape.spans().peekable();
+    let mut writer = Writer::new(tokens.len());
+    let mut take = |mut count: usize, mut out: Option<&mut Writer>| -> R<()> {
+        while count > 0 {
+            let (a, w, d, n) = spans.peek_mut().ok_or((31, 0))?;
+            let k = usize::from(*n).min(count) as u16;
+            if let Some(write) = out.as_mut() {
+                write.push(*a, *w, *d, k)?
+            }
+            count -= usize::from(k);
+            *n -= k;
+            if *n == 0 {
+                spans.next();
+            } else {
+                *a += i32::from(k) * *d;
+            }
+        }
+        Ok(())
+    };
+    let mut cursor = 0;
+    let mut previous = None;
+    for (i, edit) in edits.iter().enumerate() {
+        let [at, drop, add] = edit.as_array().ok_or((27, i))?.as_slice() else {
+            return Err((27, i));
+        };
+        let index = |v: &Value| {
+            v.as_u64()
+                .filter(|&k| k <= tape.count as u64)
+                .map(|k| k as usize)
+                .ok_or((27, i))
+        };
+        let (at, drop) = (index(at)?, index(drop)?);
+        let rows = add.as_array().ok_or((27, i))?;
+        if at < cursor
+            || previous == Some(at)
+            || drop > tape.count - at
+            || (drop == 0 && rows.is_empty())
+            || rows.len() > sweep::MAX_ROWS
+        {
+            return Err((27, i));
+        }
+        take(at - cursor, Some(&mut writer))?;
+        take(drop, None)?;
+        writer.insert(rows)?;
+        previous = Some(at);
+        cursor = at + drop;
+    }
+    take(tape.count - cursor, Some(&mut writer))?;
+    writer.finish()
 }
 
 #[cfg(test)]

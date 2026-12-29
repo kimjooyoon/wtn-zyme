@@ -121,6 +121,9 @@ impl<'a> Tape<'a> {
         let mut bytes = self.tokens;
         std::iter::from_fn(move || Run::read(&mut bytes))
     }
+    pub(super) fn spans(self) -> impl Iterator<Item = (i32, u16, i32, u16)> + 'a {
+        self.blocks().map(|r| (r.first, r.width, r.step, r.n))
+    }
     pub(in crate::book::phase::batch) fn ranges(
         self,
     ) -> impl Iterator<Item = (usize, usize)> + Clone + 'a {

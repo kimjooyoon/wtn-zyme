@@ -130,6 +130,12 @@ impl Tape<'_> {
 }
 
 impl Batch<'_> {
+    pub(in crate::book::phase::batch) fn receipt_cost(&self) -> [usize; 5] {
+        match self.storage {
+            Storage::Packed(t) => t.prices(self),
+            Storage::Frame(_) => self.cost(),
+        }
+    }
     pub(in crate::book) fn lookups(&self) -> usize {
         if let Some(cost) = self.cost {
             return cost[3];
@@ -149,9 +155,32 @@ pub(in crate::book) fn compile(pin: &Value, input: &Value, cap: &Value) -> R<Val
         return runs::compile(pin, input, cap);
     }
     let tokens = runs::directory(input)?;
-    let t = Tape::program(&tokens)?;
+    let mut t = Tape::program(&tokens)?;
+    t.limit = limit;
     if !t.streaming() || tokens.len() >= t.count * WIDTH {
-        return runs::compile(pin, input, cap);
+        if !batch::compact::patch::typed(input) {
+            return runs::compile(pin, input, cap);
+        }
+        let mut bytes = Vec::with_capacity(HEAD + tokens.len());
+        let tag = if tokens.len() == t.count * WIDTH {
+            t.original(&rev, |chunk| bytes.extend_from_slice(chunk));
+            batch::seal(&bytes)
+        } else {
+            bytes.extend([runs::OP, 1]);
+            bytes.extend(rev);
+            bytes.extend(limit.to_le_bytes());
+            bytes.extend_from_slice(&tokens);
+            runs::seal(&bytes)
+        };
+        let b = t.batch(rev)?;
+        return Ok(runs::quote(
+            &bytes,
+            tag,
+            t.count,
+            b.bounds(),
+            b.cost(),
+            limit,
+        ));
     }
     let plan = t.bounded(rev, limit as usize);
     let cost = t.prices(&plan);
