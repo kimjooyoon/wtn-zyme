@@ -67,6 +67,7 @@ pub(crate) fn link_ledger(g: &mut crate::Graph, node: &str) {
     .chain(phase::events::snapshot::stage::LINKS)
     .chain(phase::events::snapshot::session::LINKS)
     .chain(columns::samples::decision::LINKS)
+    .chain(columns::samples::decision::ledger::LINKS)
     .chain(history::LINKS)
     .chain(history::resume::LINKS)
     .chain(history::join::LINKS)
@@ -388,6 +389,7 @@ pub(crate) fn link_ledger(g: &mut crate::Graph, node: &str) {
     .chain(phase::events::snapshot::paths())
     .chain(history::resume::PATHS)
     .chain(history::join::PATHS)
+    .chain(columns::samples::decision::ledger::PATHS)
     {
         let file = format!("wtn-zyme/{path}");
         if g.data.files.contains(&file) {

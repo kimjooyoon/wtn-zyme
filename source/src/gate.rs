@@ -1,4 +1,5 @@
-use crate::{Result, hash, native::duel};
+use crate::native::duel::{self, columns::samples};
+use crate::{Result, hash};
 use serde_json::{Value as V, json};
 use std::{collections::BTreeSet, fs, io::Read};
 
@@ -57,7 +58,7 @@ fn meet(n: u64, op: &str, limit: u64) -> Result<bool> {
     })
 }
 
-fn bind(source: &[u8], plan: &[u8], run: u64, attempt: u64) -> Result<(V, V)> {
+fn bind(source: &[u8], plan: &[u8], run: u64, attempt: u64) -> Result<(V, V, bool)> {
     let g: V = serde_json::from_slice(source)?;
     let p: V = serde_json::from_slice(plan)?;
     check(
@@ -104,7 +105,8 @@ fn bind(source: &[u8], plan: &[u8], run: u64, attempt: u64) -> Result<(V, V)> {
         let _ = number(observed.get(name).ok_or("sample")?)?;
     }
     let out = json!({"v":1,"policy":hash(&serde_json::to_vec(&p["stages"])?),"graph":p["graph"],"plan":hash(plan),"repo":p["repo"],"run":run,"attempt":attempt});
-    Ok((p, out))
+    let decisions = g["files"].get(samples::decision::ledger::FILE).is_some();
+    Ok((p, out, decisions))
 }
 
 pub(crate) fn evaluate(
@@ -123,9 +125,9 @@ pub(crate) fn capture(
     run: u64,
     attempt: u64,
     evidence: Option<&[u8]>,
-    samples: Option<&mut duel::columns::samples::Index>,
+    samples: Option<&mut samples::Index>,
 ) -> Result<V> {
-    let (p, mut out) = bind(source, plan, run, attempt)?;
+    let (p, mut out, decisions) = bind(source, plan, run, attempt)?;
     let mut values = std::collections::BTreeMap::new();
     let mut targets = None;
     let mut trials = Vec::new();
@@ -144,12 +146,8 @@ pub(crate) fn capture(
         }
         let rows = array(&e["rows"])?;
         if let Some(proof) = e.get("ledger") {
-            (out["ledger"], trials) =
-                crate::native::duel::replay(source, run, attempt, proof, rows)?;
-            if let Some(dst) = samples {
-                *dst = duel::columns::samples::Index::build(&proof["raw"])?;
-                dst.bind(&trials)?;
-            }
+            (out["ledger"], trials) = duel::replay(source, run, attempt, proof, rows)?;
+            samples::attach(samples, &trials, &proof["raw"], &out["ledger"], decisions)?;
         }
         check((targets.is_some() || !rows.is_empty()) && rows.len() <= 90)?;
         for row in rows {
@@ -297,7 +295,7 @@ pub fn attach(
         None
     };
     let run = number(&gate["run"])?;
-    let mut paired = duel::columns::samples::Index::default();
+    let mut paired = samples::Index::default();
     let replay = capture(
         &source,
         &plan,
@@ -314,9 +312,7 @@ pub fn attach(
             && gate["qualified"] == true
             && gate["rejected"] == json!({}),
     )?;
-    check(
-        !g.data.files.contains(crate::native::duel::GATHER_FILE) || gate.get("ledger").is_some(),
-    )?;
+    check(!g.data.files.contains(duel::GATHER_FILE) || gate.get("ledger").is_some())?;
     bind_review(g, &gate, digest)?;
     g.paired = paired;
     if let Some(pin) = report {
@@ -377,7 +373,7 @@ pub fn entry(args: &[String], pack: bool) -> Result<()> {
             matches!(array(&v)?.len(), 3 | 4)
                 && v[0] == json!([g.epoch, run, attempt, crate::plan::catalog().anchor]),
         )?;
-        let (_, binding) = bind(&source, &plan, run, attempt)?;
+        let (_, binding, _) = bind(&source, &plan, run, attempt)?;
         let mut e = json!({"binding":binding,"rows":v[1]});
         if let Some(receipt) = v.get(3) {
             e["ledger"] = receipt.clone();

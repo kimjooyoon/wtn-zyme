@@ -31,7 +31,7 @@ fn sample() -> (Vec<u8>, V) {
     (source, plan)
 }
 fn rows(g: &[u8], p: &V) -> V {
-    let (_, b) = bind(g, p.to_string().as_bytes(), 44, 2).unwrap();
+    let (_, b, _) = bind(g, p.to_string().as_bytes(), 44, 2).unwrap();
     let rows: Vec<_> = (2..=10)
         .flat_map(|n| (0..10).map(move |i| json!([10 * n, format!("m{i}"), 100, "us"])))
         .collect();

@@ -2,6 +2,7 @@ use super::*;
 use std::collections::BTreeSet;
 mod checked;
 mod columns;
+mod decision;
 mod epochs;
 mod fused;
 mod group;
@@ -334,6 +335,7 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
     group::attach(g)?;
     history::attach(g)?;
     phase::attach_pack(g)?;
+    decision::attach(g)?;
     for (id, file) in [
         (1644, "src/agent/context/calls/capabilities/query.rs"),
         (1642, "src/agent/context/calls.rs"),

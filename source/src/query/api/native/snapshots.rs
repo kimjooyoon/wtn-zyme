@@ -3,6 +3,21 @@ pub(super) fn append(entries: &mut Vec<Value>) {
     let work = |name: &str, cost: &str| json!(["work", name, cost]);
     entries.extend([
         json!([
+            "work",
+            ["decide", "ledger"],
+            "ledger_decision routes measured reads and pre-submission writes only"
+        ]),
+        json!([
+            "work",
+            ["decide", "history_join"],
+            "table verdict train holdout stamps [decide,ledger,stamp]"
+        ]),
+        json!([
+            "work",
+            ["decide", "event_program", "holdout"],
+            "table part veto extrema pair links 131 requires no loss vs 128"
+        ]),
+        json!([
             "native",
             [13, 112],
             "history_join 146 WTN prefixes vs saved 129 recovery stream",

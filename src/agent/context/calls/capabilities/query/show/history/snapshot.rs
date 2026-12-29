@@ -65,6 +65,13 @@ pub(super) fn describe(key: &str) -> Option<[Value; 2]> {
             json!({"baseline":"WTN.snapshot_at_each_prefix","candidate":146,"input":"saved_129_LF_raw120","metrics":["sum_elapsed_ns","max_process_peak_B"],
                 "case_extra":["cuts","saved_B","joined_B","positions"],"scope":"synthetic_windows","retry":false,"promote":false}),
         ],
+        "ledger_decision" => [
+            json!({"query":["work",["decide","ledger"]],"route":["work",["decide","history_join"]],
+                "exact":["work",["decide","ledger","stamp"]],"explain":["work",["decide","event_program","holdout"]],
+                "proof":"ledger_decision.smt2","routes":crate::book::decision::TABLES.len()}),
+            json!({"parts":["train","holdout"],"bound":"min_baseline/max_candidate","peer_no_loss":[131,128],
+                "stamp":["source","route","part","input","pointer"],"dispatch":false,"retry":false,"authority":[],"promote":false}),
+        ],
         "session_decision" => [
             json!({"query":["work",["decide","event_session"]],"explain":["work",["decide","session_split","holdout"]],
             "pair":["work",["pairs","session_split","holdout",0]],"proof":"session_decision.smt2","costs":1971}),

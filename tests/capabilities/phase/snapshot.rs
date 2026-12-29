@@ -168,3 +168,23 @@ fn session_decision_exposes_observation_only_and_exact_drilldown() {
     let costs = all(&mut a, json!(["show", rows[1]["costs"]]));
     assert_eq!(costs[2]["candidate"], 145);
 }
+
+#[test]
+fn ledger_decision_links_every_route_to_costs_without_authority() {
+    use wtn_zyme::book::decision::TABLES;
+    let mut a = fresh();
+    let rows = all(&mut a, json!(["show","ledger_decision"]));
+    assert_eq!(rows[1]["query"],json!(["work",["decide","ledger"]]));
+    assert_eq!(rows[1]["routes"],TABLES.len());
+    assert_eq!(rows[2]["authority"],json!([]));
+    assert_eq!(rows[2]["peer_no_loss"],json!([131,128]));
+    for k in ["retry","dispatch","promote"] {
+        assert_eq!(rows[2][k],false);
+    }
+    for (table,_,_,_,host) in TABLES {
+        let subject = all(&mut a, json!(["show",host]));
+        assert_eq!(subject[0][1],host);
+        let costs = all(&mut a, json!(["show",format!("{table}_costs")]));
+        assert_eq!(costs[0][1],format!("{table}_costs"));
+    }
+}

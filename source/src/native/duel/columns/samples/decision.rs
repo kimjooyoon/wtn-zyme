@@ -1,3 +1,4 @@
+pub(crate) mod ledger;
 use super::{Index, PAIRS, Row, Value, json};
 use crate::native::duel::{choice, phase};
 
@@ -162,23 +163,8 @@ fn witnesses(index: &Index, table: &str, part: &str) -> Option<Vec<Value>> {
     Some(out)
 }
 
-pub(crate) fn query(g: &crate::Graph, args: &[Value]) -> Option<Vec<Value>> {
-    let detail = match args {
-        [table] if table == TABLES[0] => None,
-        [table, part] if TABLES.contains(&table.as_str()?) && PARTS.contains(&part.as_str()?) => {
-            Some((table.as_str()?, part.as_str()?))
-        }
-        _ => return None,
-    };
-    let hold = || {
-        Some(vec![
-            json!(["hold","unmeasured","event_session",{"authority":[],"retry":false,"dispatch":false,"selected":null}]),
-        ])
-    };
-    let (Some(review), Some(rows)) = (&g.review, g.ledger.as_ref().and_then(Value::as_array))
-    else {
-        return hold();
-    };
+fn origin<'a>(g: &'a crate::Graph, rows: &'a [Value]) -> Option<&'a Value> {
+    let review = g.review.as_ref()?;
     let source = rows.first()?;
     if source[0] != "source"
         || source[1][0] != review.source
@@ -215,6 +201,30 @@ pub(crate) fn query(g: &crate::Graph, args: &[Value]) -> Option<Vec<Value>> {
     {
         return None;
     }
+    Some(source)
+}
+
+pub(crate) fn query(g: &crate::Graph, args: &[Value]) -> Option<Vec<Value>> {
+    if ledger::handles(args) {
+        return ledger::query(g, args);
+    }
+    let detail = match args {
+        [table] if table == TABLES[0] => None,
+        [table, part] if TABLES.contains(&table.as_str()?) && PARTS.contains(&part.as_str()?) => {
+            Some((table.as_str()?, part.as_str()?))
+        }
+        _ => return None,
+    };
+    let hold = || {
+        Some(vec![
+            json!(["hold","unmeasured","event_session",{"authority":[],"retry":false,"dispatch":false,"selected":null}]),
+        ])
+    };
+    let (Some(review), Some(rows)) = (&g.review, g.ledger.as_ref().and_then(Value::as_array))
+    else {
+        return hold();
+    };
+    let source = origin(g, rows)?;
     let Some(card) = g.paired.1.get_or_init(|| reduce(&g.paired, rows)) else {
         return if rows.iter().any(|r| r[0] == TABLES[0] || r[0] == TABLES[1]) {
             None
