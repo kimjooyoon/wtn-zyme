@@ -2,6 +2,7 @@ use super::{MAX, Review, Value, json, pin, scope};
 use crate::R;
 use std::{collections::HashMap, io};
 mod close;
+pub(super) mod restore;
 pub(super) use close::schema as close_schema;
 pub use close::{reconcile, replay_images};
 
@@ -117,6 +118,15 @@ impl<'a> ReadPlan<'a> {
             };
             sources.push(Source::compile(host, approved, ticket));
         }
+        Self::select(binding, &mut sources, None, events)
+    }
+
+    fn select(
+        binding: &'a Value,
+        sources: &mut [Option<Source<'_>>],
+        mapping: Option<&[Option<u16>]>,
+        events: &[Value],
+    ) -> R<Self> {
         let mut known = HashMap::new();
         let mut reads = Vec::new();
         let mut owners = Vec::new();
@@ -129,7 +139,6 @@ impl<'a> ReadPlan<'a> {
                 .as_u64()
                 .and_then(|v| usize::try_from(v).ok())
                 .ok_or((27, i))?;
-            let src = sources.get_mut(owner).ok_or((27, i))?;
             let allowed = match rest {
                 [] => None,
                 [v] => Some(
@@ -140,7 +149,17 @@ impl<'a> ReadPlan<'a> {
                 ),
                 _ => return Err((27, i)),
             };
-            slots.push(match src {
+            let owner = match mapping {
+                Some(map) => match *map.get(owner).ok_or((27, i))? {
+                    Some(index) => usize::from(index),
+                    None => {
+                        slots.push(None);
+                        continue;
+                    }
+                },
+                None => owner,
+            };
+            slots.push(match sources.get_mut(owner).ok_or((27, i))? {
                 Some(s) => s.select(obs, allowed, &mut known, &mut reads)?,
                 None => None,
             });

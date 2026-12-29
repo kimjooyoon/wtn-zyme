@@ -77,7 +77,7 @@ fn grouped<'a>(rows: &'a [Value], tickets: &mut [Value]) -> Result<Vec<(usize, &
 pub(super) fn run(bin: &Path, candidate: bool) -> Result<()> {
     let input = pipe::receive(io::stdin().lock(), 1 << 20)?;
     let payload = record::record(&input)?;
-    if payload[0] == 72 {
+    if payload[0] == 72 || (payload[0] == 75 && payload.as_array().is_some_and(|v| v.len() == 5)) {
         return worker::run(bin, candidate, &payload);
     }
     if payload[0] == 73 {

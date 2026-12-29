@@ -111,6 +111,11 @@ pub(super) fn issue(binding: &Value, platform: &str, raw: &Value) -> Result<Valu
     } else {
         4
     };
+    let restore = raw.get("restore").map(super::restore::verify).transpose()?;
+    if restore.is_some() {
+        check(raw.get("phase").is_some(), "restore_parent")?;
+        fields += 1;
+    }
     let gather = raw.get("gather").map(super::gather::replay).transpose()?;
     if gather.is_some() {
         check(fields == 6, "gather_parent")?;
@@ -190,6 +195,9 @@ pub(super) fn issue(binding: &Value, platform: &str, raw: &Value) -> Result<Valu
         "subjects":subjects,"raw":raw,"measures":measures,"routes":picks,
         "proofs":rules::proofs(),"observed":[[50,"rejected_state_changes",0,"B"]],
         "dispatch":false,"promote":false,"authority":[]});
+    if let Some(pages) = restore {
+        result["restore"] = pages.into();
+    }
     if let Some(report) = gather {
         result["gather"] = report;
     }
@@ -294,6 +302,9 @@ pub(super) fn page(v: &Value, sha: &str) -> Result<Value> {
     }
     if let Some(report) = v.get("gather") {
         rows.extend(super::gather::pages(report)?);
+    }
+    if let Some(pages) = v.get("restore") {
+        rows.extend(pages.as_array().ok_or("restore_pages")?.iter().cloned());
     }
     if let Some(pages) = v.get("scale") {
         rows.extend(pages.as_array().ok_or("scale_pages")?.iter().cloned());

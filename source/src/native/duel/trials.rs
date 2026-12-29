@@ -26,6 +26,10 @@ pub(super) fn seal(binding: &Value, platform: &str, raw: &Value) -> Result<Strin
         raw.get("scale").is_none() || raw.get("close").is_some(),
         "scale_parent",
     )?;
+    check(
+        raw.get("restore").is_none() || raw.get("phase").is_some(),
+        "restore_parent",
+    )?;
     let prior = hash(&serde_json::to_vec(&(
         "zyme.trial.1",
         binding,
@@ -68,9 +72,13 @@ pub(super) fn seal(binding: &Value, platform: &str, raw: &Value) -> Result<Strin
         return Ok(v7);
     };
     let v8 = hash(&serde_json::to_vec(&("zyme.trial.8", v7, c))?);
-    match raw.get("phase") {
-        Some(p) => Ok(hash(&serde_json::to_vec(&("zyme.trial.9", v8, p))?)),
-        None => Ok(v8),
+    let Some(p) = raw.get("phase") else {
+        return Ok(v8);
+    };
+    let v9 = hash(&serde_json::to_vec(&("zyme.trial.9", v8, p))?);
+    match raw.get("restore") {
+        Some(r) => Ok(hash(&serde_json::to_vec(&("zyme.trial.10", v9, r))?)),
+        None => Ok(v9),
     }
 }
 

@@ -17,6 +17,14 @@ pub struct TicketTable<'a> {
 
 impl<'a> TicketTable<'a> {
     pub fn compile(binding: &'a Value, approvals: &[&Value]) -> R<Self> {
+        Self::build(binding, approvals, |_| {})
+    }
+
+    pub(super) fn build(
+        binding: &'a Value,
+        approvals: &[&Value],
+        mut visit: impl FnMut(Review<'_>),
+    ) -> R<Self> {
         let host = principal(binding)?;
         if !(1..=CALLS).contains(&approvals.len()) {
             return Err((4, 2));
@@ -35,6 +43,7 @@ impl<'a> TicketTable<'a> {
                         }
                         let index = owners.len() as u16;
                         owners.push((i, review.ticket()));
+                        visit(review);
                         Some(index)
                     } else {
                         None
@@ -55,7 +64,7 @@ impl<'a> TicketTable<'a> {
         (live == self.binding).then_some((&self.owners, &self.slots))
     }
 
-    fn reply(&self, approvals: &[&Value], limit: u64) -> R<Value> {
+    pub(super) fn fingerprint(&self, approvals: &[&Value]) -> R<(String, usize)> {
         let table = (&self.owners, &self.slots);
         let mut digest = Sha256::new();
         digest.update(b"zyme.tickets.1\0");
@@ -66,14 +75,19 @@ impl<'a> TicketTable<'a> {
         if size > BYTES {
             return Err((4, 2));
         }
+        Ok((hex::encode(digest.finalize()), size))
+    }
+
+    fn reply(&self, approvals: &[&Value], limit: u64) -> R<Value> {
+        let (seal, size) = self.fingerprint(approvals)?;
         let payload = if size as u64 <= limit {
-            serde_json::to_value(table).map_err(|_| (27, 2))?
+            serde_json::to_value((&self.owners, &self.slots)).map_err(|_| (27, 2))?
         } else {
             Value::Null
         };
         Ok(json!([
             74,
-            hex::encode(digest.finalize()),
+            seal,
             self.slots.len(),
             self.owners.len(),
             self.slots.iter().flatten().count(),
@@ -106,6 +120,7 @@ pub(super) fn schema() -> [Value; 2] {
         json!({"out":[74,"table_sha256","count","distinct","valid","payload_B","payload|null",false],
         "payload":["[first_input_index0,ticket][]","ticket_index0_or_null[]"],
         "match":"exact_approval_same_binding","hold":"null","payment":"unknown",
-        "next":[72,"same_binding","[original,ticket][]","remapped_host_events"]}),
+        "next":[72,"same_binding","[original,ticket][]","remapped_host_events"],
+        "restore":"restore_reads"}),
     ]
 }

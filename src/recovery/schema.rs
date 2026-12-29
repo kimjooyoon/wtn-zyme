@@ -86,6 +86,15 @@ pub(crate) fn describe(key: &str) -> Option<[Value; 2]> {
             json!({"authority":[],"dispatch":false,"retry":false}),
         ]);
     }
+    if key == "restore_costs" {
+        return Some([
+            json!({"query":["work","restore"],"controls":["individual","recover_batch"],"candidate":"restore_reads"}),
+            json!({"authority":[],"dispatch":false,"retry":false}),
+        ]);
+    }
+    if key == "restore_reads" {
+        return Some(super::flights::restore::schema());
+    }
     if key == "review_table" {
         return Some(super::tickets::schema());
     }

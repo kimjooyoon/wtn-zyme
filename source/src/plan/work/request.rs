@@ -5,6 +5,7 @@ pub(super) fn series(name: Option<&str>) -> bool {
         name,
         Some(
             "scale"
+                | "restore"
                 | "gather"
                 | "scatter"
                 | "fused"

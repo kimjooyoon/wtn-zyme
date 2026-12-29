@@ -23,6 +23,7 @@ mod race;
 mod receipt;
 pub(crate) use receipt::wire::LIMITS as RECEIPT_LIMITS;
 mod review;
+use review::flights::restore;
 mod rules;
 mod scale;
 mod scatter;
@@ -202,6 +203,7 @@ fn tools(binding: &Value, platform: &str, base: Option<&str>) -> Result<Value> {
     let recovery = review::collect(Some(&wt))?;
     let paired = review::paired::collect(&meter, &wt)?;
     let flights = review::flights::collect(&meter, &wt)?;
+    let restore = restore::collect(&meter, &wt)?;
     let close = review::close::collect(&meter, &wt)?;
     let recovery_ns = elapsed();
     let gather = gather::collect(&wt, &zy)?;
@@ -221,7 +223,7 @@ fn tools(binding: &Value, platform: &str, base: Option<&str>) -> Result<Value> {
     check(bins == [digests(&wt)?, digests(&zy)?], "pair_binary_change")?;
     check(monitor == digests(&meter)?, "pair_meter_changed")?;
     let mut raw = json!({"bins":bins,"rejected":rejected,"winners":winners,"samples":rows,"review":recovery,"gather":gather,
-        "meter":["wait4_child_ns_B",monitor,probe],"paired":paired,"flights":flights,"close":close,
+        "meter":["wait4_child_ns_B",monitor,probe],"paired":paired,"flights":flights,"close":close,"restore":restore,
         "scale":[build,clocks,scaled],"scatter":scatter,"fused":fused,"epochs":epochs,"columns":columns,"phase":phase});
     raw["seal"] = trials::seal(binding, platform, &raw)?.into();
     Ok(raw)
@@ -312,6 +314,7 @@ pub(crate) fn replay(
         (GATHER_FILE, "gather", "gather_version"),
         (TRIAL_FILE, "paired", "review_pairs_version"),
         (FLIGHT_FILE, "flights", "flight_version"),
+        (restore::FILE, "restore", "restore_version"),
         (CLOSE_FILE, "close", "close_version"),
         (SCALE_FILE, "scale", "scale_version"),
         (SCATTER_FILE, "scatter", "scatter_version"),

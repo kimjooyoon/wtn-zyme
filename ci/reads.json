@@ -308,6 +308,7 @@
   "src/recovery/fence.rs",
   "src/recovery/flights.rs",
   "src/recovery/flights/close.rs",
+  "src/recovery/flights/restore.rs",
   "src/recovery/receipts.rs",
   "src/recovery/schema.rs",
   "src/recovery/tickets.rs",

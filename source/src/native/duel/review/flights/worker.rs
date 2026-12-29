@@ -117,15 +117,23 @@ fn finish(queries: &[Value], slots: &[Option<usize>], pages: &[Value]) -> Result
 }
 
 pub(super) fn run(bin: &Path, candidate: bool, payload: &Value) -> Result<()> {
-    let [_, binding, reviews, events] = payload.as_array().ok_or("input")?.as_slice() else {
-        return Err("input".into());
+    let (binding, saved, reviews, events) = match payload.as_array().ok_or("input")?.as_slice() {
+        [op, b, reviews, events] if op == 72 => (b, None, reviews, events),
+        [op, b, seal, approvals, events] if candidate && op == 75 => {
+            (b, Some(seal), approvals, events)
+        }
+        _ => return Err("input".into()),
     };
     let image = market::mixed();
     if *binding != json!([[hash(b""), "buyer"], hash(&image)]) {
         return Err("flight_binding".into());
     }
     if candidate {
-        let plan = ReadPlan::compile(binding, reviews, events).map_err(|_| "flight_program")?;
+        let plan = match saved {
+            None => ReadPlan::compile(binding, reviews, events),
+            Some(seal) => ReadPlan::restore(binding, seal, reviews, events),
+        }
+        .map_err(|_| "flight_program")?;
         let queries = plan.reads(binding).ok_or("flight_host")?;
         let pages = call(bin, queries, &image, &binding[1])?;
         let observed = queries.iter().zip(&pages).collect::<Vec<_>>();

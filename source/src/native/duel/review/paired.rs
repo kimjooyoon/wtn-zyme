@@ -83,12 +83,23 @@ pub(in super::super) fn compare(
     input: &[u8],
     verify: impl Fn(&Value, usize, [u64; 2]) -> Result<Cost>,
 ) -> Result<Value> {
+    compare_packets(meter, bins, image, [(input, 0), (input, 1)], verify)
+}
+
+pub(super) fn compare_packets(
+    meter: &Path,
+    bins: [&Path; 2],
+    image: &[u8],
+    packets: [(&[u8], usize); 2],
+    verify: impl Fn(&Value, usize, [u64; 2]) -> Result<Cost>,
+) -> Result<Value> {
     let mut samples = Vec::with_capacity(PAIRS);
     for n in 0..WARM + PAIRS {
         let order = (n + WARM) % 2;
         let mut costs = [[0; 3]; 2];
         for arm in [order, 1 - order] {
-            costs[arm] = sample(meter, bins, image, input, arm, &verify)?;
+            let (packet, mode) = packets[arm];
+            costs[arm] = sample(meter, bins, image, packet, mode, &verify)?;
         }
         if n >= WARM {
             samples.push((n - WARM, order, costs));

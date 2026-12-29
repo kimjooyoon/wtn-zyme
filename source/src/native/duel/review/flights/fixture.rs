@@ -69,6 +69,10 @@ fn summary(reads: &[&Value]) -> Result<Value> {
 }
 
 pub(super) fn make(scenario: usize) -> Result<Case> {
+    build(scenario, false)
+}
+
+pub(super) fn build(scenario: usize, restore: bool) -> Result<Case> {
     let rev = hash(&market::mixed());
     let host = json!([hash(b""), "buyer"]);
     let mut data = cases::cases(6, 211 + scenario as u64)?
@@ -110,7 +114,7 @@ pub(super) fn make(scenario: usize) -> Result<Case> {
         .iter()
         .map(|d| serde_json::to_vec(&(&d.query, &d.answer)).map(|s| hash(&s)))
         .collect::<std::result::Result<_, _>>()?;
-    let reviews = data.iter().map(|d| &d.source).collect::<Vec<_>>();
+    let mut reviews = data.iter().map(|d| &d.source).collect::<Vec<_>>();
     let mut events = Vec::new();
     let mut outcomes = Vec::new();
     let mut requests = Vec::new();
@@ -159,6 +163,12 @@ pub(super) fn make(scenario: usize) -> Result<Case> {
                 }
             }
         }
+    }
+    let invalid = json!([null, null]);
+    if restore {
+        events.insert(3, json!([reviews.len(), ["buy", "unknown", null]]));
+        outcomes.insert(3, None);
+        reviews.push(&invalid);
     }
     let input = serde_json::to_vec(&(72, (&host, &rev), &reviews, &events))?;
     check(

@@ -1,6 +1,7 @@
 use super::super::Row;
 use super::{Path, Result, Value, cases, check, hash, json, market, paired};
 mod fixture;
+pub(crate) mod restore;
 
 pub(crate) const IDS: [&str; 3] = [
     "wtn-zyme#recovery_step.recovery_query_selector",

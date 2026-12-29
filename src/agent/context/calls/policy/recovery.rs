@@ -182,5 +182,47 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
             g.link(name, CheckedBy, path)?;
         }
     }
+    let restore = "restore_reads";
+    g.add(2020,restore,Wire(75),"restart recovery after lost reply restore saved ticket digest original approval positions read only no retry")?;
+    g.add(
+        2021,
+        "restore_costs",
+        Contract,
+        "restore reads pinned WTN and grouped control paired time memory replay",
+    )?;
+    g.link("task_graph", Offers, restore)?;
+    g.link(table, Offers, restore)?;
+    g.link(key, Alternative, restore)?;
+    g.link(restore, MeasuredBy, "restore_costs")?;
+    for rule in [table, key, "host_authority", "bounded_context", "reconcile"] {
+        g.link(restore, Requires, rule)?;
+    }
+    for deny in ["implicit_write", "retry_uncertain_write"] {
+        g.link(restore, Excludes, deny)?;
+    }
+    for (i, file) in (2022..).zip([
+        "src/recovery/flights/restore.rs",
+        "tests/capabilities/restore.rs",
+        "proof/ledger/Restore.smt2",
+        "source/src/native/duel/review/flights/restore.rs",
+    ]) {
+        g.add(
+            i,
+            file,
+            Check,
+            "original approval index scoped restore first eligible ordered reads",
+        )?;
+        for name in [restore, "restore_costs"] {
+            g.link(name, CheckedBy, file)?;
+        }
+    }
+    for file in [
+        "src/recovery/tickets.rs",
+        "src/recovery/flights.rs",
+        "proof/ledger/Tickets.smt2",
+        "proof/ledger/Flights.smt2",
+    ] {
+        g.link(restore, CheckedBy, file)?;
+    }
     Ok(())
 }

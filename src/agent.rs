@@ -248,7 +248,7 @@ impl Agent {
                 None => self.session.request(frame),
             },
             [op, rows] if op == 71 => context::bundle(rows),
-            [op, ..] if matches!(op.as_u64(), Some(72..=74)) => crate::recovery::wire(frame),
+            [op, ..] if matches!(op.as_u64(), Some(72..=75)) => crate::recovery::wire(frame),
             [op, scope] if op == 70 => crate::checks::delivery::lookup(scope),
             [op, args @ ..] if op == 69 => {
                 crate::checks::delivery::Stream::step(&mut self.delivery, args)

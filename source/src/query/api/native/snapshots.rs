@@ -2,6 +2,15 @@ use crate::{Value, json};
 pub(super) fn append(entries: &mut Vec<Value>) {
     let work = |name: &str, cost: &str| json!(["work", name, cost]);
     entries.extend([
+        work(
+            "restore",
+            "75 original approval ordinals vs prepared WTN individual and 72 grouped reads",
+        ),
+        json!([
+            "work",
+            ["pairs", "restore", "grouped.holdout", 0],
+            "31 pairs per control and part"
+        ]),
         json!([
             "work",
             ["decide", "ledger"],

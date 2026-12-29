@@ -59,6 +59,18 @@ impl Index {
 
     pub(crate) fn build(raw: &Value) -> Result<Self> {
         let (mut table, v) = (Self::default(), &raw["columns"]);
+        if let Some(r) = raw.get("restore") {
+            use crate::native::duel::restore;
+            for (i, id) in restore::CASES.iter().enumerate() {
+                table.insert(
+                    "restore",
+                    id,
+                    format!("/ledger/raw/restore/1/{}/1/{}", i / 2, i % 2),
+                    &restore::pairs(r, i)?,
+                    "cold_worker_wtn_max_peak",
+                )?;
+            }
+        }
         for (key, group, scope) in [
             ("columns", "/2", "cold_process"),
             ("resident", "/4/2", "resident_block"),

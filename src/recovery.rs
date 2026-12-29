@@ -20,6 +20,7 @@ pub(crate) fn wire(frame: &Value) -> crate::R<Value> {
         Some(72) => flights::batch(frame),
         Some(73) => reconcile(frame),
         Some(74) => tickets::batch(frame),
+        Some(75) => flights::restore::batch(frame),
         _ => Err((27, 0)),
     }
 }
