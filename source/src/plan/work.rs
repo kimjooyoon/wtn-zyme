@@ -170,7 +170,7 @@ impl Graph {
             if !self.files.contains_key(path) {
                 return Some(vec![json!(["hold", "missing_run_selector", rev])]);
             }
-            return Some(vec![
+            let mut rows = vec![
                 json!(["source", path, self.files.get(path)?.id, rev]),
                 json!([
                     "read_remote",
@@ -183,7 +183,9 @@ impl Graph {
                 json!(["status", ["wtn-zyme-source", 12, 0], "metadata_only"]),
                 json!(["verify", ["wtn-zyme-source", 12], "both_success_required"]),
                 json!(["serve", ["wtn-zyme-source", 12, 17], "read_only"]),
-            ]);
+            ];
+            rows.extend(crate::advance::history_guide(self));
+            return Some(rows);
         }
         let c = catalog();
         let b = self.pending_batch();

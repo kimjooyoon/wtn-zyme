@@ -80,7 +80,7 @@ pub(super) fn catalog() -> Vec<(Value, String)> {
         json!([
             "work",
             "advance",
-            "CI GitHub Actions native verify merge",
+            "CI GitHub Actions native verify merge historical replay",
             "read_only"
         ]),
         json!([

@@ -1,6 +1,8 @@
 mod archive;
 mod checkpoint;
+mod history;
 pub(crate) use checkpoint::coverage;
+pub(crate) use history::guide as history_guide;
 mod remote;
 mod snapshot;
 #[cfg(test)]
@@ -264,6 +266,11 @@ pub(crate) fn comparison_epoch(epoch: &str, result: &Value) -> Result<String> {
 }
 
 pub(super) fn entry(args: &[String]) -> Result<bool> {
+    if let [op, request @ ..] = args
+        && op.as_bytes() == [b'0' + history::OP]
+    {
+        return history::inspect(request);
+    }
     if let [op, sha, id, dest] = args
         && op == "6"
     {

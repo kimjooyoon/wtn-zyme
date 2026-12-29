@@ -75,7 +75,7 @@ fn artifact_identity_and_complete_page() {
     assert!(archive::select(&r, &list).is_err());
 }
 
-fn proof(lane: usize, n: usize) -> Proof {
+pub(super) fn proof(lane: usize, n: usize) -> Proof {
     let mut graph = Graph::default();
     graph.repos.insert("wtn".into(), "v1".into());
     graph.inventory.verified = (0..n).map(|i| format!("t{i}")).collect();
