@@ -146,6 +146,13 @@ pub(in crate::native::duel) fn collect(
     let rows = result.as_array_mut().ok_or("event_extension")?;
     if let Some(heap) = heap {
         rows.extend(snapshot::session::collect(wt, zy, meter, heap)?);
+        rows.push(recovery::history::collect(
+            recovery::history::join::ARM,
+            &log.recovered,
+            wt,
+            zy,
+            meter,
+        )?);
     } else {
         rows.push(snapshot::collect(wt, zy, meter)?);
     }
@@ -185,7 +192,7 @@ pub(super) fn replay(raw: &Value) -> Result<Vec<Value>> {
         corpus::controls(None)?
     };
     check(
-        extra.len() <= 10 && *model == hash(PROOF.1) && *control == anchor,
+        extra.len() <= 11 && *model == hash(PROOF.1) && *control == anchor,
         "events_evidence",
     )?;
     check(
@@ -337,6 +344,13 @@ pub(super) fn replay(raw: &Value) -> Result<Vec<Value>> {
                 rows.extend(snapshot::session::replay(record, stage, session)?);
             }
         }
+    }
+    if let Some(record) = extra.get(10) {
+        rows.extend(recovery::history::replay(
+            recovery::history::join::ARM,
+            &log.recovered,
+            record,
+        )?);
     }
     Ok(rows)
 }

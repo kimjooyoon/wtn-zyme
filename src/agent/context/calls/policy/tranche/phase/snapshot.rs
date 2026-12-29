@@ -263,5 +263,87 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         CheckedBy,
         "source/src/native/duel/columns/samples/packed.rs",
     )?;
+    let [join, reader, compare] = ["history_join", "wtn_history_join", "history_join_costs"];
+    g.add(1990,join,Wire(64),"batch combine saved recovery frames restart interrupted writes 129 143 join ordered cuts reuse maps without event source")?;
+    g.add(
+        1991,
+        reader,
+        Bridge(146, 0),
+        "WTN one ledger read verify grouped tickets recover lost views without replaying writes",
+    )?;
+    g.add(
+        1992,
+        compare,
+        Contract,
+        "saved recovery inputs vs WTN prefix snapshots time memory paired measurements holdout",
+    )?;
+    for k in ["task_graph", "event_resume", prep, stage, host_session] {
+        g.link(k, Offers, join)?;
+    }
+    g.link(join, Requires, "pure_runtime")?;
+    g.link(join, Uses, "event_history")?;
+    g.link(join, Uses, "event_recovery")?;
+    g.link(join, Offers, reader)?;
+    g.link("wtn", Offers, reader)?;
+    g.link(reader, Uses, join)?;
+    g.link(reader, Uses, "wtn_event_history")?;
+    g.link(compare, Uses, "event_resume_costs")?;
+    for rule in ["host_authority", "exact_ledger", "verify_before_commit"] {
+        g.link(reader, Requires, rule)?;
+    }
+    for key in [join, reader] {
+        g.link(key, MeasuredBy, compare)?;
+        g.link(key, Requires, "bounded_context")?;
+        for rule in ["implicit_write", "retry_uncertain_write"] {
+            g.link(key, Excludes, rule)?;
+        }
+    }
+    for (i, file) in (1993..).zip([
+        "src/book/fused/history/join.rs",
+        "bridge/src/native/matched/phase/events/tests/snapshot/join.rs",
+        "tests/capabilities/phase/join.rs",
+        "proof/ledger/history_join.smt2",
+        "source/src/native/duel/phase/events/recovery/history/join.rs",
+    ]) {
+        g.add(
+            i,
+            file,
+            Check,
+            "ordered saved views bounded one pass exact recovery approval",
+        )?;
+        for key in [join, reader, compare] {
+            g.link(key, CheckedBy, file)?;
+        }
+    }
+    for file in [
+        "src/main.rs",
+        "src/transport.rs",
+        "src/book/post.rs",
+        "src/book/fused/history.rs",
+        "src/agent/context/tasks.rs",
+        "src/agent/context/calls/policy/tranche/phase/snapshot.rs",
+        "src/agent/context/calls/capabilities/query/show/history/snapshot.rs",
+    ] {
+        g.link(join, CheckedBy, file)?;
+    }
+    for file in [
+        "bridge/src/main.rs",
+        "bridge/src/native/matched/phase/history.rs",
+        "bridge/protocol.json",
+    ] {
+        g.link(reader, CheckedBy, file)?;
+    }
+    for file in [
+        "source/src/native/duel/phase/events/recovery/history.rs",
+        "source/src/native/duel/phase/events/recovery/history/trial.rs",
+        "source/examples/zyme-meter.rs",
+        "source/src/native/duel/phase/events.rs",
+        "source/src/native/duel/rules.rs",
+        "source/src/native/duel/links.rs",
+        "source/src/plan/work/request.rs",
+        "source/src/query/api/native/snapshots.rs",
+    ] {
+        g.link(compare, CheckedBy, file)?;
+    }
     Ok(())
 }

@@ -2,6 +2,7 @@ use super::{R, Value, events, json, matrix, phase, post, recovery, snapshot, win
 use sha2::{Digest, Sha256};
 use std::io::{BufRead, Read};
 
+pub mod join;
 pub mod pick;
 pub mod resume;
 pub const OP: u8 = 120;
@@ -239,9 +240,8 @@ impl<'a> History<'a> {
             hash: Sha256::new(),
             line: Vec::new(),
         };
-        let mut key = recovery::hasher().chain_update(b"[117,1,[");
+        let mut key = join::Rows::new();
         let mut map = Vec::new();
-        let mut encoded = Vec::new();
         let mut output = Vec::new();
         let mut over = false;
         for (i, cut) in self.cuts.iter().enumerate() {
@@ -266,12 +266,8 @@ impl<'a> History<'a> {
             }
             let mut approved = Sha256::new();
             stream.until(cut.end, doc, Some((&mut binding, &mut approved)))?;
-            if i != 0 {
-                key.update(b",")
-            }
-            encoded.clear();
-            serde_json::to_writer(
-                &mut encoded,
+            key.append(
+                i,
                 &(
                     cut.start,
                     cut.end - cut.start,
@@ -279,9 +275,7 @@ impl<'a> History<'a> {
                     hex::encode(binding.finish()),
                     hex::encode(approved.finalize()),
                 ),
-            )
-            .map_err(|_| (13, i))?;
-            key.update(&encoded);
+            )?;
             if !over {
                 let keep = self.pick.as_ref().is_none_or(|s| s.includes(i));
                 let result = if op == snapshot::OP {
@@ -327,8 +321,7 @@ impl<'a> History<'a> {
         if Revision::from(stream.hash.finalize()) != *revision {
             return Err((19, 0));
         }
-        key.update(b"]]");
-        if Revision::from(key.finalize()) != self.expected {
+        if key.finish() != self.expected {
             return Err((31, 0));
         }
         if over {

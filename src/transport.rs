@@ -282,3 +282,52 @@ pub fn flow(path: &str, image: bool, mut input: impl BufRead, mut out: impl Writ
     }
     out.flush().map_err(ioerr)
 }
+
+pub(crate) fn history(args: &[String], stdin: impl BufRead, mut out: impl Write) -> R<()> {
+    use wtn_zyme::LIMIT;
+    let ioerr = |_| (11, 0);
+    match args {
+        [op] if op == "144" => wtn_zyme::book::fused::snapshot::stage::serve(stdin, &mut out)?,
+        [op, args @ ..] if matches!(op.as_str(), "142" | "143") => {
+            wtn_zyme::book::fused::snapshot::native(op, args, stdin, &mut out)?
+        }
+        [op, args @ ..] if op == "146" => {
+            wtn_zyme::book::fused::history::join::native(args, stdin, &mut out)?
+        }
+        [op, tag, cap] => {
+            let opcode = match op.as_str() {
+                "122" => wtn_zyme::book::fused::history::pick::PREFIX,
+                "104" => wtn_zyme::book::fused::MODE,
+                "113" => wtn_zyme::book::fused::PHASE,
+                "114" => wtn_zyme::book::fused::events::OP,
+                "128" => wtn_zyme::book::fused::windows::OP,
+                "131" => wtn_zyme::book::fused::windows::PROGRAM,
+                "136" => wtn_zyme::book::fused::matrix::OP,
+                _ => return Err((12, 0)),
+            };
+            let max = cap.parse::<usize>().map_err(|_| (27, 3))?;
+            let mut expected = [0; 32];
+            hex::decode_to_slice(tag, &mut expected).map_err(|_| (27, 2))?;
+            let data = super::input(stdin)?;
+            if data.len() > LIMIT {
+                return Err((4, LIMIT));
+            }
+            let frame: Value = serde_json::from_slice(&data).map_err(|_| (13, 0))?;
+            if opcode == wtn_zyme::book::fused::history::pick::PREFIX {
+                out.write_all(&wtn_zyme::book::fused::history::pick::release(
+                    &frame, &expected, max,
+                )?)
+                .map_err(ioerr)?;
+            } else {
+                if frame.get(1) != Some(&Value::from(opcode)) {
+                    return Err((27, 1));
+                }
+                let compiled = Agent::open(None)?.prepare_commit(&frame)?;
+                out.write_all(&compiled.release(&expected, max)?)
+                    .map_err(ioerr)?;
+            }
+        }
+        _ => return Err((27, 0)),
+    }
+    Ok(())
+}

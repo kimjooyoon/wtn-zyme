@@ -33,6 +33,59 @@ fn digest(value: &std::ffi::OsStr) -> bool {
     })
 }
 
+fn within(arg: &std::ffi::OsStr, max: u64) -> bool {
+    arg.to_str()
+        .is_some_and(|s| s.parse::<u64>().is_ok_and(|v| (1..=max).contains(&v)))
+}
+fn windows(join: bool, args: &[std::ffi::OsString]) -> bool {
+    let bounds = if join {
+        let Some((n, rest)) = args.split_first() else {
+            return false;
+        };
+        if !within(n, 1024) || matches!(n.as_encoded_bytes().first(), Some(b'0' | b'+')) {
+            return false;
+        }
+        rest
+    } else {
+        args
+    };
+    let [tag, head, size, answer, mask, lo, hi, positions] = bounds else {
+        return false;
+    };
+    digest(tag)
+        && digest(head)
+        && mask == "1"
+        && lo == "0"
+        && hi == "9"
+        && within(size, 67108864)
+        && within(answer, 4194304)
+        && within(positions, 33554432)
+}
+#[test]
+fn group_count_is_separate_from_the_position_grant() {
+    let pin = "00".repeat(32);
+    let args =
+        ["16", &pin, &pin, "81", "100", "1", "0", "9", "33554432"].map(std::ffi::OsString::from);
+    assert!(windows(true, &args) && windows(false, &args[1..]));
+    assert!(!windows(false, &args) && !windows(true, &args[1..]));
+    for (i, x) in [
+        (0, "0"),
+        (0, "+1"),
+        (0, "01"),
+        (0, "1025"),
+        (2, "bad"),
+        (3, "67108865"),
+        (4, "4194305"),
+        (5, "7"),
+        (6, "1"),
+        (7, "10"),
+        (8, "33554433"),
+    ] {
+        let mut bad = args.clone();
+        bad[i] = x.into();
+        assert!(!windows(true, &bad));
+    }
+}
 fn phases(bytes: &[u8]) -> bool {
     let Some(row) = bytes.split(|&v| v == 10).nth(1) else {
         return false;
@@ -155,30 +208,14 @@ fn main() -> io::Result<()> {
                         && mask == "7"
                         && lo == "0"
                         && hi == "8"
-                        && [size, answer].into_iter().all(|n| {
-                            n.to_str()
-                                .is_some_and(|s| s.parse::<u64>().is_ok_and(|v| v > 0))
-                        })
+                        && within(size, u64::MAX)
+                        && within(answer, u64::MAX)
                 }
-                [op, dir, tag, head, size, answer, mask, lo, hi, positions]
-                    if (op == "120" || op == "121") && dir == root.as_os_str() =>
+                [op, dir, rest @ ..]
+                    if matches!(op.to_str(), Some("120" | "121" | "146"))
+                        && dir == root.as_os_str() =>
                 {
-                    digest(tag)
-                        && digest(head)
-                        && mask == "1"
-                        && lo == "0"
-                        && hi == "9"
-                        && [
-                            (size, 67108864_u64),
-                            (answer, 4194304),
-                            (positions, 33554432),
-                        ]
-                        .into_iter()
-                        .all(|(arg, max)| {
-                            arg.to_str().is_some_and(|s| {
-                                s.parse::<u64>().is_ok_and(|v| (1..=max).contains(&v))
-                            })
-                        })
+                    windows(op == "146", rest)
                 }
                 [op, dir, tag, cap] if op == "117" && dir == root.as_os_str() => {
                     digest(tag) && cap.to_str().is_some_and(|s| s.parse::<u64>().is_ok())
@@ -202,10 +239,6 @@ fn main() -> io::Result<()> {
                     Some("114" | "128" | "131" | "136" | "142" | "145")
                 ) && dir == root.as_os_str() =>
                 {
-                    let within = |arg: &std::ffi::OsStr, max| {
-                        arg.to_str()
-                            .is_some_and(|s| s.parse::<u64>().is_ok_and(|v| (1..=max).contains(&v)))
-                    };
                     let valid = match post {
                         [] => op == "114",
                         [positions, view, ticket] => {

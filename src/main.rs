@@ -213,44 +213,13 @@ fn run() -> Result<(), Fault> {
             };
             writeln!(out, "{v}").map_err(ioerr)?;
         }
-        [m, op] if m == "64" && op == "144" => {
-            wtn_zyme::book::fused::snapshot::stage::serve(stdin, &mut out)?
-        }
-        [m, op, args @ ..] if m == "64" && matches!(op.as_str(), "142" | "143") => {
-            wtn_zyme::book::fused::snapshot::native(op, args, stdin, &mut out)?
-        }
-        [mode, op, tag, cap] if mode == "64" => {
-            let opcode = match op.as_str() {
-                "122" => wtn_zyme::book::fused::history::pick::PREFIX,
-                "104" => wtn_zyme::book::fused::MODE,
-                "113" => wtn_zyme::book::fused::PHASE,
-                "114" => wtn_zyme::book::fused::events::OP,
-                "128" => wtn_zyme::book::fused::windows::OP,
-                "131" => wtn_zyme::book::fused::windows::PROGRAM,
-                "136" => wtn_zyme::book::fused::matrix::OP,
-                _ => return Err((12, 0)),
-            };
-            let max = cap.parse::<usize>().map_err(|_| (27, 3))?;
-            let mut expected = [0; 32];
-            hex::decode_to_slice(tag, &mut expected).map_err(|_| (27, 2))?;
-            let data = input(stdin)?;
-            if data.len() > LIMIT {
-                return Err((4, LIMIT));
-            }
-            let frame: Value = serde_json::from_slice(&data).map_err(|_| (13, 0))?;
-            if opcode == wtn_zyme::book::fused::history::pick::PREFIX {
-                out.write_all(&wtn_zyme::book::fused::history::pick::release(
-                    &frame, &expected, max,
-                )?)
-                .map_err(ioerr)?;
-            } else {
-                if frame.get(1) != Some(&Value::from(opcode)) {
-                    return Err((27, 1));
-                }
-                let compiled = Agent::open(None)?.prepare_commit(&frame)?;
-                out.write_all(&compiled.release(&expected, max)?)
-                    .map_err(ioerr)?;
-            }
+        [mode, op, ..]
+            if mode == "64"
+                && (matches!(op.as_str(), "142" | "143" | "146")
+                    || args.len() == 4
+                    || op == "144" && args.len() == 2) =>
+        {
+            transport::history(&args[1..], stdin, &mut out)?
         }
         [mode, rest @ ..] if mode == "3" => return ledger::run(rest, input(stdin)?),
         [mode] if mode == "17" => return serve_agent(stdin, out, None),

@@ -19,13 +19,6 @@ pub(crate) fn link_ledger(g: &mut crate::Graph, node: &str) {
         ("wtn-zyme#commit_events", phase::events::FILE),
         ("wtn-zyme#wtn_commit_events", phase::events::FILE),
         ("wtn-zyme#event_commit_costs", phase::events::FILE),
-        ("wtn-zyme#event_pick", history::PICK_FILE),
-        ("wtn-zyme#event_pick_prefix", history::PICK_FILE),
-        ("wtn-zyme#wtn_event_pick", history::PICK_FILE),
-        ("wtn-zyme#event_pick_costs", history::PICK_FILE),
-        ("wtn-zyme#event_history", history::FILE),
-        ("wtn-zyme#wtn_event_history", history::FILE),
-        ("wtn-zyme#event_history_costs", history::FILE),
         ("wtn-zyme#event_recovery", recovery::FILE),
         ("wtn-zyme#wtn_event_recovery", recovery::FILE),
         ("wtn-zyme#event_recovery_costs", recovery::FILE),
@@ -74,7 +67,9 @@ pub(crate) fn link_ledger(g: &mut crate::Graph, node: &str) {
     .chain(phase::events::snapshot::stage::LINKS)
     .chain(phase::events::snapshot::session::LINKS)
     .chain(columns::samples::decision::LINKS)
+    .chain(history::LINKS)
     .chain(history::resume::LINKS)
+    .chain(history::join::LINKS)
     {
         if g.data.files.contains(file) {
             g.data.link(id, "observed_on", node);
@@ -391,6 +386,7 @@ pub(crate) fn link_ledger(g: &mut crate::Graph, node: &str) {
     .chain(phase::events::matrix::PATHS)
     .chain(phase::events::snapshot::paths())
     .chain(history::resume::PATHS)
+    .chain(history::join::PATHS)
     {
         let file = format!("wtn-zyme/{path}");
         if g.data.files.contains(&file) {

@@ -149,16 +149,22 @@ fn snapshot_stream_full_width_has_separate_binary_read_and_write_grants() {
 }
 
 include!("stage.rs");
+include!("join.rs");
 
 #[test]
-fn session_decision_exposes_observation_only_and_exact_drilldown(){
-    let mut a=fresh();
-    let rows=all(&mut a,json!(["show","session_decision"]));
-    assert_eq!(rows[1]["query"],json!(["work",["decide","event_session"]]));
-    assert_eq!(rows[1]["explain"][1][1],rows[1]["pair"][1][1]);
-    assert_eq!(rows[1]["explain"][1][2],rows[1]["pair"][1][2]);
-    assert_eq!(rows[2]["authority"],json!([]));
-    for key in ["retry","promote","dispatch"] {assert_eq!(rows[2][key],false);}
-    let costs=all(&mut a,json!(["show",rows[1]["costs"]]));
-    assert_eq!(costs[2]["candidate"],145);
+fn session_decision_exposes_observation_only_and_exact_drilldown() {
+    let mut a = fresh();
+    let rows = all(&mut a, json!(["show", "session_decision"]));
+    assert_eq!(
+        rows[1]["query"],
+        json!(["work", ["decide", "event_session"]])
+    );
+    assert_eq!(rows[1]["explain"][1][1], rows[1]["pair"][1][1]);
+    assert_eq!(rows[1]["explain"][1][2], rows[1]["pair"][1][2]);
+    assert_eq!(rows[2]["authority"], json!([]));
+    for key in ["retry", "promote", "dispatch"] {
+        assert_eq!(rows[2][key], false);
+    }
+    let costs = all(&mut a, json!(["show", rows[1]["costs"]]));
+    assert_eq!(costs[2]["candidate"], 145);
 }

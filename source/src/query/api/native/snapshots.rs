@@ -4,6 +4,16 @@ pub(super) fn append(entries: &mut Vec<Value>) {
     entries.extend([
         json!([
             "native",
+            [13, 112],
+            "history_join 146 WTN prefixes vs saved 129 recovery stream",
+            "temporary_only"
+        ]),
+        work(
+            "history_join|[history_join,117_key]",
+            "one grouped approval-bound read no retry or ack",
+        ),
+        json!([
+            "native",
             [13, 111],
             "one host process guarded recovery and snapshot 145",
             "temporary_only"

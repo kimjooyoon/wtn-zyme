@@ -22,6 +22,11 @@ pub(in crate::native::duel) fn version(g: &Value, v: &Value) -> Result<()> {
     let raw = &v["raw"];
     let stage = raw["phase"][3].get(11);
     check(
+        g["files"].get(super::super::history::join::FILE).is_some()
+            == raw["phase"][3].get(13).is_some(),
+        "history_join_version",
+    )?;
+    check(
         g["files"]
             .get(super::super::phase::events::snapshot::session::FILE)
             .is_some()

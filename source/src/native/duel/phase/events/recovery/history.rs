@@ -1,4 +1,5 @@
 use super::*;
+pub(in crate::native) mod join;
 pub(in crate::native) mod resume;
 mod trial;
 use trial::Trial;
@@ -9,6 +10,15 @@ pub(crate) const PROOF: (&str, &[u8]) = (
     "proof/ledger/event_history.smt2",
     include_bytes!("../../../../../../../proof/ledger/event_history.smt2"),
 );
+pub(crate) const LINKS: [(&str, &str); 7] = [
+    ("wtn-zyme#event_pick", history::PICK_FILE),
+    ("wtn-zyme#event_pick_prefix", history::PICK_FILE),
+    ("wtn-zyme#wtn_event_pick", history::PICK_FILE),
+    ("wtn-zyme#event_pick_costs", history::PICK_FILE),
+    ("wtn-zyme#event_history", history::FILE),
+    ("wtn-zyme#wtn_event_history", history::FILE),
+    ("wtn-zyme#event_history_costs", history::FILE),
+];
 const KEY: &str = "event_history";
 const DESIGN: &str = "64c45f6e9b4217551d7d2629409ee836acd4455dae3e2bf26b481730cdd3cc40";
 #[cfg(test)]
@@ -46,14 +56,15 @@ pub(in crate::native) const PICK: Series = Series {
     slot: 5,
 };
 
-pub(in crate::native) fn slots() -> [(usize, &'static str); 3] {
-    [FULL, PICK, resume::ARM].map(|arm| (arm.slot, arm.key))
+pub(in crate::native) fn slots() -> [(usize, &'static str); 4] {
+    [FULL, PICK, resume::ARM, join::ARM].map(|arm| (arm.slot, arm.key))
 }
-pub(in crate::native) fn links() -> [(&'static str, &'static str, &'static str, &'static str); 3] {
+pub(in crate::native) fn links() -> [(&'static str, &'static str, &'static str, &'static str); 4] {
     [
         (FULL, "wtn-zyme#event_history", FILE),
         (PICK, "wtn-zyme#event_pick", PICK_FILE),
         (resume::ARM, "wtn-zyme#event_resume", resume::FILE),
+        (join::ARM, "wtn-zyme#history_join", join::FILE),
     ]
     .map(|(arm, key, file)| (arm.key, key, arm.proof.0, file))
 }
@@ -146,7 +157,11 @@ pub(in crate::native::duel::phase::events) fn replay(
             "contract",
             "wtn.snapshot_prefixes",
             arm.op,
-            "prepared_inputs",
+            if arm.key == join::KEY {
+                "saved_129_with_120"
+            } else {
+                "prepared_inputs"
+            },
             "sum_elapsed_ns",
             "max_process_peak_B",
             "matched_ordered_rows",
@@ -163,7 +178,11 @@ pub(in crate::native::duel::phase::events) fn replay(
                 "prefix_B",
                 "ledger_B",
                 "query_B",
-                "frame_B"
+                if arm.key == join::KEY {
+                    "saved_input_B"
+                } else {
+                    "frame_B"
+                }
             ],
             ["min", "p50", "p95", "p99", "max", "spread_bp"]
         ]),
@@ -186,7 +205,7 @@ pub(in crate::native::duel::phase::events) fn replay(
             record[2],
             record[3]
         ]);
-        if arm.op == pick::OP {
+        if arm.op == pick::OP || arm.key == join::KEY {
             item.as_array_mut().unwrap().push(record[0][5].clone());
         }
         rows.push(item);
@@ -289,7 +308,7 @@ pub(crate) fn history_query(g: &crate::Graph, label: &str, args: &[Value]) -> Op
 pub(in crate::native) fn probe(arm: Series) -> Result<Value> {
     crate::native::duel::rules::prove()?;
     let (wt, zy) = (path("WTN")?, path("ZYME_BRIDGE")?);
-    let (control, a) = if arm.key == resume::KEY {
+    let (control, a) = if matches!(arm.key, resume::KEY | join::KEY) {
         let mut log = windows::Log::default();
         let (c, _) = corpus::exercise(Some((&wt, &zy)), Some(&mut log))?;
         (c, log.recovered)

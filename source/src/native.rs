@@ -310,9 +310,13 @@ pub(super) fn entry(args: &[String]) -> Result<bool> {
         [op] if op == "103" => duel::phase::sweep::lowering::probe()?,
         [op] if op == "102" => duel::phase::events::program::probe()?,
         [op] if op == "98" => duel::phase::events::windows::probe()?,
-        [op] if op == "99" => {
+        [op] if op == "112" || op == "99" => {
             use duel::phase::events::recovery::history;
-            history::probe(history::resume::ARM)?
+            history::probe(if op == "112" {
+                history::join::ARM
+            } else {
+                history::resume::ARM
+            })?
         }
         [op, mode, dir, target] if op == "85" => duel::original::entry(mode, dir, target)?,
         [op, rest @ ..] if op == "84" => return duel::columns::optimize::emit(&bin, rest),

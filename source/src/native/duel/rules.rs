@@ -1,7 +1,7 @@
 use super::*;
 use std::process::Command;
 
-pub(crate) const OPTIONAL_PROOFS: [(&str, (&str, &[u8])); 54] = [
+pub(crate) const OPTIONAL_PROOFS: [(&str, (&str, &[u8])); 55] = [
     (
         columns::samples::decision::FILE,
         columns::samples::decision::PROOF,
@@ -30,6 +30,7 @@ pub(crate) const OPTIONAL_PROOFS: [(&str, (&str, &[u8])); 54] = [
     (phase::sweep::cursor::FILE, phase::sweep::cursor::PROOF),
     (phase::sweep::program::FILE, phase::sweep::program::PROOF),
     (history::resume::FILE, history::resume::PROOF),
+    (history::join::FILE, history::join::PROOF),
     (phase::events::windows::FILE, phase::events::windows::PROOF),
     (phase::sweep::batch::FILE, phase::sweep::batch::PROOF),
     (original::FILE, original::MODEL),

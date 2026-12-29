@@ -43,7 +43,7 @@ impl<'a> Trial<'a> {
         let ends = ids.iter().map(|&i| ends[i]).collect();
         let mut a = Agent::open(None).map_err(|_| "history_agent")?;
         let ticket = json!([64, 117, case.joined.key, plan, false]);
-        let (selector, query, positions) = if series.key == resume::KEY {
+        let (selector, query, positions) = if matches!(series.key, resume::KEY | join::KEY) {
             resume::inputs(&case.windows, n)?
         } else {
             check(case.windows.is_empty(), "unexpected_window")?;
@@ -90,7 +90,14 @@ impl<'a> Trial<'a> {
             )
         };
         check(
-            v == json!([64, series.op, key, shape, v[4], false]),
+            v == json!([
+                64,
+                if picked { pick::OP } else { OP },
+                key,
+                shape,
+                v[4],
+                false
+            ]),
             "history_output",
         )?;
         let mut sizes = [0; 4];
@@ -120,6 +127,22 @@ impl<'a> Trial<'a> {
                 "pick_equivalence",
             )?;
         }
+        let (frame, prep) = if series.key == join::KEY {
+            let data = join::archive(&mut a, case, &selector)?;
+            let now = Instant::now();
+            let canonical = join::release(&data, n, &key)?;
+            let elapsed = now.elapsed().as_nanos().try_into()?;
+            check(canonical == frame, "join_bytes")?;
+            sizes = [
+                n,
+                data.len(),
+                canonical.len(),
+                positions.ok_or("join_scope")?,
+            ];
+            (data, elapsed)
+        } else {
+            (frame, prep)
+        };
         Ok(Self {
             ids,
             sizes,
@@ -160,6 +183,9 @@ impl<'a> Trial<'a> {
                 self.frame.len()
             ]
         ]);
+        if self.op == join::ARM.op {
+            row.as_array_mut().unwrap().push(json!(self.sizes));
+        }
         if self.op == pick::OP {
             row.as_array_mut()
                 .unwrap()
@@ -171,10 +197,11 @@ impl<'a> Trial<'a> {
     pub(super) fn candidate(&self, zy: &Path, meter: &Path, out: &[u8]) -> Result<Point> {
         let dir = launch::fresh(&self.case.ledger)?;
         let mut cmd = Command::new(meter);
-        cmd.arg(zy)
-            .arg(self.op.to_string())
-            .arg(&dir.0)
-            .arg(&self.key)
+        cmd.arg(zy).arg(self.op.to_string()).arg(&dir.0);
+        if self.op == join::ARM.op {
+            cmd.arg(self.ids.len().to_string());
+        }
+        cmd.arg(&self.key)
             .arg(hash(&self.case.ledger))
             .arg(self.case.ledger.len().to_string())
             .arg(out.len().to_string());

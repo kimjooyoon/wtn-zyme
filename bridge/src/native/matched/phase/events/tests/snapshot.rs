@@ -1,6 +1,7 @@
 use super::resume::{read, recover};
 use super::*;
 use serde_json::Value;
+mod join;
 const SEED: &[u8] = b"deposit p 200\noffer c7 p 50\noffer c3 p 20\ncancel c3 p\n";
 const WRITE: &[u8] = b"deposit p 30\nday\n";
 fn source(ids: &str) -> Value {

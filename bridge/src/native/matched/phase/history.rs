@@ -1,10 +1,16 @@
 use super::*;
 use wtn_zyme::book::fused::{
-    history::{History, OUTPUT, Projection, WIRE, pick},
+    history::{History, OUTPUT, Projection, WIRE, join, pick},
     recovery::CAP,
     windows::View,
 };
 use wtn_zyme::book::phase::sweep::MAX_READS;
+
+enum Mode {
+    All,
+    Pick,
+    Join(usize),
+}
 
 struct Reader(Ledger);
 impl Projection for Reader {
@@ -64,18 +70,25 @@ impl Projection for Reader {
 
 impl Host {
     pub fn read_history(root: &Path, words: &[String], input: impl Read, out: impl Write) -> R<()> {
-        Self::history(root, words, input, out, false)
+        Self::history(root, words, input, out, Mode::All)
     }
     pub fn read_pick(root: &Path, words: &[String], input: impl Read, out: impl Write) -> R<()> {
-        Self::history(root, words, input, out, true)
+        Self::history(root, words, input, out, Mode::Pick)
+    }
+    pub fn read_join(root: &Path, words: &[String], input: impl Read, out: impl Write) -> R<()> {
+        let [n, base @ ..] = words else {
+            return Err((27, 2));
+        };
+        Self::history(root, base, input, out, Mode::Join(join::count(n)?))
     }
     fn history(
         root: &Path,
         words: &[String],
         input: impl Read,
         mut out: impl Write,
-        selected: bool,
+        mode: Mode,
     ) -> R<()> {
+        let selected = matches!(mode, Mode::Pick);
         let limit = if selected { pick::WIRE } else { WIRE };
         let [grant, head, ledger, answer, reads, lo, hi, extra @ ..] = words else {
             return Err((27, 2));
@@ -108,11 +121,16 @@ impl Host {
             .filter(|n| (1..=7).contains(n))
             .ok_or((18, 0))?;
         let scope = Scope::read_claims(&[lo.clone(), hi.clone()])?;
-        let mut buf = Vec::new();
-        input
-            .take(limit as u64 + 1)
-            .read_to_end(&mut buf)
-            .map_err(|_| (11, 0))?;
+        let buf = if let Mode::Join(n) = mode {
+            join::Program::read(n, BufReader::new(input))?.release(&approved, limit)?
+        } else {
+            let mut buf = Vec::new();
+            input
+                .take(limit as u64 + 1)
+                .read_to_end(&mut buf)
+                .map_err(|_| (11, 0))?;
+            buf
+        };
         let plan = if selected {
             History::open_pick(&buf, &approved)?
         } else {

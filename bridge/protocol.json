@@ -183,7 +183,8 @@
       "hi",
       "max_reads",
       "view_B"
-    ]
+    ],
+    [146,"dir","count","key117","head","ledger_B","reply_B","mask","lo","hi","positions?"]
   ],
   "balances":{
     "argv":[5,"dir"],
@@ -1352,6 +1353,81 @@
       "uncertain":[21,"reconcile"],
       "view":"retained_commit",
       "word":["amount:30","kind:2","actor:16","kind==0?op:arg:16"]
+    },
+    "history_join":{
+      "compile":[
+        {
+          "args":"wire[2..]",
+          "argv":[64,146,"count"],
+          "costs":1992,
+          "host":1991,
+          "key":[2,2],
+          "limit":[1024,1024,122880],
+          "out":[64,146,"quote120","positions_or_null",false],
+          "release":[64,146,"count","key117","max_B"],
+          "stdin":["repeat_count","quote129_or_143_cap0_LF","raw120","then_EOF"],
+          "task":"history_join",
+          "wire":[64,146,"saved_129_or_143_with_120_hex[]","hex_B"]
+        },
+        {
+          "approval":"independent_group_117",
+          "authority":[],
+          "from":[1760,1941,1960,1970],
+          "order":"nonoverlap",
+          "release":"raw120",
+          "retry":false,
+          "unknown":"hold",
+          "verify":"ledger_before_output",
+          "write":false
+        }
+      ],
+      "costs":[
+        {
+          "key":[
+            "work",
+            ["history_join","key117"]
+          ],
+          "pairs":[
+            "work",
+            ["pairs","history_join","holdout",0]
+          ],
+          "probe":[13,112],
+          "proof":"history_join.smt2",
+          "query":["work","history_join"],
+          "raw":"/ledger/raw/phase/3/13"
+        },
+        {
+          "baseline":"WTN.snapshot_at_each_prefix",
+          "candidate":146,
+          "case_extra":["cuts","saved_B","joined_B","positions"],
+          "input":"saved_129_LF_raw120",
+          "metrics":["sum_elapsed_ns","max_process_peak_B"],
+          "promote":false,
+          "retry":false,
+          "scope":"synthetic_windows"
+        }
+      ],
+      "host":[
+        {
+          "argv":[146,"dir","count","key117","head","ledger_B","reply_B","mask","lo","hi","positions?"],
+          "bridge":146,
+          "costs":1992,
+          "limits":[67108864,4194304],
+          "out":"ordered_snapshot_jsonl",
+          "positions":"required_for_windows",
+          "stdin":1990
+        },
+        {
+          "authority":[],
+          "authorization":"host_argv",
+          "dispatch":false,
+          "partial":"discard",
+          "receipt":false,
+          "retry":false,
+          "schema":"bridge/protocol.json#/matched/history_join",
+          "unknown":"hold"
+        }
+      ]
     },
     "lf_required":true,
     "modes":{

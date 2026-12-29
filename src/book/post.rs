@@ -229,6 +229,9 @@ pub(crate) fn dispatch(args: &[Value], bank: &crate::library::Bank) -> R<Value> 
         return result;
     }
     match args {
+        [mode, ..] if mode == super::fused::history::join::OP => {
+            super::fused::history::join::compile(args)
+        }
         [mode, ..] if matches!(mode.as_u64(), Some(120..=122)) => {
             super::fused::history::compile(args)
         }

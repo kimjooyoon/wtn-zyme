@@ -198,21 +198,16 @@ fn run(opts: &[String]) -> R<()> {
     {
         return Err((27, 0));
     }
-    if mode == "121" {
-        return Host::read_pick(
-            Path::new(dir),
-            rest,
-            io::stdin().lock(),
-            io::stdout().lock(),
-        );
-    }
-    if mode == "120" {
-        return Host::read_history(
-            Path::new(dir),
-            rest,
-            io::stdin().lock(),
-            io::stdout().lock(),
-        );
+    if matches!(mode.as_str(), "120" | "121" | "146") {
+        let root = Path::new(dir);
+        let input = io::stdin().lock();
+        let out = io::stdout().lock();
+        return match mode.as_str() {
+            "120" => Host::read_history(root, rest, input, out),
+            "121" => Host::read_pick(root, rest, input, out),
+            "146" => Host::read_join(root, rest, input, out),
+            _ => Err((27, 0)),
+        };
     }
     if mode == "117" {
         return Host::observe_events(

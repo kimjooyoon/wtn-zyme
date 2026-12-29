@@ -45,6 +45,26 @@ pub(super) fn describe(key: &str) -> Option<[Value; 2]> {
             json!({"stage":1960,"owner":"trusted_host_stdin","before_write_grant":"save_recovery120","cut":"locked_size=before_B","stale":19,
             "uncertain":21,"missing_ack":"read_only_recovery","recover":[117,120,121],"receipt":"add_lf_only","dispatch":false,"retry":false,"authority":[]}),
         ],
+        "history_join" => [
+            json!({"wire":[64,146,"saved_129_or_143_with_120_hex[]","hex_B"],"task":"history_join","args":"wire[2..]",
+                "argv":[64,146,"count"],"stdin":["repeat_count","quote129_or_143_cap0_LF","raw120","then_EOF"],
+                "out":[64,146,"quote120","positions_or_null",false],"key":[2,2],"release":[64,146,"count","key117","max_B"],
+                "limit":[MAX,crate::book::fused::history::join::META,WIRE],"host":1991,"costs":1992}),
+            json!({"from":[1760,1941,1960,1970],"order":"nonoverlap","release":"raw120","authority":[],"retry":false,
+                "write":false,"unknown":"hold","approval":"independent_group_117","verify":"ledger_before_output"}),
+        ],
+        "wtn_history_join" => [
+            json!({"bridge":146,"argv":[146,"dir","count","key117","head","ledger_B","reply_B","mask","lo","hi","positions?"],
+                "stdin":1990,"out":"ordered_snapshot_jsonl","costs":1992,"limits":[CAP,OUTPUT],"positions":"required_for_windows"}),
+            json!({"schema":"bridge/protocol.json#/matched/history_join","authorization":"host_argv","receipt":false,
+                "partial":"discard","unknown":"hold","dispatch":false,"retry":false,"authority":[]}),
+        ],
+        "history_join_costs" => [
+            json!({"query":["work","history_join"],"key":["work",["history_join","key117"]],"pairs":["work",["pairs","history_join","holdout",0]],
+                "probe":[13,112],"proof":"history_join.smt2","raw":"/ledger/raw/phase/3/13"}),
+            json!({"baseline":"WTN.snapshot_at_each_prefix","candidate":146,"input":"saved_129_LF_raw120","metrics":["sum_elapsed_ns","max_process_peak_B"],
+                "case_extra":["cuts","saved_B","joined_B","positions"],"scope":"synthetic_windows","retry":false,"promote":false}),
+        ],
         "session_decision" => [
             json!({"query":["work",["decide","event_session"]],"explain":["work",["decide","session_split","holdout"]],
             "pair":["work",["pairs","session_split","holdout",0]],"proof":"session_decision.smt2","costs":1971}),
