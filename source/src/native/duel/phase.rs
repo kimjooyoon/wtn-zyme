@@ -12,6 +12,7 @@ pub(in crate::native) mod matrix;
 pub(in crate::native) mod pack;
 pub(in crate::native) mod reduce;
 pub(in crate::native) mod source;
+pub(in crate::native) mod sparse;
 pub(in crate::native) mod sweep;
 pub(in crate::native) mod wire;
 use fixture::Prepared;

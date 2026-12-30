@@ -66,10 +66,12 @@ impl Host {
     }
 }
 
+#[cfg(not(feature = "sparse-phases"))]
 fn render(plan: &Plan<'_>, doc: &Ledger) -> R<Vec<u8>> {
     plan.render(doc.day, labels(doc))
 }
 
+#[cfg(not(feature = "sparse-phases"))]
 fn labels(doc: &Ledger) -> impl FnMut(u16) -> Option<&'static str> + '_ {
     let mut label = doc.phase_labels();
     let mut name = String::with_capacity(6);
@@ -79,6 +81,19 @@ fn labels(doc: &Ledger) -> impl FnMut(u16) -> Option<&'static str> + '_ {
         write!(&mut name, "c{id}").expect("string");
         label(&name)
     }
+}
+
+#[cfg(feature = "sparse-phases")]
+fn render(plan: &Plan<'_>, doc: &Ledger) -> R<Vec<u8>> {
+    plan.render_snapshot(
+        doc.day,
+        || {
+            doc.phase_totals()
+                .into_values()
+                .try_fold(0u64, u64::checked_add)
+        },
+        sweep::lookup(doc),
+    )
 }
 mod events;
 mod history;

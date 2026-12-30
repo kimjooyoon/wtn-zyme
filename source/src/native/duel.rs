@@ -267,7 +267,7 @@ pub(super) fn entry(op: &str, args: &[String]) -> Result<Value> {
             let r = receipt::wire::read(file)?;
             check(r["binding"] == binding, "pair_binding")?;
             columns::version(&data, &r)?;
-            receipt::verify(&binding, &r)?;
+            phase::sparse::version::replay(&data, &r, || receipt::verify(&binding, &r))?;
             if op == "67" {
                 return r["raw"]["columns"]
                     .get(1)
@@ -348,8 +348,12 @@ pub(crate) fn replay(
         "original_version",
     )?;
     columns::version(&g, v)?;
-    receipt::verify(&b, v)?;
-    for row in receipt::samples(&b)[1].as_array().ok_or("pair_rows")? {
+    phase::sparse::version::replay(&g, v, || verified(&b, v, rows))
+}
+
+fn verified(b: &Value, v: &Value, rows: &[Value]) -> Result<(Value, Vec<crate::plan::Trial>)> {
+    receipt::verify(b, v)?;
+    for row in receipt::samples(b)[1].as_array().ok_or("pair_rows")? {
         check(
             rows.iter().filter(|&r| r == row).count() == 1,
             "pair_missing_observation",

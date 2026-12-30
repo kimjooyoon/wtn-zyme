@@ -51,8 +51,9 @@ if [ -n "$graph" ] && [ "${GITHUB_ACTIONS:-}" = true ] && [ "${GITHUB_REPOSITORY
             ;;
     esac
 fi
-phase 1 bridge.test cargo test -q --locked --manifest-path "$bridge" --target-dir "$target" --bin wtn-zyme-bridge native::matched >&2
-set -- cargo build -q --locked --release --manifest-path "$bridge" --target-dir "$target" --bin wtn-zyme-bridge
+set -- --locked --manifest-path "$bridge" --target-dir "$target" --bin wtn-zyme-bridge --config "$base/wtn-zyme/bridge/sparse.toml" --features sparse-phases
+phase 1 bridge.test cargo test -q "$@" native::matched >&2
+set -- cargo build -q --release "$@"
 if [ -n "$graph" ]; then set -- "$@" --bin wtn-zyme-stage --example zyme-meter --example zyme-heap --message-format=json-render-diagnostics; fi
 if [ -n "$shared" ]; then set -- env CARGO_BUILD_BUILD_DIR="$target" "$@"; fi
 phase 2 bridge.meter "$@" >"$base/artifacts"

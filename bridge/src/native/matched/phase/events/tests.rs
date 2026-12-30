@@ -17,10 +17,18 @@ fn packet(text: &[u8]) -> (Vec<String>, Vec<u8>) {
     seeded(b"", text)
 }
 fn seeded(seed: &[u8], text: &[u8]) -> (Vec<String>, Vec<u8>) {
+    selected(seed, text, [7, 1, 2, 1], [7, 8])
+}
+fn selected(
+    seed: &[u8],
+    text: &[u8],
+    span: [i32; 4],
+    [low, high]: [u16; 2],
+) -> (Vec<String>, Vec<u8>) {
     let pin: Revision = Sha256::digest(seed).into();
     let scan = Agent::open(None)
         .unwrap()
-        .request(&json!([64, 112, hex::encode(pin), 7, [[7, 1, 2, 1]], 2048]))
+        .request(&json!([64, 112, hex::encode(pin), 7, [span], 2048]))
         .unwrap();
     let map = hex::decode(scan[5].as_str().unwrap()).unwrap();
     let mut frame = vec![114, 1];
@@ -32,8 +40,56 @@ fn seeded(seed: &[u8], text: &[u8]) -> (Vec<String>, Vec<u8>) {
         hex::encode(post::seal(114, &pin, &frame)),
         hex::encode(Sha256::digest(text)),
     ];
-    words.extend([524287, 4096, 1048576, 7, 7, 8].map(|n| n.to_string()));
+    words.extend([524287, 4096, 1048576, 7].map(|n| n.to_string()));
+    words.extend([low, high].map(|n| n.to_string()));
     (words, frame)
+}
+
+#[test]
+fn sparse_post_commit_includes_closed_open_and_hidden_names_without_replaying() {
+    for seed in [
+        b"".as_slice(),
+        b"deposit q 100\noffer other q 5\noffer c65535 q 6\n",
+    ] {
+        for span in [[0, 1, 4096, 1], [1023, -1, 1024, 32], [1, 2, 512, 2]] {
+            let d = Scratch::new();
+            let file = d.0.join("market.deals");
+            fs::write(&file, seed).unwrap();
+            let text =
+                b"deposit p 100\noffer c0 p 10\noffer c7 p 50\ncancel c7 p\noffer c1023 p 10\n";
+            let (args, frame) = selected(seed, text, span, [0, 4095]);
+            let mut denied = args.clone();
+            denied[8] = "1022".into();
+            let mut out = vec![];
+            assert_eq!(
+                Host::commit_events(&d.0, &denied, &frame[..], &mut out),
+                Err((18, 1))
+            );
+            assert_eq!(fs::read(&file).unwrap(), seed);
+            assert!(out.is_empty());
+            assert_eq!(
+                Host::commit_events(&d.0, &args, &frame[..], &mut out),
+                Ok(true)
+            );
+            let scan = &frame[4..frame.len() - text.len()];
+            let plan = Plan::open(scan, &wtn_zyme::book::phase::seal(scan)).unwrap();
+            let mut want = b"{\"added\":5}\n".to_vec();
+            want.extend(
+                plan.render(0, |id| match id {
+                    0 | 1023 => Some("offered"),
+                    7 => Some("cancelled"),
+                    _ => None,
+                })
+                .unwrap(),
+            );
+            assert_eq!(out, want);
+            assert_eq!(
+                Host::commit_events(&d.0, &args, &frame[..], std::io::sink()),
+                Err((19, 0))
+            );
+            assert_eq!(fs::read(&file).unwrap(), [seed, text].concat());
+        }
+    }
 }
 
 #[test]

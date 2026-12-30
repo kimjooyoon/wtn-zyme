@@ -32,3 +32,6 @@ lines = { path = "../../lines" }
 
 [profile.release]
 overflow-checks = true
+
+[features]
+sparse-phases = []

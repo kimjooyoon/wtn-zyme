@@ -1,0 +1,9 @@
+[profile.release.package.wtn-zyme-bridge]
+codegen-units = 1
+strip = "symbols"
+
+[profile.release.package.deals]
+codegen-units = 1
+
+[profile.release.package.lines]
+codegen-units = 1

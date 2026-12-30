@@ -5,6 +5,7 @@ pub(super) mod pack;
 mod reduce;
 mod residual;
 pub mod source;
+mod sparse;
 pub mod sweep;
 pub(crate) use pack::wire;
 pub use reduce::PhaseBook;
@@ -65,6 +66,9 @@ impl Span {
             len,
             weight,
         })
+    }
+    fn id(self, rank: u16) -> u16 {
+        (i64::from(self.start) + i64::from(rank) * i64::from(self.step)) as u16
     }
     fn end(self, i: usize) -> R<u16> {
         if self.len == 0 || self.weight == 0 || (self.len == 1) != (self.step == 0) {
@@ -174,12 +178,7 @@ impl<'a> Plan<'a> {
             .iter()
             .flat_map(|row| {
                 let s = Span::read(row);
-                (0..s.len).map(move |i| {
-                    (
-                        (i64::from(s.start) + i64::from(i) * i64::from(s.step)) as u16,
-                        usize::from(s.weight),
-                    )
-                })
+                (0..s.len).map(move |i| (s.id(i), usize::from(s.weight)))
             })
     }
 }

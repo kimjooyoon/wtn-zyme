@@ -223,3 +223,92 @@ fn escaping_and_symbol_cap_are_preserved() {
         Err((31, 0))
     );
 }
+
+#[test]
+fn immutable_sparse_matches_dense_for_order_masks_gaps_and_weights() {
+    for (low, stride, len, weight) in [
+        (0, 1, 32768, 1),
+        (0, 1, 4096, 1),
+        (0, 1, 1024, 32),
+        (427, 7, 128, 256),
+        (65535 - 127 * 511, 511, 128, 1),
+    ] {
+        for backward in [false, true] {
+            let hi = low + stride * (len - 1);
+            let (first, step) = if backward {
+                (hi, -stride)
+            } else {
+                (low, stride)
+            };
+            for mask in 1..=7 {
+                let frame = code(mask, json!([[first, step, len, weight]]));
+                let plan = Plan::open(&frame, &seal(&frame)).unwrap();
+                for (limit, count, max_rank) in [
+                    (Some(0), 0, -1),
+                    (Some(8), 8, 7),
+                    (Some(9), 8, 7),
+                    (Some(1), 1, len - 1),
+                    (Some(32), 32, 62),
+                    (Some(33), 32, 62),
+                    (Some(u64::MAX), 8, 7),
+                    (None, 8, 7),
+                ] {
+                    let label = |id: u16| {
+                        let offset = i32::from(id) - low;
+                        assert!(offset >= 0 && offset % stride == 0 && i32::from(id) <= hi);
+                        let rank = offset / stride;
+                        let hit = if count == 1 {
+                            rank == max_rank
+                        } else if count == 32 {
+                            rank <= max_rank && rank % 2 == 0
+                        } else {
+                            rank <= max_rank
+                        };
+                        hit.then_some(["open", "given", "given", "doubted"][rank as usize % 4])
+                    };
+                    let expected = plan.render(u64::MAX, label);
+                    let mut visits = 0;
+                    let actual = plan.render_snapshot(
+                        u64::MAX,
+                        || limit,
+                        |id| {
+                            visits += 1;
+                            label(id)
+                        },
+                    );
+                    assert_eq!(actual.unwrap(), expected.unwrap());
+                    let stop = limit == Some(count) && count <= 32;
+                    assert_eq!(visits, if stop { max_rank + 1 } else { len });
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn snapshot_cannot_count_overlaps_twice_or_mask_bad_labels() {
+    for spans in [
+        json!([[3, 1, 127, 1]]),
+        json!([[7, 1, 256, 1], [7, 1, 256, 1], [7, 0, 1, 9]]),
+    ] {
+        let frame = code(7, spans);
+        let plan = Plan::open(&frame, &seal(&frame)).unwrap();
+        let mut visited = vec![];
+        let result = plan.render_snapshot(
+            9,
+            || unreachable!(),
+            |id| {
+                visited.push(id);
+                (id == 7).then_some("paid")
+            },
+        );
+        assert_eq!(visited, plan.segments().map(|s| s.0).collect::<Vec<_>>());
+        assert_eq!(result, plan.render(9, |id| (id == 7).then_some("paid")));
+    }
+    let frame = code(7, json!([[511, -1, 512, 1]]));
+    let plan = Plan::open(&frame, &seal(&frame)).unwrap();
+    let labels: Vec<_> = (0..13).map(|i| i.to_string()).collect();
+    let read = |id| labels.get(usize::from(id)).map(String::as_str);
+    assert_eq!(plan.render(2, read), Err((31, 0)));
+    assert_eq!(plan.render_snapshot(2, || Some(13), read), Err((31, 0)));
+}

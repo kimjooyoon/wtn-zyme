@@ -10,6 +10,12 @@ pub(crate) const PROOF: (&str, &[u8]) = (
 const KEYS: [&str; 2] = ["phase_reduce", "phase_index"];
 
 pub(super) fn header() -> Value {
+    let mut proof = source_header();
+    sparse::version::bind(&mut proof);
+    proof
+}
+
+fn source_header() -> Value {
     json!([
         hash(PROOF.1),
         hash(include_bytes!("../../../../../src/book/phase/reduce.rs")),
@@ -79,7 +85,7 @@ pub(in crate::native::duel) fn rows(base: &Value, entry: &Value) -> Result<[Vec<
 }
 
 pub(super) fn previous(raw: &Value, base: &[Value], history: &Value) -> Result<Vec<Value>> {
-    let mut old = header();
+    let mut old = source_header();
     old[1] = "5c8488a9a59e12348f9b29e0f69d6adfec183ef5d8f797fc44e59fcb644010f6".into();
     old[2] = "a9daf8487c3fdfa85df4bdfa073605d9c4386d1232be35927cbcc8ac2e393e3c".into();
     verify(raw, base, history, old)

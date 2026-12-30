@@ -13,6 +13,37 @@ pub(super) fn fixture() -> Value {
 }
 
 #[test]
+fn sparse_and_ordered_reads_agree_on_the_two_committed_snapshots() {
+    let spec: Value = serde_json::from_slice(lifecycle::HISTORY).unwrap();
+    for (part, step, expected) in [(0, 0, 4096), (1, 10, 1024)] {
+        let case = Episode::new(part).unwrap();
+        let pin = |i: usize| corpus::digest(&case.unit.words[i]).unwrap();
+        let batch =
+            wtn_zyme::book::fused::events::Batch::open(&case.unit.frame, &pin(0), &pin(1), &pin(2))
+                .unwrap();
+        let row = &spec["history"][step];
+        let day = row[0].as_u64().unwrap();
+        let ids = row[2].as_array().unwrap();
+        let mut reads = vec![];
+        let out = batch
+            .reads
+            .render_snapshot(
+                day,
+                || Some(ids.len() as u64),
+                |i| {
+                    reads.push(i);
+                    let state = ids.get(usize::from(i))?.as_u64()?;
+                    spec["states"][state as usize].as_str()
+                },
+            )
+            .unwrap();
+        assert_eq!(batch.reads.shape()[1], expected);
+        assert_eq!(reads, [0, 1, 2, 3, 4, 5, 6, 7]);
+        assert_eq!(out, case.task.answers);
+    }
+}
+
+#[test]
 fn every_target_verb_has_a_committed_example_and_the_result_is_not_authority() {
     let mut raw = fixture();
     assert_eq!(raw[1][4], 524287);
