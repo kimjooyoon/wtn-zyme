@@ -4,6 +4,10 @@ use std::{fs::File, io::Read, path::Path};
 const BYTES: usize = 8 << 20;
 
 pub fn load(path: &Path, pin: &str) -> Result<Graph> {
+    decode(&read(path)?, pin)
+}
+
+fn read(path: &Path) -> Result<Vec<u8>> {
     let file = File::open(path)?;
     let meta = file.metadata()?;
     if !meta.is_file() || meta.len() > BYTES as u64 {
@@ -11,10 +15,18 @@ pub fn load(path: &Path, pin: &str) -> Result<Graph> {
     }
     let mut bytes = Vec::new();
     file.take(BYTES as u64 + 1).read_to_end(&mut bytes)?;
-    decode(&bytes, pin)
+    Ok(bytes)
+}
+
+pub(crate) fn document(path: &Path, pin: &str) -> Result<Value> {
+    restore(&read(path)?, pin).map(|(_, document)| document)
 }
 
 pub(crate) fn decode(bytes: &[u8], pin: &str) -> Result<Graph> {
+    restore(bytes, pin).map(|(graph, _)| graph)
+}
+
+fn restore(bytes: &[u8], pin: &str) -> Result<(Graph, Value)> {
     if bytes.len() > BYTES || hash(bytes) != pin {
         return Err("digest".into());
     }
@@ -72,7 +84,7 @@ pub(crate) fn decode(bytes: &[u8], pin: &str) -> Result<Graph> {
         return Err("format".into());
     }
     g.epoch = pin.into();
-    Ok(g)
+    Ok((g, v))
 }
 
 #[cfg(test)]

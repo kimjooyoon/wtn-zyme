@@ -74,6 +74,49 @@ fn complete_push_includes_first_deletion_and_checks_even_if_tip_looks_small() ->
         crate::replay::decode(&data, &crate::hash(&data))
     };
     let restored = restore(&v)?;
+    let mut other = Graph::default();
+    git::load(&mut other, &dir, false, "HEAD")?;
+    other.compare_push(&dir, Some(&b))?;
+    let left = dir.join("left.62");
+    let right = dir.join("right.62");
+    let save = |path: &Path, doc: &Value| -> Result<String> {
+        let bytes = serde_json::to_vec(doc)?;
+        fs::write(path, &bytes)?;
+        Ok(crate::hash(&bytes))
+    };
+    let original = save(&left, &v)?;
+    let different = save(&right, &other.report())?;
+    let pair = |pin: &str| {
+        alignment(&[
+            left.display().to_string(),
+            original.clone(),
+            right.display().to_string(),
+            pin.into(),
+        ])
+    };
+    let (aligned, change) = pair(&different)?;
+    assert!(!aligned);
+    assert_eq!(change["class"], "push_range");
+    assert_eq!(change["base_depth_files"], json!([[a, 2, 3], [b, 1, 1]]));
+    assert_eq!(change["authority"], json!([]));
+    assert!(pair(&original).is_err());
+    let mut revised = other.report();
+    revised["epoch"] = json!("different");
+    assert_eq!(pair(&save(&right, &revised)?)?.1["class"], "graph_content");
+    let mut bytes = serde_json::to_vec(&v)?;
+    bytes.push(b'\n');
+    fs::write(&right, &bytes)?;
+    assert_eq!(pair(&crate::hash(&bytes))?.1["class"], "encoding");
+    let (matched, out) = pair(&save(&right, &v)?)?;
+    assert!(matched);
+    assert_eq!(out["class"], "same_graph");
+    assert_eq!(out["eligible"], false);
+    assert_eq!(out["next"], json!([12, 8]));
+    assert!(alignment(&[a.clone(), a.clone()])?.0);
+    assert!(!alignment(&[a.clone(), b.clone()])?.0);
+    assert!(alignment(&[a.clone(), "0".repeat(40)]).is_err());
+    fs::remove_file(&left)?;
+    fs::remove_file(&right)?;
     assert_eq!(restored.work_rows(&json!("push_range")).unwrap()[0], seal);
     assert_eq!(
         restored.work_rows(&json!(["push_range", 1])).unwrap()[0][2],

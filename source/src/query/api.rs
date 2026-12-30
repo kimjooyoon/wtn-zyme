@@ -261,6 +261,7 @@ pub(super) fn catalog() -> Vec<(Value, String)> {
                     ["within",["worker","group"],"count","advisory","no_skip"],["hold","outside_scope","bad"]]),
     ];
     native::append(&mut entries);
+    entries.extend(crate::change::api());
     entries.extend([
         json!(["feature|why|worth", "target_id"]),
         json!(["next", "outcome|goal|family|target?", "design_only"]),

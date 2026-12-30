@@ -269,6 +269,14 @@ pub(crate) fn comparison_epoch(epoch: &str, result: &Value) -> Result<String> {
 
 pub(super) fn entry(args: &[String]) -> Result<bool> {
     if let [op, tail @ ..] = args
+        && op == "9"
+        && tail.len() != 1
+    {
+        let (aligned, report) = crate::change::alignment(tail)?;
+        println!("{report}");
+        return Ok(aligned);
+    }
+    if let [op, tail @ ..] = args
         && op == "8"
     {
         return repeat::entry(tail);

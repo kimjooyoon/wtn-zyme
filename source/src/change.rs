@@ -77,5 +77,91 @@ pub(crate) fn before(root: &Path) -> Result<Option<String>> {
     Ok(env::var("ZYME_BEFORE").ok())
 }
 
+pub(crate) fn api() -> [Value; 3] {
+    [
+        json!([
+            "native",
+            [12, 9, "before_main", "before_check"],
+            "replicate preflight planned push_range exact baseline local refs only"
+        ]),
+        json!([
+            "native",
+            [12, 9, "graph_A", "sha256_A", "graph_B", "sha256_B"],
+            "replicate digest mismatch push_range review offline no waiver",
+            [12, 8]
+        ]),
+        json!([
+            "lookup",
+            "commit_effects",
+            ["find", ["show", "wtn-zyme#commit_effects"]],
+            "64 147 WTN before commit grant minimum frame bytes only no dispatch"
+        ]),
+    ]
+}
+
+fn report(pins: [&str; 2], [a, b]: [&Value; 2]) -> Result<(bool, Value)> {
+    let same = pins[0] == pins[1] && a == b;
+    let span = |doc: &Value| {
+        let seal = &doc["push"][1];
+        json!([seal[2], seal[4], doc["before"].as_object().map(|m| m.len())])
+    };
+    let left = a.as_object().ok_or("graph")?;
+    let right = b.as_object().ok_or("graph")?;
+    let fields: Vec<_> = left
+        .keys()
+        .chain(right.keys().filter(|k| !left.contains_key(*k)))
+        .filter(|k| left.get(*k) != right.get(*k))
+        .map(String::as_str)
+        .collect();
+    let class = if same {
+        "same_graph"
+    } else if a["repo"]["wtn-zyme"][0] != b["repo"]["wtn-zyme"][0] {
+        "revision"
+    } else if fields.is_empty() {
+        "encoding"
+    } else if fields.contains(&"push")
+        && fields
+            .iter()
+            .all(|k| matches!(*k, "push" | "before" | "review"))
+        && a["push"][1][2].is_string()
+        && b["push"][1][2].is_string()
+        && a["push"][1][2] != b["push"][1][2]
+    {
+        "push_range"
+    } else {
+        "graph_content"
+    };
+    let next = if same {
+        json!([12, 8])
+    } else {
+        json!(["hold", class])
+    };
+    Ok((
+        same,
+        json!({"graph":pins,"class":class,"diff":fields,
+        "base_depth_files":[span(a),span(b)],"next":next,
+        "eligible":false,"dispatch":false,"authority":[]}),
+    ))
+}
+
+pub(crate) fn alignment(args: &[String]) -> Result<(bool, Value)> {
+    match args {
+        [a, b] if span::revision(a) && span::revision(b) => {
+            let same = a == b;
+            Ok((
+                same,
+                json!({"before":[a,b],"same_base":same,"scope":"planned_push_only",
+                "eligible":false,"dispatch":false,"authority":[]}),
+            ))
+        }
+        [a, pa, b, pb] => {
+            let left = crate::replay::document(Path::new(a), pa)?;
+            let right = crate::replay::document(Path::new(b), pb)?;
+            report([pa, pb], [&left, &right])
+        }
+        _ => Err("args".into()),
+    }
+}
+
 #[cfg(test)]
 mod tests;
