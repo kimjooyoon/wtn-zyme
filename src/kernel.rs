@@ -2,6 +2,7 @@ use crate::{Op, Plan, R, calc};
 
 const LANES: usize = 64;
 mod arm;
+pub(crate) mod projector;
 
 #[repr(align(128))]
 struct Block([u64; LANES]);

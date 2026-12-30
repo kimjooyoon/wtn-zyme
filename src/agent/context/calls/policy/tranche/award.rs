@@ -3,8 +3,10 @@ use super::*;
 pub(super) fn attach(g: &mut Graph) -> R<()> {
     let review = "reward.review_revision";
     let program = "reward.review_program";
+    let batch = "reward.review_batch";
     g.link("wtn", Offers, review)?;
     g.link(review, Offers, program)?;
+    g.link(program, Offers, batch)?;
     g.link(program, Uses, "compile")?;
     for (id, path) in [
         (2173, "tests/original/review_rule.rs"),
@@ -12,6 +14,10 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         (2178, "src/equivalence.rs"),
         (2179, "src/tranche.rs"),
         (2180, "src/agent/context/calls/policy/tranche/award.rs"),
+        (2183, "src/kernel.rs"),
+        (2184, "src/kernel/projector.rs"),
+        (2185, "src/kernel/projector/certify.rs"),
+        (2186, "src/kernel/projector/tests.rs"),
     ] {
         g.add(
             id,
@@ -19,11 +25,11 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
             Check,
             "WTN review projection and compiled transition equivalence",
         )?;
-        for k in [review, program] {
+        for k in [review, program, batch] {
             g.link(k, CheckedBy, path)?;
         }
     }
-    for k in [review, program] {
+    for k in [review, program, batch] {
         g.link(k, Excludes, "retry_uncertain_write")?;
         for path in [
             "source/src/native/duel/rules.rs",
@@ -40,7 +46,7 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         2175,
         cost,
         Contract,
-        "wtn-zyme-source 12 11 lane sha run review-cost.json prepared WTN and Zyme pure projection p95 heap bytes",
+        "wtn-zyme-source 12 11 lane sha run review-cost.json WTN kernel batch projector proof setup p95 heap bytes",
     )?;
     g.add(2176, "ci/review.sh", Check, "pinned review comparison")?;
     g.add(
@@ -66,7 +72,7 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
     ] {
         g.link(cost, CheckedBy, file)?;
     }
-    for k in [review, program] {
+    for k in [review, program, batch] {
         g.link(k, MeasuredBy, cost)?;
     }
     Ok(())

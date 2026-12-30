@@ -215,6 +215,7 @@ impl Plan {
 }
 mod kernel;
 pub use kernel::Kernel;
+pub use kernel::projector::Projector;
 pub fn frontier(src: &[u8]) -> R<Value> {
     if src.len() > LIMIT {
         return Err((4, LIMIT));

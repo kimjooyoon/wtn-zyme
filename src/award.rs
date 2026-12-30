@@ -24,6 +24,15 @@ pub(crate) const STEPS: &[Step] = &[
         out: "u64 projection, zero holds, no evidence validation or authority",
         after: Some(2160),
     },
+    Step {
+        id: 2162,
+        key: "reward.review_batch",
+        name: "review_batch",
+        fields: &["1..64 [op,book,slot,rev,source,award,seen] u64 rows, op read0 reopen1 confirm2"],
+        tags: "review_batch WTN pure synthetic revision decision proof checked projector guarded batch",
+        out: "values in input order, 0 hold, else projected revision. No proof of payment or authority",
+        after: Some(2161),
+    },
 ];
 
 const WTN: &str = "4ee044bb37d64620ce4a64ebd228492bf772362b";
@@ -39,17 +48,35 @@ pub(crate) const PROGRAM: &[u8] = &[
     4,10,3,45,5,10,0,129,35,41,129,45,32,48,
 ];
 
-fn prepare() -> R<Kernel<'static>> {
+fn plan() -> R<&'static Plan> {
     static PLAN: OnceLock<R<Plan>> = OnceLock::new();
     PLAN.get_or_init(|| compile(PROGRAM))
         .as_ref()
-        .map_err(|e| *e)?
-        .kernel()
+        .map_err(|e| *e)
+}
+
+fn batch(value: &Value) -> R<Value> {
+    let rows = value.as_array().ok_or((27, 0))?;
+    if !(1..=64).contains(&rows.len()) {
+        return Err((4, rows.len()));
+    }
+    let mut args = [[0; 7]; 64];
+    for (i, (row, args)) in rows.iter().zip(&mut args).enumerate() {
+        let fields = row.as_array().filter(|r| r.len() == 7).ok_or((27, i))?;
+        for (field, slot) in fields.iter().zip(args) {
+            *slot = field.as_u64().ok_or((27, i))?;
+        }
+    }
+    let mut out = [0; 64];
+    let out = &mut out[..rows.len()];
+    let mut projector = plan()?.projector()?;
+    projector.batch(args[..rows.len()].as_flattened(), out)?;
+    Ok(json!({"values":out,"fused":projector.fused(),"retry":false}))
 }
 
 fn project(words: &[u64; 7]) -> R<u64> {
     thread_local! {
-        static VM: RefCell<R<Kernel<'static>>> = RefCell::new(prepare());
+        static VM: RefCell<R<Kernel<'static>>> = RefCell::new(plan().and_then(Plan::kernel));
     }
     VM.with(|cache| {
         let mut state = cache.try_borrow_mut().map_err(|_| (31, 0))?;
@@ -106,6 +133,7 @@ fn step(verb: &Value, current: &Value, presented: &Value) -> R<Value> {
 pub(crate) fn run(op: &str, args: &[&Value]) -> R<Value> {
     match (op, args) {
         ("review_step", [action, current, presented]) => step(action, current, presented),
+        ("review_batch", [rows]) => batch(rows),
         ("review_ir", [format]) if format.as_u64() == Some(1) => Ok(json!({
             "ir":PROGRAM,"inputs":["read0|reopen1|confirm2","book","slot","revision","source","award","seen"],
             "ids":"nonzero synthetic u64, same host only","out":"0 hold, else projected revision",

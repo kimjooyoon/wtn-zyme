@@ -1,14 +1,25 @@
-use super::*;
+use super::{Bytes, Run, archive, load, remote, require};
+use crate::{Result, Value, hash, json};
 mod series;
 use series::*;
 
-fn inspect_case(i: usize, v: &Value, k: &mut wtn_zyme::Kernel<'_>) -> Result<Value> {
+fn inspect_case(
+    i: usize,
+    v: &Value,
+    k: &mut wtn_zyme::Kernel<'_>,
+    fused: &mut wtn_zyme::Projector<'_>,
+) -> Result<(Value, Value)> {
     let input: Vec<_> = (0..ROWS).map(|r| row(i, r as u64)).collect();
     let expected: Vec<_> = input.iter().copied().map(original).collect();
     let mut actual = vec![0; ROWS];
     k.batch(input.as_flattened(), &mut actual)
         .map_err(|_| "review_kernel")?;
     require(actual == expected, "review_output")?;
+    actual.fill(u64::MAX - 2);
+    fused
+        .batch(input.as_flattened(), &mut actual)
+        .map_err(|_| "projector_batch")?;
+    require(actual == expected, "projector_output")?;
     let samples: [[u64; PAIRS]; 3] = serde_json::from_value(v["samples_ns"].clone())?;
     let prep: [u64; 3] = serde_json::from_value(v["compile_both_ns_peak_held"].clone())?;
     let first: [u64; 3] = serde_json::from_value(v["first_ns"].clone())?;
@@ -28,8 +39,24 @@ fn inspect_case(i: usize, v: &Value, k: &mut wtn_zyme::Kernel<'_>) -> Result<Val
         "review_costs",
     )?;
     let stats = samples.map(quantiles);
+    let p = &v["projector"];
+    let timing: [u64; PAIRS] = serde_json::from_value(p["samples_ns"].clone())?;
+    let measured = quantiles(timing);
+    let decision = compare(stats, measured);
     require(
-        v.as_object().is_some_and(|o| o.len() == 13)
+        p.as_object().is_some_and(|o| o.len() == 7)
+            && measured[0] > 0
+            && !timing.contains(&0)
+            && p["ns"] == json!(measured)
+            && p["decision"] == decision
+            && p["prove_ns"].as_u64().is_some_and(|t| t > 0)
+            && p["first_ns"].as_u64().is_some_and(|t| t > 0)
+            && p["prove_peak_B"] == 0
+            && p["peak_increment_B"] == 0,
+        "projector_measure",
+    )?;
+    require(
+        v.as_object().is_some_and(|o| o.len() == 14)
             && v["case"] == NAMES[i]
             && v["rows"] == ROWS
             && v["input_sha256"] == digest(&serde_json::to_vec(&input)?)
@@ -40,12 +67,10 @@ fn inspect_case(i: usize, v: &Value, k: &mut wtn_zyme::Kernel<'_>) -> Result<Val
             && v.get("memory_1000x") == Some(&Value::Null),
         "review_projection",
     )?;
-    Ok(json!([
-        NAMES[i],
-        stats.map(|a| a[1]),
-        peak,
-        speed_target(stats)
-    ]))
+    Ok((
+        json!([NAMES[i], stats.map(|a| a[1]), peak, speed_target(stats)]),
+        json!([NAMES[i], measured, p["prove_ns"], p["first_ns"], decision]),
+    ))
 }
 
 fn inspect(raw: &[u8], origin: &Value) -> Result<Value> {
@@ -58,17 +83,23 @@ fn inspect(raw: &[u8], origin: &Value) -> Result<Value> {
     let ir: Vec<u8> = serde_json::from_value(spec["ir"].clone())?;
     let plan = wtn_zyme::compile(&ir).map_err(|_| "review_compile")?;
     let mut k = plan.kernel().map_err(|_| "review_kernel")?;
+    let mut fused = plan.projector().map_err(|_| "projector")?;
+    require(fused.fused(), "projector_generic")?;
     let cases = v["cases"].as_array().ok_or("review_rows")?;
     require(cases.len() == NAMES.len(), "review_cases")?;
-    let rows = cases
+    let (rows, projected): (Vec<_>, Vec<_>) = cases
         .iter()
         .enumerate()
-        .map(|(i, c)| inspect_case(i, c, &mut k))
-        .collect::<Result<Vec<_>>>()?;
+        .map(|(i, c)| inspect_case(i, c, &mut k, &mut fused))
+        .collect::<Result<Vec<_>>>()?
+        .into_iter()
+        .unzip();
     Ok(
         json!({"feature":v["feature"],"wtn":v["wtn"],"sha256":hash(raw),
         "n":ROWS,"pairs":PAIRS,"arms":v["arms"],"scope":v["scope"],
         "fields":["case","p95_ns","peak_increment_B","p95_1000x_kernel_batch"],"rows":rows,
+        "projector":{"feature":v["projector"][0],"columns":["case","p50_p95_max_ns","prove_ns","first_ns","decision"],
+            "peak_increment_B":0,"prove_peak_B":0,"rows":projected},
         "memory_1000x":null,"authority":[],"retry":false,"promote":false}),
     )
 }
@@ -140,11 +171,14 @@ mod tests {
                 let input: Vec<_> = (0..ROWS).map(|r| row(i, r as u64)).collect();
                 let expected: Vec<_> = input.iter().copied().map(original).collect();
                 let samples = [[1000; PAIRS], [10; PAIRS], [2; PAIRS]];
+                let extra = [1;PAIRS];
                 json!({
                     "case":name,"rows":ROWS,"nonzero":expected.iter().filter(|&&x|x!=0).count(),
                     "input_sha256":digest(&serde_json::to_vec(&input).unwrap()),
                     "output_sha256":digest(&serde_json::to_vec(&expected).unwrap()),
                     "samples_ns":samples,"ns":samples.map(quantiles),"peak_increment_B":[0,0,0],
+                    "projector":{"prove_ns":1,"prove_peak_B":0,"first_ns":1,"samples_ns":extra,
+                    "ns":quantiles(extra),"peak_increment_B":0,"decision":compare(samples.map(quantiles),quantiles(extra))},
                     "p95_1000x":[false,false],"memory_1000x":null,
                     "compile_both_ns_peak_held":[1,2,1],"first_ns":[1000,10,2],
                     "warmup_zyme_ns_peak_held":[[10,0,0],[2,1,1]]
@@ -158,6 +192,22 @@ mod tests {
         let mut changed = raw.clone();
         changed["cases"][0]["samples_ns"][0][0] = json!(2000);
         assert!(check(&changed).is_err());
+        for (path, replacement) in [
+            ("/cases/0/projector", Value::Null),
+            ("/cases/0/projector/samples_ns/0", json!(0)),
+            ("/cases/0/projector/samples_ns/0", json!(9)),
+            ("/cases/0/projector/decision/p95_1000x", json!(false)),
+            ("/cases/0/projector/decision/promote", json!(true)),
+            ("/cases/0/projector/prove_peak_B", json!(1)),
+            ("/cases/0/projector/peak_increment_B", json!(1)),
+            ("/cases/1/projector/prove_ns", json!(0)),
+            ("/projector/1", json!("other")),
+            ("/rotation", json!(3)),
+        ] {
+            let mut v = raw.clone();
+            *v.pointer_mut(path).unwrap() = replacement;
+            assert!(check(&v).is_err(), "{path}");
+        }
         let mut wrong = raw.clone();
         wrong["cases"][0]["p95_1000x"][0] = json!(true);
         assert!(check(&wrong).is_err());

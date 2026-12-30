@@ -4,8 +4,8 @@ use std::sync::OnceLock;
 
 pub(crate) const EDGE: &str = "projection_name";
 
-fn fixtures() -> Option<&'static [Value; 2]> {
-    static SET: OnceLock<Option<[Value; 2]>> = OnceLock::new();
+fn fixtures() -> Option<&'static [Value; 3]> {
+    static SET: OnceLock<Option<[Value; 3]>> = OnceLock::new();
     SET.get_or_init(|| {
         let args = json!([1]);
         let ir = Agent::preview_task(&json!("review_ir"), &args).ok()?;
@@ -14,7 +14,8 @@ fn fixtures() -> Option<&'static [Value; 2]> {
         }
         Some([
             json!([null,"wtn-zyme#reward.review_revision","review_step",["read",[1,2,3],[1,2,1]],[{"authority":"none","dispatch":false,"preview":["hold","revision"]}]]),
-            json!([null,"wtn-zyme#reward.review_program","review_ir",args,ir])
+            json!([null,"wtn-zyme#reward.review_program","review_ir",args,ir]),
+            json!([null,"wtn-zyme#reward.review_batch","review_batch",[[[0,1,2,3,1,2,1],[2,1,2,4,1,2,4]]],[{"authority":"none","dispatch":false,"preview":{"values":[0,5],"fused":true,"retry":false}}]])
         ])
     }).as_ref()
 }

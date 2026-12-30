@@ -35,6 +35,7 @@ mod award {
         for (id, key) in [
             (2160, "reward.review_revision"),
             (2161, "reward.review_program"),
+            (2162, "reward.review_batch"),
         ] {
             let show = all(&mut a, json!(["show", format!("wtn-zyme#{key}")]));
             assert_eq!(show[0][0], id);
@@ -94,6 +95,49 @@ mod award {
         ] {
             assert!(a.request(&json!([71, [["review_step", args]]])).is_err());
         }
+    }
+
+    #[test]
+    fn compiled_projection_preserves_positions_and_has_no_effect() {
+        let mut agent = fresh();
+        let mut rows = Vec::<[u64; 7]>::new();
+        for rev in [0, 1, 2, 3, 1 << 63, u64::MAX - 1, u64::MAX] {
+            for op in [0, 1, 2, u64::MAX] {
+                rows.push([op, 1, 2, rev, 1, 2, rev]);
+                rows.push([op, 1, 2, rev, 1, 2, rev ^ 1]);
+            }
+        }
+        rows.resize(64, [0, 1, 2, 7, 1, 2, 7]);
+        let want: Vec<_> = rows.iter().copied().map(reference).collect();
+        let expected = json!({"values":want,"fused":true,"retry":false});
+        assert_eq!(run(&mut agent, "review_batch", json!([rows])), expected);
+        let task = json!("review_batch");
+        let input = json!([rows]);
+        let mut bad = input.clone();
+        bad[0][63][6] = json!(false);
+        assert_eq!(Agent::preview_task(&task, &bad).unwrap_err(), (27, 63));
+        assert_eq!(
+            Agent::preview_task(&task, &json!([[]])).unwrap_err(),
+            (4, 0)
+        );
+        assert_eq!(
+            Agent::preview_task(&task, &json!([[[]]])).unwrap_err(),
+            (27, 0)
+        );
+        rows.push([0; 7]);
+        assert_eq!(
+            Agent::preview_task(&task, &json!([rows])).unwrap_err(),
+            (4, 65)
+        );
+        assert_eq!(run(&mut agent, "review_batch", input), expected);
+        let bundle = agent
+            .request(&json!([71, [["review_batch", [[[2, 1, 2, 4, 1, 2, 4]]]]]]))
+            .unwrap();
+        assert_eq!(
+            bundle[2][0][0],
+            json!({"authority":"none","dispatch":false,
+            "preview":{"fused":true,"values":[5],"retry":false}})
+        );
     }
 
     fn reference([op, book, slot, rev, other, award, seen]: [u64; 7]) -> u64 {

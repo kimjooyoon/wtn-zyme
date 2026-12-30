@@ -5,9 +5,15 @@ mod series;
 use serde_json::{Value, json};
 use series::*;
 use std::{hint::black_box, time::Instant};
-use wtn_zyme::{Kernel, compile};
+use wtn_zyme::{Kernel, Projector, compile};
 
-fn execute(arm: usize, input: &[Row], out: &mut [u64], k: &mut Kernel<'_>) {
+fn execute(
+    arm: usize,
+    input: &[Row],
+    out: &mut [u64],
+    k: &mut Kernel<'_>,
+    project: &mut Projector<'_>,
+) {
     match arm {
         0 => {
             for (x, y) in input.iter().zip(out) {
@@ -20,6 +26,7 @@ fn execute(arm: usize, input: &[Row], out: &mut [u64], k: &mut Kernel<'_>) {
             }
         }
         2 => k.batch(input.as_flattened(), out).unwrap(),
+        3 => project.batch(input.as_flattened(), out).unwrap(),
         _ => unreachable!(),
     }
 }
@@ -28,10 +35,10 @@ fn measure(kind: usize, program: &[u8]) -> Value {
     let rows: Vec<_> = (0..ROWS).map(|i| row(kind, i as u64)).collect();
     let expected: Vec<_> = rows.iter().copied().map(original).collect();
     let mut out = vec![0; ROWS];
-    let mut elapsed = [[0; PAIRS]; 3];
-    let mut peak = [0; 3];
+    let mut elapsed = [[0; PAIRS]; 4];
+    let mut peak = [0; 4];
     let mut setup = [[0; 3]; 2];
-    let mut first = [0; 3];
+    let mut first = [0; 4];
     let base = meter::reset();
     let at = Instant::now();
     let plan = compile(program).unwrap();
@@ -40,14 +47,27 @@ fn measure(kind: usize, program: &[u8]) -> Value {
     let compile_ns = at.elapsed().as_nanos() as u64;
     let compile_peak = meter::peak(base);
     let compile_held = meter::reset() - base;
+    let base = meter::reset();
+    let at = Instant::now();
+    let mut projector = black_box(&plan).projector().unwrap();
+    let prove_ns = at.elapsed().as_nanos() as u64;
+    let prove_peak = meter::peak(base);
+    assert!(projector.fused());
+    assert_eq!((prove_peak, meter::reset()), (0, base));
     for i in 0..=PAIRS {
-        for offset in 0..3 {
-            let arm = (i + offset) % 3;
+        for offset in 0..4 {
+            let arm = (i + offset) % 4;
             let kernel = if arm == 1 { &mut scalar } else { &mut vector };
             out.fill(u64::MAX - 2);
             let initial = meter::reset();
             let start = Instant::now();
-            execute(arm, black_box(&rows), black_box(&mut out), kernel);
+            execute(
+                arm,
+                black_box(&rows),
+                black_box(&mut out),
+                kernel,
+                &mut projector,
+            );
             black_box(&out);
             let ns = start.elapsed().as_nanos() as u64;
             let bytes = meter::peak(initial);
@@ -55,7 +75,7 @@ fn measure(kind: usize, program: &[u8]) -> Value {
             assert_eq!(out, expected);
             if i == 0 {
                 first[arm] = ns;
-                if arm == 0 {
+                if matches!(arm, 0 | 3) {
                     assert_eq!((bytes, held), (0, initial));
                 } else {
                     setup[arm - 1] = [ns, bytes as u64, (held - initial) as u64];
@@ -67,8 +87,10 @@ fn measure(kind: usize, program: &[u8]) -> Value {
             }
         }
     }
-    let stats = elapsed.map(quantiles);
-
+    let [wtn, kernel, batch, fused] = elapsed;
+    let stats = [wtn, kernel, batch].map(quantiles);
+    let optimized = quantiles(fused);
+    let decision = compare(stats, optimized);
     let speed = speed_target(stats);
     json!({
         "case":NAMES[kind],
@@ -76,8 +98,10 @@ fn measure(kind: usize, program: &[u8]) -> Value {
         "output_sha256":digest(&serde_json::to_vec(&expected).unwrap()),
         "nonzero":expected.iter().filter(|&&v| v!=0).count(),
         "compile_both_ns_peak_held":[compile_ns,compile_peak,compile_held],
-        "first_ns":first,"warmup_zyme_ns_peak_held":setup,
-        "ns":stats,"peak_increment_B":peak,"samples_ns":elapsed,
+        "first_ns":first[..3],"warmup_zyme_ns_peak_held":setup,
+        "ns":stats,"peak_increment_B":peak[..3],"samples_ns":[wtn,kernel,batch],
+        "projector":{"prove_ns":prove_ns,"prove_peak_B":prove_peak,"first_ns":first[3],
+        "samples_ns":fused,"ns":optimized,"peak_increment_B":peak[3],"decision":decision},
         "p95_1000x":speed,"memory_1000x":null
     })
 }

@@ -77,7 +77,7 @@ pub(crate) fn before(root: &Path) -> Result<Option<String>> {
     Ok(env::var("ZYME_BEFORE").ok())
 }
 
-pub(crate) fn api() -> [Value; 21] {
+pub(crate) fn api() -> impl IntoIterator<Item = Value> {
     [
         json!([
             "native",
@@ -190,6 +190,13 @@ pub(crate) fn api() -> [Value; 21] {
             ["find", ["show", "wtn-zyme#reward.review_program"]],
             ["task", ["run", "review_ir", [1]]],
             "synthetic_no_authority"
+        ]),
+        json!([
+            "lookup",
+            "reward.review_batch",
+            ["find", ["show", "wtn-zyme#reward.review_batch"]],
+            ["task", ["run", "review_batch", [[[0,1,2,3,1,2,1],[2,1,2,4,1,2,4]]]]],
+            {"values":[0,5],"fused":true,"retry":false}
         ]),
         json!([
             "review_projection_costs",
