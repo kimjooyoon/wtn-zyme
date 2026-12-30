@@ -57,7 +57,8 @@ impl Context {
             [meta, base, cost(&v)]
         });
         let id_extra = u64::from(r.id.max(1).ilog10());
-        let extra = id_extra + u64::from(n.max(1).ilog10()) + u64::from(self.left.max(1).ilog10());
+        let left_extra = self.left.max(1).ilog10();
+        let extra = id_extra + u64::from(n.max(1).ilog10()) + u64::from(left_extra);
         let mut value = json!({"ref":r.id,"n":n,"left":self.left});
         if take == 0 {
             return Ok(Reply {
@@ -104,6 +105,7 @@ impl Context {
             }
         }
         if stop == start {
+            let need = need + u64::from(super::WINDOW.ilog10() - left_extra);
             if need > super::MAX {
                 return Ok(Reply::measure(
                     json!({"next":{"get":r.id,"from":start,"at":0},"left":self.left}),
@@ -195,9 +197,11 @@ mod tests {
                                     json!({"ref":id,"n":n,"left":left,"data":[]})
                                 );
                             } else {
+                                let mut first = candidates[0].1.clone();
+                                first["left"] = json!(1 << 24);
                                 assert_eq!(
                                     reply.value,
-                                    json!({"next":{"get":id,"from":start,"tokens":candidates[0].0},"left":left})
+                                    json!({"next":{"get":id,"from":start,"tokens":wire(&first)},"left":left})
                                 );
                             }
                         }

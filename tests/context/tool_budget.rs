@@ -1,5 +1,27 @@
 use super::{Agent, Value, json, size};
 
+#[test]
+fn cached_row_fits_quoted_tokens_after_window_refill() {
+    let mut a = Agent::open(None).unwrap();
+    for left in [112, 999, 1000, 9999, 10000, 99999, 100000, 9999999, 1 << 24] {
+        let q = json!({"remaining":left,"reserve":left-112,"tokens":112,"q":"ledger"});
+        let page = a.tool(&q);
+        let mut next = page["next"].clone();
+        let quote = next["tokens"].as_u64().unwrap();
+        let id = next["get"].as_u64().unwrap();
+        assert!(size(&page) <= 112);
+        for refill in [8192, 1 << 24] {
+            next["remaining"] = json!(refill);
+            next["reserve"] = json!(refill - quote);
+            let out = a.tool(&next);
+            assert_eq!(out["ref"], id, "{page} -> {out}");
+            assert!(out["data"][0].is_object());
+            let charged = refill - out["left"].as_u64().unwrap();
+            assert!(size(&out) <= charged && charged <= quote);
+        }
+    }
+}
+
 fn pages(agent: &mut Agent, mut request: Value) -> Vec<Value> {
     let mut left = 16384_u64;
     request["remaining"] = json!(left);

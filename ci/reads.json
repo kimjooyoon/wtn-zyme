@@ -301,6 +301,8 @@
   "src/kernel.rs",
   "src/kernel/arm.rs",
   "src/kernel/layout.rs",
+  "src/kernel/projector.rs",
+  "src/kernel/projector/certify.rs",
   "src/ledger.rs",
   "src/lib.rs",
   "src/lib/builder.rs",
