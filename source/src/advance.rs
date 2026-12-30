@@ -133,6 +133,13 @@ fn replay_files(run: &Run, artifact: Value, files: &Bytes, repo: &Bytes) -> Resu
     } else {
         Value::Null
     };
+    if graph
+        .data
+        .files
+        .contains("wtn-zyme/src/relations/projection.rs")
+    {
+        crate::relations::projection::verify(&graph.data)?;
+    }
     if let Some(summary) = award::verify(
         run,
         files,

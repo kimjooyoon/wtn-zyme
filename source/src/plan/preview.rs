@@ -1,4 +1,5 @@
 use super::catalog;
+use crate::relations::projection;
 use crate::{BTreeMap, Graph, Value, hash, json};
 use std::sync::OnceLock;
 use wtn_zyme::Agent;
@@ -34,16 +35,20 @@ fn examples() -> Option<&'static BTreeMap<String, Value>> {
 
 impl Graph {
     pub(super) fn bound_task(&self, id: &str) -> Option<&'static Value> {
-        let sample = examples()?.get(id)?;
+        let (sample, relation) = if let Some(row) = examples()?.get(id) {
+            (row, "task_name")
+        } else {
+            (projection::sample(id)?, projection::EDGE)
+        };
         let name = sample[2].as_str()?;
         let inv = &self.inventory;
         let ids = inv.tasks.get(name)?;
-        let edge = (id.to_string(), "task_name".to_string(), String::new());
+        let edge = (id.to_string(), relation.to_string(), String::new());
         let mut links = self
             .data
             .edges
             .range(edge..)
-            .take_while(|(k, r, _)| k == id && r == "task_name");
+            .take_while(|(k, r, _)| k == id && r == relation);
         if !inv.live.contains_key(id)
             || !inv.tools.contains(id)
             || ids.len() != 1
@@ -67,7 +72,7 @@ impl Graph {
             }
         };
         let inv = &self.inventory;
-        let id = if catalog().items.contains_key(word) {
+        let id = if catalog().items.contains_key(word) || projection::sample(word).is_some() {
             word
         } else if let Some(ids) = inv.tasks.get(word).filter(|x| x.len() == 1) {
             ids.first()?

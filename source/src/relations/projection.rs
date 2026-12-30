@@ -1,0 +1,155 @@
+use super::*;
+use crate::{hash, plan};
+use std::sync::OnceLock;
+
+pub(crate) const EDGE: &str = "projection_name";
+
+fn fixtures() -> Option<&'static [Value; 2]> {
+    static SET: OnceLock<Option<[Value; 2]>> = OnceLock::new();
+    SET.get_or_init(|| {
+        let args = json!([1]);
+        let ir = Agent::preview_task(&json!("review_ir"), &args).ok()?;
+        if hash(&serde_json::to_vec(&ir).ok()?) != "df9285e9cc5e24a42475c4bf83fef7b653986279249f7192d6f5c853c5187b8d" {
+            return None;
+        }
+        Some([
+            json!([null,"wtn-zyme#reward.review_revision","review_step",["read",[1,2,3],[1,2,1]],[{"authority":"none","dispatch":false,"preview":["hold","revision"]}]]),
+            json!([null,"wtn-zyme#reward.review_program","review_ir",args,ir])
+        ])
+    }).as_ref()
+}
+
+pub(crate) fn sample(id: &str) -> Option<&'static Value> {
+    fixtures()?.iter().find(|v| v[1] == id)
+}
+
+pub(super) fn relation(id: &str, task: &str) -> Result<&'static str> {
+    if plan::catalog().items.contains_key(id) {
+        return Ok("task_name");
+    }
+    let row = sample(id).ok_or("projection_unregistered")?;
+    if task.strip_prefix("task/") != row[2].as_str() {
+        return Err("projection_name".into());
+    }
+    Ok(EDGE)
+}
+
+pub(crate) fn verify(data: &Data) -> Result<()> {
+    let mut expected = BTreeSet::new();
+    let mut names = BTreeSet::new();
+    let mut pairs = BTreeSet::new();
+    for (i, s) in include_str!("../../../ci/vectors.jsonl")
+        .lines()
+        .enumerate()
+    {
+        let row: Value = serde_json::from_str(s)?;
+        let key = row[1].as_str().ok_or("vector_id")?;
+        let op = row[2].as_str().ok_or("vector_name")?;
+        if row[0] != i + 1
+            || plan::catalog().order.get(i).map(String::as_str) != Some(key)
+            || !names.insert(op.to_owned())
+        {
+            return Err("vector_order".into());
+        }
+        expected.insert((key.to_owned(), "task_name".to_owned(), format!("task/{op}")));
+    }
+    let mut agent = Agent::open(None).map_err(|_| "projection_agent")?;
+    for row in fixtures().ok_or("projection_pin")? {
+        let key = row[1].as_str().ok_or("projection_id")?;
+        let op = row[2].as_str().ok_or("projection_op")?;
+        if plan::catalog().items.contains_key(key) || !names.insert(op.to_owned()) {
+            return Err("projection_overlap".into());
+        }
+        let node = format!("task/{op}");
+        expected.insert((key.to_owned(), EDGE.to_owned(), node.clone()));
+        if !data.nodes.contains(key) || !data.nodes.contains(&node) {
+            return Err("projection_node".into());
+        }
+        let call = |args: &Value| json!({"call":"task","args":["run",op,args],"tokens":4096,"remaining":8192});
+        let mut args = row[3].clone();
+        let value = agent.tool(&call(&args));
+        if value["data"] != row[4]
+            || value["n"] != 1
+            || value.get("next").is_some()
+            || value.get("fault").is_some()
+            || value["ref"].as_u64().unwrap_or_default() == 0
+            || !pairs.insert(key)
+        {
+            return Err("projection_output".into());
+        }
+        args.as_array_mut()
+            .ok_or("projection_input")?
+            .push(Value::Null);
+        let mut bad = agent.tool(&call(&args));
+        bad.as_object_mut()
+            .ok_or("projection_reply")?
+            .remove("left");
+        if bad != json!({"at":0,"fault":"shape","next":{"q":"task"}}) {
+            return Err("projection_shape".into());
+        }
+    }
+    let actual = data
+        .edges
+        .iter()
+        .filter(|(_, r, _)| matches!(r.as_str(), "task_name" | EDGE));
+    if !actual.eq(expected.iter()) {
+        return Err("task_inventory".into());
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_task_maps_to_one_rank_or_one_pinned_projection() {
+        let mut agent = Agent::open(None).unwrap();
+        let mut g = Graph::default();
+        g.repos.insert("wtn-zyme".into(), "0".repeat(40));
+        for (key, kind) in Agent::source_features().unwrap() {
+            let id = format!("wtn-zyme#{key}");
+            let Some(task) = inspect(&mut agent, &id, key, kind).unwrap() else {
+                continue;
+            };
+            g.data.nodes.extend([id.clone(), task.clone()]);
+            g.data
+                .link("wtn-zyme#zyme", &format!("feature.{kind}"), &id);
+            g.data.link(&id, relation(&id, &task).unwrap(), &task);
+        }
+        verify(&g.data).unwrap();
+        g.inventory = crate::inventory::Inventory::collect(&g);
+        for row in fixtures().unwrap() {
+            let id = row[1].as_str().unwrap();
+            let name = row[2].as_str().unwrap();
+            let route = g.lookup(&row[2]).unwrap();
+            assert!(route.contains(&json!(["preview", name])));
+            for key in [name, id] {
+                let data = g.preview(&json!([key, null])).unwrap();
+                assert_eq!(data, vec![json!(["result", name, row[4]])]);
+            }
+            let edge = (id.to_owned(), EDGE.to_owned(), format!("task/{name}"));
+            assert!(g.data.edges.remove(&edge));
+            assert!(verify(&g.data).is_err());
+            g.data.edges.insert(edge);
+        }
+        assert!(relation("wtn-zyme#other", "task/review_ir").is_err());
+        assert!(relation("wtn-zyme#reward.review_revision", "task/review_ir").is_err());
+        let ranked = g
+            .data
+            .edges
+            .iter()
+            .find(|r| r.1 == "task_name")
+            .unwrap()
+            .clone();
+        g.data.edges.remove(&ranked);
+        assert!(verify(&g.data).is_err());
+        g.data.edges.insert(ranked);
+        g.data.link(
+            "wtn-zyme#reward.review_program",
+            "task_name",
+            "task/review_ir",
+        );
+        assert!(verify(&g.data).is_err());
+    }
+}

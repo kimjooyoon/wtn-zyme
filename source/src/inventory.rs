@@ -129,7 +129,7 @@ impl Inventory {
             }
         }
         for (a, r, b) in &g.data.edges {
-            if r == "task_name"
+            if matches!(r.as_str(), "task_name" | crate::relations::projection::EDGE)
                 && out.tools.contains(a)
                 && let Some(name) = b.strip_prefix("task/")
                 && g.data.nodes.contains(b)

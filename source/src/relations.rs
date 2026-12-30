@@ -1,6 +1,7 @@
 use crate::{Data, Graph, Result, Value, json};
 use std::collections::BTreeSet;
 use wtn_zyme::Agent;
+pub(crate) mod projection;
 
 fn list(v: &Value) -> Result<impl Iterator<Item = &str>> {
     let rows = if v.is_null() {
@@ -107,11 +108,26 @@ impl Graph {
                 && let Some(task) = inspect(&mut inspector, &id, key, kind)?
             {
                 self.data.nodes.insert(task.clone());
-                self.data.link(&id, "task_name", &task);
+                let relation = projection::relation(&id, &task)?;
+                if relation == projection::EDGE {
+                    for file in [
+                        "relations/projection",
+                        "relations",
+                        "inventory",
+                        "plan/preview",
+                    ] {
+                        self.data
+                            .link(&id, "checked_by", &format!("{repo}/source/src/{file}.rs"));
+                    }
+                }
+                self.data.link(&id, relation, &task);
             }
             self.data.nodes.insert(id.clone());
             self.data
                 .link(&resource("zyme"), &format!("feature.{kind}"), &id);
+        }
+        if repo == "wtn-zyme" {
+            projection::verify(&self.data)?;
         }
         let file = format!("{repo}/src/checks/graph.json");
         let spec: Value = serde_json::from_str(&self.files.get(&file).ok_or("queue")?.text)?;
