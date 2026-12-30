@@ -1,0 +1,176 @@
+use super::super::{Proof, get, repeat};
+use super::*;
+use crate::native::duel::choice::{gain, spread};
+use crate::plan::{MAX_SPREAD_BP, MIN_PAIRS};
+
+const _: () = assert!(PAIRS == MIN_PAIRS);
+const ARMS: [&str; 4] = ["wtn", "kernel", "batch", "projector"];
+
+const POLICY: &[(&str, &[u8])] = &[
+    (
+        "source/src/advance/award/choice.rs",
+        include_bytes!("choice.rs"),
+    ),
+    ("source/src/advance/award.rs", include_bytes!("../award.rs")),
+    (
+        "source/src/advance/repeat.rs",
+        include_bytes!("../repeat.rs"),
+    ),
+    (
+        "source/src/advance/remote.rs",
+        include_bytes!("../remote.rs"),
+    ),
+    ("source/src/plan.rs", include_bytes!("../../plan.rs")),
+    (
+        "source/src/native/duel/choice.rs",
+        include_bytes!("../../native/duel/choice.rs"),
+    ),
+];
+
+struct Case {
+    series: [[u64; PAIRS]; 4],
+    first: [u64; 4],
+    prove: u64,
+}
+
+impl Case {
+    fn parse(row: &Value) -> Result<Self> {
+        let proj = &row["projector"];
+        let [a, b, c]: [[u64; PAIRS]; 3] = serde_json::from_value(row["samples_ns"].clone())?;
+        let series = [a, b, c, serde_json::from_value(proj["samples_ns"].clone())?];
+        let [a, b, c]: [u64; 3] = serde_json::from_value(row["first_ns"].clone())?;
+        let first = [a, b, c, proj["first_ns"].as_u64().ok_or("review_first")?];
+        let prove = proj["prove_ns"].as_u64().ok_or("review_prove")?;
+        require(
+            !first.contains(&0) && prove > 0 && series.iter().all(|s| !s.contains(&0)),
+            "review_clock",
+        )?;
+        Ok(Self {
+            series,
+            first,
+            prove,
+        })
+    }
+}
+
+struct Record {
+    origin: Value,
+    cases: [Case; 4],
+}
+
+fn collect(proof: &Proof, files: &Bytes) -> Result<Record> {
+    let receipt = &proof.controls["award"];
+    let raw = get(files, archive::AWARD)?;
+    require(
+        receipt["sha256"] == hash(raw)
+            && receipt["projector"]["feature"] == "wtn-zyme#reward.review_batch",
+        "review_receipt",
+    )?;
+    let v = crate::record::record(raw)?;
+    require(proof.source == v["origin"], "review_origin")?;
+    let cases = v["cases"]
+        .as_array()
+        .ok_or("review_cases")?
+        .iter()
+        .map(Case::parse)
+        .collect::<Result<Vec<_>>>()?;
+    let origin = json!([proof.source, proof.artifact, receipt["sha256"]]);
+    Ok(Record {
+        origin,
+        cases: cases.try_into().map_err(|_| "review_cases")?,
+    })
+}
+
+fn verdict(name: &str, pair: [&Case; 2]) -> Value {
+    let mut holds = vec![];
+    let mut best = u64::MAX;
+    let mut worst = 0;
+    let mut bounds = Vec::with_capacity(4);
+    for (i, arm) in ARMS.iter().enumerate() {
+        let [a, b] = pair.map(|r| &r.series[i]);
+        if a == b {
+            holds.push(json!(["duplicate_series", arm]));
+        }
+        let (lo, hi) = a
+            .iter()
+            .chain(b)
+            .fold((u64::MAX, 0), |(l, h), &n| (l.min(n), h.max(n)));
+        if spread(lo, hi).is_none_or(|bp| bp > MAX_SPREAD_BP) {
+            holds.push(json!(["spread", arm]));
+        }
+        bounds.push([lo, hi]);
+        if i == 3 {
+            worst = hi;
+        } else {
+            best = best.min(lo);
+        }
+    }
+    if !gain(best, worst) {
+        holds.push(json!(["gain"]));
+    }
+    let first = pair
+        .map(|r| *r.first[..3].iter().min().unwrap())
+        .into_iter()
+        .min()
+        .unwrap();
+    let start = pair.map(|r| r.first[3].checked_add(r.prove));
+    if !start.iter().all(|n| n.is_some_and(|v| v <= first)) {
+        holds.push(json!(["first"]));
+    }
+    let speed = holds.is_empty() && worst <= bounds[0][0] / 1000;
+    json!([name, bounds, [first, start], holds, speed])
+}
+
+fn report(records: [Record; 2], graph: &str, platform: &Value) -> Result<Value> {
+    let outcomes: Vec<Value> = NAMES
+        .iter()
+        .enumerate()
+        .map(|(i, name)| verdict(name, [&records[0].cases[i], &records[1].cases[i]]))
+        .collect();
+    let eligible = outcomes.iter().all(|row| row[3] == json!([]));
+    let summary = json!({
+        "v":1,"feature":"wtn-zyme#reward.review_batch","graph":graph,"platform":platform,
+        "origins":records.map(|s|s.origin),"arms":ARMS,"n":ROWS,"pairs_per_run":PAIRS,
+        "limit_bp":MAX_SPREAD_BP,"fields":["case","min_max_ns","first_min_vs_prove_plus_first_ns","hold","speed_1000x"],
+        "rows":outcomes,"candidate":eligible.then_some("Plan::projector"),
+        "scope":"prepared_projection_only","peak_increment_B":0,"rss":null,"memory_1000x":null,
+        "dispatch":false,"promote":false,"retry":false,"authority":[]
+    });
+    require(serde_json::to_vec(&summary)?.len() <= 3072, "review_budget")?;
+    Ok(summary)
+}
+
+fn page(out: Value, pin: Option<&str>) -> Result<Value> {
+    let key = hash(&serde_json::to_vec(&out)?);
+    if let Some(want) = pin {
+        require(key == want, "review_changed")?;
+        return Ok(out);
+    }
+    let hold = out["rows"]
+        .as_array()
+        .ok_or("review_cases")?
+        .iter()
+        .find_map(|row| row[3].get(0).map(|first| json!([row[0], first])));
+    let p = json!({"candidate":out["candidate"],"hold":hold,"next":[12,11,"pair",key],
+      "scope":"prepared_only","dispatch":false,"promote":false,"retry":false,"authority":[]});
+    require(serde_json::to_vec(&p)?.len() < 256, "review_page")?;
+    Ok(p)
+}
+
+pub(super) fn entry(args: &[String]) -> Result<bool> {
+    let pin = match args {
+        [] => None,
+        [s] if crate::record::digest(&json!(s)) => Some(s.as_str()),
+        _ => return Err("review_pin".into()),
+    };
+    let (g, records) = repeat::online(collect)?;
+    remote::verify_sources(&g, POLICY)?;
+    let origin = g.ledger.as_ref().ok_or("review_ledger")?;
+    let graph = &g.review.as_ref().ok_or("review_origin")?.source;
+    let out = page(report(records, graph, &origin[0][2])?, pin)?;
+    println!("{out}");
+    Ok(true)
+}
+
+#[cfg(test)]
+mod tests;

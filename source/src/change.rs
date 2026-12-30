@@ -202,7 +202,10 @@ pub(crate) fn api() -> impl IntoIterator<Item = Value> {
             "review_projection_costs",
             ["wtn-zyme-source", 12, 11, "main0|check1", "sha", "run"],
             ["wtn-zyme-source", 12, 11, "-"],
-            "stdin_local_only_no_promotion"
+            "stdin_local_only_no_promotion",
+            ["wtn-zyme-source", 12, 11, "pair"],
+            "github_verified_two_runs_prepared_read_only",
+            ["wtn-zyme-source", 12, 11, "pair", "report_sha256"]
         ]),
         json!([
             "ranked_vectors",

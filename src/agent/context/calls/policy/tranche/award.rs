@@ -46,7 +46,7 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         2175,
         cost,
         Contract,
-        "wtn-zyme-source 12 11 lane sha run review-cost.json WTN kernel batch projector proof setup p95 heap bytes",
+        "wtn-zyme-source 12 11 pair or lane sha run review-cost.json WTN kernel batch projector proof setup p95 heap bytes",
     )?;
     g.add(2176, "ci/review.sh", Check, "pinned review comparison")?;
     g.add(
@@ -58,12 +58,18 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
     for (id, file) in [
         (2181, "source/src/advance/award.rs"),
         (2182, "source/src/advance/award/series.rs"),
+        (2187, "source/src/advance/award/choice.rs"),
+        (2188, "source/src/advance/award/choice/tests.rs"),
+        (2189, "source/src/advance/repeat.rs"),
+        (2190, "source/src/plan.rs"),
     ] {
         g.add(id, file, Check, "WTN rule measurements and replay")?;
         g.link(cost, CheckedBy, file)?;
     }
     for file in [
         "source/src/advance.rs",
+        "source/src/advance/remote.rs",
+        "source/src/native/duel/choice.rs",
         "source/src/advance/archive.rs",
         "ci/source.sh",
         "ci/review.sh",

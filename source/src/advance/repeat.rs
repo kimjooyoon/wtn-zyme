@@ -194,7 +194,9 @@ pub(crate) fn attach(left: &mut Graph, dir: &str, pin: &str) -> Result<()> {
     join(left, &other, json!(["host_pins"]))
 }
 
-fn online() -> Result<Graph> {
+pub(super) fn online<T>(
+    extract: impl Fn(&super::Proof, &super::Bytes) -> Result<T>,
+) -> Result<(Graph, [T; 2])> {
     let refs = remote::refs()?;
     require(refs[0] == refs[1], "replica_different_revision")?;
     let lanes = super::pair(&refs, None)?;
@@ -207,13 +209,15 @@ fn online() -> Result<Graph> {
         "replica_runs",
     )?;
     let repo = remote::files(&refs[0])?;
-    let load = |i: usize| -> Result<super::Proof> {
+    let load = |i: usize| -> Result<(super::Proof, T)> {
         let r = &lanes[i];
         let (item, files) = super::archive::load(r)?;
-        super::replay_files(r, item, &files, &repo)
+        let proof = super::replay_files(r, item, &files, &repo)?;
+        let value = extract(&proof, &files)?;
+        Ok((proof, value))
     };
-    let mut a = load(0)?;
-    let b = load(1)?;
+    let (mut a, x) = load(0)?;
+    let (b, y) = load(1)?;
     require(
         a.artifact[0] != b.artifact[0] && a.artifact[1] != b.artifact[1],
         "replica_artifacts",
@@ -231,7 +235,7 @@ fn online() -> Result<Graph> {
         )?;
     }
     require(remote::refs()? == refs, "replica_moved")?;
-    Ok(a.graph)
+    Ok((a.graph, [x, y]))
 }
 
 fn mode(args: &[String]) -> bool {
@@ -269,7 +273,7 @@ pub(super) fn entry(args: &[String]) -> Result<bool> {
             mode(args) && !args.first().is_some_and(|a| a == "85"),
             "replica_arguments",
         )?;
-        (online()?, args)
+        (online(|_, _| Ok(()))?.0, args)
     };
     let index = g.replica.as_deref().ok_or("replica_missing")?;
     match tail {

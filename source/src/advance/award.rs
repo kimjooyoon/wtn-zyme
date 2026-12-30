@@ -1,5 +1,6 @@
 use super::{Bytes, Run, archive, load, remote, require};
 use crate::{Result, Value, hash, json};
+mod choice;
 mod series;
 use series::*;
 
@@ -113,6 +114,11 @@ pub(super) fn verify(run: &Run, files: &Bytes, present: bool) -> Result<Option<V
 }
 
 pub(super) fn entry(args: &[String]) -> Result<bool> {
+    if let [arg, tail @ ..] = args
+        && arg == "pair"
+    {
+        return choice::entry(tail);
+    }
     if args == ["-"] {
         use std::io::Read;
         let mut input = Vec::new();
@@ -162,8 +168,7 @@ pub(super) fn entry(args: &[String]) -> Result<bool> {
 mod tests {
     use super::*;
 
-    #[test]
-    fn the_verdict_is_recomputed_from_original_inputs_and_raw_samples() {
+    pub(super) fn fixture(origin: &Value) -> Value {
         let cases = NAMES
             .iter()
             .enumerate()
@@ -185,8 +190,13 @@ mod tests {
                 })
             })
             .collect::<Vec<_>>();
+        report(origin.clone(), json!(cases), &spec())
+    }
+
+    #[test]
+    fn the_verdict_is_recomputed_from_original_inputs_and_raw_samples() {
         let origin = json!(["synthetic", 1, 2]);
-        let raw = report(origin.clone(), json!(cases), &spec());
+        let raw = fixture(&origin);
         let check = |v: &Value| inspect(&serde_json::to_vec(v).unwrap(), &origin);
         assert!(check(&raw).is_ok());
         let mut changed = raw.clone();

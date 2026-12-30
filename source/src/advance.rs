@@ -286,7 +286,7 @@ pub(crate) fn comparison_epoch(epoch: &str, result: &Value) -> Result<String> {
 pub(super) fn entry(args: &[String]) -> Result<bool> {
     if let [op, tail @ ..] = args
         && op == "11"
-        && (tail.len() == 3 || tail == ["-"])
+        && (tail.len() == 3 || tail == ["-"] || tail.first().is_some_and(|arg| arg == "pair"))
     {
         return award::entry(tail);
     }

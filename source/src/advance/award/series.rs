@@ -14,7 +14,10 @@ pub fn digest(bytes: &[u8]) -> String {
 pub fn original(row: Row) -> u64 {
     use reference::Action::*;
     let [op, book, slot, rev, source, award, seen] = row;
-    let Some(action) = [Read, Reopen, Confirm].get(op as usize).copied() else {
+    let Some(action) = usize::try_from(op)
+        .ok()
+        .and_then(|i| [Read, Reopen, Confirm].get(i).copied())
+    else {
         return 0;
     };
     let bound = book != 0 && slot != 0 && book == source && slot == award;

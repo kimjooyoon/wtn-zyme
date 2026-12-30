@@ -8,6 +8,30 @@ fn git() -> Command {
     cmd
 }
 
+pub(super) fn verify_sources(g: &crate::Graph, files: &[(&str, &[u8])]) -> Result<()> {
+    let rev = g.repos.get("wtn-zyme").ok_or("review_revision")?;
+    require(crate::span::revision(rev), "review_revision")?;
+    let mut request = String::new();
+    let mut expected = Vec::new();
+    for (path, bytes) in files {
+        let f = g
+            .files
+            .get(&format!("wtn-zyme/{path}"))
+            .ok_or("review_file")?;
+        require(f.bytes == bytes.len(), "review_length")?;
+        request.push_str(&format!("{rev}:{path}\n"));
+        writeln!(expected, "{} blob {}", f.id, f.bytes)?;
+        expected.extend_from_slice(bytes);
+        expected.push(b'\n');
+    }
+    let raw = output(
+        git().args(["cat-file", "--batch"]),
+        request.as_bytes(),
+        expected.len(),
+    )?;
+    require(raw == expected, "review_sources")
+}
+
 pub(super) fn refs() -> Result<[String; 2]> {
     let raw = output(
         git().args([

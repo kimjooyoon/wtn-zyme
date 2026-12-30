@@ -1,0 +1,159 @@
+use super::*;
+
+#[test]
+fn high_action_bits_cannot_alias_a_valid_action() {
+    for rev in [1, 2, u64::MAX] {
+        for op in [3, 1 << 32, (1 << 32) + 1, (1 << 32) + 2, u64::MAX] {
+            assert_eq!(original([op, 1, 2, rev, 1, 2, rev]), 0);
+        }
+    }
+}
+
+#[test]
+fn only_the_matching_official_report_can_expand_a_small_decision() -> Result<()> {
+    for mut out in [read(|_| {}), read(|r| r.prove = u64::MAX)] {
+        let first = page(out.clone(), None)?;
+        assert_eq!(first["candidate"], out["candidate"]);
+        assert_eq!(first["hold"].is_null(), out["candidate"].is_string());
+        let id = first["next"][3].as_str().unwrap();
+        assert!(crate::record::digest(&json!(id)));
+        assert!(first.to_string().len() < 256);
+        assert_eq!(page(out.clone(), Some(id))?, out);
+        out["rows"][1][1][1][1] = json!(99);
+        assert!(page(out, Some(id)).is_err());
+    }
+    let mut out = read(|_| {});
+    out["candidate"] = Value::Null;
+    out["rows"][2][3] = json!([["duplicate_series", "projector"]]);
+    let p = page(out, None)?;
+    assert_eq!(
+        p["hold"],
+        json!(["boundary", ["duplicate_series", "projector"]])
+    );
+    for args in [
+        vec![String::new()],
+        vec!["a".repeat(63)],
+        vec!["A".repeat(64)],
+        vec!["a".repeat(64), "b".repeat(64)],
+    ] {
+        assert_eq!(entry(&args).unwrap_err().to_string(), "review_pin");
+    }
+    Ok(())
+}
+
+#[test]
+fn receipt_and_origin_must_cover_the_same_timings() -> Result<()> {
+    let mut proof = crate::advance::tests::proof(0, 0);
+    let row = super::super::tests::fixture(&proof.source);
+    let raw = serde_json::to_vec(&row)?;
+    let mut files = Bytes::from([(archive::AWARD.to_owned(), raw.clone())]);
+    assert!(collect(&proof, &files).is_err());
+    proof.controls["award"] = inspect(&raw, &proof.source)?;
+    let v = collect(&proof, &files)?;
+    assert_eq!(v.cases[0].series[3], [1; PAIRS]);
+    assert_eq!(v.origin[1], proof.artifact);
+    let attempt = proof.source[2].take();
+    assert!(collect(&proof, &files).is_err());
+    proof.source[2] = attempt;
+    files.get_mut(archive::AWARD).unwrap().push(b' ');
+    assert!(collect(&proof, &files).is_err());
+    assert!(collect(&proof, &Bytes::new()).is_err());
+    Ok(())
+}
+
+fn record(run: u64) -> Record {
+    Record {
+        origin: json!([
+            ["a".repeat(40), run, 1],
+            [run, format!("sha256:{}", "b".repeat(64)), "z5-z0-1"],
+            "c".repeat(64)
+        ]),
+        cases: std::array::from_fn(|_| Case {
+            series: [1_025_000, 2_000_000, 1_500_000, 1000].map(|n| [n + run; PAIRS]),
+            first: [3000, 4000, 5000, 2000],
+            prove: 1000,
+        }),
+    }
+}
+
+fn read(change: impl FnOnce(&mut Case)) -> Value {
+    let mut other = record(2);
+    change(&mut other.cases[3]);
+    report([record(1), other], &"a".repeat(64), &json!("arm64_linux")).unwrap()
+}
+
+#[test]
+fn candidate_requires_every_case_and_does_not_grant_authority() {
+    let v = read(|_| {});
+    assert_eq!(v["candidate"], "Plan::projector");
+    for row in v["rows"].as_array().unwrap() {
+        assert_eq!(row[3], json!([]));
+        assert_eq!(row[4], true);
+    }
+    assert!(v["memory_1000x"].is_null());
+    assert_eq!(v["authority"], json!([]));
+    for k in ["retry", "promote", "dispatch"] {
+        assert_eq!(v[k], false);
+    }
+    let v = read(|r| r.series[3][29] = 1026);
+    assert_eq!(v["candidate"], "Plan::projector");
+    assert_eq!(v["rows"][3][4], false);
+    for (i, arm) in ARMS.iter().enumerate() {
+        let v = read(|r| r.series[i] = record(1).cases[3].series[i]);
+        assert!(v["candidate"].is_null());
+        assert_eq!(v["rows"][3][3][0], json!(["duplicate_series", arm]));
+        for j in 0..PAIRS {
+            for n in [1, u64::MAX] {
+                let v = read(|r| r.series[i][j] = n);
+                assert!(v["candidate"].is_null());
+                assert_eq!(v["rows"][3][3][0], json!(["spread", arm]));
+                assert_eq!(v["rows"][3][4], false);
+            }
+        }
+    }
+}
+
+#[test]
+fn strict_margin_and_proof_cost_are_both_required() {
+    let mut a = record(1);
+    let mut b = record(2);
+    let left = &mut a.cases[0];
+    let right = &mut b.cases[0];
+    left.series[2] = [10000; PAIRS];
+    right.series[2] = [10300; PAIRS];
+    left.series[3] = [9698; PAIRS];
+    right.series[3] = [9700; PAIRS];
+    let score = |x: &Case, y: &Case| verdict("mixed", [x, y]);
+    assert_eq!(score(left, right)[3], json!([["gain"]]));
+    right.series[3] = [9699; PAIRS];
+    assert_eq!(score(left, right)[3], json!([]));
+    right.series[2][0] = 10301;
+    assert_eq!(score(left, right)[3], json!([["spread", "batch"]]));
+    for v in [
+        read(|r| r.prove = 1001),
+        read(|r| r.first[3] = u64::MAX),
+        read(|r| r.first[2] = 2999),
+    ] {
+        assert!(v["candidate"].is_null());
+        assert_eq!(v["rows"][3][3], json!([["first"]]));
+    }
+}
+
+#[test]
+fn a_bad_clock_cannot_become_a_cost_bound() {
+    let row = json!({"samples_ns":vec![[1; PAIRS]; 3],"first_ns":[1,1,1],"projector":{"samples_ns":vec![1; PAIRS],"first_ns":1,"prove_ns":1}});
+    assert!(Case::parse(&row).is_ok());
+    for pointer in [
+        "/samples_ns/0/0",
+        "/first_ns/1",
+        "/projector/samples_ns/30",
+        "/projector/first_ns",
+        "/projector/prove_ns",
+    ] {
+        for bad in [json!(0), json!(null), json!(false), json!(-1), json!("0")] {
+            let mut mutated = row.clone();
+            *mutated.pointer_mut(pointer).unwrap() = bad;
+            assert!(Case::parse(&mutated).is_err());
+        }
+    }
+}
