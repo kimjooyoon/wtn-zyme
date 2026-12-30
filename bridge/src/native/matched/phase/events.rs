@@ -2,6 +2,7 @@ use super::*;
 use crate::judgment;
 mod forecast;
 use forecast::Target;
+pub(super) use forecast::append;
 mod session;
 use wtn_zyme::book::fused::events::{Batch, MAX_BYTES, MAX_FRAME, MAX_ROWS};
 use wtn_zyme::book::{

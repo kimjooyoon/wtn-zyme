@@ -21,9 +21,32 @@ struct Window {
     decision: Option<judgment::Decision>,
 }
 
-struct Reader(Ledger, Option<Window>);
+struct Reader<'a>(Ledger, Option<Window>, Option<&'a str>);
 
-impl Journal for Reader {
+impl Reader<'_> {
+    fn predict(&mut self, at: u64, raw: &str, log: &str) -> R<()> {
+        let lines::Text::Memory(text) = self.0.text() else {
+            return Err((18, 0));
+        };
+        if let Some(w) = &mut self.1 {
+            if w.count == 0 {
+                let statements = log.get(at as usize..w.end as usize).ok_or((25, 0))?;
+                text.push_str(statements);
+                (w.count, w.decision) = events::append(&mut self.0, at, statements)?;
+            }
+        } else {
+            text.push_str(raw);
+            let line = raw.strip_suffix('\n').ok_or((10, 0))?;
+            if lines::split_signature(line).1.is_some() {
+                return Err((18, 0));
+            }
+            self.0.add(at, line).map_err(|_| (10, 0))?;
+        }
+        Ok(())
+    }
+}
+
+impl Journal for Reader<'_> {
     fn begin(&mut self, end: u64) {
         self.0.settle();
         self.1 = Some(Window {
@@ -39,8 +62,11 @@ impl Journal for Reader {
     }
 }
 
-impl Projection for Reader {
+impl Projection for Reader<'_> {
     fn apply(&mut self, at: u64, raw: &str) -> R<()> {
+        if let Some(log) = self.2 {
+            return self.predict(at, raw, log);
+        }
         let (statement, sig) = lines::split_signature(raw);
         if sig.is_some() || statement.split_whitespace().next() == Some("key") {
             return Err((18, 0));
@@ -101,6 +127,26 @@ impl Projection for Reader {
 }
 
 impl Host {
+    pub fn forecast_chain(
+        count: &str,
+        words: &[String],
+        input: impl Read,
+        mut out: impl Write,
+    ) -> R<bool> {
+        let [grant, end, bytes, limits @ ..] = words else {
+            return Err((27, 2));
+        };
+        let seq =
+            wtn_zyme::book::fused::history::sequence::Sequence::read(count, grant, bytes, input)?;
+        let text = lines::Text::Memory(String::with_capacity(seq.data().len()));
+        let mut reader = Reader(Ledger::new(text), None, Some(seq.data()));
+        let issued = seq.forecast(end, limits, &mut reader)?;
+        out.write_all(&issued)
+            .and_then(|_| out.flush())
+            .map_err(|_| (11, 0))?;
+        Ok(true)
+    }
+
     pub fn reconcile(
         root: &Path,
         words: &[String],
@@ -203,7 +249,7 @@ impl Host {
             return Err((19, 0));
         }
         let copy = guard.try_clone().map_err(|_| (11, 0))?;
-        let mut doc = Reader(Ledger::new(lines::Text::File(copy)), None);
+        let mut doc = Reader(Ledger::new(lines::Text::File(copy)), None, None);
         let ledger = BufReader::new(&guard);
         let bytes = if let Mode::Reconcile(records) = mode {
             plan.reconcile(ledger, size, &head, cap, &mut doc, &records)?

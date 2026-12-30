@@ -235,5 +235,75 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
             g.link(k, CheckedBy, path)?;
         }
     }
+    let shape = "forecast_limits";
+    let chain = "forecast_chain";
+    g.add(2110,shape,Wire(64),"WTN compile aggregate verb mask logical positions claim limits from contiguous approved projections one compact quote")?;
+    g.add(2111,chain,Bridge(152,0),"WTN batch simulate successive commits one evaluator one replay no storage complete ordered prediction records before submission")?;
+    for (parent, next) in [
+        ("event_history", shape),
+        ("history_join", shape),
+        (trial, shape),
+        (record, shape),
+        (shape, chain),
+        (chain, pin),
+    ] {
+        g.link(parent, Offers, next)?;
+    }
+    g.link(shape, Uses, "event_history")?;
+    g.link(chain, Uses, shape)?;
+    g.link(chain, Uses, record)?;
+    let paths = [
+        "src/book/fused/history/sequence.rs",
+        "bridge/src/native/matched/phase/events/tests/sequence.rs",
+        "tests/capabilities/phase/forecast_chain.rs",
+        "proof/ledger/forecast_chain.smt2",
+        "source/src/native/duel/phase/events/sequence.rs",
+    ];
+    for (id, path) in (2112..).zip(paths) {
+        g.add(
+            id,
+            path,
+            Check,
+            "ordered forecast prefix verifier and atomic withheld output",
+        )?;
+    }
+    for k in [shape, chain] {
+        for rule in [
+            "bounded_context",
+            "host_authority",
+            "verify_before_commit",
+            "pure_runtime",
+        ] {
+            g.link(k, Requires, rule)?;
+        }
+        for rule in ["implicit_write", "retry_uncertain_write"] {
+            g.link(k, Excludes, rule)?;
+        }
+        for file in paths.into_iter().chain([
+            "src/book/fused/history.rs",
+            "src/book/fused/history/reconcile.rs",
+            "src/book/fused/events.rs",
+            "src/book/effects/forecast.rs",
+            "src/main.rs",
+            "bridge/src/main.rs",
+            "bridge/src/judgment.rs",
+            "bridge/src/native/matched/phase/history.rs",
+            "bridge/src/native/matched/phase/events.rs",
+            "bridge/src/native/matched/phase/events/forecast.rs",
+            "bridge/src/native/matched/phase/events/tests.rs",
+            "source/src/native/duel/phase/events/corpus/reconcile.rs",
+            "source/src/native/duel/phase/events.rs",
+            "source/src/native/duel.rs",
+            "source/src/native.rs",
+            "ci/source.sh",
+            "source/src/native/duel/rules.rs",
+            "src/agent/context/calls/capabilities/query/show/streaming.rs",
+            "src/agent/context/calls/capabilities/query/show/streaming/effects.rs",
+            "src/agent/context/calls/policy/tranche/effects.rs",
+            "tests/capabilities/phase/commit.rs",
+        ]) {
+            g.link(k, CheckedBy, file)?;
+        }
+    }
     Ok(())
 }

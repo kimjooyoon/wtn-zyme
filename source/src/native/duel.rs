@@ -240,6 +240,15 @@ pub(super) fn entry(op: &str, args: &[String]) -> Result<Value> {
     let data = crate::record::record(&raw)?;
     let binding = receipt::binding(&data, &hash(&raw), run.parse()?, attempt.parse()?)?;
     match (op, rest) {
+        ("152", [count, file, evidence @ ..]) => {
+            let mut obs = crate::record::record(&crate::gate::read(file, 1 << 20)?)?;
+            let r = receipt::wire::decode(obs["ledger"].take())?;
+            check(r["binding"] == binding, "series_binding")?;
+            if !evidence.is_empty() {
+                receipt::verify(&binding, &r)?;
+            }
+            phase::events::sequence::attached(count, &r, evidence)
+        }
         ("68", tail) if tail.len() <= 1 => {
             let sha = pipe::exchange(
                 std::process::Command::new("git").args([

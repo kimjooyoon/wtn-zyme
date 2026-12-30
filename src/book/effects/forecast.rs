@@ -69,11 +69,7 @@ impl Forecast {
         if state.clone().finalize().as_slice() != pin {
             return Err((19, 0));
         }
-        for (i, row) in self.before.split_terminator('\n').enumerate() {
-            if i >= MAX_ROWS || crate::target::statement_id(row.as_bytes()).is_none() {
-                return Err((18, i + 1));
-            }
-        }
+        prefix_rows(&self.before)?;
         state.update(suffix.as_bytes());
         Ok(state.finalize().into())
     }
@@ -86,27 +82,8 @@ impl Forecast {
         view: &[u8],
         mut out: impl Write,
     ) -> R<()> {
-        let n = ack
-            .len()
-            .checked_add(1)
-            .and_then(|x| x.checked_add(view.len()))
-            .ok_or((4, 0))?;
-        if n > MAX_REPLY || self.cap != 0 && n > self.cap {
-            return Err((4, 0));
-        }
-        let hash = Sha256::new()
-            .chain_update(ack.as_bytes())
-            .chain_update(b"\n")
-            .chain_update(view)
-            .finalize();
+        let header = Header::predict(self.op, seal, *after, ack.as_bytes(), view, self.cap)?;
         if self.record {
-            let header = Header {
-                op: self.op,
-                seal: *seal,
-                after: *after,
-                len: n,
-                hash: hash.into(),
-            };
             return out
                 .write_all(&header.pack(executable_digest()?))
                 .and_then(|_| out.flush())
@@ -118,8 +95,8 @@ impl Forecast {
             self.op,
             hex::encode(seal),
             hex::encode(after),
-            n,
-            hex::encode(hash),
+            header.len,
+            hex::encode(header.hash),
             false
         ]);
         let line = header.to_string();
@@ -195,8 +172,55 @@ pub fn executable_digest() -> R<[u8; 32]> {
     }
 }
 
+pub(in crate::book) fn prefix_rows(text: &str) -> R<usize> {
+    if !text.is_empty() && !text.ends_with('\n') {
+        return Err((25, 0));
+    }
+    let mut n = 0;
+    for row in text.split_terminator('\n') {
+        if n >= MAX_ROWS || crate::target::statement_id(row.as_bytes()).is_none() {
+            return Err((18, n + 1));
+        }
+        n += 1;
+    }
+    Ok(n)
+}
+
 impl Header {
-    fn pack(&self, image: Digest) -> [u8; RECORD_BYTES] {
+    pub(in crate::book) fn predict(
+        op: u8,
+        seal: &Digest,
+        after: Digest,
+        ack: &[u8],
+        view: &[u8],
+        cap: usize,
+    ) -> R<Self> {
+        let len = ack
+            .len()
+            .checked_add(1)
+            .and_then(|x| x.checked_add(view.len()))
+            .ok_or((4, 0))?;
+        if len > MAX_REPLY || cap != 0 && len > cap {
+            return Err((4, 0));
+        }
+        let hash = Sha256::new()
+            .chain_update(ack)
+            .chain_update(b"\n")
+            .chain_update(view)
+            .finalize()
+            .into();
+        Ok(Self {
+            op,
+            seal: *seal,
+            after,
+            len,
+            hash,
+        })
+    }
+    pub(in crate::book) fn len(&self) -> usize {
+        self.len
+    }
+    pub(in crate::book) fn pack(&self, image: Digest) -> [u8; RECORD_BYTES] {
         let mut buf = [0; RECORD_BYTES];
         buf[..3].copy_from_slice(&[RECORD, 1, self.op]);
         buf[3..35].copy_from_slice(&image);

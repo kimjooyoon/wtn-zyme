@@ -77,7 +77,7 @@ pub(crate) fn before(root: &Path) -> Result<Option<String>> {
     Ok(env::var("ZYME_BEFORE").ok())
 }
 
-pub(crate) fn api() -> [Value; 9] {
+pub(crate) fn api() -> [Value; 11] {
     [
         json!([
             "native",
@@ -131,6 +131,18 @@ pub(crate) fn api() -> [Value; 9] {
             "forecast_reconcile",
             ["find", ["show", "wtn-zyme#forecast_reconcile"]],
             "150 read historical WTN replies after interruption without retry"
+        ]),
+        json!([
+            "lookup",
+            "forecast_limits",
+            ["find", ["show", "wtn-zyme#forecast_limits"]],
+            "64 152 compile contiguous WTN prediction scope without authorization"
+        ]),
+        json!([
+            "lookup",
+            "forecast_chain",
+            ["find", ["show", "wtn-zyme#forecast_chain"]],
+            "152 simulate approved WTN batches once and save the ordered records"
         ]),
     ]
 }

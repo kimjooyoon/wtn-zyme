@@ -6,6 +6,7 @@ pub mod join;
 pub mod pick;
 pub mod reconcile;
 pub mod resume;
+pub mod sequence;
 pub const OP: u8 = 120;
 pub const WIRE: usize = 120 << 10;
 pub const OUTPUT: usize = 4 << 20;

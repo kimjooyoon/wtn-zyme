@@ -6,6 +6,7 @@ mod program;
 mod reconcile;
 mod recovery;
 mod resume;
+mod sequence;
 mod session;
 mod snapshot;
 mod windows;

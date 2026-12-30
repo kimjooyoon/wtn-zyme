@@ -8,6 +8,7 @@ pub(super) struct Replay<'a> {
     image: Option<&'a str>,
     saved: Vec<u8>,
     cap: usize,
+    verbs: u64,
 }
 
 impl<'a> Replay<'a> {
@@ -16,6 +17,7 @@ impl<'a> Replay<'a> {
             image,
             saved: Vec::new(),
             cap: 0,
+            verbs: 0,
         }
     }
     pub(super) fn issue(
@@ -73,6 +75,7 @@ impl<'a> Replay<'a> {
                     "record_wtn",
                 )?;
                 self.cap += reply.len();
+                self.verbs |= u.verbs;
                 self.saved.extend(v);
                 Ok(())
             }
@@ -91,6 +94,58 @@ impl<'a> Replay<'a> {
             .request(&json!([64, 120, joined, [7, [[8, -1, 9, 1]]], 65536]))
             .map_err(|_| "record_read")?;
         let frame = hex::decode(full[4].as_str().ok_or("record_wire")?)?;
+        let dir = launch::fresh(&[])?;
+        let raw = [ledger, &frame].concat();
+        let key = joined[2].as_str().ok_or("sequence_ticket")?;
+        let size = ledger.len().to_string();
+        let quote =
+            wtn_zyme::book::fused::history::sequence::Sequence::read(&n, key, &size, &raw[..])
+                .and_then(|s| s.quote())
+                .map_err(|_| "sequence_quote")?;
+        let mut cmd = Command::new(zy);
+        let end = hash(ledger);
+        let rows = ledger.iter().filter(|b| **b == 10).count();
+        let positions = full[3][1].as_u64().ok_or("sequence_positions")?;
+        check(
+            quote
+                == json!([
+                    64,
+                    152,
+                    tickets.len(),
+                    key,
+                    end,
+                    ledger.len(),
+                    self.verbs,
+                    rows,
+                    15,
+                    0,
+                    8,
+                    positions,
+                    self.saved.len(),
+                    false
+                ]),
+            "sequence_limits",
+        )?;
+        cmd.args([
+            "152",
+            &n,
+            key,
+            &end,
+            &size,
+            &self.cap.to_string(),
+            &self.verbs.to_string(),
+            &rows.to_string(),
+            "15",
+            "0",
+            "8",
+            &positions.to_string(),
+        ]);
+        let chain = launch::capture(cmd, &dir.0, &raw, self.saved.len())?;
+        check(
+            chain.status.success() && chain.stderr.is_empty() && chain.stdout == self.saved,
+            "sequence_records",
+        )?;
+        launch::image(&dir.0, &[])?;
         let mut input = self.saved;
         input.extend(frame);
         let data = [ledger, b"day\n"].concat();

@@ -16,10 +16,18 @@ pub(super) fn handles(key: &str) -> bool {
             | "forecast_record"
             | "forecast_pin"
             | "forecast_reconcile"
+            | "forecast_limits"
+            | "forecast_chain"
     )
 }
 
 pub(super) fn wire(key: &str) -> Value {
+    if key == "forecast_limits" {
+        return json!({"argv":[64,152,"count","key117","bytes"],"stdin":["seed","ordered_statements","read120_raw","eof"],"next":2111,"grant":false,"dispatch":false,"authority":[]});
+    }
+    if key == "forecast_chain" {
+        return json!({"bridge":152,"bin":"wtn-zyme-bridge","argv":[152,"count","key117","end","bytes","cap","verbs","rows","reads","lo","hi","positions"],"input":2110,"next":2101,"dispatch":false,"retry":false,"authority":[]});
+    }
     if key == "forecast_record" {
         return json!({"bridge":151,"bin":"wtn-zyme-bridge","argv":[151,"before_B","...grant2070"],"stdin":["before_raw","frame_raw","eof"],"record_B":trial::RECORD_BYTES,"next":2101,"dispatch":false,"retry":false,"authority":[]});
     }
@@ -47,6 +55,22 @@ pub(super) fn wire(key: &str) -> Value {
 }
 
 pub(super) fn rows(key: &str) -> Option<Vec<Value>> {
+    if key == "forecast_limits" {
+        return Some(vec![
+            json!({"out":[64,152,"count","key117","end","bytes","verbs","rows","reads","lo","hi","positions","records_B",false],"basis":"syntax_and_117_only","valid_WTN":null}),
+            json!({"count":[1,1024],"bytes":"seed_plus_contiguous_writes","max_B":trial::MAX_BEFORE,"max_rows":trial::MAX_ROWS,"end":"sha256(seed+writes)","gaps":false}),
+            json!({"rows":"all_write_rows","reads":"union|8","positions":"all_logical_reads","independent_approval_required":true,"retry":false}),
+        ]);
+    }
+    if key == "forecast_chain" {
+        return Some(vec![
+            json!({"stdin":["seed","ordered_statements","read120_raw","eof"],"op":[114,128,131,136,142],"out":"record2100[]","record_B":trial::RECORD_BYTES,"order":"120_cuts","requires":"host_approved_117_and_limits"}),
+            json!({"cap":"sum_ack_lf_view_B","max_cap":trial::MAX_REPLY,"all_or_error":true,"partial":"discard","pin":2101,"before_submission":"recheck_live_head_and_each_grant"}),
+            json!({"store":false,"committed":null,"settled":null,"trusted":false,"retry":false,"authority":[],"resume":2102}),
+            json!({"measure":[13,152,"n"],"env":["WTN","ZYME_BRIDGE"],"oracle":"wtn.add+snapshot","same_prepared_forecast":[151,152],"promote":false}),
+            json!({"replay":[13,152,"62.json","run","attempt","n","plan-observations.json","forecast-chain.json","trusted_sha256"],"ci_n":16,"profile":"release"}),
+        ]);
+    }
     if key == "forecast_record" {
         return Some(vec![
             json!({"preview":2090,"store":false,"record":[151,1,"op","image32","seal32","post32","reply_B_u32le","hash32"],"persist_before_write":true}),

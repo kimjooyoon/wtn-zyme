@@ -39,6 +39,9 @@ measure 163 graph.peers sh ci/route.sh graph "$stage"
 if [ "$mode" = original ]; then
     measure 164 graph.pairs sh ci/ledger-pairs.sh "$stage" "$out" >"$stage/ledger-pairs.json"
     measure 165 graph.plan sh ci/plan.sh "$out" "$stage/ledger-pairs.json"
+    dir=$(dirname "$out")
+    WTN="$stage/ledger-pair/verified/wtn" ZYME_BRIDGE="${CARGO_TARGET_DIR:-$PWD/target}/release/wtn-zyme-bridge" \
+        "$src" 13 152 "$out" "${GITHUB_RUN_ID:-0}" "${GITHUB_RUN_ATTEMPT:-1}" 16 "$dir/plan-observations.json" >"$dir/forecast-chain.json"
 else
     sh ci/plan.sh "$out"
 fi

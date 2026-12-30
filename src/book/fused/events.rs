@@ -40,7 +40,7 @@ pub struct Batch<'a, Q = phase::Plan<'a>> {
     pub mask: u8,
 }
 
-fn inspect(data: &[u8]) -> R<(usize, u64)> {
+pub(super) fn inspect(data: &[u8]) -> R<(usize, u64)> {
     if data.len() > MAX_BYTES || data.last() != Some(&b'\n') {
         return Err((4, 0));
     }

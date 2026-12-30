@@ -286,6 +286,8 @@ pub(super) fn entry(args: &[String]) -> Result<bool> {
         [op] if op == "87" || op == "89" => duel::columns::group::probe(&bin, op == "89")?,
         [op, mode] if op == "88" && mode == "4" => duel::columns::group::projection::probe(&bin)?,
         [op, rest @ ..] if op == "88" => return duel::columns::group::emit(&bin, rest),
+        [op, n] if op == "152" => duel::phase::events::sequence::measure(n)?,
+        [op, rest @ ..] if op == "152" => duel::entry(op, rest)?,
         [op] if op == "86" => duel::phase::events::recovery::probe()?,
         [op] if op == "90" || op == "91" => {
             use duel::phase::events::recovery::history;

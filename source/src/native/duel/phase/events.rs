@@ -5,6 +5,7 @@ mod corpus;
 pub(in crate::native) mod matrix;
 pub(in crate::native) mod program;
 pub(in crate::native) mod recovery;
+pub(in crate::native) mod sequence;
 pub(in crate::native) mod snapshot;
 #[cfg(test)]
 mod tests;

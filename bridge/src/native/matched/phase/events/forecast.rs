@@ -68,9 +68,22 @@ pub(super) fn run<Q>(
         at += line.len() as u64 + 1;
     }
     doc.settle();
-    let parts: Vec<_> = batch.statements.lines().collect();
-    check_names(&doc, &parts)?;
-    let decision = judgment::capture(&doc, batch.statements);
+    let (_, decision) = append(&mut doc, at, batch.statements)?;
+    doc.settle();
+    let view = project(&batch.reads, &doc, &hex::encode(after))?;
+    let receipt = judgment::receipt(&doc, batch.count, decision);
+    trial.emit(seal, &after, &receipt.to_string(), &view, out)?;
+    Ok(true)
+}
+
+pub(in crate::native::matched::phase) fn append(
+    doc: &mut Ledger,
+    mut at: u64,
+    statements: &str,
+) -> R<(usize, Option<judgment::Decision>)> {
+    let parts: Vec<_> = statements.lines().collect();
+    check_names(doc, &parts)?;
+    let decision = judgment::capture(doc, statements);
     for (i, &part) in parts.iter().enumerate() {
         let err = (26, i + 1);
         if part.len() > Ledger::LONGEST_LINE || lines::split_signature(part).1.is_some() {
@@ -85,9 +98,5 @@ pub(super) fn run<Q>(
             doc.prepare_append(parts[1..].iter().copied());
         }
     }
-    doc.settle();
-    let view = project(&batch.reads, &doc, &hex::encode(after))?;
-    let receipt = judgment::receipt(&doc, batch.count, decision);
-    trial.emit(seal, &after, &receipt.to_string(), &view, out)?;
-    Ok(true)
+    Ok((parts.len(), decision))
 }
