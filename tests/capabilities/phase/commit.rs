@@ -1,3 +1,5 @@
+include!("effects.rs");
+
 #[test]
 fn agent_discovers_compiles_seals_and_resumes_the_exact_program() {
     let mut a = fresh();

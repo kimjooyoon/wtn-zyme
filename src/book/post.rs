@@ -229,6 +229,7 @@ pub(crate) fn dispatch(args: &[Value], bank: &crate::library::Bank) -> R<Value> 
         return result;
     }
     match args {
+        [mode, rest @ ..] if mode == super::effects::OP => super::effects::compile(rest, bank),
         [mode, ..] if mode == super::fused::history::join::OP => {
             super::fused::history::join::compile(args)
         }

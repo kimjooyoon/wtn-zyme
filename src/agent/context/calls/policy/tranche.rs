@@ -4,6 +4,7 @@ mod checked;
 mod columns;
 mod cover;
 mod decision;
+mod effects;
 mod epochs;
 mod fused;
 mod group;
@@ -337,6 +338,7 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
     history::attach(g)?;
     phase::attach_pack(g)?;
     decision::attach(g)?;
+    effects::attach(g)?;
     cover::attach(g)?;
     g.link("preview_rows", CheckedBy, "source/src/native/duel/rules.rs")?;
     for (id, file) in [
