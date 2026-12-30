@@ -201,7 +201,7 @@ fn run(opts: &[String]) -> R<()> {
     {
         return Err((27, 0));
     }
-    if matches!(mode.as_str(), "120" | "121" | "146" | "150") {
+    if matches!(mode.as_str(), "120" | "121" | "146" | "150" | "153") {
         let root = Path::new(dir);
         let input = io::stdin().lock();
         let out = io::stdout().lock();
@@ -210,6 +210,7 @@ fn run(opts: &[String]) -> R<()> {
             "121" => Host::read_pick(root, rest, input, out),
             "146" => Host::read_join(root, rest, input, out),
             "150" => Host::reconcile(root, rest, input, out),
+            "153" => Host::replies(root, rest, input, out),
             _ => Err((27, 0)),
         };
     }

@@ -3,6 +3,8 @@ use crate::book::effects::forecast::{Header, MAX_REPLY, RECORD, RECORD_BYTES, ex
 use sha2::{Digest, Sha256};
 use std::io::{BufRead, Read};
 
+pub mod page;
+
 pub const OP: u8 = 150;
 pub const MAX_REPORT: usize = 256;
 
@@ -87,6 +89,20 @@ struct Check<'a> {
     first: Option<[usize; 2]>,
     mask: u8,
     remaining: usize,
+    capture: Option<page::Capture>,
+}
+
+impl<'a> Check<'a> {
+    fn new(records: &'a Records, remaining: usize, capture: Option<page::Capture>) -> Self {
+        Self {
+            records,
+            at: 0,
+            first: None,
+            mask: 0,
+            remaining,
+            capture,
+        }
+    }
 }
 
 impl<P: Journal> Sink<P> for Check<'_> {
@@ -103,7 +119,7 @@ impl<P: Journal> Sink<P> for Check<'_> {
             return Err((4, self.at));
         }
         let digest = Sha256::new()
-            .chain_update(receipt)
+            .chain_update(&receipt)
             .chain_update(b"\n")
             .chain_update(view)
             .finalize()
@@ -113,12 +129,37 @@ impl<P: Journal> Sink<P> for Check<'_> {
             self.first.get_or_insert([self.at, mask.into()]);
             self.mask |= mask;
         }
+        if self.mask == 0
+            && let Some(capture) = &mut self.capture
+        {
+            capture.append(&receipt);
+            capture.append(b"\n");
+            capture.append(view);
+        }
         self.at += 1;
         Ok(())
     }
 }
 
 impl History<'_> {
+    fn inspect<'a>(
+        &self,
+        input: impl BufRead,
+        size: u64,
+        revision: &Revision,
+        doc: &mut impl Journal,
+        mut check: Check<'a>,
+    ) -> R<Check<'a>> {
+        if self.pick.is_some() || self.cuts.len() != check.records.rows.len() {
+            return Err((25, 0));
+        }
+        self.walk(input, size, revision, check.remaining, doc, &mut check)?;
+        if check.at != self.cuts.len() {
+            return Err((25, check.at));
+        }
+        Ok(check)
+    }
+
     pub fn reconcile(
         &self,
         input: impl BufRead,
@@ -128,20 +169,13 @@ impl History<'_> {
         doc: &mut impl Journal,
         records: &Records,
     ) -> R<Vec<u8>> {
-        if self.pick.is_some() || self.cuts.len() != records.rows.len() {
-            return Err((25, 0));
-        }
-        let mut check = Check {
-            records,
-            at: 0,
-            first: None,
-            mask: 0,
-            remaining: view_cap,
-        };
-        self.walk(input, size, revision, view_cap, doc, &mut check)?;
-        if check.at != self.cuts.len() {
-            return Err((25, check.at));
-        }
+        let check = self.inspect(
+            input,
+            size,
+            revision,
+            doc,
+            Check::new(records, view_cap, None),
+        )?;
         let end = self.cuts.last().ok_or((25, 0))?.end;
         let report = json!([
             64,

@@ -18,10 +18,18 @@ pub(super) fn handles(key: &str) -> bool {
             | "forecast_reconcile"
             | "forecast_limits"
             | "forecast_chain"
+            | "forecast_range"
+            | "forecast_replies"
     )
 }
 
 pub(super) fn wire(key: &str) -> Value {
+    if key == "forecast_range" {
+        return json!({"argv":[64,153,"count","records_sha256","key117","head","from_B","limit_B"],"stdin":["record2100[]","eof"],"next":2121,"grant":false,"dispatch":false,"authority":[]});
+    }
+    if key == "forecast_replies" {
+        return json!({"bridge":153,"bin":"wtn-zyme-bridge","argv":[153,"dir","count","records_sha256","token","from_B","limit_B","key117","head","ledger_B","replies_B","reads|24","lo","hi","positions?"],"input":2120,"dispatch":false,"retry":false,"authority":[]});
+    }
     if key == "forecast_limits" {
         return json!({"argv":[64,152,"count","key117","bytes"],"stdin":["seed","ordered_statements","read120_raw","eof"],"next":2111,"grant":false,"dispatch":false,"authority":[]});
     }
@@ -55,6 +63,23 @@ pub(super) fn wire(key: &str) -> Value {
 }
 
 pub(super) fn rows(key: &str) -> Option<Vec<Value>> {
+    if key == "forecast_range" {
+        return Some(vec![
+            json!({"out":[64,153,"token","from_B","end_B",["first0","offset_B"],"last0","total_B","next_B|null",false],"pre":2101,"max_B":256}),
+            json!({"window":"[from_B,min(from_B+limit_B,total_B))","limit_B":[1,4194304],"records":"ordered_ack_lf_view","last0":"inclusive","eof":"refuse"}),
+            json!({"token":"binds_records_key117_head_from_limit","authority":[],"verified_head":false,"new_head":"discard_all_fragments","retry":false}),
+        ]);
+    }
+    if key == "forecast_replies" {
+        return Some(vec![
+            json!({"stdin":["record2100[]","read120_raw","eof"],"grant":"independent_read","receipt_bit":8,"content_bit":16,"positions":"as_120"}),
+            json!({"stdout":"raw_byte_fragment","length":"end_B-from_B","short":"discard","before_parse":"assemble_and_verify_record_length_and_sha256","may_split_utf8":true}),
+            json!({"replies_B":"all_ack_lf_view","total_max_B":4194304,"all_records_checked":true,"same_image_required":true,"mismatch":"hold","diagnose":2102}),
+            json!({"evidence":"reconstruction","wire_observed":false,"settled":null,"attribution":null,"authority":[],"retry":false}),
+            json!({"measure":[13,153,"n"],"compared":["WTN.add+snapshot","131"],"scope":"ordered_commits","recovery_separate":true,"promote":false}),
+            json!({"replay":[13,153,"62.json","run","attempt","n","plan-observations.json","forecast-replies.json","trusted_sha256"],"n":[1,1024]}),
+        ]);
+    }
     if key == "forecast_limits" {
         return Some(vec![
             json!({"out":[64,152,"count","key117","end","bytes","verbs","rows","reads","lo","hi","positions","records_B",false],"basis":"syntax_and_117_only","valid_WTN":null}),

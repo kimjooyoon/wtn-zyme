@@ -181,6 +181,10 @@ fn run() -> Result<(), Fault> {
                 writeln!(out, "{receipt}").map_err(ioerr)?;
             }
         }
+        [mode, op, rest @ ..] if mode == "64" && op == "153" => {
+            let answer = wtn_zyme::book::fused::history::reconcile::page::quote(rest, stdin)?;
+            writeln!(out, "{answer}").map_err(ioerr)?;
+        }
         [mode, op, n, key, size] if mode == "64" && op == "152" => {
             let seq =
                 wtn_zyme::book::fused::history::sequence::Sequence::read(n, key, size, stdin)?;

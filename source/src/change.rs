@@ -77,7 +77,7 @@ pub(crate) fn before(root: &Path) -> Result<Option<String>> {
     Ok(env::var("ZYME_BEFORE").ok())
 }
 
-pub(crate) fn api() -> [Value; 11] {
+pub(crate) fn api() -> [Value; 13] {
     [
         json!([
             "native",
@@ -143,6 +143,18 @@ pub(crate) fn api() -> [Value; 11] {
             "forecast_chain",
             ["find", ["show", "wtn-zyme#forecast_chain"]],
             "152 simulate approved WTN batches once and save the ordered records"
+        ]),
+        json!([
+            "lookup",
+            "forecast_range",
+            ["find", ["show", "wtn-zyme#forecast_range"]],
+            "64 153 locate a byte range of receipts and views bound to one head"
+        ]),
+        json!([
+            "lookup",
+            "forecast_replies",
+            ["find", ["show", "wtn-zyme#forecast_replies"]],
+            "153 reconstruct lost WTN replies after verifying every ordered record"
         ]),
     ]
 }

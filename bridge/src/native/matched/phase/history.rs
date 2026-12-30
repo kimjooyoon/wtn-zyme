@@ -1,6 +1,6 @@
 use super::*;
 use crate::judgment;
-use wtn_zyme::book::fused::history::reconcile::{Journal, Records};
+use wtn_zyme::book::fused::history::reconcile::{Journal, Records, page::Page};
 use wtn_zyme::book::fused::{
     history::{History, OUTPUT, Projection, WIRE, join, pick},
     recovery::CAP,
@@ -13,6 +13,7 @@ enum Mode {
     Pick,
     Join(usize),
     Reconcile(Records),
+    Replies(Page),
 }
 
 struct Window {
@@ -160,6 +161,15 @@ impl Host {
         Self::history(root, base, input, out, Mode::Reconcile(records))
     }
 
+    pub fn replies(root: &Path, words: &[String], mut input: impl Read, out: impl Write) -> R<()> {
+        let [n, pin, token, from, limit, base @ ..] = words else {
+            return Err((27, 2));
+        };
+        let records = Records::read(join::count(n)?, &revision(pin)?, &mut input)?;
+        let page = Page::new(records, revision(token)?, from, limit)?;
+        Self::history(root, base, input, out, Mode::Replies(page))
+    }
+
     pub fn read_history(root: &Path, words: &[String], input: impl Read, out: impl Write) -> R<()> {
         Self::history(root, words, input, out, Mode::All)
     }
@@ -210,7 +220,9 @@ impl Host {
             .parse::<u8>()
             .ok()
             .filter(|n| {
-                if matches!(mode, Mode::Reconcile(_)) {
+                if matches!(mode, Mode::Replies(_)) {
+                    (25..=31).contains(n)
+                } else if matches!(mode, Mode::Reconcile(_)) {
                     (9..=15).contains(n)
                 } else {
                     (1..=7).contains(n)
@@ -251,7 +263,9 @@ impl Host {
         let copy = guard.try_clone().map_err(|_| (11, 0))?;
         let mut doc = Reader(Ledger::new(lines::Text::File(copy)), None, None);
         let ledger = BufReader::new(&guard);
-        let bytes = if let Mode::Reconcile(records) = mode {
+        let bytes = if let Mode::Replies(page) = mode {
+            plan.replies(ledger, size, &head, cap, &mut doc, &page)?
+        } else if let Mode::Reconcile(records) = mode {
             plan.reconcile(ledger, size, &head, cap, &mut doc, &records)?
         } else {
             plan.collect(ledger, size, &head, cap, &mut doc)?

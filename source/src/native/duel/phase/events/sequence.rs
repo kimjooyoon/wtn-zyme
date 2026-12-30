@@ -8,6 +8,8 @@ use wtn_zyme::{
     },
 };
 
+mod replies;
+
 const BASE: &[u8] = b"deposit p 200\noffer c7 p 50\n";
 const EDIT: &[u8] = b"deposit p 30\nday\n";
 const REQUEST: &[u8] = b"phase_counts c0 c1 c2 c3 c4 c5 c6 c7 c8\n";
@@ -45,7 +47,7 @@ fn forecast(bin: &Path, dir: &Path, tasks: &[Unit], expected: &[u8]) -> Result<[
     Ok([ns, peak])
 }
 
-pub(in crate::native) fn measure(word: &str) -> Result<Value> {
+pub(in crate::native) fn measure(word: &str, recover: bool) -> Result<Value> {
     let n = join::count(word).map_err(|_| "series_domain")?;
     let wt = path("WTN")?;
     let zy = path("ZYME_BRIDGE")?;
@@ -97,7 +99,11 @@ pub(in crate::native) fn measure(word: &str) -> Result<Value> {
         ];
         split.push(Unit {
             args,
-            input: [data.as_slice(), &code].concat(),
+            input: if recover {
+                code
+            } else {
+                [data.as_slice(), &code].concat()
+            },
         });
         compile[0] += clock.elapsed().as_nanos() as u64;
         let clock = Instant::now();
@@ -176,6 +182,36 @@ pub(in crate::native) fn measure(word: &str) -> Result<Value> {
     let combined = [Unit { args, input }];
     compile[1] += clock.elapsed().as_nanos() as u64;
     let isolated = launch::fresh(&[])?;
+    let oracle = json!([
+        "wtn.add+snapshot",
+        original,
+        hash(&data),
+        n * WIDTH,
+        ack_bytes.len(),
+        hash(&ack_bytes)
+    ]);
+    let pins = json!([image, grant, hash(&raw), hash(&records)]);
+    if recover {
+        forecast(&zy, &isolated.0, &combined, &records)?;
+        launch::image(&isolated.0, &[])?;
+        let result = replies::Trial {
+            wt: &wt,
+            zy: &zy,
+            data: &data,
+            steps: &split,
+            expected: &ack_bytes,
+            records: &records,
+            grant,
+            frame: &raw,
+            query: &query,
+        }
+        .measure(oracle, pins, compile[0])?;
+        check(
+            binary(&wt)? == original && binary(&zy)? == image,
+            "series_image",
+        )?;
+        return Ok(result);
+    }
     let mut rows = vec![];
     for j in 0..WARM + PAIRS {
         let order = (j + WARM) % 2;
@@ -198,15 +234,8 @@ pub(in crate::native) fn measure(word: &str) -> Result<Value> {
     let wire = |units: &[Unit]| units.iter().map(|u| u.input.len()).sum::<usize>();
     report(
         n,
-        json!([
-            "wtn.add+snapshot",
-            original,
-            hash(&data),
-            n * WIDTH,
-            ack_bytes.len(),
-            hash(&ack_bytes)
-        ]),
-        json!([image, grant, hash(&raw), hash(&records)]),
+        oracle,
+        pins,
         [wire(&split), wire(&combined)],
         compile,
         rows,
@@ -231,10 +260,16 @@ fn report(
     }))
 }
 
-fn validate(v: &Value, n: usize, bins: &Value, basis: &Value) -> Result<()> {
+struct Evidence {
+    rows: Vec<[u64; 6]>,
+    wire: [usize; 2],
+    oracle: Value,
+    pins: Value,
+}
+
+fn evidence_for(v: &Value, n: usize, bins: &Value) -> Result<Evidence> {
     let rows: Vec<[u64; 6]> = serde_json::from_value(v["samples"].clone())?;
     let wire: [usize; 2] = serde_json::from_value(v["stdin_B"].clone())?;
-    let compile: [u64; 2] = serde_json::from_value(v["prepare_ns"].clone())?;
     let o = &v["oracle"];
     let p = &v["pins"];
     check(
@@ -251,7 +286,23 @@ fn validate(v: &Value, n: usize, bins: &Value, basis: &Value) -> Result<()> {
             && o[1] != p[0],
         "series_scope",
     )?;
-    let mut expected = report(n, o.clone(), p.clone(), wire, compile, rows)?;
+    Ok(Evidence {
+        rows,
+        wire,
+        oracle: o.clone(),
+        pins: p.clone(),
+    })
+}
+
+fn validate(v: &Value, n: usize, bins: &Value, basis: &Value) -> Result<()> {
+    let Evidence {
+        rows,
+        wire,
+        oracle,
+        pins,
+    } = evidence_for(v, n, bins)?;
+    let compile: [u64; 2] = serde_json::from_value(v["prepare_ns"].clone())?;
+    let mut expected = report(n, oracle, pins, wire, compile, rows)?;
     expected["basis"] = basis.clone();
     check(v == &expected, "series_compare")
 }
@@ -291,6 +342,7 @@ pub(in crate::native::duel) fn attached(
     word: &str,
     ledger: &Value,
     evidence: &[String],
+    recover: bool,
 ) -> Result<Value> {
     let n = join::count(word).map_err(|_| "series_domain")?;
     let bound = json!([
@@ -300,7 +352,7 @@ pub(in crate::native::duel) fn attached(
     ]);
     let v = match evidence {
         [] => {
-            let mut v = measure(word)?;
+            let mut v = measure(word, recover)?;
             v["basis"] = bound.clone();
             v
         }
@@ -311,12 +363,13 @@ pub(in crate::native::duel) fn attached(
         }
         _ => return Err("series_args".into()),
     };
-    validate(&v, n, &ledger["raw"]["bins"], &bound)?;
+    let verify = if recover { replies::validate } else { validate };
+    verify(&v, n, &ledger["raw"]["bins"], &bound)?;
     if evidence.is_empty() {
         return Ok(v);
     }
     Ok(json!([
-        152,
+        if recover { 153 } else { 152 },
         n,
         v["measure"]["eligible"],
         v["measure"]["ratio_milli"],

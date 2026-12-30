@@ -267,7 +267,39 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
             "ordered forecast prefix verifier and atomic withheld output",
         )?;
     }
-    for k in [shape, chain] {
+    let range = "forecast_range";
+    let replies = "forecast_replies";
+    g.add(2120,range,Wire(64),"WTN bound one byte window of lost replies by saved transcript read plan and head before restart")?;
+    g.add(2121,replies,Bridge(153,0),"WTN recover exact receipt and view bytes after interruption verify every prefix and current revision before release")?;
+    for from in [pin, replay, chain, "event_history"] {
+        g.link(from, Offers, range)?;
+    }
+    g.link(range, Uses, pin)?;
+    g.link(range, Offers, replies)?;
+    for dep in [range, replay, "event_history"] {
+        g.link(replies, Uses, dep)?;
+    }
+    let projection = [
+        "src/book/fused/history/reconcile/page.rs",
+        "bridge/src/native/matched/phase/events/tests/replies.rs",
+        "tests/capabilities/phase/forecast_replies.rs",
+        "proof/ledger/forecast_replies.smt2",
+        "source/src/native/duel/phase/events/sequence/replies.rs",
+    ];
+    for (id, path) in (2122..).zip(projection) {
+        g.add(
+            id,
+            path,
+            Check,
+            "verified byte window and interrupted WTN effect replay",
+        )?;
+    }
+    for k in [shape, chain, range, replies] {
+        if k == range || k == replies {
+            for path in projection {
+                g.link(k, CheckedBy, path)?;
+            }
+        }
         for rule in [
             "bounded_context",
             "host_authority",

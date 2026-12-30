@@ -100,6 +100,7 @@ fn five_wire_formats_share_the_same_prefix_and_match_separate_predictions() {
     )
     .unwrap();
     assert_eq!(serde_json::from_slice::<Value>(&out).unwrap()[2], true);
+    replies::mixed(&dir.0, &check[2..], &records, &frame, cap);
     assert_eq!(fs::read(dir.0.join("market.deals")).unwrap(), ledger);
     for (i, value) in [
         (0, "1"),
