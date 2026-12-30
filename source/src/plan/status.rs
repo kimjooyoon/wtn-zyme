@@ -122,13 +122,51 @@ pub(crate) fn comparison(row: &Value, check: super::Check) -> Result<Option<&'st
     )
 }
 
-pub fn family_done(id: &str, mut verified: impl FnMut(&str) -> bool) -> bool {
-    let mut matching = catalog()
+fn members(id: &str) -> impl Iterator<Item = &'static str> + '_ {
+    catalog()
         .items
         .iter()
-        .filter(|(_, l)| l.family == id)
-        .peekable();
-    matching.peek().is_some() && matching.all(|(k, _)| verified(k))
+        .filter(move |(_, l)| l.family == id)
+        .map(|(k, _)| k.as_str())
+}
+
+pub fn family_done(id: &str, verified: impl FnMut(&str) -> bool) -> bool {
+    let mut matching = members(id).peekable();
+    matching.peek().is_some() && matching.all(verified)
+}
+
+pub(super) enum Need {
+    Live(&'static str),
+    Done(&'static str),
+}
+
+pub(super) fn prerequisites(id: &str, live: impl Fn(&str) -> bool, mut emit: impl FnMut(Need)) {
+    let c = catalog();
+    let l = &c.items[id];
+    if let Some(a) = &l.after {
+        emit(Need::Done(a));
+    }
+    for d in c.specs[l.family]["needs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(Value::as_str)
+    {
+        if !live(d) {
+            let mut matching = members(d).peekable();
+            if matching.peek().is_none() {
+                emit(Need::Live(d));
+            }
+            for k in matching {
+                emit(Need::Done(k));
+            }
+        }
+    }
+    for r in intents()[l.family].reference {
+        if !live(r) {
+            emit(Need::Live(r));
+        }
+    }
 }
 
 pub fn assess(p: &Value, graph: &Value, rows: Option<&Value>) -> Result<Value> {
@@ -185,20 +223,18 @@ pub(super) fn checked(
         if !candidates.contains_key(id.as_str()) {
             continue;
         }
-        let l = &c.items[id];
-        let spec = &c.specs[l.family];
-        if l.after.as_ref().is_some_and(|a| !done.contains(a.as_str()))
-            || spec["needs"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .filter_map(Value::as_str)
-                .any(|d| !live.contains(d) && !family_done(d, |k| done.contains(k)))
-            || intents()[l.family]
-                .reference
-                .iter()
-                .any(|r| !live.contains(r))
-        {
+        let mut missing = false;
+        prerequisites(
+            id,
+            |k| live.contains(k),
+            |need| {
+                missing |= match need {
+                    Need::Done(k) => !done.contains(k),
+                    Need::Live(_) => true,
+                };
+            },
+        );
+        if missing {
             rejected.insert(id.as_str(), "dependency");
         } else {
             done.insert(id.as_str());

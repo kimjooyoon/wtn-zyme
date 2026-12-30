@@ -127,6 +127,9 @@ impl Graph {
         if key == "costs" {
             return request::costs(self);
         }
+        if key == "admission" {
+            return super::admission::query(self, &[]);
+        }
         if key == "screen" {
             return self.screen_index();
         }

@@ -1,6 +1,7 @@
 use crate::{BTreeSet, Graph, Result, Value, hash, json, replay};
 use std::path::Path;
 
+pub(crate) mod admission;
 mod backlog;
 mod batch;
 mod benefit;

@@ -219,6 +219,7 @@ fn compare(a: &Proof, b: &Proof) -> Result<Value> {
         "submitted":b.submitted.len(),"selected_submitted":coverage,"selected_missing":a.pending.len()-coverage,
         "first_missing":gap,"input":"plan-observations.json#/batches"});
     if !b.graph.trials.is_empty() {
+        evidence["next_batch"] = plan::admission::summary(&b.graph).ok_or("next_batch")?;
         evidence["trials"] = json!(b.graph.trials.len());
         evidence["selected_tried"] = json!(
             a.pending

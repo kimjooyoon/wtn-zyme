@@ -7,6 +7,14 @@ use crate::{Graph, Value, json};
 pub(crate) const FILE: &str = "wtn-zyme/source/src/plan/screen.rs";
 pub(crate) type Fixed = [u64; 3];
 
+pub(crate) fn api() -> Value {
+    json!([
+        "work",
+        "screen|[screen,id]",
+        "fixed calls bytes errors before timing, no promotion"
+    ])
+}
+
 fn costs([calls, bytes, errors]: Fixed, dynamic: u64) -> [u64; 5] {
     [calls, bytes, dynamic, dynamic, errors]
 }
@@ -15,7 +23,7 @@ pub(crate) fn reject(id: &str, a: Fixed, b: Fixed) -> Option<&'static str> {
     benefit::reject(id, &costs(a, 2), &costs(b, 1))
 }
 
-fn limit(m: Measure, before: Fixed) -> Value {
+pub(super) fn limit(m: Measure, before: Fixed) -> Value {
     if matches!(m, Measure::Time | Measure::Peak) {
         return json!("measure");
     }
@@ -79,7 +87,7 @@ pub(super) fn forecast(id: &str, left: &Value, right: &Value) -> Option<Vec<Valu
     Some(out)
 }
 
-fn extract(v: &Value) -> Option<Fixed> {
+pub(super) fn extract(v: &Value) -> Option<Fixed> {
     let [calls, bytes, _, _, errors] = status::cost(v).ok()?;
     Some([calls, bytes, errors])
 }

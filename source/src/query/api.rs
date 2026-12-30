@@ -176,11 +176,8 @@ pub(super) fn catalog() -> Vec<(Value, String)> {
             "paired task admission",
             "id hold pairs spread_bp worth"
         ]),
-        json!([
-            "work",
-            "screen|[screen,id]",
-            "fixed calls bytes errors before timing, no promotion"
-        ]),
+        crate::plan::screen::api(),
+        crate::plan::admission::api(),
         json!([
             "work",
             "gaps|[gaps,family]",

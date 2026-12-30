@@ -228,6 +228,7 @@ pub(super) fn query(g: &Graph, op: &str, args: &[Value]) -> Option<Vec<Value>> {
         }
         "replicate" => crate::advance::repeat::query(g, args),
         "optimize" => crate::native::duel::columns::optimize::query(g, args),
+        "admission" => crate::plan::admission::query(g, args),
         "screen" => g.screen(args),
         "spread" => g.spread(args),
         "phase_rebind" => crate::native::duel::rebind(g, args),

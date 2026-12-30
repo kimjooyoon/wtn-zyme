@@ -134,6 +134,7 @@ pub(crate) fn bind_trials(g: &mut Graph, gate: &Value, node: &str) -> Result<()>
     let Some(trials) = gate.get("trials") else {
         return Ok(());
     };
+    super::admission::bind(g, node);
     for (id, v) in trials.as_object().ok_or("trial_map")? {
         let subject = format!("trial/{}", v["subject"].as_str().ok_or("trial_subject")?);
         g.data.nodes.insert(subject.clone());
