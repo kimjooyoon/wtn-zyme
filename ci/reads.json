@@ -152,6 +152,7 @@
   "src/book/draft.rs",
   "src/book/effects.rs",
   "src/book/effects/compact.rs",
+  "src/book/effects/stage.rs",
   "src/book/fused.rs",
   "src/book/fused/events.rs",
   "src/book/fused/history.rs",

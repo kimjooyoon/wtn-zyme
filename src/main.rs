@@ -217,7 +217,7 @@ fn run() -> Result<(), Fault> {
             if mode == "64"
                 && (matches!(op.as_str(), "142" | "143" | "146")
                     || args.len() == 4
-                    || op == "144" && args.len() == 2) =>
+                    || matches!(op.as_str(), "144" | "148") && args.len() == 2) =>
         {
             transport::history(&args[1..], stdin, &mut out)?
         }

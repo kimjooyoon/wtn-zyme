@@ -287,6 +287,7 @@ pub(crate) fn history(args: &[String], stdin: impl BufRead, mut out: impl Write)
     use wtn_zyme::LIMIT;
     let ioerr = |_| (11, 0);
     match args {
+        [op] if op == "148" => wtn_zyme::book::effects::stage::serve(stdin, &mut out)?,
         [op] if op == "144" => wtn_zyme::book::fused::snapshot::stage::serve(stdin, &mut out)?,
         [op, args @ ..] if matches!(op.as_str(), "142" | "143") => {
             wtn_zyme::book::fused::snapshot::native(op, args, stdin, &mut out)?

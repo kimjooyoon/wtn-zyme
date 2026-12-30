@@ -6,8 +6,8 @@ pub(super) fn emit(op: u8) -> Value {
 }
 
 pub(super) fn more(key: &str) -> Vec<Value> {
-    if key == "commit_effects" {
-        return effects::rows();
+    if let Some(rows) = effects::rows(key) {
+        return rows;
     }
     if matches!(key, "commit_windows" | "commit_window_program") {
         return super::history::windows(key == "commit_window_program");
@@ -162,7 +162,7 @@ pub(super) fn more(key: &str) -> Vec<Value> {
 
 pub(super) fn details(n: &Node) -> Option<Value> {
     Some(match n.kind {
-        Wire(64) if n.key == "commit_effects" => effects::wire(),
+        Wire(64) if effects::handles(n.key) => effects::wire(n.key),
         Wire(64) if n.key == "checked_plan" => json!({
             "wire":[64,116,"[name,args]*","max_frame_B","max_reply_B"],
             "out":[64,116,["step","frame_B","reply_B"],["frame_sha256","reply_sha256"],"program|null",false],

@@ -37,7 +37,7 @@ pub(super) fn route(
     frame: &[u8],
     batch: &windows::Commit<'_>,
     ranges: &Value,
-) -> R<Route> {
+) -> R<(Route, Vec<u8>)> {
     let tokens = runs::directory(ranges)?;
     let tape = runs::Tape::program(&tokens)?;
     let statements = batch.statements.as_bytes();
@@ -59,9 +59,12 @@ pub(super) fn route(
     let mut binding = post::Binding::new(op, pin, &[op, 1, lo, hi]);
     binding.extend(&tokens);
     binding.extend(statements);
-    Ok(Route {
-        op,
-        tag: binding.finish(),
-        bytes: 4 + tokens.len() + statements.len(),
-    })
+    Ok((
+        Route {
+            op,
+            tag: binding.finish(),
+            bytes: 4 + tokens.len() + statements.len(),
+        },
+        tokens,
+    ))
 }

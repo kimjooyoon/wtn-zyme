@@ -31,6 +31,45 @@ fn inspect(agent: &mut Agent, req: &Value, approved: &str, grants: &Value) -> Va
         .unwrap()
 }
 
+fn stage(a: &mut Agent, req: &Value, grant: &Value, expected: &[u8]) -> (Value, Vec<u8>, Vec<u8>) {
+    let mut original = req.clone();
+    if grant[0] == 131 {
+        original[1] = json!(128);
+    }
+    let start = STATE.len();
+    let first = json!([64, 148, start, grant[3], original]);
+    let query = json!([64, 147, original, grant[3], null]);
+    let quote = a.request(&query).unwrap();
+    let review = a
+        .request(&json!([64, 147, original, grant[3], [grant]]))
+        .unwrap();
+    assert_eq!(review[2], grant[0]);
+    let masks: Vec<_> = review[4]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r[3].clone())
+        .collect();
+    let plan = a
+        .request(&json!([64, 129, start, grant[3], req, 262144]))
+        .unwrap();
+    let key = &plan[2][2];
+    let read = hex::decode(plan[3][4].as_str().unwrap()).unwrap();
+    let saved = hex::encode(Sha256::digest(&read));
+    let selection = json!([64, 148, grant[0], masks, key, read.len(), false]);
+    let ack = json!([grant[0], grant[2], expected.len(), key, saved]);
+    let receive = json!([120, key, read.len()]);
+    let wire = format!("{first}\n[{grant}]\n{receive}\n{ack}\n");
+    let mut out = vec![];
+    wtn_zyme::book::effects::stage::serve(wire.as_bytes(), &mut out).unwrap();
+    let prefix = format!("{quote}\n{selection}\n");
+    let body = out.strip_prefix(prefix.as_bytes()).unwrap();
+    let (recipe, frame) = body.split_at(read.len());
+    assert_eq!(recipe, read);
+    assert_eq!(frame, expected);
+    (plan, recipe.to_vec(), frame.to_vec())
+}
+
 #[test]
 fn commit_effects_and_native_host_agree_on_exact_limits_and_independent_denials() {
     let mut a = Agent::open(None).unwrap();
@@ -101,6 +140,8 @@ fn commit_effects_and_native_host_agree_on_exact_limits_and_independent_denials(
         let review = inspect(&mut a, &req, &digest, &json!([row]));
         assert_eq!(review[2], op);
         assert_eq!(review[5], false);
+        let (resume, recipe, frame) = stage(&mut a, &req, &row, &frame);
+        assert_eq!(fs::read(&file).unwrap(), STATE);
         let different = b"deposit p 400\n";
         fs::write(&file, different).unwrap();
         assert_eq!(submit(&d.0, &row, &frame), Err((19, 0)));
@@ -108,6 +149,17 @@ fn commit_effects_and_native_host_agree_on_exact_limits_and_independent_denials(
         fs::write(&file, STATE).unwrap();
         let out = submit(&d.0, &row, &frame).unwrap();
         assert_eq!(fs::read(&file).unwrap(), [STATE, WRITE].concat());
+        let answer = out.splitn(2, |&b| b == 10).nth(1).unwrap();
+        let log = [STATE, WRITE, b"day\n"].concat();
+        fs::write(&file, &log).unwrap();
+        let (mut args, _) = resume::recover(&resume[3], &log, answer.len());
+        if op == 114 {
+            args.pop();
+        }
+        assert_eq!(resume::read(&d.0, &args, &recipe).unwrap(), answer);
+        args[0] = "00".repeat(32);
+        assert!(resume::read(&d.0, &args, &recipe).is_err());
+        assert_eq!(fs::read(&file).unwrap(), log);
         match op {
             128 => prior = Some((out, quote, row, req)),
             131 => {

@@ -61,5 +61,48 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
     ]) {
         g.link(key, CheckedBy, file)?;
     }
+    let stage = "commit_stage";
+    g.add(2080,stage,Wire(64),"single compilation approval grant selection recovery persist before frame release raw WTN staged effect acknowledgement")?;
+    for parent in [key, "task_graph", "event_resume"] {
+        g.link(parent, Offers, stage)?;
+    }
+    for dep in [key, "event_resume", "event_recovery"] {
+        g.link(stage, Uses, dep)?;
+    }
+    for rule in [
+        "host_authority",
+        "bounded_context",
+        "verify_before_commit",
+        "pure_runtime",
+    ] {
+        g.link(stage, Requires, rule)?;
+    }
+    for rule in ["implicit_write", "retry_uncertain_write"] {
+        g.link(stage, Excludes, rule)?;
+    }
+    let added = [
+        "src/book/effects/stage.rs",
+        "tests/capabilities/phase/commit_stage.rs",
+        "proof/ledger/commit_stage.smt2",
+    ];
+    for (id, file) in (2081..).zip(added) {
+        g.add(
+            id,
+            file,
+            Check,
+            "retained event draft release and recovery acknowledgement",
+        )?;
+    }
+    for path in added.into_iter().chain(files).chain([
+        "src/main.rs",
+        "src/transport.rs",
+        "src/book/fused/events.rs",
+        "src/book/fused/history/resume.rs",
+        "src/book/fused/snapshot/stage.rs",
+        "tests/capabilities/phase/commit.rs",
+        "source/src/native/duel/rules.rs",
+    ]) {
+        g.link(stage, CheckedBy, path)?;
+    }
     Ok(())
 }

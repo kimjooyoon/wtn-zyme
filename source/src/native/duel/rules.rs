@@ -1,7 +1,14 @@
 use super::*;
 use std::process::Command;
 
-pub(crate) const OPTIONAL_PROOFS: [(&str, (&str, &[u8])); 71] = [
+pub(crate) const OPTIONAL_PROOFS: [(&str, (&str, &[u8])); 72] = [
+    (
+        "wtn-zyme/src/book/effects/stage.rs",
+        (
+            "proof/ledger/commit_stage.smt2",
+            include_bytes!("../../../../proof/ledger/commit_stage.smt2"),
+        ),
+    ),
     (
         "wtn-zyme/src/book/effects.rs",
         (

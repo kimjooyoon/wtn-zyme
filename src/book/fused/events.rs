@@ -7,6 +7,31 @@ pub const MAX_ROWS: usize = 4096;
 pub const MAX_BYTES: usize = 1 << 20;
 pub const MAX_FRAME: usize = 4 + phase::MAX_FRAME + MAX_BYTES;
 
+impl Prepared {
+    pub(in crate::book) fn review_parts(&self) -> (&[u8], &[u8; 32], &[u8; 32]) {
+        (&self.bytes, &self.pin, &self.tag)
+    }
+
+    pub(in crate::book) fn into_program(mut self, tokens: &[u8], seal: [u8; 32]) -> R<Self> {
+        let [windows::OP, 1, lo, hi, ..] = self.bytes.as_slice() else {
+            return Err((27, 1));
+        };
+        let old = usize::from(u16::from_le_bytes([*lo, *hi]));
+        if tokens.len() > old || old + 4 >= self.bytes.len() {
+            return Err((31, 1));
+        }
+        let head = directory_code(windows::PROGRAM, tokens.len())?.to_le_bytes();
+        let start = tokens.len() + 4;
+        self.bytes.copy_within(4 + old.., start);
+        self.bytes.truncate(self.bytes.len() - old + tokens.len());
+        self.bytes[..4].copy_from_slice(&[windows::PROGRAM, 1, head[0], head[1]]);
+        self.bytes[4..start].copy_from_slice(tokens);
+        self.windows.as_mut().ok_or((31, 1))?[0] = windows::PROGRAM.into();
+        self.tag = seal;
+        Ok(self)
+    }
+}
+
 pub struct Batch<'a, Q = phase::Plan<'a>> {
     pub reads: Q,
     pub statements: &'a str,

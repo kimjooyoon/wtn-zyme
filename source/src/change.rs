@@ -77,7 +77,7 @@ pub(crate) fn before(root: &Path) -> Result<Option<String>> {
     Ok(env::var("ZYME_BEFORE").ok())
 }
 
-pub(crate) fn api() -> [Value; 3] {
+pub(crate) fn api() -> [Value; 4] {
     [
         json!([
             "native",
@@ -95,6 +95,12 @@ pub(crate) fn api() -> [Value; 3] {
             "commit_effects",
             ["find", ["show", "wtn-zyme#commit_effects"]],
             "64 147 WTN before commit grant minimum frame bytes only no dispatch"
+        ]),
+        json!([
+            "lookup",
+            "commit_stage",
+            ["find", ["show", "wtn-zyme#commit_stage"]],
+            "64 148 WTN one compilation independent grant recovery acknowledgement before frame release no dispatch"
         ]),
     ]
 }

@@ -6,6 +6,7 @@ use super::{
     post,
 };
 mod compact;
+pub mod stage;
 
 pub const OP: u8 = 147;
 type Digest = [u8; 32];
@@ -25,6 +26,21 @@ struct Route {
     op: u8,
     tag: Digest,
     bytes: usize,
+}
+
+type Alternative = (Route, Vec<u8>);
+
+struct Proposal {
+    draft: fused::Prepared,
+    approved: Digest,
+    limits: Effects,
+    base: Route,
+    alt: Option<Alternative>,
+}
+
+struct Review {
+    choice: Option<u8>,
+    masks: [Option<u16>; 2],
 }
 
 struct Effects {
@@ -89,45 +105,59 @@ impl Effects {
         }
         Ok(denied)
     }
+}
 
-    fn review(
-        &self,
-        routes: &[Route],
-        pin: &Digest,
-        approved: &Digest,
-        grants: &Value,
-    ) -> R<Value> {
+impl Proposal {
+    fn routes(&self) -> impl Iterator<Item = &Route> {
+        std::iter::once(&self.base).chain(self.alt.iter().map(|(r, _)| r))
+    }
+
+    fn review(&self, grants: &Value) -> R<Review> {
+        let (_, pin, _) = self.draft.review_parts();
         let mut masks = [None; 2];
         if !grants.is_null() {
             let rows = grants
                 .as_array()
-                .filter(|a| a.len() <= routes.len())
+                .filter(|a| a.len() <= self.routes().count())
                 .ok_or((27, 4))?;
             masks.fill(Some(ABSENT));
             for row in rows {
                 let row = row.as_array().ok_or((27, 4))?;
-                let i = routes
-                    .iter()
-                    .position(|r| row.first().is_some_and(|op| op == r.op))
+                let (i, route) = self
+                    .routes()
+                    .enumerate()
+                    .find(|(_, r)| row.first().is_some_and(|op| op == r.op))
                     .ok_or((27, 4))?;
                 if masks[i] != Some(ABSENT) {
                     return Err((27, 4));
                 }
-                masks[i] = Some(self.denied(row, [pin, &routes[i].tag, approved])?);
+                masks[i] = Some(self.limits.denied(row, [pin, &route.tag, &self.approved])?);
             }
         }
-        let choice = routes
-            .iter()
+        let choice = self
+            .routes()
             .zip(masks)
             .filter(|(_, d)| *d == Some(0))
             .min_by_key(|(r, _)| (r.bytes, r.op))
             .map(|(r, _)| r.op);
-        let rows: Vec<_> = routes
-            .iter()
-            .zip(masks)
+        Ok(Review { choice, masks })
+    }
+
+    fn quote(&self, grants: &Value) -> R<Value> {
+        let review = self.review(grants)?;
+        let rows: Vec<_> = self
+            .routes()
+            .zip(review.masks)
             .map(|(r, d)| json!([r.op, hex::encode(r.tag), r.bytes, d]))
             .collect();
-        Ok(json!([64, OP, choice, self.terms(), rows, false]))
+        Ok(json!([
+            64,
+            OP,
+            review.choice,
+            self.limits.terms(),
+            rows,
+            false
+        ]))
     }
 }
 
@@ -137,7 +167,7 @@ fn inspect(
     tag: &Digest,
     approved: &Digest,
     ranges: &Value,
-) -> R<(Effects, Option<Route>)> {
+) -> R<(Effects, Option<Alternative>)> {
     let effects = match bytes[0] {
         events::OP => {
             let b = events::Batch::open(bytes, pin, tag, approved)?;
@@ -187,6 +217,10 @@ pub(super) fn compile(args: &[Value], bank: &crate::library::Bank) -> R<Value> {
     let [request, approved, grants] = args else {
         return Err((27, 1));
     };
+    prepare(request, approved, bank)?.quote(grants)
+}
+
+fn prepare(request: &Value, approved: &Value, bank: &crate::library::Bank) -> R<Proposal> {
     let parts = request.as_array().ok_or((27, 2))?;
     let [family, mode, _, _, _, _, ranges, .., limit] = parts.as_slice() else {
         return Err((27, 2));
@@ -196,22 +230,20 @@ pub(super) fn compile(args: &[Value], bank: &crate::library::Bank) -> R<Value> {
     }
     let approved = post::revision(approved)?;
     let draft = fused::prepare(&parts[1..parts.len() - 1], bank)?;
-    let header = draft.header();
-    let pin = post::revision(&header[1][2])?;
-    let tag = post::revision(&header[1][3])?;
-    let len = header[2][4].as_u64().ok_or((31, 2))? as usize;
-    let bytes = draft.release(&tag, len)?;
-    let (terms, alt) = inspect(&bytes, &pin, &tag, &approved, ranges)?;
+    let (bytes, pin, tag) = draft.review_parts();
+    let (limits, alt) = inspect(bytes, pin, tag, &approved, ranges)?;
     let base = Route {
         op: bytes[0],
-        tag,
+        tag: *tag,
         bytes: bytes.len(),
     };
-    if let Some(alt) = alt {
-        terms.review(&[base, alt], &pin, &approved, grants)
-    } else {
-        terms.review(&[base], &pin, &approved, grants)
-    }
+    Ok(Proposal {
+        draft,
+        approved,
+        limits,
+        base,
+        alt,
+    })
 }
 
 pub(crate) fn template() -> Value {
