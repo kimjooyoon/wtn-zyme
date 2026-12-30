@@ -21,6 +21,7 @@ mod award {
 
     fn ir(a: &mut Agent) -> Vec<u8> {
         let v = run(a, "review_ir", json!([1]));
+        assert_eq!(v, wtn_zyme::review_ir());
         let bytes = include_bytes!("../original/review_rule.rs");
         assert_eq!(v["wtn"][0], "4ee044bb37d64620ce4a64ebd228492bf772362b");
         assert_eq!(v["wtn"][1], "src/bin/wtn-credit/review_rule.rs");

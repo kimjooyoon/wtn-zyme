@@ -130,16 +130,20 @@ fn step(verb: &Value, current: &Value, presented: &Value) -> R<Value> {
     Ok(json!(["hold", reason]))
 }
 
+pub fn review_ir() -> Value {
+    json!({
+        "ir":PROGRAM,"inputs":["read0|reopen1|confirm2","book","slot","revision","source","award","seen"],
+        "ids":"nonzero synthetic u64, same host only","out":"0 hold, else projected revision",
+        "wtn":[WTN,"src/bin/wtn-credit/review_rule.rs",PIN],
+        "proof":"proof/ledger/award.smt2","validates":[],"authority":[],"retry":false
+    })
+}
+
 pub(crate) fn run(op: &str, args: &[&Value]) -> R<Value> {
     match (op, args) {
         ("review_step", [action, current, presented]) => step(action, current, presented),
         ("review_batch", [rows]) => batch(rows),
-        ("review_ir", [format]) if format.as_u64() == Some(1) => Ok(json!({
-            "ir":PROGRAM,"inputs":["read0|reopen1|confirm2","book","slot","revision","source","award","seen"],
-            "ids":"nonzero synthetic u64, same host only","out":"0 hold, else projected revision",
-            "wtn":[WTN,"src/bin/wtn-credit/review_rule.rs",PIN],
-            "proof":"proof/ledger/award.smt2","validates":[],"authority":[],"retry":false
-        })),
+        ("review_ir", [format]) if format.as_u64() == Some(1) => Ok(review_ir()),
         _ => Err((27, 0)),
     }
 }

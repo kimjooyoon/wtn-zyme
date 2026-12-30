@@ -88,6 +88,25 @@ fn add_inner(inputs: &[u64], outputs: &mut [u64], bias: u64) -> R<()> {
 }
 
 #[inline]
+pub(super) fn gather<const WIDTH: usize>(
+    inputs: &[u64],
+    blocks: &mut [Block],
+    params: &[(u16, u8)],
+) {
+    let (rows, tail) = inputs.as_chunks::<WIDTH>();
+    debug_assert!(tail.is_empty());
+    let rows: &[[u64; WIDTH]; LANES] = rows.try_into().unwrap();
+    for &(dst, slot) in params {
+        let col = &mut blocks[dst as usize].0;
+        let slot = slot as usize;
+        assert!(slot < WIDTH);
+        for (out, row) in col.iter_mut().zip(rows) {
+            *out = row[slot];
+        }
+    }
+}
+
+#[inline]
 pub(super) fn split(inputs: &[u64], blocks: &mut [Block], x: usize, y: usize) {
     let [x, y] = blocks.get_disjoint_mut([x, y]).unwrap();
     for ((src, a), b) in inputs

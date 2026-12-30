@@ -7,6 +7,13 @@ const _: () = assert!(PAIRS == MIN_PAIRS);
 const ARMS: [&str; 4] = ["wtn", "kernel", "batch", "projector"];
 
 const POLICY: &[(&str, &[u8])] = &[
+    ("src/award.rs", include_bytes!("../../../../src/award.rs")),
+    ("src/lib.rs", include_bytes!("../../../../src/lib.rs")),
+    ("src/kernel.rs", include_bytes!("../../../../src/kernel.rs")),
+    (
+        "src/kernel/arm.rs",
+        include_bytes!("../../../../src/kernel/arm.rs"),
+    ),
     ("ci/review.sh", include_bytes!("../../../../ci/review.sh")),
     (
         "bridge/examples/review-cost.rs",
@@ -73,6 +80,7 @@ impl Case {
 struct Record {
     origin: Value,
     build: Value,
+    image: u64,
     cases: [Case; 4],
 }
 
@@ -85,6 +93,10 @@ fn collect(proof: &Proof, files: &Bytes) -> Result<Record> {
         "review_receipt",
     )?;
     let v = crate::record::record(raw)?;
+    let image = v["image_B"]
+        .as_u64()
+        .filter(|n| (1..=IMAGE_LIMIT).contains(n) && receipt["image_B"] == *n)
+        .ok_or("review_image_bytes")?;
     require(
         proof.source == v["origin"] && receipt["build"] == stamp(&v["build"], false)?,
         "review_origin",
@@ -99,6 +111,7 @@ fn collect(proof: &Proof, files: &Bytes) -> Result<Record> {
     Ok(Record {
         origin,
         build: v["build"].clone(),
+        image,
         cases: cases.try_into().map_err(|_| "review_cases")?,
     })
 }
@@ -164,6 +177,10 @@ fn report(records: [Record; 2], graph: &str, platform: &Value) -> Result<Value> 
     if a[0] != b[0] {
         drift.push("executable");
     }
+    let sizes = records.each_ref().map(|record| record.image);
+    if sizes[0] != sizes[1] {
+        drift.push("image_B");
+    }
     let outcomes: Vec<Value> = NAMES
         .iter()
         .enumerate()
@@ -177,7 +194,8 @@ fn report(records: [Record; 2], graph: &str, platform: &Value) -> Result<Value> 
         .collect();
     let eligible = outcomes.iter().all(|row| row[3] == json!([]));
     let summary = json!({
-        "v":2,"feature":"wtn-zyme#reward.review_batch","graph":graph,"platform":platform,
+        "v":3,"feature":"wtn-zyme#reward.review_batch","graph":graph,"platform":platform,
+        "image_B":sizes,"ci_image_limit_B":IMAGE_LIMIT,
         "build_fields":["executable","recipe","host"],"builds":builds,"drift":drift,
         "origins":records.map(|s|s.origin),"arms":ARMS,"n":ROWS,"pairs_per_run":PAIRS,
         "limit_bp":MAX_SPREAD_BP,"fields":["case","min_max_ns","first_min_vs_prove_plus_first_ns","hold","speed_1000x"],

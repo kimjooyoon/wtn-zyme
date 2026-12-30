@@ -13,6 +13,48 @@ fn trace(row: &[u64; 7]) -> u64 {
 }
 
 #[test]
+fn seven_inputs_preserve_sparse_reordered_and_repeated_columns() {
+    let words: Vec<_> = (0..7 * 192u64)
+        .map(|i| i.wrapping_mul(0x9e3779b97f4a7c15))
+        .collect();
+    for slots in [&[6][..], &[6, 0, 6], &[4, 1, 6, 2, 5, 0, 3, 2]] {
+        let src = slots.iter().flat_map(|&s| [10, s, 48]).collect::<Vec<_>>();
+        let plan = compile(&src).unwrap();
+        assert_eq!(plan.arity(), 7);
+        let mut k = plan.kernel().unwrap();
+        let mut out = vec![0; 192 * slots.len()];
+        k.batch(&words, &mut out).unwrap();
+        let held = k.memory();
+        for n in (0..=192).rev() {
+            out.fill(u64::MAX);
+            let cut = n * slots.len();
+            k.batch(&words[..7 * n], &mut out[..cut]).unwrap();
+            for (i, value) in out[..cut].iter().enumerate() {
+                let src = (i / slots.len()) * 7 + usize::from(slots[i % slots.len()]);
+                assert_eq!(*value, words[src]);
+            }
+            assert!(out[cut..].iter().all(|&v| v == u64::MAX));
+            assert_eq!(k.memory(), held);
+        }
+    }
+}
+
+#[test]
+fn seven_inputs_report_the_original_failure_row_and_recover() {
+    let p = compile(&[10, 6, 10, 0, 32, 48]).unwrap();
+    let mut k = p.kernel().unwrap();
+    let mut rows = [[1; 7]; 193];
+    let mut out = [0; 193];
+    for i in [0, 1, 63, 64, 65, 127, 128, 191, 192] {
+        rows[i][6] = u64::MAX;
+        assert_eq!(k.batch(rows.as_flattened(), &mut out), Err((7, i)));
+        rows[i][6] = 1;
+        k.batch(rows.as_flattened(), &mut out).unwrap();
+        assert_eq!(out, [2; 193]);
+    }
+}
+
+#[test]
 fn whole_domain_partitions_aliases_and_group_boundaries() {
     let mut rows = Vec::new();
     for r in [0, 1, 2, 3, 4, 1 << 63, u64::MAX - 2, u64::MAX - 1, u64::MAX] {

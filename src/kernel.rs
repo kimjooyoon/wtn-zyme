@@ -141,6 +141,8 @@ impl Kernel<'_> {
         {
             let (x, y) = if a == 0 { (l, r) } else { (r, l) };
             arm::split(inputs, &mut self.blocks, x as usize, y as usize);
+        } else if n == 7 {
+            arm::gather::<7>(inputs, &mut self.blocks, &self.params);
         } else {
             for &(dst, slot) in &self.params {
                 let col = &mut self.blocks[dst as usize].0;

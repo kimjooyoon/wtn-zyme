@@ -1,10 +1,10 @@
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use wtn_zyme::Agent;
 #[path = "../../../../tests/original/review_rule.rs"]
 mod reference;
 pub const ROWS: usize = 8192;
 pub const PAIRS: usize = 31;
+pub const IMAGE_LIMIT: u64 = 2 << 20;
 pub type Row = [u64; 7];
 
 pub fn digest(bytes: &[u8]) -> String {
@@ -77,20 +77,17 @@ pub fn compare(stats: [[u64; 3]; 3], projected: [u64; 3]) -> Value {
 }
 
 pub fn spec() -> Value {
-    let mut a = Agent::open(None).unwrap();
-    let reply = a
-        .request(&json!([63, ["run", "review_ir", [1]], 1024]))
-        .unwrap();
-    let spec = &reply[1]["data"][0]["preview"];
+    let spec = wtn_zyme::review_ir();
     let rule = include_bytes!("../../../../tests/original/review_rule.rs");
     assert_eq!(spec["wtn"][2], digest(rule));
-    spec.clone()
+    spec
 }
 
-pub fn report(origin: Value, cases: Value, spec: &Value, build: &Value) -> Value {
+pub fn report(origin: Value, cases: Value, spec: &Value, build: &Value, image: u64) -> Value {
     let ir: Vec<u8> = serde_json::from_value(spec["ir"].clone()).unwrap();
     json!({
-        "v":3,"feature":"wtn-zyme#reward.review_revision","wtn":spec["wtn"],"build":build,
+        "v":4,"feature":"wtn-zyme#reward.review_revision","wtn":spec["wtn"],"build":build,
+        "image_B":image,"ci_image_limit_B":IMAGE_LIMIT,
         "projector":["wtn-zyme#reward.review_batch",
           digest(include_bytes!("../../../../src/kernel/projector.rs")),
           digest(include_bytes!("../../../../src/kernel/projector/certify.rs"))],

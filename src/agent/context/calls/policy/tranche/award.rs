@@ -18,6 +18,7 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         (2184, "src/kernel/projector.rs"),
         (2185, "src/kernel/projector/certify.rs"),
         (2186, "src/kernel/projector/tests.rs"),
+        (2191, "src/kernel/arm.rs"),
     ] {
         g.add(
             id,
@@ -46,14 +47,14 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         2175,
         cost,
         Contract,
-        "wtn-zyme-source 12 11 pair or lane sha run review-cost.json WTN kernel batch projector proof setup p95 heap bytes host recipe executable drift",
+        "wtn-zyme-source 12 11 pair or lane sha run review-cost.json WTN kernel batch projector proof setup p95 heap bytes host recipe executable drift image_B ci_image_limit_B",
     )?;
     g.add(2176, "ci/review.sh", Check, "pinned review comparison")?;
     g.add(
         2177,
         "bridge/examples/review-cost.rs",
         Check,
-        "exact projection samples",
+        "direct review_ir samples verified against the agent task",
     )?;
     for (id, file) in [
         (2181, "source/src/advance/award.rs"),
@@ -67,6 +68,11 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         g.link(cost, CheckedBy, file)?;
     }
     for file in [
+        "src/award.rs",
+        "src/lib.rs",
+        "tests/capabilities/award.rs",
+        "src/kernel.rs",
+        "src/kernel/arm.rs",
         "source/src/advance.rs",
         "source/src/advance/remote.rs",
         "source/src/native/duel/original.rs",

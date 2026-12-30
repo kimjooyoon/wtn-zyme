@@ -95,13 +95,49 @@ fn stamp(build: &Value, local: bool) -> Result<Value> {
     Ok(json!([image, recipe, hash(&serde_json::to_vec(parts)?)]))
 }
 
+fn preview(spec: &Value, page: &Value) -> Result<()> {
+    let data = &page[1]["data"];
+    require(
+        page[0] == 63
+            && page[1]["fault"].is_null()
+            && page[1]["next"].is_null()
+            && data.as_array().is_some_and(|rows| rows.len() == 1)
+            && data[0]["authority"] == "none"
+            && data[0]["dispatch"] == false
+            && data[0]["preview"] == *spec
+            && spec["authority"] == json!([])
+            && spec["validates"] == json!([])
+            && spec["retry"] == false,
+        "review_preview",
+    )
+}
+
 fn inspect(raw: &[u8], origin: &Value) -> Result<Value> {
     let v = crate::record::record(raw)?;
     let spec = spec();
+    let page = wtn_zyme::Agent::open(None)
+        .and_then(|mut a| a.request(&json!([63, ["run", "review_ir", [1]], 1024])))
+        .map_err(|_| "review_task")?;
+    preview(&spec, &page)?;
     let build = stamp(&v["build"], origin.is_null())?;
+    let limit = if origin.is_null() {
+        32 << 20
+    } else {
+        IMAGE_LIMIT
+    };
+    let image = v["image_B"]
+        .as_u64()
+        .filter(|n| (1..=limit).contains(n))
+        .ok_or("review_image_bytes")?;
     require(
         *origin == v["origin"]
-            && v == report(origin.clone(), v["cases"].clone(), &spec, &v["build"]),
+            && v == report(
+                origin.clone(),
+                v["cases"].clone(),
+                &spec,
+                &v["build"],
+                image,
+            ),
         "review_identity",
     )?;
     let ir: Vec<u8> = serde_json::from_value(spec["ir"].clone())?;
@@ -120,6 +156,7 @@ fn inspect(raw: &[u8], origin: &Value) -> Result<Value> {
         .unzip();
     Ok(
         json!({"feature":v["feature"],"wtn":v["wtn"],"sha256":hash(raw),"build":build,
+        "image_B":image,"ci_image_limit_B":IMAGE_LIMIT,
         "n":ROWS,"pairs":PAIRS,"arms":v["arms"],"scope":v["scope"],
         "fields":["case","p95_ns","peak_increment_B","p95_1000x_kernel_batch"],"rows":rows,
         "projector":{"feature":v["projector"][0],"columns":["case","p50_p95_max_ns","prove_ns","first_ns","decision"],
@@ -208,6 +245,43 @@ pub(super) fn entry(args: &[String]) -> Result<bool> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn meter_must_match_one_complete_read_only_agent_result() {
+        let mut agent = wtn_zyme::Agent::open(None).unwrap();
+        let request = json!([63, ["run", "review_ir", [1]], 1024]);
+        let page = agent.request(&request).unwrap();
+        let s = spec();
+        preview(&s, &page).unwrap();
+        for (key, value) in [
+            ("ir", json!([0])),
+            ("wtn", json!([])),
+            ("authority", json!(["write"])),
+            ("validates", json!(["payment"])),
+            ("retry", json!(true)),
+        ] {
+            let mut other = page.clone();
+            other[1]["data"][0]["preview"][key] = value;
+            assert!(preview(&s, &other).is_err());
+            if matches!(key, "authority" | "validates" | "retry") {
+                assert!(preview(&other[1]["data"][0]["preview"], &other).is_err());
+            }
+        }
+        for (path, value) in [
+            ("/1/data/0/authority", json!("host")),
+            ("/1/data/0/dispatch", json!(true)),
+            ("/1/data", json!([page[1]["data"][0], page[1]["data"][0]])),
+        ] {
+            let mut other = page.clone();
+            *other.pointer_mut(path).unwrap() = value;
+            assert!(preview(&s, &other).is_err());
+        }
+        for key in ["fault", "next"] {
+            let mut other = page.clone();
+            other[1][key] = json!(1);
+            assert!(preview(&s, &other).is_err());
+        }
+    }
+
     pub(super) fn fixture(origin: &Value) -> Value {
         let cases = NAMES
             .iter()
@@ -230,7 +304,13 @@ mod tests {
                 })
             })
             .collect::<Vec<_>>();
-        report(origin.clone(), json!(cases), &spec(), &profile())
+        report(
+            origin.clone(),
+            json!(cases),
+            &spec(),
+            &profile(),
+            IMAGE_LIMIT,
+        )
     }
 
     pub(super) fn profile() -> Value {
@@ -274,6 +354,9 @@ mod tests {
         changed["cases"][0]["samples_ns"][0][0] = json!(2000);
         assert!(check(&changed).is_err());
         for (path, replacement) in [
+            ("/image_B", json!(0)),
+            ("/image_B", json!(IMAGE_LIMIT + 1)),
+            ("/ci_image_limit_B", json!(IMAGE_LIMIT + 1)),
             ("/cases/0/projector", Value::Null),
             ("/cases/0/projector/samples_ns/0", json!(0)),
             ("/cases/0/projector/samples_ns/0", json!(9)),

@@ -126,14 +126,15 @@ fn main() {
     let spec = spec();
     let ir: Vec<u8> = serde_json::from_value(spec["ir"].clone()).unwrap();
     let cases = [0, 1, 2, 3].map(|case| measure(case, &ir));
-    let image = image_digest();
+    let (image, bytes) = image_digest();
+    assert!(origin.is_null() || bytes <= IMAGE_LIMIT);
     let build = supplied.unwrap_or_else(|| json!([image, null, null]));
     assert_eq!(build[0], image);
-    let result = report(origin, json!(cases), &spec, &build);
+    let result = report(origin, json!(cases), &spec, &build, bytes);
     println!("{result}");
 }
 
-fn image_digest() -> String {
+fn image_digest() -> (String, u64) {
     use sha2::{Digest, Sha256};
     use std::io::Read;
     #[cfg(target_os = "linux")]
@@ -154,5 +155,5 @@ fn image_digest() -> String {
         h.update(&block[..n]);
     }
     assert_eq!(reader.limit(), 1);
-    hex::encode(h.finalize())
+    (hex::encode(h.finalize()), len)
 }

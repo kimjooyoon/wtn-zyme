@@ -64,6 +64,7 @@ fn receipt_and_origin_must_cover_the_same_timings() -> Result<()> {
 fn record(run: u64) -> Record {
     Record {
         build: super::super::tests::profile(),
+        image: IMAGE_LIMIT,
         origin: json!([
             ["a".repeat(40), run, 1],
             [run, format!("sha256:{}", "b".repeat(64)), "z5-z0-1"],
@@ -79,6 +80,12 @@ fn record(run: u64) -> Record {
 
 #[test]
 fn perfect_clocks_cannot_qualify_across_builds() -> Result<()> {
+    let mut shorter = record(2);
+    shorter.image -= 1;
+    let v = report([record(1), shorter], &"a".repeat(64), &json!("arm64_linux"))?;
+    assert_eq!(v["drift"], json!(["image_B"]));
+    assert!(v["candidate"].is_null());
+    assert_eq!(v["image_B"], json!([IMAGE_LIMIT, IMAGE_LIMIT - 1]));
     for (ptr, field) in [
         ("/0", "executable"),
         ("/1", "recipe"),
