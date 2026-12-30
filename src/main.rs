@@ -194,6 +194,10 @@ fn run() -> Result<(), Fault> {
                 writeln!(out, "{receipt}").map_err(ioerr)?;
             }
         }
+        [mode, op, rest @ ..] if mode == "64" && op == "149" => {
+            let answer = wtn_zyme::book::effects::forecast::compare(rest, stdin)?;
+            writeln!(out, "{answer}").map_err(ioerr)?;
+        }
         [mode, op, rev, rest @ ..] if mode == "64" && matches!(op.as_str(), "138" | "140") => {
             use wtn_zyme::book::phase::{batch::snapshot, source};
             let number = |x: &str| {

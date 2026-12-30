@@ -6,6 +6,7 @@ use super::{
     post,
 };
 mod compact;
+pub mod forecast;
 pub mod stage;
 
 pub const OP: u8 = 147;

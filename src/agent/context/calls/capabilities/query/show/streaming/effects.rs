@@ -1,15 +1,27 @@
 use super::*;
 
 use crate::book::{
+    effects::forecast as trial,
     effects::stage::{MAX_GRANTS, OP},
     fused::snapshot::stage::MAX_GRANT,
 };
 
 pub(super) fn handles(key: &str) -> bool {
-    matches!(key, "commit_effects" | "commit_stage")
+    matches!(
+        key,
+        "commit_effects" | "commit_stage" | "commit_forecast" | "forecast_match"
+    )
 }
 
 pub(super) fn wire(key: &str) -> Value {
+    if key == "commit_forecast" {
+        return json!({"bridge":trial::OP,"bin":"wtn-zyme-bridge","argv":[trial::OP,"before_B","reply_cap_B","...grant2070"],
+            "stdin":["before_raw","frame_raw","eof"],"compare":2091,"dispatch":false,"authority":[],"retry":false});
+    }
+    if key == "forecast_match" {
+        return json!({"argv":[64,trial::OP,"observed_op","observed_seal","observed_post_sha256"],
+            "stdin":["header2090_lf","observed_reply_raw","eof"],"out":[64,trial::OP,"same","diff",false],"authority":[],"retry":false});
+    }
     if key == "commit_stage" {
         return json!({"argv":[64,OP],"stdin":"jsonl_then_eof","first":[64,OP,"before_B","approved_events_sha256","request64_cap0"],
             "reply":147,"limits_B":[crate::LIMIT,MAX_GRANTS,MAX_GRANT,MAX_GRANT],"dispatch":false,"retry":false,"authority":[]});
@@ -22,6 +34,23 @@ pub(super) fn wire(key: &str) -> Value {
 pub(super) fn rows(key: &str) -> Option<Vec<Value>> {
     if !handles(key) {
         return None;
+    }
+    if key == "commit_forecast" {
+        return Some(vec![
+            json!({"op":[114,128,131,136,142],"grant":2070,"frame":2080,"before":"target_unsigned_lf_or_empty",
+                "max_before_B":trial::MAX_BEFORE,"max_before_rows":trial::MAX_ROWS,"max_reply_B":trial::MAX_REPLY}),
+            json!({"header":[64,trial::OP,"op","seal","post_sha256","reply_B","reply_sha256",false],
+                "out":"header_lf_then_reply_if_cap_positive","max_header_B":trial::MAX_HEADER,"short":"refuse","store":false}),
+            json!({"reply":["predicted_ack_lf","predicted_view"],"basis":"supplied_state_only","committed":null,
+                "before_submission":"independent_live_head_and_grant_recheck","resume":1760,"retry":false}),
+        ]);
+    }
+    if key == "forecast_match" {
+        return Some(vec![
+            json!({"diff_bits0":["op","seal","post_sha256","reply_B","reply_sha256"],"max_reply_B":trial::MAX_REPLY,
+                "source":"independent_observation_required","same":"all_5_equal"}),
+            json!({"committed":null,"settled":null,"trusted":false,"retry":false,"dispatch":false,"uncertain":"hold_read_only","resume":1760}),
+        ]);
     }
     let recovery = more("event_recovery");
     let request = more("commit_windows");

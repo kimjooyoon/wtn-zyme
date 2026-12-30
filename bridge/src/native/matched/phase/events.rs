@@ -1,5 +1,7 @@
 use super::*;
 use crate::judgment;
+mod forecast;
+use forecast::Target;
 mod session;
 use wtn_zyme::book::fused::events::{Batch, MAX_BYTES, MAX_FRAME, MAX_ROWS};
 use wtn_zyme::book::{
@@ -82,7 +84,7 @@ impl Grant {
 
     fn submit<Q>(
         self,
-        root: &Path,
+        target: Target<'_>,
         batch: Batch<'_, Q>,
         bounds: [u16; 2],
         start: Option<u64>,
@@ -106,6 +108,12 @@ impl Grant {
             return Err((18, 0));
         }
         scope.permit_phases(bounds)?;
+        let root = match target {
+            Target::Store(path) => path,
+            Target::Forecast(trial) => {
+                return forecast::run(trial, &pin, &self.seal, batch, out, project);
+            }
+        };
         let mut host = Host::access(root, scope, false)?;
         let (guard, size) = host.lock(true)?;
         if start.is_some_and(|v| v != size) {
@@ -164,12 +172,7 @@ impl Host {
         input: impl Read,
         out: impl Write,
     ) -> R<bool> {
-        let (grant, frame) = Grant::read(words, input, MAX_FRAME)?;
-        let batch = Batch::open(&frame, &grant.pin, &grant.seal, &grant.digest)?;
-        let bounds = batch.reads.bounds();
-        grant.submit(root, batch, bounds, None, out, |plan, doc, _| {
-            render(plan, doc)
-        })
+        Target::Store(root).events(words, input, out)
     }
 
     pub fn commit_matrix(
@@ -178,6 +181,39 @@ impl Host {
         input: impl Read,
         out: impl Write,
     ) -> R<bool> {
+        Target::Store(root).matrix(words, input, out)
+    }
+
+    pub fn commit_windows(
+        root: &Path,
+        words: &[String],
+        input: impl Read,
+        out: impl Write,
+    ) -> R<bool> {
+        Target::Store(root).windows(words, input, out, false)
+    }
+
+    pub fn commit_window_program(
+        root: &Path,
+        words: &[String],
+        input: impl Read,
+        out: impl Write,
+    ) -> R<bool> {
+        Target::Store(root).windows(words, input, out, true)
+    }
+}
+
+impl Target<'_> {
+    fn events(self, words: &[String], input: impl Read, out: impl Write) -> R<bool> {
+        let (grant, frame) = Grant::read(words, input, MAX_FRAME)?;
+        let batch = Batch::open(&frame, &grant.pin, &grant.seal, &grant.digest)?;
+        let bounds = batch.reads.bounds();
+        grant.submit(self, batch, bounds, None, out, |plan, doc, _| {
+            render(plan, doc)
+        })
+    }
+
+    fn matrix(self, words: &[String], input: impl Read, out: impl Write) -> R<bool> {
         let [base @ .., positions, view] = words else {
             return Err((27, 2));
         };
@@ -189,31 +225,13 @@ impl Host {
         if batch.reads.positions() > positions || batch.reads.limit() > view {
             return Err((18, 0));
         }
-        grant.submit(root, batch, bounds, None, out, |plan, doc, next| {
+        grant.submit(self, batch, bounds, None, out, |plan, doc, next| {
             matrix::project(plan, revision(next)?, doc.day, sweep::lookup(doc))
         })
     }
 
-    pub fn commit_windows(
-        root: &Path,
-        words: &[String],
-        input: impl Read,
-        out: impl Write,
-    ) -> R<bool> {
-        Self::submit_windows(root, words, input, out, false)
-    }
-
-    pub fn commit_window_program(
-        root: &Path,
-        words: &[String],
-        input: impl Read,
-        out: impl Write,
-    ) -> R<bool> {
-        Self::submit_windows(root, words, input, out, true)
-    }
-
-    fn submit_windows(
-        root: &Path,
+    fn windows(
+        self,
         words: &[String],
         input: impl Read,
         out: impl Write,
@@ -240,7 +258,7 @@ impl Host {
         if batch.reads.positions() > positions || batch.reads.view_bound() > view {
             return Err((18, 0));
         }
-        grant.submit(root, batch, bounds, None, out, |plan, doc, _| {
+        grant.submit(self, batch, bounds, None, out, |plan, doc, _| {
             plan.snapshot(doc.day, sweep::lookup(doc))
         })
     }

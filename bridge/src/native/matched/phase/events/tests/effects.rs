@@ -4,14 +4,32 @@ use serde_json::Value;
 const STATE: &[u8] = b"deposit p 200\noffer c7 p 50\noffer c3 p 20\ncancel c3 p\n";
 const WRITE: &[u8] = b"deposit p 30\nday\n";
 
-fn submit(root: &Path, row: &Value, frame: &[u8]) -> R<Vec<u8>> {
-    let args: Vec<_> = row.as_array().unwrap()[1..]
+fn arguments(row: &Value) -> Vec<String> {
+    row.as_array().unwrap()[1..]
         .iter()
         .map(|v| match v.as_str() {
             Some(s) => s.to_owned(),
             None => v.to_string(),
         })
-        .collect();
+        .collect()
+}
+
+fn forecast(before: &[u8], grant: &[String], cap: usize, frame: &[u8]) -> R<Vec<u8>> {
+    let mut words = vec![cap.to_string(), frame[0].to_string()];
+    words.extend_from_slice(grant);
+    let mut out = vec![];
+    let result = Host::forecast(
+        &before.len().to_string(),
+        &words,
+        before.chain(frame),
+        &mut out,
+    );
+    assert!(out.is_empty() || result == Ok(true));
+    result.and_then(|ok| ok.then_some(out).ok_or((26, 0)))
+}
+
+fn submit(root: &Path, row: &Value, frame: &[u8]) -> R<Vec<u8>> {
+    let args = arguments(row);
     let mut out = Vec::new();
     let accepted = match frame[0] {
         114 => Host::commit_events(root, &args, frame, &mut out),
@@ -135,6 +153,10 @@ fn commit_effects_and_native_host_agree_on_exact_limits_and_independent_denials(
             assert!(review[2].is_null());
             assert_eq!(review[4][0][3], 1u64 << (i - 1));
             assert!(submit(&d.0, &bad, &frame).is_err(), "{op} {i}");
+            assert!(
+                forecast(STATE, &arguments(&bad), 0, &frame).is_err(),
+                "{op} {i}"
+            );
             assert_eq!(fs::read(&file).unwrap(), STATE);
         }
         let review = inspect(&mut a, &req, &digest, &json!([row]));
@@ -143,11 +165,45 @@ fn commit_effects_and_native_host_agree_on_exact_limits_and_independent_denials(
         let (resume, recipe, frame) = stage(&mut a, &req, &row, &frame);
         assert_eq!(fs::read(&file).unwrap(), STATE);
         let different = b"deposit p 400\n";
+        let args = arguments(&row);
+        assert_eq!(forecast(different, &args, 0, &frame), Err((19, 0)));
+        let mut extra = frame.clone();
+        extra.push(0);
+        assert!(forecast(STATE, &args, 0, &extra).is_err());
+        assert!(forecast(STATE, &args, 0, &frame[..frame.len() - 1]).is_err());
+        let header = forecast(STATE, &args, 0, &frame).unwrap();
+        let predicted: Value = serde_json::from_slice(&header).unwrap();
+        let bytes = predicted[5].as_u64().unwrap() as usize;
+        assert_eq!(forecast(STATE, &args, bytes - 1, &frame), Err((4, 0)));
+        let full = forecast(STATE, &args, bytes, &frame).unwrap();
+        assert_eq!(fs::read(&file).unwrap(), STATE);
         fs::write(&file, different).unwrap();
         assert_eq!(submit(&d.0, &row, &frame), Err((19, 0)));
         assert_eq!(fs::read(&file).unwrap(), different);
         fs::write(&file, STATE).unwrap();
         let out = submit(&d.0, &row, &frame).unwrap();
+        let post = hex::encode(Sha256::digest(fs::read(&file).unwrap()));
+        let expected = json!([
+            64,
+            149,
+            op,
+            tag,
+            post,
+            out.len(),
+            hex::encode(Sha256::digest(&out)),
+            false
+        ]);
+        assert_eq!(predicted, expected);
+        assert_eq!(full.strip_prefix(header.as_slice()), Some(out.as_slice()));
+        let compare = wtn_zyme::book::effects::forecast::compare;
+        assert_eq!(
+            compare(
+                &[op.to_string(), tag.into(), post],
+                &[header.as_slice(), &out].concat()[..]
+            )
+            .unwrap(),
+            json!([64, 149, true, 0, false])
+        );
         assert_eq!(fs::read(&file).unwrap(), [STATE, WRITE].concat());
         let answer = out.splitn(2, |&b| b == 10).nth(1).unwrap();
         let log = [STATE, WRITE, b"day\n"].concat();
@@ -172,4 +228,52 @@ fn commit_effects_and_native_host_agree_on_exact_limits_and_independent_denials(
             _ => {}
         }
     }
+}
+
+#[test]
+fn preview_refuses_a_late_invalid_statement_even_with_correct_grants_and_digest() {
+    for i in 0..=3 {
+        let mut invalid = TEXT
+            .split_inclusive(|c| *c == 10)
+            .take(i)
+            .flatten()
+            .copied()
+            .collect::<Vec<_>>();
+        invalid.extend(b"cancel c8 p\n");
+        let (mut args, frame) = packet(&invalid);
+        for reads in ["7", "23"] {
+            args[6] = reads.into();
+            assert_eq!(forecast(b"", &args, 65536, &frame), Err((26, i + 1)));
+        }
+    }
+    for seed in [
+        b"cancel c8 p\n".as_slice(),
+        b"deposit p 1",
+        b"deposit p 20 ~sig\n",
+        b"key admin\n",
+        b"\n",
+    ] {
+        let (args, frame) = seeded(seed, TEXT);
+        assert!(forecast(seed, &args, 0, &frame).is_err());
+    }
+}
+
+#[test]
+fn preview_judgment_requires_its_own_read_bit_and_matches_authorized_effects() {
+    let seed=b"deposit p 600\ndeposit m 500\njudge j\njudge k\noffer c p 30 m\noffer d p 25\nclaim c m\nclaim d m\ndispute c p\ndispute d p\n";
+    let (mut args, frame) = seeded(seed, b"clear c j\n");
+    assert_eq!(forecast(seed, &args, 0, &frame), Err((18, 0)));
+    args[6] = "15".into();
+    let forecasted = forecast(seed, &args, 65536, &frame).unwrap();
+    let d = Scratch::new();
+    fs::write(d.0.join("market.deals"), seed).unwrap();
+    let mut out = vec![];
+    assert_eq!(
+        Host::commit_events(&d.0, &args, &frame[..], &mut out),
+        Ok(true)
+    );
+    assert_eq!(
+        forecasted.splitn(2, |&b| b == 10).nth(1),
+        Some(out.as_slice())
+    );
 }

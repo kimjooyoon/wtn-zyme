@@ -1,0 +1,167 @@
+use super::{Digest, R, Value, events, fused, json, matrix, post, snapshot, windows};
+use sha2::{Digest as _, Sha256};
+use std::io::{BufRead, Read, Write};
+
+pub const OP: u8 = 149;
+pub const MAX_BEFORE: usize = 1 << 20;
+pub const MAX_ROWS: usize = 1 << 14;
+pub const MAX_REPLY: usize = fused::history::OUTPUT;
+pub const MAX_HEADER: usize = 256;
+
+fn decimal(s: &str, max: usize) -> R<usize> {
+    s.parse::<usize>()
+        .ok()
+        .filter(|&n| n <= max && s == n.to_string())
+        .ok_or((18, 0))
+}
+
+fn route(n: u8) -> R<u8> {
+    match n {
+        events::OP | windows::OP | windows::PROGRAM | matrix::OP | snapshot::OP => Ok(n),
+        _ => Err((27, 2)),
+    }
+}
+
+pub struct Forecast {
+    op: u8,
+    before: String,
+    cap: usize,
+}
+
+impl Forecast {
+    pub fn read(n: &str, cap: &str, op: &str, input: impl Read) -> R<Self> {
+        let op = route(decimal(op, 255)? as u8)?;
+        let cap = decimal(cap, MAX_REPLY)?;
+        let n = decimal(n, MAX_BEFORE)?;
+        let mut before = String::with_capacity(n);
+        input
+            .take(n as u64)
+            .read_to_string(&mut before)
+            .map_err(|_| (11, 0))?;
+        if before.len() != n || n != 0 && !before.ends_with('\n') {
+            return Err((25, 0));
+        }
+        Ok(Self { op, before, cap })
+    }
+
+    pub fn route(&self) -> u8 {
+        self.op
+    }
+    pub fn before(&self) -> &str {
+        &self.before
+    }
+
+    pub fn bind(&self, pin: &Digest, suffix: &str) -> R<Digest> {
+        let mut state = Sha256::new();
+        state.update(self.before.as_bytes());
+        if state.clone().finalize().as_slice() != pin {
+            return Err((19, 0));
+        }
+        for (i, row) in self.before.split_terminator('\n').enumerate() {
+            if i >= MAX_ROWS || crate::target::statement_id(row.as_bytes()).is_none() {
+                return Err((18, i + 1));
+            }
+        }
+        state.update(suffix.as_bytes());
+        Ok(state.finalize().into())
+    }
+
+    pub fn emit(
+        self,
+        seal: &Digest,
+        after: &Digest,
+        ack: &str,
+        view: &[u8],
+        mut out: impl Write,
+    ) -> R<()> {
+        let n = ack
+            .len()
+            .checked_add(1)
+            .and_then(|x| x.checked_add(view.len()))
+            .ok_or((4, 0))?;
+        if n > MAX_REPLY || self.cap != 0 && n > self.cap {
+            return Err((4, 0));
+        }
+        let hash = Sha256::new()
+            .chain_update(ack.as_bytes())
+            .chain_update(b"\n")
+            .chain_update(view)
+            .finalize();
+        let header = json!([
+            64,
+            OP,
+            self.op,
+            hex::encode(seal),
+            hex::encode(after),
+            n,
+            hex::encode(hash),
+            false
+        ]);
+        let line = header.to_string();
+        if line.len() > MAX_HEADER {
+            return Err((4, 0));
+        }
+        writeln!(out, "{line}").map_err(|_| (11, 0))?;
+        if self.cap != 0 {
+            writeln!(out, "{ack}")
+                .and_then(|_| out.write_all(view))
+                .map_err(|_| (11, 0))?;
+        }
+        out.flush().map_err(|_| (11, 0))
+    }
+}
+
+fn observe(mut input: impl BufRead) -> R<(usize, Digest)> {
+    let mut sum = Sha256::new();
+    let mut n = 0;
+    loop {
+        let buf = input.fill_buf().map_err(|_| (11, 1))?;
+        if buf.is_empty() {
+            break;
+        }
+        let len = buf.len();
+        if len > MAX_REPLY - n {
+            return Err((4, 1));
+        }
+        sum.update(buf);
+        n += len;
+        input.consume(len);
+    }
+    Ok((n, sum.finalize().into()))
+}
+
+pub fn compare(words: &[String], mut input: impl BufRead) -> R<Value> {
+    let [op, seal, after] = words else {
+        return Err((27, 0));
+    };
+    let op = route(decimal(op, 255)? as u8)?;
+    let seal = post::revision(&json!(seal))?;
+    let after = post::revision(&json!(after))?;
+    let header = snapshot::stage::line(&mut input, MAX_HEADER, 0)?;
+    let [family, mode, opcode, tag, post_rev, size, hash, simulated] = header.as_slice() else {
+        return Err((27, 1));
+    };
+    if family != 64 || mode != OP || simulated != false {
+        return Err((27, 1));
+    }
+    let predicted = route(
+        opcode
+            .as_u64()
+            .and_then(|n| u8::try_from(n).ok())
+            .ok_or((27, 2))?,
+    )?;
+    let n = size
+        .as_u64()
+        .filter(|&n| (1..=MAX_REPLY as u64).contains(&n))
+        .ok_or((4, 0))?;
+    let tag = post::revision(tag)?;
+    let post_rev = post::revision(post_rev)?;
+    let hash = post::revision(hash)?;
+    let (seen, actual) = observe(input)?;
+    let mask = u8::from(op != predicted)
+        | u8::from(seal != tag) << 1
+        | u8::from(after != post_rev) << 2
+        | u8::from(seen as u64 != n) << 3
+        | u8::from(actual != hash) << 4;
+    Ok(json!([64, OP, mask == 0, mask, false]))
+}

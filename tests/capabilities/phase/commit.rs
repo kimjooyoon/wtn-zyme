@@ -1,5 +1,6 @@
 include!("effects.rs");
 include!("commit_stage.rs");
+include!("commit_forecast.rs");
 
 #[test]
 fn agent_discovers_compiles_seals_and_resumes_the_exact_program() {

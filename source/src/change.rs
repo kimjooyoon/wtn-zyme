@@ -77,7 +77,7 @@ pub(crate) fn before(root: &Path) -> Result<Option<String>> {
     Ok(env::var("ZYME_BEFORE").ok())
 }
 
-pub(crate) fn api() -> [Value; 4] {
+pub(crate) fn api() -> [Value; 6] {
     [
         json!([
             "native",
@@ -101,6 +101,18 @@ pub(crate) fn api() -> [Value; 4] {
             "commit_stage",
             ["find", ["show", "wtn-zyme#commit_stage"]],
             "64 148 WTN one compilation independent grant recovery acknowledgement before frame release no dispatch"
+        ]),
+        json!([
+            "lookup",
+            "commit_forecast",
+            ["find", ["show", "wtn-zyme#commit_forecast"]],
+            "149 WTN preview approved statement reply without storage"
+        ]),
+        json!([
+            "lookup",
+            "forecast_match",
+            ["find", ["show", "wtn-zyme#forecast_match"]],
+            "64 149 compare observed reply bytes and post revision no settlement inference"
         ]),
     ]
 }

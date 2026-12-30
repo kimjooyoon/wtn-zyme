@@ -104,5 +104,64 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
     ]) {
         g.link(stage, CheckedBy, path)?;
     }
+    let trial = "commit_forecast";
+    let compare = "forecast_match";
+    g.add(2090,trial,Bridge(149,0),"WTN dry run predict before submission simulate approved ledger in memory preview receipt phase reply no store")?;
+    g.add(2091,compare,Wire(64),"WTN compare observed response revision bytes with prediction mismatch mask no settlement evidence")?;
+    for parent in [key, stage, "wtn", "ledger_decision"] {
+        g.link(parent, Offers, trial)?;
+    }
+    g.link(trial, Offers, compare)?;
+    g.link(compare, Uses, trial)?;
+    g.link(compare, Offers, "event_resume")?;
+    for dep in [
+        key,
+        "commit_events",
+        "commit_windows",
+        "commit_window_program",
+        "commit_matrix",
+        "commit_snapshot",
+    ] {
+        g.link(trial, Uses, dep)?;
+    }
+    let forecast = [
+        "src/book/effects/forecast.rs",
+        "bridge/src/native/matched/phase/events/forecast.rs",
+        "tests/capabilities/phase/commit_forecast.rs",
+        "proof/ledger/commit_forecast.smt2",
+    ];
+    for (id, file) in (2092..).zip(forecast) {
+        g.add(
+            id,
+            file,
+            Check,
+            "bounded unsigned projection and independent exact observation comparison",
+        )?;
+    }
+    for k in [trial, compare] {
+        for rule in ["bounded_context", "host_authority", "verify_before_commit"] {
+            g.link(k, Requires, rule)?;
+        }
+        for rule in ["implicit_write", "retry_uncertain_write"] {
+            g.link(k, Excludes, rule)?;
+        }
+        for file in forecast.into_iter().chain([
+            "src/book/effects.rs",
+            "src/book/fused/events.rs",
+            "src/main.rs",
+            "bridge/src/main.rs",
+            "bridge/src/judgment.rs",
+            "bridge/src/native/matched/phase/events.rs",
+            "bridge/src/native/matched/phase/events/session.rs",
+            "bridge/src/native/matched/phase/events/tests/effects.rs",
+            "src/agent/context/calls/capabilities/query/show/streaming.rs",
+            "src/agent/context/calls/capabilities/query/show/streaming/effects.rs",
+            "src/agent/context/calls/policy/tranche/effects.rs",
+            "source/src/native/duel/rules.rs",
+            "tests/capabilities/phase/commit.rs",
+        ]) {
+            g.link(k, CheckedBy, file)?;
+        }
+    }
     Ok(())
 }
