@@ -46,6 +46,14 @@ fn artifacts(input: &[u8], binaries: [&Path; 4]) -> Result<[bool; 5]> {
                 && profile["opt_level"] == "3",
             "build_profile",
         )?;
+        if i == 1 {
+            check(
+                row["features"]
+                    .as_array()
+                    .is_some_and(|set| set.iter().any(|v| v == "sparse-phases")),
+                "build_sparse_phases",
+            )?;
+        }
         if i != 0 {
             let exe = row["executable"].as_str().ok_or("build_path")?;
             check(
@@ -174,6 +182,16 @@ mod tests {
         };
         assert!(read(&lines).is_err());
         lines.push(json!({"reason":"build-finished","success":true}));
+        for features in [
+            Value::Null,
+            json!([]),
+            json!(["sparse"]),
+            json!("sparse-phases"),
+        ] {
+            lines[1]["features"] = features;
+            assert!(read(&lines).is_err());
+        }
+        lines[1]["features"] = json!(["sparse-phases"]);
         assert_eq!(read(&lines)?, [true; 5]);
         for i in 0..TARGETS.len() {
             let mut missing = lines.clone();

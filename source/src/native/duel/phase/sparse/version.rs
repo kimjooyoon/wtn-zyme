@@ -1,3 +1,4 @@
+use super::super::ranges;
 use crate::{Result, Value, hash};
 use std::cell::Cell;
 
@@ -10,9 +11,30 @@ const PIN: [(&str, &str); 3] = [
     (PLAN, "033893c7a5677283c31877151122f501ee111095"),
     (RENDER, "7028d2e7fb5030040d4e4dd4c3d41abdbf9ea32a"),
 ];
+const REDUCE: &str = "wtn-zyme/src/book/phase/reduce.rs";
+const OLD_REDUCE: &str = "5ad6eac0b8cb340cabd897e8148d66d12fcaeca04974e1453e8c6a5027c06c81";
+const OLD_HOST: &str = "f0861cd48f7a3fee7d41ea08f105905fa78e84706ad79588cd3fe7927ce1f0c8";
+const SPARSE: [(&str, &str); 6] = [
+    (HOST, "692b61e1a9c8e3a625628a995f49388b1cf38670"),
+    (PLAN, "8ffe259ec69d8306addef1c040a71871e58541fe"),
+    PIN[2],
+    (REDUCE, "934682f99e0d9bddd4dd07f9618d8ee9123e4192"),
+    (super::FILE, "6b59fd055eb362c3c12f0eba082709d3f570034c"),
+    (
+        "wtn-zyme/proof/ledger/phase_sparse.smt2",
+        "f31c33d546ab52bcffbee2ade245b6b6c8ba2b6c",
+    ),
+];
+
+#[derive(Clone, Copy, PartialEq)]
+enum Edition {
+    Ordered,
+    Sparse,
+    Ranges,
+}
 
 thread_local! {
-    static ORDERED: Cell<bool> = const { Cell::new(false) };
+    static EDITION: Cell<Edition> = const { Cell::new(Edition::Ranges) };
 }
 
 pub(in crate::native::duel) fn replay<T>(
@@ -38,20 +60,49 @@ pub(in crate::native::duel) fn replay<T>(
     if (witness.is_some() || proof.is_some()) && !current || sweep && !ordered && !current {
         return Err("phase_population_version".into());
     }
-    struct Scope(bool);
+    let ext = [ranges::FILE, ranges::KERNEL, ranges::MODEL];
+    let added = receipt["raw"]["phase"].get(19).is_some();
+    let edition = if added {
+        if !current
+            || !ext.iter().all(|path| files.get(*path).is_some_and(present))
+            || !present(&files[REDUCE])
+            || files[REDUCE][2] == SPARSE[3].1
+            || files[HOST][2] == SPARSE[0].1
+        {
+            return Err("phase_ranges_version".into());
+        }
+        Edition::Ranges
+    } else if ext.iter().any(|path| files.get(*path).is_some()) {
+        return Err("phase_ranges_missing".into());
+    } else if current {
+        if !SPARSE.iter().all(|&(path, pin)| files[path][2] == pin) {
+            return Err("phase_sparse_tuple".into());
+        }
+        Edition::Sparse
+    } else {
+        Edition::Ordered
+    };
+    struct Scope(Edition);
     impl Drop for Scope {
         fn drop(&mut self) {
-            ORDERED.set(self.0);
+            EDITION.set(self.0);
         }
     }
-    let _scope = Scope(ORDERED.replace(ordered));
+    let _scope = Scope(EDITION.replace(edition));
     read()
 }
 
 pub(in crate::native::duel::phase) fn bind(header: &mut Value) {
-    if ORDERED.get() {
+    let edition = EDITION.get();
+    if edition != Edition::Ranges {
+        header[1] = OLD_REDUCE.into();
+    }
+    if edition == Edition::Ordered {
         header[2] = PRIOR.into();
     } else {
+        if edition == Edition::Sparse {
+            header[2] = OLD_HOST.into();
+        }
         let rows = header.as_array_mut().unwrap();
         for part in [
             include_bytes!("../../../../../../src/book/phase.rs").as_slice(),
@@ -76,10 +127,20 @@ fn archived_model_is_scoped_to_one_verified_source_tuple() {
     }
     let mut current = old.clone();
     let model = format!("wtn-zyme/{}", super::PROOF.0);
-    for path in [HOST, PLAN, super::FILE, &model] {
+    for path in [
+        HOST,
+        PLAN,
+        super::FILE,
+        &model,
+        REDUCE,
+        ranges::FILE,
+        ranges::KERNEL,
+        ranges::MODEL,
+    ] {
         current["files"][path] = json!([1, 1, "a".repeat(40)]);
     }
     let receipt = json!({"raw":{"phase":vec![0;9]}});
+    let extended = json!({"raw":{"phase":vec![0;20]}});
     let now = header();
     assert_eq!(now.as_array().unwrap().len(), 10);
     let result: Result<()> = replay(&old, &receipt, || {
@@ -88,16 +149,41 @@ fn archived_model_is_scoped_to_one_verified_source_tuple() {
         assert_eq!(earlier[2], PRIOR);
         assert_ne!(earlier, now);
         assert_eq!(std::thread::spawn(header).join().unwrap(), now);
-        assert_eq!(replay(&current, &receipt, || Ok(header()))?, now);
+        assert_eq!(replay(&current, &extended, || Ok(header()))?, now);
         assert_eq!(header(), earlier);
         Err("stop".into())
     });
     assert_eq!(result.unwrap_err().to_string(), "stop");
     assert_eq!(header(), now);
-    for path in [HOST, PLAN, RENDER, super::FILE, &model] {
+    let mut prior = json!({"files":{}});
+    for (path, pin) in SPARSE {
+        prior["files"][path] = json!([1, 1, pin]);
+    }
+    let archive = replay(&prior, &receipt, || Ok(header())).unwrap();
+    assert_eq!(archive[1], OLD_REDUCE);
+    assert_eq!(archive[2], OLD_HOST);
+    assert_ne!(archive, now);
+    assert!(replay(&prior, &extended, || Ok(())).is_err());
+    assert!(replay(&current, &receipt, || Ok(())).is_err());
+    for path in [
+        HOST,
+        PLAN,
+        RENDER,
+        super::FILE,
+        &model,
+        REDUCE,
+        ranges::KERNEL,
+        ranges::MODEL,
+        ranges::FILE,
+    ] {
         let mut missing = current.clone();
         missing["files"].as_object_mut().unwrap().remove(path);
-        assert!(replay(&missing, &receipt, || Ok(())).is_err());
+        assert!(replay(&missing, &extended, || Ok(())).is_err());
+    }
+    for (path, _) in SPARSE {
+        let mut mixed = prior.clone();
+        mixed["files"][path][2] = json!("b".repeat(40));
+        assert!(replay(&mixed, &receipt, || Ok(())).is_err());
     }
     for (path, _) in PIN {
         let mut mixed = old.clone();

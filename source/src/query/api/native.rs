@@ -120,14 +120,10 @@ pub(super) fn append(entries: &mut Vec<Value>) {
             "phase_reduce phase_index 125 WTN snapshot 112 matched ledger costs",
             "temporary_only"
         ]),
-        work(
-            "phase_reduce",
-            "phase_counts prepared cold WTN snapshot vs 125 exact revision",
-        ),
-        work(
-            "phase_index",
-            "phase_counts same frame 112 vs 125 paired cold time RSS",
-        ),
+        work("phase_reduce", "phase_counts prepared cold WTN snapshot vs 125 exact revision"),
+        work("phase_index", "phase_counts same frame 112 vs 125 paired cold time RSS"),
+        work("phase_ranges", "WTN vs 125 phases phase_runs prepared time RSS"),
+        work("phase_ranges_index", "112 vs 125 phases_train phases_holdout runs_train runs_holdout"),
         json!([
             "native",
             [13, 97],
@@ -176,6 +172,7 @@ pub(super) fn append(entries: &mut Vec<Value>) {
         ]),
         work("phase_source","140 same stdin phase_counts phases phase_runs, pairs {counts|phases|runs|mixed}_{train|holdout}, approval required"),
         json!(["native",[13,79],"phase_source same WTN input and prepared frame comparison","temporary_only"]),
+        json!(["native",[13,79,1],"phase_ranges WTN 112 125 ordered reverse weighted cold RSS","temporary_only"]),
         work(
             "phase_ingest",
             "same stdin as WTN, 127 and 130 share the WTN observation, elapsed_ns peak_bytes",

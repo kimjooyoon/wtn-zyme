@@ -1,6 +1,8 @@
 use super::{HEAD, MAX_FRAME, Plan, R, Span, Value, WIDTH, json, post, render};
 use crate::book::{Book, Event, Receipt};
 
+mod ranges;
+
 type Word = [u64; 2];
 type Block = [Word; 16];
 

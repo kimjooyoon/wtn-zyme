@@ -1,6 +1,9 @@
 use super::super::super::phase;
 use super::*;
 pub(super) fn add(table: &mut Index, p: &Value) -> Result<()> {
+    if let Some(runs) = p.get(19) {
+        ranges(table, &p[1], &runs[1])?;
+    }
     if let Some(w) = p.get(6) {
         for (i, id) in phase::wire::CASES.into_iter().enumerate() {
             for (key, arm, scope) in [
@@ -34,6 +37,67 @@ pub(super) fn add(table: &mut Index, p: &Value) -> Result<()> {
             )?;
         }
     }
+    Ok(())
+}
+
+fn ranges(table: &mut Index, base: &Value, extra: &Value) -> Result<()> {
+    for (i, id) in phase::ranges::cases() {
+        let points = phase::reduce::rows(&base[i], &extra[i - 2])?;
+        let refs = phase::ranges::refs(i);
+        table.insert(
+            "phase_ranges",
+            id,
+            refs.clone(),
+            &points[0],
+            "wtn_snapshot_vs_prepared_125",
+        )?;
+        table.insert(
+            "phase_ranges_index",
+            id,
+            refs,
+            &points[1],
+            "same_frame_112_vs_125",
+        )?;
+    }
+    Ok(())
+}
+
+#[test]
+fn two_comparisons_share_exactly_one_measured_candidate_per_ordered_snapshot() -> Result<()> {
+    let mut base = vec![Value::Null; 2];
+    let mut extra = vec![];
+    for (i, id) in phase::ranges::cases() {
+        let pairs: Vec<_> = (0..PAIRS)
+            .map(|k| [k, k % 2, 100 + i, 200 + i, 300 + i, 400 + i])
+            .collect();
+        let third: Vec<_> = (0..PAIRS).map(|k| [k, k % 2, 500 + i, 600 + k]).collect();
+        base.push(json!([id, 1, pairs]));
+        extra.push(json!([
+            [id],
+            crate::hash(&serde_json::to_vec(&base[i])?),
+            third
+        ]));
+    }
+    let (mut base, mut extra) = (Value::Array(base), Value::Array(extra));
+    let mut table = Index::default();
+    ranges(&mut table, &base, &extra)?;
+    let source = json!([["source", [], 2, 3]]);
+    for (i, id) in phase::ranges::cases() {
+        for (key, a, b) in [("phase_ranges", 100, 200), ("phase_ranges_index", 300, 400)] {
+            let get = |k: usize| table.query(&[json!(key), json!(id), json!(k)], Some(&source));
+            for k in 0..PAIRS {
+                let page = get(k).ok_or("range_pair_missing")?;
+                assert_eq!(page[1][4], phase::ranges::refs(i));
+                assert_eq!(page[3], json!([k, k % 2, a + i, b + i, 500 + i, 600 + k]));
+            }
+            assert!(get(PAIRS).is_none());
+        }
+    }
+    extra[1][2][1][1] = 0.into();
+    assert!(ranges(&mut Index::default(), &base, &extra).is_err());
+    extra[1][2][1][1] = 1.into();
+    base[3][2][1][2] = 1.into();
+    assert!(ranges(&mut Index::default(), &base, &extra).is_err());
     Ok(())
 }
 

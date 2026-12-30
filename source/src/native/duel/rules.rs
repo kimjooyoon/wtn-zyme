@@ -1,7 +1,8 @@
 use super::*;
 use std::process::Command;
 
-pub(crate) const OPTIONAL_PROOFS: [(&str, (&str, &[u8])); 66] = [
+pub(crate) const OPTIONAL_PROOFS: [(&str, (&str, &[u8])); 67] = [
+    (phase::ranges::FILE, phase::ranges::PROOF),
     (phase::sparse::FILE, phase::sparse::PROOF),
     (crate::plan::admission::FILE, crate::plan::admission::PROOF),
     (
@@ -138,15 +139,19 @@ fn verify(path: &str, result: &[u8]) -> Result<()> {
     Err(format!("pair_proof/{path}/{index}/extra").into())
 }
 
+pub(super) fn prove_model((path, model): (&str, &[u8])) -> Result<()> {
+    let result = pipe::exchange(
+        Command::new("z3").args(["-T:8", "-in", "-smt2"]),
+        model,
+        256,
+        "pair_solver",
+    )?;
+    verify(path, &result)
+}
+
 pub(super) fn prove() -> Result<()> {
-    for (path, model) in MODELS.into_iter().chain(OPTIONAL_PROOFS.map(|(_, p)| p)) {
-        let result = pipe::exchange(
-            Command::new("z3").args(["-T:8", "-in", "-smt2"]),
-            model,
-            256,
-            "pair_solver",
-        )?;
-        verify(path, &result)?;
+    for proof in MODELS.into_iter().chain(OPTIONAL_PROOFS.map(|(_, p)| p)) {
+        prove_model(proof)?;
     }
     Ok(())
 }

@@ -50,6 +50,12 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
             "src/agent/context/calls/policy/tranche/phase/reduce.rs",
         ),
         (1711, "src/gatereview/input.rs"),
+        (1712, "src/book/phase/reduce/ranges.rs"),
+        (1713, "src/book/phase/reduce/ranges/tests.rs"),
+        (1714, "proof/ledger/phase_ranges.smt2"),
+        (1715, "source/src/native/duel/phase/ranges.rs"),
+        (1716, "source/src/native/duel/phase/ranges/tests.rs"),
+        (1717, "source/src/native/duel/phase/sparse/version.rs"),
     ];
     for (id, file) in files {
         g.add(

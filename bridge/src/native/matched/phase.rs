@@ -29,7 +29,14 @@ impl Host {
         self.phase_view(
             plan.revision(),
             indexed,
-            |book| plan.indexed(book),
+            |book| {
+                #[cfg(feature = "sparse-phases")]
+                {
+                    plan.indexed_ranges(book)
+                }
+                #[cfg(not(feature = "sparse-phases"))]
+                plan.indexed(book)
+            },
             |doc| render(plan, doc),
         )
     }

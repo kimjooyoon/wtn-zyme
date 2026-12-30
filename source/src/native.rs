@@ -280,6 +280,7 @@ pub(super) fn entry(args: &[String]) -> Result<bool> {
         [op] if op == "76" => duel::columns::heap::probe(&bin)?,
         [op] if op == "77" => octets::retained::positions::collect()?.0,
         [op] if op == "79" => duel::phase::probe()?,
+        [op, mode] if op == "79" && mode == "1" => duel::phase::ranges::probe()?,
         [op] if op == "80" => duel::phase::commit::probe()?,
         [op] if op == "81" => duel::phase::events::probe()?,
         [op] if op == "87" || op == "89" => duel::columns::group::probe(&bin, op == "89")?,

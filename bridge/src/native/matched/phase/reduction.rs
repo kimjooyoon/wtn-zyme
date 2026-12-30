@@ -123,3 +123,47 @@ fn current_revision_is_rechecked_across_a_retained_host() {
     fs::write(&file, NORMAL).unwrap();
     assert_eq!(host.phase_answer(&plan, true), Err((18, 0)));
 }
+
+#[test]
+fn long_ordered_ranges_across_a_gap_are_read_only_and_pinned_after_restart() {
+    let root = Scratch::new();
+    let file = root.0.join("market.deals");
+    let before = format!("{NORMAL}offer c4095 a0 5\n");
+    let after = format!("{before}cancel c63 a0\n");
+    let mut state = PhaseBook::default();
+    for line in before.lines() {
+        let event = wtn_zyme::book::post::input::decode(line).unwrap();
+        assert_eq!(state.apply(event).unwrap()[0], 1);
+    }
+    let revision = hex::encode(Sha256::digest(before.as_bytes()));
+    let mut agent = wtn_zyme::Agent::open(None).unwrap();
+    let spans = [[4095, -1, 4096, 2], [0, 1, 4096, 1], [65, -2, 3, 5]];
+    for mask in 1..=7 {
+        fs::write(&file, &before).unwrap();
+        let reply = agent
+            .request(&json!([64, 112, revision, mask, spans, 256]))
+            .unwrap();
+        let frame = hex::decode(reply[5].as_str().unwrap()).unwrap();
+        let tag = seal(&frame);
+        let plan = Plan::open(&frame, &tag).unwrap();
+        assert_eq!(plan.indexed_run_count(&state).is_some(), mask != 1);
+        let read = |hi: &str, indexed, out: &mut Vec<u8>| {
+            Host::phase_snapshot(&root.0, scope("0", hi), indexed, tag, &frame[..], out)
+        };
+        let mut want = vec![];
+        read("4095", false, &mut want).unwrap();
+        assert_eq!(want, plan.indexed(&state).unwrap());
+        for _ in 0..2 {
+            let mut actual = vec![];
+            read("4095", true, &mut actual).unwrap();
+            assert_eq!(actual, want);
+        }
+        assert_eq!(fs::read_to_string(&file).unwrap(), before);
+        let mut denied = vec![];
+        assert_eq!(read("4094", true, &mut denied), Err((18, 1)));
+        fs::write(&file, &after).unwrap();
+        assert_eq!(read("4095", true, &mut denied), Err((19, 0)));
+        assert!(denied.is_empty());
+        assert_eq!(fs::read_to_string(&file).unwrap(), after);
+    }
+}

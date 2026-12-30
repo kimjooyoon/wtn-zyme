@@ -266,7 +266,8 @@ pub(super) fn describe(n: &Node) -> Option<[Value; 2]> {
                 "stdin":"unhex(frame_hex)","out":"wtn.snapshot.jsonl","scope":"read_only_exact_revision","stale":19,
                 "schema":"bridge/protocol.json#/matched/phase_index","dispatch":false,"retry":false}),
             json!({"costs":1702,"optimized":"numeric_2..7","fallback":"deals.Ledger","stale_fallback":false,
-                "fast_counts":"unit_stride","order":"preserved","write":false}),
+                "fast_counts":"unit_stride","order":"preserved","write":false,
+                "sparse_phases":["work","phase_ranges"],"same_frame":["work","phase_ranges_index"]}),
         ],
         "phase_reduce_costs" => [
             json!({"query":["work","phase_reduce"],"prior":["work","phase_index"],"probe":[13,95],

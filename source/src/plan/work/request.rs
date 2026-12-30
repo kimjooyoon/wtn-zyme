@@ -50,6 +50,8 @@ pub(super) fn series(name: Option<&str>) -> bool {
                 | "phase_refresh"
                 | "phase_matrix"
                 | "phase_index"
+                | "phase_ranges"
+                | "phase_ranges_index"
                 | "optimize"
                 | "original"
                 | "columns"

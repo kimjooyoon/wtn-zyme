@@ -2,7 +2,7 @@ use crate::{Value, json};
 mod native;
 
 pub(super) fn catalog() -> Vec<(Value, String)> {
-    let measured = "columns|resident|trial|phase_source";
+    let measured = "columns|resident|trial|phase_source|phase_ranges|phase_ranges_index";
     let mut entries = vec![
         json!([
             "work",

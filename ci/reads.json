@@ -184,6 +184,7 @@
   "src/book/phase/pack.rs",
   "src/book/phase/pack/stream.rs",
   "src/book/phase/reduce.rs",
+  "src/book/phase/reduce/ranges.rs",
   "src/book/phase/render.rs",
   "src/book/phase/residual.rs",
   "src/book/phase/source.rs",
