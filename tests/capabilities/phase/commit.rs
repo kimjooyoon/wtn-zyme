@@ -5,6 +5,44 @@ include!("forecast_reconcile.rs");
 include!("forecast_chain.rs");
 include!("forecast_replies.rs");
 
+fn forecast_probe(
+    op: &str,
+    args: &[&str],
+    input: &[u8],
+    expected: &Result<Value, wtn_zyme::Fault>,
+) {
+    use std::{
+        io::{ErrorKind, Write},
+        process::{Command, Stdio},
+    };
+    let mut child = Command::new(env!("CARGO_BIN_EXE_wtn-zyme"))
+        .args(["64", op])
+        .args(args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let sent = child.stdin.take().unwrap().write_all(input);
+    let reply = child.wait_with_output().unwrap();
+    match expected {
+        Ok(value) => {
+            sent.unwrap();
+            assert!(reply.status.success() && reply.stderr.is_empty());
+            assert!(reply.stdout.len() <= 256);
+            assert_eq!(reply.stdout, format!("{value}\n").as_bytes());
+        }
+        Err((code, index)) => {
+            assert_eq!(reply.status.code(), Some(1));
+            assert!(reply.stdout.is_empty());
+            assert_eq!(reply.stderr, format!("[{code},{index}]\n").as_bytes());
+            if let Err(e) = sent {
+                assert_eq!(e.kind(), ErrorKind::BrokenPipe);
+            }
+        }
+    }
+}
+
 #[test]
 fn agent_discovers_compiles_seals_and_resumes_the_exact_program() {
     let mut a = fresh();

@@ -1,10 +1,7 @@
 mod forecast_chain {
     use super::*;
     use sha2::{Digest, Sha256};
-    use std::{
-        io::Write,
-        process::{Command, Stdio},
-    };
+    use wtn_zyme::book::fused::history::sequence::Sequence;
 
     #[test]
     fn graph_routes_are_static_and_separate_from_host_approval() {
@@ -63,22 +60,13 @@ mod forecast_chain {
         let input = [&base[..], &frame].concat();
         let id = ticket[2].as_str().unwrap();
         let call = |n: &str, key: &str, data: &[u8], good: bool| {
-            let mut child = Command::new(env!("CARGO_BIN_EXE_wtn-zyme"))
-                .args(["64", "152", n, key, &base.len().to_string()])
-                .stdin(Stdio::piped())
-                .stdout(Stdio::piped())
-                .stderr(Stdio::piped())
-                .spawn()
-                .unwrap();
-            child.stdin.take().unwrap().write_all(data).unwrap();
-            let out = child.wait_with_output().unwrap();
-            assert_eq!(out.status.success(), good);
-            if !good {
-                assert!(out.stdout.is_empty());
+            let size = base.len().to_string();
+            let expected = Sequence::read(n, key, &size, data).and_then(|s| s.quote());
+            assert_eq!(expected.is_ok(), good);
+            forecast_probe("152", &[n, key, &size], data, &expected);
+            let Ok(value) = expected else {
                 return;
-            }
-            assert!(out.stdout.len() <= 256);
-            let value: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+            };
             assert_eq!(
                 value,
                 json!([
@@ -100,6 +88,7 @@ mod forecast_chain {
             );
         };
         call("3", id, &input, true);
+        call("0", id, &vec![0; 1 << 20], false);
         for n in ["03", "2", "4", "1025", "0"] {
             call(n, id, &input, false);
         }

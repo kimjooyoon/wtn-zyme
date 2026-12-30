@@ -1,10 +1,7 @@
 mod forecast_replies {
     use super::*;
     use sha2::{Digest, Sha256};
-    use std::{
-        io::Write,
-        process::{Command, Stdio},
-    };
+
     use wtn_zyme::book::fused::history::reconcile::page;
 
     #[test]
@@ -125,26 +122,9 @@ mod forecast_replies {
     #[test]
     fn binary_quote_denies_noncanonical_or_incomplete_input() {
         let run = |argv: [String; 6], data: &[u8], ok: bool| {
-            let mut child = Command::new(env!("CARGO_BIN_EXE_wtn-zyme"))
-                .args(["64", "153"])
-                .args(&argv)
-                .stdin(Stdio::piped())
-                .stdout(Stdio::piped())
-                .stderr(Stdio::piped())
-                .spawn()
-                .unwrap();
-            let _ = child.stdin.take().unwrap().write_all(data);
-            let out = child.wait_with_output().unwrap();
-            assert_eq!(out.status.success(), ok);
-            if ok {
-                assert!(out.stdout.len() <= 256);
-                assert_eq!(
-                    serde_json::from_slice::<Value>(&out.stdout).unwrap(),
-                    page::quote(&argv, data).unwrap()
-                );
-            } else {
-                assert!(out.stdout.is_empty());
-            }
+            let expected = page::quote(&argv, data);
+            assert_eq!(expected.is_ok(), ok);
+            forecast_probe("153", &argv.each_ref().map(String::as_str), data, &expected);
         };
         let mut v = records(&[4, 1, 3]);
         let cmd = args(&v, "3", "3");
