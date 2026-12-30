@@ -2,6 +2,8 @@ use super::*;
 use std::io::{self, Read};
 use wtn_zyme::book::phase::batch::snapshot;
 
+pub(in crate::native) mod decimal;
+
 const KEY: &str = "phase_ingest";
 pub(crate) const FILE: &str = "wtn-zyme/source/src/native/duel/phase/sweep/ingest.rs";
 pub(crate) const PROOF: (&str, &[u8]) = (
@@ -35,7 +37,9 @@ pub(super) fn header() -> Value {
         )),
         hash(include_bytes!("../sweep.rs")),
         hash(include_bytes!("../../../../../examples/zyme-meter.rs")),
-        hash(&serde_json::to_vec(&program::header()).unwrap())
+        hash(&serde_json::to_vec(&program::header()).unwrap()),
+        hash(decimal::PROOF.1),
+        hash(include_bytes!("ingest/decimal.rs"))
     ])
 }
 
@@ -127,7 +131,7 @@ pub(super) fn timed(job: &Input, zy: &Path, meter: &Path, parts: &[&[u8]]) -> Re
 pub(in crate::native::duel::phase) fn replay(raw: &Value, program: &Value) -> Result<Vec<Value>> {
     check(
         raw.as_array().is_some_and(|v| v.len() == 2)
-            && raw[0] == header()
+            && (raw[0] == header() || raw[0] == decimal::archived())
             && raw[1].as_array().is_some_and(|v| v.len() == 2)
             && program[0] == program::header(),
         "ingest_header",

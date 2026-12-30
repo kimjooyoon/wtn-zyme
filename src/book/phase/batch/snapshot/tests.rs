@@ -144,3 +144,36 @@ fn snapshot_inverse_rejects_valid_frames_for_different_sources() {
         );
     }
 }
+
+#[test]
+fn decimal_chunks_preserve_frames_receipts_offsets_and_refusals() {
+    use std::io::BufReader;
+    let pin = [3; 32];
+    let good = text(&[(89, 35), (985, 40), (9986, 58), (65490, 46)]);
+    let compile_at = |x: &[u8], k| {
+        compile(&pin, BufReader::with_capacity(k, Short(x, k, false)), 9999)
+            .map(|c| c.receipt(8192))
+    };
+    let plain = compile_at(&good, 1).unwrap();
+    assert_eq!(plain[2], json!([good.len(), 4, 179]));
+    assert_eq!(plain[3], hex::encode(Sha256::digest(&good)));
+    for k in 2..=good.len() {
+        assert_eq!(compile_at(&good, k).unwrap(), plain);
+    }
+    for i in 0..good.len() {
+        let mut x = good.clone();
+        x[i] = 0xff;
+        let slow = compile_at(&x, 1).unwrap_err();
+        assert_eq!(compile_at(&x, 8192), Err(slow));
+    }
+    for (start, width, fault) in [
+        (32768, 32768, None),
+        (32767, 32769, Some(4)),
+        (32769, 32768, Some(27)),
+    ] {
+        let src = text(&[(0, 7), (start, width)]);
+        for chunk in [1, 71, 8192] {
+            assert_eq!(compile_at(&src, chunk).err(), fault.map(|e| (e, 1)));
+        }
+    }
+}

@@ -83,7 +83,13 @@ fn keys(name: &str, part: &str) -> ([&'static str; 2], String) {
     }
 }
 
-fn row<'a>(g: &'a Graph, table: &str, name: &str, part: &str, slot: usize) -> Result<&'a Value> {
+pub(super) fn row<'a>(
+    g: &'a Graph,
+    table: &str,
+    name: &str,
+    part: &str,
+    slot: usize,
+) -> Result<&'a Value> {
     let mut it = g
         .ledger
         .as_ref()

@@ -70,6 +70,10 @@ fn every_image_subset_has_exact_vetoes() {
             ("ledger", "replay_cover", 4),
             ("ledger", "event_commit", 5),
             ("ledger", "event_history", 5),
+            ("ledger", "batch_126", 5),
+            ("ledger", "batch_127", 5),
+            ("ledger", "batch_130", 5),
+            ("ledger", "batch_138", 5),
             ("ledger", "event_stage", 6),
             ("ledger", "event_session", 7),
         ] {

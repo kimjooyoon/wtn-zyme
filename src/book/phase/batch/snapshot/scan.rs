@@ -17,6 +17,41 @@ pub(super) struct Scan {
     pub digest: [u8; 32],
 }
 
+fn matches_ten<const N: usize>(src: &[u8], base: u64) -> bool {
+    if src.len() < 9 * N + 8 {
+        return false;
+    }
+    let mut diff = 0;
+    for i in 0..10 {
+        let k = i * N;
+        let expected = base | ((i as u64) << ((N - 2) * 8));
+        let actual = u64::from_le_bytes(src[k..k + 8].try_into().unwrap());
+        diff |= actual ^ expected;
+    }
+    diff & (u64::MAX >> ((7 - N) * 8)) == 0
+}
+
+fn ten(src: &[u8], id: u32) -> Option<usize> {
+    if !id.is_multiple_of(10) || id > u32::from(u16::MAX) - 9 {
+        return None;
+    }
+    let pair = u64::from(id / 100 % 10) | (u64::from(id / 10 % 10) << 8);
+    let triple = u64::from(id / 1000 % 10) | pair << 8;
+    match id {
+        10000.. => matches_ten::<7>(
+            src,
+            u64::from_le_bytes(*b"c00000 c") | triple << 16 | u64::from(id / 10000) << 8,
+        )
+        .then_some(70),
+        1000.. => {
+            matches_ten::<6>(src, u64::from_le_bytes(*b"c0000 c\0") | triple << 8).then_some(60)
+        }
+        100.. => {
+            matches_ten::<5>(src, u64::from_le_bytes(*b"c000 c\0\0") | pair << 8).then_some(50)
+        }
+        _ => None,
+    }
+}
 impl Scan {
     pub fn source(&self) -> &[u8] {
         if self.spill.is_empty() {
@@ -93,6 +128,20 @@ impl Scan {
                             return Err((4, state.n));
                         }
                         part = NEXT;
+                        if width >= 4 {
+                            while width + 10 < LIMIT
+                                && let Some(n) = ten(src, first + width as u32)
+                            {
+                                src = &src[n..];
+                                width += 10;
+                                state.positions += 10;
+                            }
+                        }
+                        if let Some(rest) = src.strip_prefix(NEXT) {
+                            src = rest;
+                            part = &[];
+                            continue;
+                        }
                     } else if c == b'\n' {
                         let start = HEAD + state.n * WIDTH;
                         let (a, b) = ((first as u16).to_le_bytes(), (width as u16).to_le_bytes());
@@ -139,5 +188,53 @@ fn boundary_preserves_full_header_and_last_range() {
         assert_eq!(&s.source()[2..34], &pin);
         assert_eq!(&s.source()[34..HEAD], &98317u32.to_le_bytes());
         assert_eq!(s.source()[HEAD..], [5, 0, 2, 0].repeat(n));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fmt::Write;
+
+    fn words(id: u32) -> Vec<u8> {
+        let mut s = String::new();
+        for n in id..=id + 10 {
+            write!(s, "c{n} ").unwrap();
+        }
+        s.into_bytes()
+    }
+
+    #[test]
+    fn all_decimal_boundaries_and_skipped_prefixes() {
+        for n in 0..=65536 {
+            if n % 10 != 0 || !(100..=65520).contains(&n) {
+                assert_eq!(ten(&[0; 80], n), None);
+                if n % 10 == 0 {
+                    assert_eq!(ten(&words(n), n), None);
+                }
+                continue;
+            }
+            let src = words(n);
+            let end = src.iter().rposition(|b| *b == b'c').unwrap();
+            assert_eq!(ten(&src, n), Some(end));
+            assert_eq!(ten(&src[..end], n), None);
+            assert_eq!(ten(&src, n + 10), None);
+        }
+    }
+
+    #[test]
+    fn every_byte_of_the_consumed_group_and_next_marker_is_checked() {
+        for id in [100, 990, 1000, 9990, 10000, 65520] {
+            let mut b = words(id);
+            let end = ten(&b, id).unwrap();
+            for i in 0..b.len() {
+                let original = b[i];
+                for value in 0..=u8::MAX {
+                    b[i] = value;
+                    assert_eq!(ten(&b, id).is_some(), i > end || value == original);
+                }
+                b[i] = original;
+            }
+        }
     }
 }

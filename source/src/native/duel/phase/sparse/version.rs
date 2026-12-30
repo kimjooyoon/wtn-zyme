@@ -89,6 +89,7 @@ pub(in crate::native::duel) fn replay<T>(
         }
     }
     let _scope = Scope(EDITION.replace(edition));
+    super::super::sweep::ingest::decimal::version(files, receipt["raw"]["phase"].get(16))?;
     read()
 }
 
@@ -140,7 +141,9 @@ fn archived_model_is_scoped_to_one_verified_source_tuple() {
         current["files"][path] = json!([1, 1, "a".repeat(40)]);
     }
     let receipt = json!({"raw":{"phase":vec![0;9]}});
-    let extended = json!({"raw":{"phase":vec![0;20]}});
+    let mut extended = json!({"raw":{"phase":vec![0;20]}});
+    extended["raw"]["phase"][16] =
+        super::super::sweep::ingest::decimal::fixture(&mut current["files"]);
     let now = header();
     assert_eq!(now.as_array().unwrap().len(), 10);
     let result: Result<()> = replay(&old, &receipt, || {
@@ -150,6 +153,9 @@ fn archived_model_is_scoped_to_one_verified_source_tuple() {
         assert_ne!(earlier, now);
         assert_eq!(std::thread::spawn(header).join().unwrap(), now);
         assert_eq!(replay(&current, &extended, || Ok(header()))?, now);
+        let mut wrong = extended.clone();
+        wrong["raw"]["phase"][16] = json!([[]]);
+        assert!(replay(&current, &wrong, || Ok(())).is_err());
         assert_eq!(header(), earlier);
         Err("stop".into())
     });

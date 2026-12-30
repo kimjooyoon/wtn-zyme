@@ -2,6 +2,7 @@ use super::{Graph, Result, Value, gate, hash, json, plan, remote, require};
 use crate::native::duel::columns::{optimize, samples::images::Compared};
 use std::path::{Path, PathBuf};
 
+pub(crate) mod batch;
 mod cards;
 pub(crate) mod execute;
 pub(crate) mod limits;
@@ -104,6 +105,14 @@ fn join(left: &mut Graph, right: &Graph, transport: Value) -> Result<()> {
             .unwrap()
             .push(hash(read::PROOF.1).into());
     }
+    let batches = batch::enabled(g, reads)?;
+    if batches {
+        binding[0] = "zyme.replicate.6".into();
+        binding
+            .as_array_mut()
+            .unwrap()
+            .push(hash(batch::PROOF.1).into());
+    }
     let epoch = score::identity(&binding)?;
     let images = Compared::between(&left.paired, &right.paired).ok_or("replica_images")?;
     let mut series = [
@@ -114,6 +123,9 @@ fn join(left: &mut Graph, right: &Graph, transport: Value) -> Result<()> {
     if reads {
         read::extend(g, &images, &mut series[2])?;
     }
+    if batches {
+        batch::extend(g, &images, &mut series[2])?;
+    }
     let node = format!("replication/{epoch}");
     left.data.nodes.insert(node.clone());
     for side in [3, 4] {
@@ -122,6 +134,9 @@ fn join(left: &mut Graph, right: &Graph, transport: Value) -> Result<()> {
         left.data.link(&node, "observed_on", &key);
     }
     for file in [
+        batch::FILE,
+        batch::TEST,
+        batch::MODEL,
         read::FILE,
         read::TEST,
         read::MODEL,

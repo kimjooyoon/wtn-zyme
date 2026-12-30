@@ -14,7 +14,7 @@ pub(crate) fn guide(g: &Graph) -> Option<Value> {
     ]))
 }
 
-pub(crate) fn api() -> [Value; 6] {
+pub(crate) fn api() -> [Value; 7] {
     [
         json!([
             "work",
@@ -59,6 +59,12 @@ pub(crate) fn api() -> [Value; 6] {
             "work",
             ["replicate", "read", "phase_counts|phases|phase_runs?"],
             "paired prepared WTN.snapshot 112 125 phase_ranges phase_index train holdout",
+            "no_dispatch"
+        ]),
+        json!([
+            "work",
+            ["replicate", "batch", "window|mixed|stdin?"],
+            "phase_counts prepared 126 127 130 identical stdin 138 phase_ingest phase_sweep phase_program phase_batch",
             "no_dispatch"
         ]),
     ]
@@ -123,6 +129,9 @@ impl Index {
         out.push(json!(["work", ["replicate", "strata"]]));
         if self.has_reads() {
             out.push(json!(["work", ["replicate", "read"]]));
+        }
+        if self.has_batch() {
+            out.push(json!(["work", ["replicate", "batch"]]));
         }
         for (k, series) in SETS.iter().zip(&self.series) {
             for (id, c) in series {
@@ -284,6 +293,7 @@ pub(crate) fn query(g: &Graph, args: &[Value]) -> Option<Vec<Value>> {
     let Some(index) = g.replica.as_ref() else {
         if !args.is_empty()
             && !matches!(args, [op, rest @ ..] if op == "read" && super::read::request(rest))
+            && !matches!(args, [op, rest @ ..] if op == "batch" && super::batch::request(rest))
         {
             return None;
         }
@@ -316,6 +326,7 @@ pub(crate) fn query(g: &Graph, args: &[Value]) -> Option<Vec<Value>> {
         [op, rest @ ..] if op == "limits" => index.limits(SETS, rest),
         [op, rest @ ..] if op == "strata" => index.strata(SETS, rest),
         [op, rest @ ..] if op == "read" => index.read(rest),
+        [op, rest @ ..] if op == "batch" => index.batch(rest),
         [k, tail @ ..] => {
             let i = SETS.iter().position(|s| *s == k)?;
             let set = &index.series[i];

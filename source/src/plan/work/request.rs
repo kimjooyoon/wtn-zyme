@@ -120,6 +120,7 @@ pub(super) fn ledger(g: &Graph, key: &Value) -> Option<Vec<Value>> {
             let mut out: Vec<_> = rows.iter().filter(include).cloned().collect();
             if let Some(pair) = &g.replica {
                 pair.read_routes(&mut out)?;
+                pair.batch_routes(&mut out)?;
             }
             return Some(out);
         }
