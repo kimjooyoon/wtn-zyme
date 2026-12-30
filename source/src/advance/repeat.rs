@@ -1,8 +1,9 @@
 use super::{Graph, Result, Value, gate, hash, json, plan, remote, require};
-use crate::native::duel::columns::optimize;
+use crate::native::duel::columns::{optimize, samples::images::Compared};
 use std::path::{Path, PathBuf};
 
 mod cards;
+pub(crate) mod limits;
 mod score;
 #[cfg(test)]
 mod tests;
@@ -17,6 +18,7 @@ pub(crate) const PROOF: (&str, &[u8]) = (
 pub(crate) struct Index {
     pub epoch: String,
     proof: Value,
+    images: Compared,
     series: [cards::Cards; 3],
 }
 
@@ -83,8 +85,18 @@ fn bind(g: [&Graph; 2], transport: &Value) -> Result<Value> {
 fn join(left: &mut Graph, right: &Graph, transport: Value) -> Result<()> {
     let g = [&*left, right];
     let proof = bind(g, &transport)?;
-    let epoch = score::identity(&json!(["zyme.replicate.1", left.epoch, proof]))?;
-    let series = [cards::trials(g)?, cards::previews(g)?, cards::ledger(g)?];
+    let epoch = score::identity(&json!([
+        "zyme.replicate.2",
+        left.epoch,
+        proof,
+        hash(limits::PROOF.1)
+    ]))?;
+    let images = Compared::between(&left.paired, &right.paired).ok_or("replica_images")?;
+    let series = [
+        cards::trials(g, &images)?,
+        cards::previews(g, &images)?,
+        cards::ledger(g, &images)?,
+    ];
     let node = format!("replication/{epoch}");
     left.data.nodes.insert(node.clone());
     for side in [3, 4] {
@@ -94,6 +106,13 @@ fn join(left: &mut Graph, right: &Graph, transport: Value) -> Result<()> {
     }
     for file in [
         FILE,
+        limits::FILE,
+        "wtn-zyme/proof/ledger/replica_limits.smt2",
+        "wtn-zyme/source/src/native/duel/columns/samples/images/tests.rs",
+        "wtn-zyme/source/src/advance/repeat/limits/tests.rs",
+        "wtn-zyme/ci/source.sh",
+        "wtn-zyme/ci/pair-root.sh",
+        "wtn-zyme/source/src/native/duel/columns/samples/images.rs",
         "wtn-zyme/source/src/advance/repeat/cards.rs",
         "wtn-zyme/source/src/advance/repeat/score.rs",
         "wtn-zyme/source/src/advance/repeat/view.rs",
@@ -107,6 +126,7 @@ fn join(left: &mut Graph, right: &Graph, transport: Value) -> Result<()> {
     left.replica = Some(Box::new(Index {
         epoch,
         proof,
+        images,
         series,
     }));
     Ok(())

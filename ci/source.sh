@@ -13,7 +13,7 @@ if ! git --no-replace-objects rev-parse --verify HEAD^ >/dev/null 2>&1; then
     git fetch --quiet --no-tags --no-write-fetch-head --depth="${ZYME_DEPTH:-2}" https://github.com/kimjooyoon/wtn-zyme.git "$(git rev-parse HEAD)"
 fi
 test "$(git --no-replace-objects rev-parse HEAD^)" = "$base"
-stage=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/zyme-source.XXXXXXXX")
+stage=$(sh ci/pair-root.sh)
 trap 'rm -r "$stage"' EXIT
 cargo test --quiet --locked --manifest-path source/Cargo.toml --target-dir target
 compile_source

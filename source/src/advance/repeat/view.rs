@@ -100,6 +100,8 @@ impl Index {
             out.extend(self.counts(i))
         }
         out.push(json!(["work", ["replicate", "source"]]));
+        out.push(json!(["work", ["replicate", "images"]]));
+        out.push(json!(["work", ["replicate", "limits"]]));
         for (k, series) in SETS.iter().zip(&self.series) {
             for (id, c) in series {
                 if c.arm[0] != c.arm[1] || c.reason().is_none() {
@@ -155,6 +157,13 @@ impl Index {
             ]),
             json!(["work", ["replicate", "source"]]),
         ];
+        if c.inputs != Default::default() {
+            out.push(json!([
+                "inputs",
+                c.inputs.entry(),
+                ["work", ["replicate", "images"]]
+            ]));
+        }
         if id == "event_session" {
             out.push(json!([
                 "scope",
@@ -277,6 +286,8 @@ pub(crate) fn query(g: &Graph, args: &[Value]) -> Option<Vec<Value>> {
     match args {
         [] => index.summary().as_array().cloned(),
         [op] if op == "source" => Some(index.source()),
+        [op] if op == "images" => Some(index.images.rows()),
+        [op, rest @ ..] if op == "limits" => index.limits(SETS, rest),
         [k, tail @ ..] => {
             let i = SETS.iter().position(|s| *s == k)?;
             let set = &index.series[i];

@@ -213,6 +213,7 @@ fn origin_and_pair_controls_fit_two_hundred_fifty_six_byte_pages() {
             ["github", artifact, artifact],
             gate
         ]),
+        images: Default::default(),
         series: Default::default(),
     };
     index.series[1].insert(

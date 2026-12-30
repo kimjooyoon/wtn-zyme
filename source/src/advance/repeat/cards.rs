@@ -1,5 +1,6 @@
 use super::score::{self, Cost, row, samples};
-use super::{Graph, Result, Value, json, plan, require};
+use super::{Compared, Graph, Result, Value, json, plan, require};
+use crate::native::duel::columns::samples::images::Scope;
 use std::collections::BTreeMap;
 use wtn_zyme::book::decision::TABLES;
 
@@ -10,9 +11,19 @@ pub(super) struct Card {
     pub blocked: Option<String>,
     pub program: Option<Value>,
     pub op: Option<u64>,
+    pub inputs: Scope,
 }
 
 impl Card {
+    fn guard(&mut self, g: [&Graph; 2], images: &Compared, set: &str, id: &str) -> Result<()> {
+        self.inputs = g[0].paired.inputs(set, id).ok_or("replica_inputs")?;
+        require(
+            g[1].paired.inputs(set, id) == Some(self.inputs),
+            "replica_inputs",
+        )?;
+        self.blocked = images.veto(self.inputs);
+        Ok(())
+    }
     pub fn reason(&self) -> Option<&str> {
         self.blocked
             .as_deref()
@@ -26,21 +37,11 @@ impl Card {
             })
             .or_else(|| self.costs.is_empty().then_some("unmeasured"))
     }
-    pub fn thousand(&self) -> [bool; 2] {
-        [0, 1].map(|i| {
-            self.reason().is_none()
-                && self
-                    .costs
-                    .iter()
-                    .filter(|(part, _)| !part.ends_with("_128") && !part.ends_with("_split"))
-                    .all(|(_, m)| m.ratio[i] >= 1_000_000)
-        })
-    }
 }
 
 pub(super) type Cards = BTreeMap<String, Card>;
 
-pub(super) fn previews(g: [&Graph; 2]) -> Result<Cards> {
+pub(super) fn previews(g: [&Graph; 2], images: &Compared) -> Result<Cards> {
     let mut out = Cards::new();
     let items = g[0]
         .ledger
@@ -71,10 +72,13 @@ pub(super) fn previews(g: [&Graph; 2]) -> Result<Cards> {
             c.blocked = Some("unchanged".into());
         } else {
             let data = samples(g, "resident", id)?;
-            c.costs.push((
-                "resident",
-                Cost::evaluate(&data, score::identity(&x[2])?, true)?,
-            ));
+            c.guard(g, images, "resident", id)?;
+            if c.blocked.is_none() {
+                c.costs.push((
+                    "resident",
+                    Cost::evaluate(&data, score::identity(&x[2])?, true)?,
+                ));
+            }
         }
         let r = score::program(a, b, &x[2], c.reason())?;
         c.program = Some(r);
@@ -89,7 +93,7 @@ pub(super) fn previews(g: [&Graph; 2]) -> Result<Cards> {
     Ok(out)
 }
 
-pub(super) fn trials(g: [&Graph; 2]) -> Result<Cards> {
+pub(super) fn trials(g: [&Graph; 2], images: &Compared) -> Result<Cards> {
     let catalog = plan::catalog();
     let mut out = Cards::new();
     let columns = g.map(plan::screen::columns);
@@ -117,8 +121,11 @@ pub(super) fn trials(g: [&Graph; 2]) -> Result<Cards> {
                 )?;
                 card.arm = g.map(|h| h.inventory.verified.contains(id));
                 let raw = samples(g, "trial", id)?;
-                card.costs
-                    .push(("trial", Cost::evaluate(&raw, key.to_owned(), false)?));
+                card.guard(g, images, "trial", id)?;
+                if card.blocked.is_none() {
+                    card.costs
+                        .push(("trial", Cost::evaluate(&raw, key.to_owned(), false)?));
+                }
             }
             (None, None) => {
                 let fixed = columns.each_ref().map(|cols| {
@@ -143,7 +150,7 @@ pub(super) fn trials(g: [&Graph; 2]) -> Result<Cards> {
     Ok(out)
 }
 
-pub(super) fn ledger(g: [&Graph; 2]) -> Result<Cards> {
+pub(super) fn ledger(g: [&Graph; 2], images: &Compared) -> Result<Cards> {
     let mut out = Cards::new();
     for (name, op) in TABLES
         .into_iter()
@@ -155,6 +162,7 @@ pub(super) fn ledger(g: [&Graph; 2]) -> Result<Cards> {
             op: Some(op),
             ..Default::default()
         };
+        card.guard(g, images, "ledger", name)?;
         for (i, part) in ["train", "holdout"].into_iter().enumerate() {
             let (k, a) = score::binding(g[0], name, i, part)?;
             let (v, b) = score::binding(g[1], name, i, part)?;
@@ -164,6 +172,9 @@ pub(super) fn ledger(g: [&Graph; 2]) -> Result<Cards> {
             card.arm[0] &= a;
             card.arm[1] &= b;
             let data = samples(g, name, part)?;
+            if card.blocked.is_some() {
+                continue;
+            }
             if name == "event_program" {
                 let paired = score::peer(g, part, &data)?;
                 let key = score::identity(&json!([
@@ -187,16 +198,17 @@ pub(super) fn ledger(g: [&Graph; 2]) -> Result<Cards> {
         }
         out.insert(name.into(), card);
     }
-    out.insert("event_session".into(), session(g)?);
+    out.insert("event_session".into(), session(g, images)?);
     Ok(out)
 }
 
-fn session(g: [&Graph; 2]) -> Result<Card> {
+fn session(g: [&Graph; 2], images: &Compared) -> Result<Card> {
     let mut c = Card {
         arm: [true; 2],
         op: Some(145),
         ..Default::default()
     };
+    c.guard(g, images, "ledger", "event_session")?;
     for name in ["event_session", "session_split"] {
         let a = row(g[0], name, "scope")?;
         let b = row(g[1], name, "scope")?;

@@ -1,4 +1,5 @@
 pub(crate) mod decision;
+pub(crate) mod images;
 mod packed;
 mod source;
 use super::{super::phase::events, PAIRS, Result, Row, Value, check, delta, json};
@@ -14,6 +15,7 @@ pub(crate) fn attach(
         return Ok(());
     }
     let mut index = Index::build(raw)?;
+    index.3 = images::capture(raw);
     index.bind(trials)?;
     if decisions {
         index.2 = Some(
@@ -37,6 +39,7 @@ pub(crate) struct Index(
     BTreeMap<&'static str, BTreeMap<String, Series>>,
     std::sync::OnceLock<Option<Box<[Value]>>>,
     Option<Box<decision::ledger::Book>>,
+    Option<Box<images::Pack>>,
 );
 impl Index {
     fn insert(
