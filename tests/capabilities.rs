@@ -346,7 +346,7 @@ fn contracts_check_exact_keys_and_return_only_the_first_obstacle() {
         json!([1, 1])
     );
 }
-
+include!("capabilities/award.rs");
 include!("capabilities/wire.rs");
 include!("capabilities/program.rs");
 include!("capabilities/cycle.rs");

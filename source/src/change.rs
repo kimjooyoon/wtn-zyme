@@ -77,7 +77,7 @@ pub(crate) fn before(root: &Path) -> Result<Option<String>> {
     Ok(env::var("ZYME_BEFORE").ok())
 }
 
-pub(crate) fn api() -> [Value; 17] {
+pub(crate) fn api() -> [Value; 20] {
     [
         json!([
             "native",
@@ -173,6 +173,29 @@ pub(crate) fn api() -> [Value; 17] {
             "observed_order",
             ["find", ["show", "wtn-zyme#observed_order"]],
             "64 155 verify the supplied reply prefix before an independent read"
+        ]),
+        json!([
+            "lookup",
+            "reward.review_revision",
+            ["find", ["show", "wtn-zyme#reward.review_revision"]],
+            [
+                "task",
+                ["run", "review_step", ["read", [1, 2, 3], [1, 2, 1]]]
+            ],
+            ["hold", "revision"]
+        ]),
+        json!([
+            "lookup",
+            "reward.review_program",
+            ["find", ["show", "wtn-zyme#reward.review_program"]],
+            ["task", ["run", "review_ir", [1]]],
+            "synthetic_no_authority"
+        ]),
+        json!([
+            "review_projection_costs",
+            ["wtn-zyme-source", 12, 11, "main0|check1", "sha", "run"],
+            ["wtn-zyme-source", 12, 11, "-"],
+            "stdin_local_only_no_promotion"
         ]),
         json!([
             "order_review",

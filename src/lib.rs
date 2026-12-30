@@ -320,6 +320,7 @@ mod wasm;
 mod actions;
 pub use actions::span;
 pub mod author;
+mod award;
 mod casplan;
 pub mod checks;
 mod coalesce;

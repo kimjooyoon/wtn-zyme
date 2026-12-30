@@ -1,0 +1,104 @@
+#[path = "../../perf/src/meter.rs"]
+mod meter;
+#[path = "../../source/src/advance/award/series.rs"]
+mod series;
+use serde_json::{Value, json};
+use series::*;
+use std::{hint::black_box, time::Instant};
+use wtn_zyme::{Kernel, compile};
+
+fn execute(arm: usize, input: &[Row], out: &mut [u64], k: &mut Kernel<'_>) {
+    match arm {
+        0 => {
+            for (x, y) in input.iter().zip(out) {
+                *y = original(*x);
+            }
+        }
+        1 => {
+            for (x, y) in input.iter().zip(out) {
+                *y = k.apply(x).unwrap()[0];
+            }
+        }
+        2 => k.batch(input.as_flattened(), out).unwrap(),
+        _ => unreachable!(),
+    }
+}
+
+fn measure(kind: usize, program: &[u8]) -> Value {
+    let rows: Vec<_> = (0..ROWS).map(|i| row(kind, i as u64)).collect();
+    let expected: Vec<_> = rows.iter().copied().map(original).collect();
+    let mut out = vec![0; ROWS];
+    let mut elapsed = [[0; PAIRS]; 3];
+    let mut peak = [0; 3];
+    let mut setup = [[0; 3]; 2];
+    let mut first = [0; 3];
+    let base = meter::reset();
+    let at = Instant::now();
+    let plan = compile(program).unwrap();
+    let mut scalar = plan.kernel().unwrap();
+    let mut vector = plan.kernel().unwrap();
+    let compile_ns = at.elapsed().as_nanos() as u64;
+    let compile_peak = meter::peak(base);
+    let compile_held = meter::reset() - base;
+    for i in 0..=PAIRS {
+        for offset in 0..3 {
+            let arm = (i + offset) % 3;
+            let kernel = if arm == 1 { &mut scalar } else { &mut vector };
+            out.fill(u64::MAX - 2);
+            let initial = meter::reset();
+            let start = Instant::now();
+            execute(arm, black_box(&rows), black_box(&mut out), kernel);
+            black_box(&out);
+            let ns = start.elapsed().as_nanos() as u64;
+            let bytes = meter::peak(initial);
+            let held = meter::reset();
+            assert_eq!(out, expected);
+            if i == 0 {
+                first[arm] = ns;
+                if arm == 0 {
+                    assert_eq!((bytes, held), (0, initial));
+                } else {
+                    setup[arm - 1] = [ns, bytes as u64, (held - initial) as u64];
+                }
+            } else {
+                assert_eq!(held, initial);
+                elapsed[arm][i - 1] = ns;
+                peak[arm] = peak[arm].max(bytes);
+            }
+        }
+    }
+    let stats = elapsed.map(quantiles);
+
+    let speed = speed_target(stats);
+    json!({
+        "case":NAMES[kind],
+        "rows":rows.len(),"input_sha256":digest(&serde_json::to_vec(&rows).unwrap()),
+        "output_sha256":digest(&serde_json::to_vec(&expected).unwrap()),
+        "nonzero":expected.iter().filter(|&&v| v!=0).count(),
+        "compile_both_ns_peak_held":[compile_ns,compile_peak,compile_held],
+        "first_ns":first,"warmup_zyme_ns_peak_held":setup,
+        "ns":stats,"peak_increment_B":peak,"samples_ns":elapsed,
+        "p95_1000x":speed,"memory_1000x":null
+    })
+}
+
+fn main() {
+    if cfg!(debug_assertions) {
+        panic!("release_required");
+    }
+
+    let origin = match std::env::args().skip(1).collect::<Vec<_>>().as_slice() {
+        [] => Value::Null,
+        [sha, run, attempt] => json!([
+            sha,
+            run.parse::<u64>().unwrap(),
+            attempt.parse::<u64>().unwrap()
+        ]),
+        _ => panic!("review_args"),
+    };
+    let spec = spec();
+    let ir: Vec<u8> = serde_json::from_value(spec["ir"].clone()).unwrap();
+    let cases = [0, 1, 2, 3].map(|case| measure(case, &ir));
+    let result = report(origin, json!(cases), &spec);
+    println!("{result}");
+}

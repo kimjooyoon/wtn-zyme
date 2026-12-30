@@ -1,5 +1,6 @@
 use super::*;
 use std::collections::BTreeSet;
+mod award;
 mod checked;
 mod columns;
 mod cover;
@@ -340,6 +341,7 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
     decision::attach(g)?;
     effects::attach(g)?;
     cover::attach(g)?;
+    award::attach(g)?;
     g.link("preview_rows", CheckedBy, "source/src/native/duel/rules.rs")?;
     for (id, file) in [
         (1644, "src/agent/context/calls/capabilities/query.rs"),

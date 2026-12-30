@@ -1,4 +1,5 @@
 mod archive;
+mod award;
 mod checkpoint;
 mod history;
 mod ordered;
@@ -125,13 +126,20 @@ fn replay_files(run: &Run, artifact: Value, files: &Bytes, repo: &Bytes) -> Resu
     };
     let data = serde_json::from_slice(raw)?;
     checkpoint::check(files, repo, &data, &gate, ids)?;
-    let controls = if let Some(f) = files.get("fixtures.json") {
+    let mut controls = if let Some(f) = files.get("fixtures.json") {
         let summary: Value = serde_json::from_slice(f)?;
         let s = &summary["suite"];
         json!({"kind":"synthetic","ids":s["ids"],"cases":s["cases"],"digest":s["digest"],"overlap":summary["overlap"],"promote":false})
     } else {
         Value::Null
     };
+    if let Some(summary) = award::verify(
+        run,
+        files,
+        graph.data.files.contains("wtn-zyme/src/award.rs"),
+    )? {
+        controls["award"] = summary;
+    }
     let need = gate["batch"]["minimum"].as_u64().ok_or("minimum")? as usize;
     let (mut submitted, stage_rows) = inputs(observations)?;
     submitted.extend(
@@ -269,6 +277,12 @@ pub(crate) fn comparison_epoch(epoch: &str, result: &Value) -> Result<String> {
 }
 
 pub(super) fn entry(args: &[String]) -> Result<bool> {
+    if let [op, tail @ ..] = args
+        && op == "11"
+        && (tail.len() == 3 || tail == ["-"])
+    {
+        return award::entry(tail);
+    }
     if let [op, tail @ ..] = args
         && op == "10"
     {

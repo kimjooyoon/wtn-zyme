@@ -59,6 +59,7 @@ pub(super) fn limit(name: &str) -> Option<usize> {
         "plan.json" | "gate.json" | "checkpoint.json" => Some(2 << 20),
         "fixtures.json" | "resale.json" | "resale-proof.json" => Some(65536),
         "stream-gate.json" | "bundle-gate.json" => Some(131072),
+        super::award::FILE => Some(16384),
         _ => None,
     }
 }

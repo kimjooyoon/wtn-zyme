@@ -1,0 +1,73 @@
+use super::*;
+
+pub(super) fn attach(g: &mut Graph) -> R<()> {
+    let review = "reward.review_revision";
+    let program = "reward.review_program";
+    g.link("wtn", Offers, review)?;
+    g.link(review, Offers, program)?;
+    g.link(program, Uses, "compile")?;
+    for (id, path) in [
+        (2173, "tests/original/review_rule.rs"),
+        (2174, "src/equivalence/award.rs"),
+        (2178, "src/equivalence.rs"),
+        (2179, "src/tranche.rs"),
+        (2180, "src/agent/context/calls/policy/tranche/award.rs"),
+    ] {
+        g.add(
+            id,
+            path,
+            Check,
+            "WTN review projection and compiled transition equivalence",
+        )?;
+        for k in [review, program] {
+            g.link(k, CheckedBy, path)?;
+        }
+    }
+    for k in [review, program] {
+        g.link(k, Excludes, "retry_uncertain_write")?;
+        for path in [
+            "source/src/native/duel/rules.rs",
+            "source/src/change.rs",
+            "src/lib.rs",
+            "tests/capabilities.rs",
+            "src/agent/context/calls/policy/tranche.rs",
+        ] {
+            g.link(k, CheckedBy, path)?;
+        }
+    }
+    let cost = "review_projection_costs";
+    g.add(
+        2175,
+        cost,
+        Contract,
+        "wtn-zyme-source 12 11 lane sha run review-cost.json prepared WTN and Zyme pure projection p95 heap bytes",
+    )?;
+    g.add(2176, "ci/review.sh", Check, "pinned review comparison")?;
+    g.add(
+        2177,
+        "bridge/examples/review-cost.rs",
+        Check,
+        "exact projection samples",
+    )?;
+    for (id, file) in [
+        (2181, "source/src/advance/award.rs"),
+        (2182, "source/src/advance/award/series.rs"),
+    ] {
+        g.add(id, file, Check, "WTN rule measurements and replay")?;
+        g.link(cost, CheckedBy, file)?;
+    }
+    for file in [
+        "source/src/advance.rs",
+        "source/src/advance/archive.rs",
+        "ci/source.sh",
+        "ci/review.sh",
+        "bridge/examples/review-cost.rs",
+        "perf/src/meter.rs",
+    ] {
+        g.link(cost, CheckedBy, file)?;
+    }
+    for k in [review, program] {
+        g.link(k, MeasuredBy, cost)?;
+    }
+    Ok(())
+}

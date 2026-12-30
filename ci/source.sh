@@ -45,6 +45,7 @@ if [ "$mode" = original ]; then
         WTN="$stage/ledger-pair/verified/wtn" ZYME_BRIDGE="${CARGO_TARGET_DIR:-$PWD/target}/release/wtn-zyme-bridge" \
             "$src" 13 "$@" "$out" "${GITHUB_RUN_ID:-0}" "${GITHUB_RUN_ATTEMPT:-1}" 16 "$dir/plan-observations.json"
     }
+    sh ci/review.sh "$stage/ledger-pair" >"$dir/review-cost.json"
     forecast 152 >"$dir/forecast-chain.json"
     forecast 154 153 >"$stage/ordered"
     {
