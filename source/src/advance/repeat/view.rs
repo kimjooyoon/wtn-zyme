@@ -14,7 +14,7 @@ pub(crate) fn guide(g: &Graph) -> Option<Value> {
     ]))
 }
 
-pub(crate) fn api() -> [Value; 4] {
+pub(crate) fn api() -> [Value; 5] {
     [
         json!([
             "work",
@@ -47,6 +47,12 @@ pub(crate) fn api() -> [Value; 4] {
             "work",
             ["replicate", "reply"],
             "85 offline host run selected preview 76 read page range MCP JSONL evidence pin",
+            "no_dispatch"
+        ]),
+        json!([
+            "work",
+            ["replicate", "strata"],
+            "host-local 31 pairs, cost bounds, independent exclusions, filter for next verification",
             "no_dispatch"
         ]),
     ]
@@ -108,6 +114,7 @@ impl Index {
         out.push(json!(["work", ["replicate", "source"]]));
         out.push(json!(["work", ["replicate", "images"]]));
         out.push(json!(["work", ["replicate", "limits"]]));
+        out.push(json!(["work", ["replicate", "strata"]]));
         for (k, series) in SETS.iter().zip(&self.series) {
             for (id, c) in series {
                 if c.arm[0] != c.arm[1] || c.reason().is_none() {
@@ -296,6 +303,7 @@ pub(crate) fn query(g: &Graph, args: &[Value]) -> Option<Vec<Value>> {
         [op] if op == "images" => Some(index.images.rows()),
         [op, tail @ ..] if op == "reply" => super::execute::guide(index, tail),
         [op, rest @ ..] if op == "limits" => index.limits(SETS, rest),
+        [op, rest @ ..] if op == "strata" => index.strata(SETS, rest),
         [k, tail @ ..] => {
             let i = SETS.iter().position(|s| *s == k)?;
             let set = &index.series[i];

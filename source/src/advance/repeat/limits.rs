@@ -9,7 +9,7 @@ const METRICS: [&str; 2] = ["elapsed_ns", "peak_B"];
 const TARGET: u128 = 1000;
 const _: () = assert!(MAX_SPREAD_BP == 300 && TARGET == 1000);
 
-fn primary(part: &str) -> bool {
+pub(super) fn primary(part: &str) -> bool {
     !part.ends_with("_128") && !part.ends_with("_split")
 }
 

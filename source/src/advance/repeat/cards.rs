@@ -7,6 +7,7 @@ use wtn_zyme::book::decision::TABLES;
 #[derive(Default)]
 pub(super) struct Card {
     pub costs: Vec<(&'static str, Cost)>,
+    pub strata: Vec<super::strata::Section>,
     pub arm: [bool; 2],
     pub blocked: Option<String>,
     pub program: Option<Value>,
@@ -73,12 +74,7 @@ pub(super) fn previews(g: [&Graph; 2], images: &Compared) -> Result<Cards> {
         } else {
             let data = samples(g, "resident", id)?;
             c.guard(g, images, "resident", id)?;
-            if c.blocked.is_none() {
-                c.costs.push((
-                    "resident",
-                    Cost::evaluate(&data, score::identity(&x[2])?, true)?,
-                ));
-            }
+            c.observe("resident", &data, score::identity(&x[2])?, true)?;
         }
         let r = score::program(a, b, &x[2], c.reason())?;
         c.program = Some(r);
@@ -122,10 +118,7 @@ pub(super) fn trials(g: [&Graph; 2], images: &Compared) -> Result<Cards> {
                 card.arm = g.map(|h| h.inventory.verified.contains(id));
                 let raw = samples(g, "trial", id)?;
                 card.guard(g, images, "trial", id)?;
-                if card.blocked.is_none() {
-                    card.costs
-                        .push(("trial", Cost::evaluate(&raw, key.to_owned(), false)?));
-                }
+                card.observe("trial", &raw, key.to_owned(), false)?;
             }
             (None, None) => {
                 let fixed = columns.each_ref().map(|cols| {
@@ -172,21 +165,15 @@ pub(super) fn ledger(g: [&Graph; 2], images: &Compared) -> Result<Cards> {
             card.arm[0] &= a;
             card.arm[1] &= b;
             let data = samples(g, name, part)?;
-            if card.blocked.is_some() {
-                continue;
-            }
             if name == "event_program" {
                 let paired = score::peer(g, part, &data)?;
                 let key = score::identity(&json!([
                     k,
                     score::binding(g[0], "event_windows", i, part)?.0
                 ]))?;
-                card.costs.push((
-                    ["train_128", "holdout_128"][i],
-                    Cost::evaluate(&paired, key, false)?,
-                ));
+                card.observe(["train_128", "holdout_128"][i], &paired, key, false)?;
             }
-            card.costs.push((part, Cost::evaluate(&data, k, true)?));
+            card.observe(part, &data, k, true)?;
         }
         for (i, h) in g.iter().enumerate() {
             let decision = &row(h, name, "route")?[2];
@@ -233,9 +220,6 @@ fn session(g: [&Graph; 2], images: &Compared) -> Result<Card> {
             c.arm[i] &= route["selected"] == 145;
         }
     }
-    if c.blocked.is_some() {
-        return Ok(c);
-    }
     for (i, part) in ["train", "holdout"].into_iter().enumerate() {
         let wt = samples(g, "event_session", part)?;
         let split = samples(g, "session_split", part)?;
@@ -263,7 +247,7 @@ fn session(g: [&Graph; 2], images: &Compared) -> Result<Card> {
                 score::binding(g[0], "event_stage", i, part)?.0,
                 score::binding(g[0], "event_snapshot", i, part)?.0
             ]))?;
-            c.costs.push((key, Cost::evaluate(pairs, subject, true)?));
+            c.observe(key, pairs, subject, true)?;
         }
     }
     Ok(c)

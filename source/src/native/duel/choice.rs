@@ -3,6 +3,21 @@ use serde_json::{Value, json};
 use crate::plan::MIN_PAIRS;
 pub(super) const LIMIT_BP: u64 = crate::plan::MAX_SPREAD_BP;
 
+pub(crate) fn spread(min: u64, max: u64) -> Option<u64> {
+    ((u128::from(max) - u128::from(min)) * 10_000)
+        .div_ceil(u128::from(min))
+        .try_into()
+        .ok()
+}
+
+pub(crate) fn gain(low: u64, high: u64) -> bool {
+    u128::from(high) * 100 < u128::from(low) * 97
+}
+
+pub(crate) fn floor_milli(low: u64, high: u64) -> Option<u64> {
+    (u128::from(low) * 1000 / u128::from(high)).try_into().ok()
+}
+
 fn summary(rows: &[[u64; 6]], column: usize) -> Option<[u64; 6]> {
     let mut values: Vec<_> = rows.iter().map(|row| row[column]).collect();
     values.sort_unstable();
@@ -12,15 +27,7 @@ fn summary(rows: &[[u64; 6]], column: usize) -> Option<[u64; 6]> {
         let position = (percent * values.len() as u128).div_ceil(100);
         values[position as usize - 1]
     };
-    let spread = ((u128::from(max) - u128::from(min)) * 10_000).div_ceil(u128::from(min));
-    Some([
-        min,
-        rank(50),
-        rank(95),
-        rank(99),
-        max,
-        spread.try_into().ok()?,
-    ])
+    Some([min, rank(50), rank(95), rank(99), max, spread(min, max)?])
 }
 
 pub(crate) fn assess(rows: &[[u64; 6]]) -> Option<Value> {
@@ -31,7 +38,7 @@ pub(crate) fn assess(rows: &[[u64; 6]]) -> Option<Value> {
     score(rows)
 }
 
-fn valid(rows: &[[u64; 6]]) -> bool {
+pub(crate) fn valid(rows: &[[u64; 6]]) -> bool {
     rows.iter()
         .enumerate()
         .all(|(i, r)| r[..2] == [i as u64, (i % 2) as u64] && !r[2..].contains(&0))
@@ -69,8 +76,8 @@ fn score(rows: &[[u64; 6]]) -> Option<Value> {
         if upper > lower {
             reasons.push(format!("{metric}_regression"));
         }
-        improved |= upper * 100 < lower * 97;
-        ratio_milli[i] = (lower * 1000 / upper).try_into().ok()?;
+        improved |= gain(low, high);
+        ratio_milli[i] = floor_milli(low, high)?;
         thousandfold[i] = upper * 1000 <= lower;
     }
     if !improved {

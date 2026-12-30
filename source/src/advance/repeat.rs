@@ -6,6 +6,7 @@ mod cards;
 pub(crate) mod execute;
 pub(crate) mod limits;
 mod score;
+pub(crate) mod strata;
 #[cfg(test)]
 mod tests;
 mod view;
@@ -87,11 +88,12 @@ fn join(left: &mut Graph, right: &Graph, transport: Value) -> Result<()> {
     let g = [&*left, right];
     let proof = bind(g, &transport)?;
     let epoch = score::identity(&json!([
-        "zyme.replicate.3",
+        "zyme.replicate.4",
         left.epoch,
         proof,
         hash(limits::PROOF.1),
-        hash(execute::PROOF.1)
+        hash(execute::PROOF.1),
+        hash(strata::PROOF.1)
     ]))?;
     let images = Compared::between(&left.paired, &right.paired).ok_or("replica_images")?;
     let series = [
@@ -118,6 +120,10 @@ fn join(left: &mut Graph, right: &Graph, transport: Value) -> Result<()> {
         "wtn-zyme/source/src/tool.rs",
         "wtn-zyme/source/src/main.rs",
         "wtn-zyme/src/preview.rs",
+        strata::FILE,
+        "wtn-zyme/proof/ledger/replica_strata.smt2",
+        "wtn-zyme/source/src/advance/repeat/strata/tests.rs",
+        "wtn-zyme/source/src/native/duel/choice.rs",
         limits::FILE,
         "wtn-zyme/proof/ledger/replica_limits.smt2",
         "wtn-zyme/source/src/native/duel/columns/samples/images/tests.rs",

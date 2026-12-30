@@ -235,7 +235,7 @@ impl Graph {
         if !(128..=4096).contains(&cap) {
             return None;
         }
-        let domain = if op == "api" { "api/7" } else { op };
+        let domain = if op == "api" { "api/8" } else { op };
         let epoch = self.replica.as_ref().map_or(&self.epoch, |r| &r.epoch);
         let reply = bound.filter(|_| {
             op == "work"

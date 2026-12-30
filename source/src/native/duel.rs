@@ -3,7 +3,7 @@ use crate::{Result, Value, hash, json};
 use launch::{path, write};
 use std::{fs, path::Path};
 mod boundaries;
-mod choice;
+pub(crate) mod choice;
 pub(crate) use choice::{assess as assess_single, repeated};
 pub(crate) mod columns;
 mod controls;

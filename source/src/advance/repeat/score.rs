@@ -3,7 +3,7 @@ use crate::{native::duel, plan::MIN_PAIRS};
 use duel::columns::samples::decision::ledger;
 
 type Run = [[u64; 6]; MIN_PAIRS];
-type Pair = [Run; 2];
+pub(super) type Pair = [Run; 2];
 
 pub(super) fn samples(graphs: [&Graph; 2], table: &str, id: &str) -> Result<Pair> {
     graphs[0]
