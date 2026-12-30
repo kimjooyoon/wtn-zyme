@@ -9,11 +9,26 @@ use crate::book::{
 pub(super) fn handles(key: &str) -> bool {
     matches!(
         key,
-        "commit_effects" | "commit_stage" | "commit_forecast" | "forecast_match"
+        "commit_effects"
+            | "commit_stage"
+            | "commit_forecast"
+            | "forecast_match"
+            | "forecast_record"
+            | "forecast_pin"
+            | "forecast_reconcile"
     )
 }
 
 pub(super) fn wire(key: &str) -> Value {
+    if key == "forecast_record" {
+        return json!({"bridge":151,"bin":"wtn-zyme-bridge","argv":[151,"before_B","...grant2070"],"stdin":["before_raw","frame_raw","eof"],"record_B":trial::RECORD_BYTES,"next":2101,"dispatch":false,"retry":false,"authority":[]});
+    }
+    if key == "forecast_pin" {
+        return json!({"argv":[64,151,"count"],"stdin":["record2100[]","eof"],"out":[64,151,"count","records_sha256","image_sha256",false],"next":2102,"dispatch":false,"authority":[]});
+    }
+    if key == "forecast_reconcile" {
+        return json!({"bridge":150,"bin":"wtn-zyme-bridge","argv":[150,"dir","count","records_sha256","key117","head","ledger_B","replies_B","reads|8","lo","hi","positions?"],"stdin":["record2100[]","read120_raw","eof"],"dispatch":false,"retry":false,"authority":[]});
+    }
     if key == "commit_forecast" {
         return json!({"bridge":trial::OP,"bin":"wtn-zyme-bridge","argv":[trial::OP,"before_B","reply_cap_B","...grant2070"],
             "stdin":["before_raw","frame_raw","eof"],"compare":2091,"dispatch":false,"authority":[],"retry":false});
@@ -32,6 +47,25 @@ pub(super) fn wire(key: &str) -> Value {
 }
 
 pub(super) fn rows(key: &str) -> Option<Vec<Value>> {
+    if key == "forecast_record" {
+        return Some(vec![
+            json!({"preview":2090,"store":false,"record":[151,1,"op","image32","seal32","post32","reply_B_u32le","hash32"],"persist_before_write":true}),
+            json!({"save":["record","key117","read120","read120_sha256"],"image":"sha256_exact_host_binary","trust":"independent_host_pin","resume":2102}),
+        ]);
+    }
+    if key == "forecast_pin" {
+        return Some(vec![
+            json!({"count":[1,1024],"record_B":trial::RECORD_BYTES,"order":"same_as_120_cuts","same_image_required":true}),
+            json!({"pin":"persist_at_approval","new_pin_after_restart":false,"authentication":false,"mixed_or_missing":"hold","retry":false}),
+        ]);
+    }
+    if key == "forecast_reconcile" {
+        return Some(vec![
+            json!({"out":[64,150,"same","count","[first0,mask]|null","mask_or","last_end_B","key117","records_sha256","head",false],"max_B":256,"diff":2091}),
+            json!({"grant":"independent_fresh_read","receipt_bit":8,"replies_B":"sum_ack_lf_view","positions":"as_120","pre":[2100,2101],"same_image_required":true}),
+            json!({"evidence":"reconstructed_at_recorded_cuts","wire_observed":false,"settled":null,"attribution":null,"uncertain":"hold","dispatch":false,"retry":false}),
+        ]);
+    }
     if !handles(key) {
         return None;
     }

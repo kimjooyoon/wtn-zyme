@@ -172,6 +172,7 @@ fn commit_effects_and_native_host_agree_on_exact_limits_and_independent_denials(
         assert!(forecast(STATE, &args, 0, &extra).is_err());
         assert!(forecast(STATE, &args, 0, &frame[..frame.len() - 1]).is_err());
         let header = forecast(STATE, &args, 0, &frame).unwrap();
+        let saved = reconcile::record(STATE, &args, &frame);
         let predicted: Value = serde_json::from_slice(&header).unwrap();
         let bytes = predicted[5].as_u64().unwrap() as usize;
         assert_eq!(forecast(STATE, &args, bytes - 1, &frame), Err((4, 0)));
@@ -213,6 +214,14 @@ fn commit_effects_and_native_host_agree_on_exact_limits_and_independent_denials(
             args.pop();
         }
         assert_eq!(resume::read(&d.0, &args, &recipe).unwrap(), answer);
+        reconcile::check(
+            &d.0,
+            &args,
+            &recipe,
+            &saved,
+            &out,
+            STATE.len() + WRITE.len(),
+        );
         args[0] = "00".repeat(32);
         assert!(resume::read(&d.0, &args, &recipe).is_err());
         assert_eq!(fs::read(&file).unwrap(), log);

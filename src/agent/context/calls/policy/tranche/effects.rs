@@ -163,5 +163,77 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
             g.link(k, CheckedBy, file)?;
         }
     }
+    let record = "forecast_record";
+    let pin = "forecast_pin";
+    let replay = "forecast_reconcile";
+    g.add(
+        2100,
+        record,
+        Bridge(151, 0),
+        "pin WTN prediction to original evaluator binary revision fixed record before submission",
+    )?;
+    g.add(
+        2101,
+        pin,
+        Wire(64),
+        "verify ordered records same evaluator compile recovery transcript fingerprint",
+    )?;
+    g.add(2102,replay,Bridge(150,0),"reconstruct lost replies after interruption historical post revision and current head one pass independent observation only")?;
+    for (parent, next) in [
+        (trial, record),
+        (record, pin),
+        (pin, replay),
+        (compare, replay),
+        ("event_resume", replay),
+        ("history_join", replay),
+        ("wtn", replay),
+    ] {
+        g.link(parent, Offers, next)?;
+    }
+    g.link(record, Uses, trial)?;
+    g.link(pin, Uses, record)?;
+    for dep in [pin, "event_history", "event_resume", compare] {
+        g.link(replay, Uses, dep)?;
+    }
+    let checks = [
+        "src/book/fused/history/reconcile.rs",
+        "bridge/src/native/matched/phase/events/tests/reconcile.rs",
+        "source/src/native/duel/phase/events/corpus/reconcile.rs",
+        "tests/capabilities/phase/forecast_reconcile.rs",
+        "proof/ledger/forecast_reconcile.smt2",
+    ];
+    for (id, path) in (2103..).zip(checks) {
+        g.add(
+            id,
+            path,
+            Check,
+            "pinned history same reply and independent read only recovery",
+        )?;
+    }
+    for k in [record, pin, replay] {
+        for rule in ["bounded_context", "host_authority", "verify_before_commit"] {
+            g.link(k, Requires, rule)?;
+        }
+        for rule in ["implicit_write", "retry_uncertain_write"] {
+            g.link(k, Excludes, rule)?;
+        }
+        for path in checks.into_iter().chain(forecast).chain([
+            "src/book/fused/history.rs",
+            "src/main.rs",
+            "bridge/src/main.rs",
+            "bridge/src/judgment.rs",
+            "bridge/src/native/matched/phase/history.rs",
+            "bridge/src/native/matched/phase/events/tests.rs",
+            "bridge/src/native/matched/phase/events/tests/effects.rs",
+            "source/src/native/duel/phase/events/corpus.rs",
+            "source/src/native/duel/rules.rs",
+            "src/agent/context/calls/capabilities/query/show/streaming.rs",
+            "src/agent/context/calls/capabilities/query/show/streaming/effects.rs",
+            "src/agent/context/calls/policy/tranche/effects.rs",
+            "tests/capabilities/phase/commit.rs",
+        ]) {
+            g.link(k, CheckedBy, path)?;
+        }
+    }
     Ok(())
 }

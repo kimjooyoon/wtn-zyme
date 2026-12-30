@@ -1,4 +1,6 @@
 use super::*;
+use crate::judgment;
+use wtn_zyme::book::fused::history::reconcile::{Journal, Records};
 use wtn_zyme::book::fused::{
     history::{History, OUTPUT, Projection, WIRE, join, pick},
     recovery::CAP,
@@ -10,14 +12,44 @@ enum Mode {
     All,
     Pick,
     Join(usize),
+    Reconcile(Records),
 }
 
-struct Reader(Ledger);
+struct Window {
+    end: u64,
+    count: usize,
+    decision: Option<judgment::Decision>,
+}
+
+struct Reader(Ledger, Option<Window>);
+
+impl Journal for Reader {
+    fn begin(&mut self, end: u64) {
+        self.0.settle();
+        self.1 = Some(Window {
+            end,
+            count: 0,
+            decision: None,
+        });
+    }
+
+    fn receipt(&mut self) -> R<serde_json::Value> {
+        let window = self.1.take().filter(|w| w.count > 0).ok_or((25, 0))?;
+        Ok(judgment::receipt(&self.0, window.count, window.decision))
+    }
+}
+
 impl Projection for Reader {
     fn apply(&mut self, at: u64, raw: &str) -> R<()> {
         let (statement, sig) = lines::split_signature(raw);
         if sig.is_some() || statement.split_whitespace().next() == Some("key") {
             return Err((18, 0));
+        }
+        if let Some(w) = &mut self.1 {
+            if w.count == 0 && at + raw.len() as u64 == w.end {
+                w.decision = judgment::capture(&self.0, statement);
+            }
+            w.count += 1;
         }
         self.0.add(at, statement).map_err(|_| (10, 0))
     }
@@ -69,6 +101,19 @@ impl Projection for Reader {
 }
 
 impl Host {
+    pub fn reconcile(
+        root: &Path,
+        words: &[String],
+        mut input: impl Read,
+        out: impl Write,
+    ) -> R<()> {
+        let [n, pin, base @ ..] = words else {
+            return Err((27, 2));
+        };
+        let records = Records::read(join::count(n)?, &revision(pin)?, &mut input)?;
+        Self::history(root, base, input, out, Mode::Reconcile(records))
+    }
+
     pub fn read_history(root: &Path, words: &[String], input: impl Read, out: impl Write) -> R<()> {
         Self::history(root, words, input, out, Mode::All)
     }
@@ -118,7 +163,13 @@ impl Host {
         let reads = reads
             .parse::<u8>()
             .ok()
-            .filter(|n| (1..=7).contains(n))
+            .filter(|n| {
+                if matches!(mode, Mode::Reconcile(_)) {
+                    (9..=15).contains(n)
+                } else {
+                    (1..=7).contains(n)
+                }
+            })
             .ok_or((18, 0))?;
         let scope = Scope::read_claims(&[lo.clone(), hi.clone()])?;
         let buf = if let Mode::Join(n) = mode {
@@ -152,8 +203,13 @@ impl Host {
             return Err((19, 0));
         }
         let copy = guard.try_clone().map_err(|_| (11, 0))?;
-        let mut doc = Reader(Ledger::new(lines::Text::File(copy)));
-        let bytes = plan.collect(BufReader::new(&guard), size, &head, cap, &mut doc)?;
+        let mut doc = Reader(Ledger::new(lines::Text::File(copy)), None);
+        let ledger = BufReader::new(&guard);
+        let bytes = if let Mode::Reconcile(records) = mode {
+            plan.reconcile(ledger, size, &head, cap, &mut doc, &records)?
+        } else {
+            plan.collect(ledger, size, &head, cap, &mut doc)?
+        };
         drop(doc);
         if identity(&host.file)? != host.identity
             || guard.metadata().map_err(|_| (11, 0))?.len() != size

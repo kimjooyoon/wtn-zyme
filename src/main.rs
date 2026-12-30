@@ -54,7 +54,6 @@ fn bounded(reader: impl Read) -> Result<Vec<u8>, Fault> {
 }
 
 fn impact(dir: &str, rev: &str, run: &str, job: &str) -> Result<Option<Value>, Fault> {
-    use sha2::{Digest, Sha256};
     let dir = std::path::Path::new(dir);
     let mut agent = Agent::open(None)?;
     let schema = agent.request(&json!([60]))?;
@@ -67,21 +66,9 @@ fn impact(dir: &str, rev: &str, run: &str, job: &str) -> Result<Option<Value>, F
     if rows.is_empty() {
         return Ok(None);
     }
-    let mut hash = Sha256::new();
-    let mut file = std::env::current_exe()
-        .and_then(std::fs::File::open)
-        .map_err(|_| (11, 0))?;
-    let mut buf = [0; 16384];
-    loop {
-        let n = file.read(&mut buf).map_err(|_| (11, 0))?;
-        if n == 0 {
-            break;
-        }
-        hash.update(&buf[..n]);
-    }
     let meta = json!([
         rev,
-        hex::encode(hash.finalize()),
+        hex::encode(wtn_zyme::book::effects::forecast::executable_digest()?),
         evidence(dir, 21)?.ok_or((11, 21))?,
         run,
         job
@@ -193,6 +180,10 @@ fn run() -> Result<(), Fault> {
             if let Some(receipt) = impact(dir, rev, run, job)? {
                 writeln!(out, "{receipt}").map_err(ioerr)?;
             }
+        }
+        [mode, op, count] if mode == "64" && op == "151" => {
+            let answer = wtn_zyme::book::fused::history::reconcile::pin(count, stdin)?;
+            writeln!(out, "{answer}").map_err(ioerr)?;
         }
         [mode, op, rest @ ..] if mode == "64" && op == "149" => {
             let answer = wtn_zyme::book::effects::forecast::compare(rest, stdin)?;

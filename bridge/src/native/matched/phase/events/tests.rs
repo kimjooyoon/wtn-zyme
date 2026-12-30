@@ -3,6 +3,7 @@ mod effects;
 mod history;
 mod matrix;
 mod program;
+mod reconcile;
 mod recovery;
 mod resume;
 mod session;

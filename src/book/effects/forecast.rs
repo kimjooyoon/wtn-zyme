@@ -26,6 +26,7 @@ pub struct Forecast {
     op: u8,
     before: String,
     cap: usize,
+    record: bool,
 }
 
 impl Forecast {
@@ -41,7 +42,18 @@ impl Forecast {
         if before.len() != n || n != 0 && !before.ends_with('\n') {
             return Err((25, 0));
         }
-        Ok(Self { op, before, cap })
+        Ok(Self {
+            op,
+            before,
+            cap,
+            record: false,
+        })
+    }
+
+    pub fn record(n: &str, op: &str, input: impl Read) -> R<Self> {
+        let mut trial = Self::read(n, "0", op, input)?;
+        trial.record = true;
+        Ok(trial)
     }
 
     pub fn route(&self) -> u8 {
@@ -87,6 +99,19 @@ impl Forecast {
             .chain_update(b"\n")
             .chain_update(view)
             .finalize();
+        if self.record {
+            let header = Header {
+                op: self.op,
+                seal: *seal,
+                after: *after,
+                len: n,
+                hash: hash.into(),
+            };
+            return out
+                .write_all(&header.pack(executable_digest()?))
+                .and_then(|_| out.flush())
+                .map_err(|_| (11, 0));
+        }
         let header = json!([
             64,
             OP,
@@ -138,30 +163,111 @@ pub fn compare(words: &[String], mut input: impl BufRead) -> R<Value> {
     let seal = post::revision(&json!(seal))?;
     let after = post::revision(&json!(after))?;
     let header = snapshot::stage::line(&mut input, MAX_HEADER, 0)?;
-    let [family, mode, opcode, tag, post_rev, size, hash, simulated] = header.as_slice() else {
-        return Err((27, 1));
-    };
-    if family != 64 || mode != OP || simulated != false {
-        return Err((27, 1));
-    }
-    let predicted = route(
-        opcode
-            .as_u64()
-            .and_then(|n| u8::try_from(n).ok())
-            .ok_or((27, 2))?,
-    )?;
-    let n = size
-        .as_u64()
-        .filter(|&n| (1..=MAX_REPLY as u64).contains(&n))
-        .ok_or((4, 0))?;
-    let tag = post::revision(tag)?;
-    let post_rev = post::revision(post_rev)?;
-    let hash = post::revision(hash)?;
-    let (seen, actual) = observe(input)?;
-    let mask = u8::from(op != predicted)
-        | u8::from(seal != tag) << 1
-        | u8::from(after != post_rev) << 2
-        | u8::from(seen as u64 != n) << 3
-        | u8::from(actual != hash) << 4;
+    let expected = Header::parse(&header)?;
+    let (n, hash) = observe(input)?;
+    let mask = expected.diff(op, &seal, &after, n, &hash);
     Ok(json!([64, OP, mask == 0, mask, false]))
+}
+
+pub(in crate::book) struct Header {
+    op: u8,
+    seal: Digest,
+    after: Digest,
+    len: usize,
+    hash: Digest,
+}
+
+pub const RECORD: u8 = 151;
+pub const RECORD_BYTES: usize = 135;
+
+pub fn executable_digest() -> R<[u8; 32]> {
+    let mut file = std::env::current_exe()
+        .and_then(std::fs::File::open)
+        .map_err(|_| (11, 0))?;
+    let mut hash = Sha256::new();
+    let mut buf = [0; 16384];
+    loop {
+        let n = file.read(&mut buf).map_err(|_| (11, 0))?;
+        if n == 0 {
+            return Ok(hash.finalize().into());
+        }
+        hash.update(&buf[..n]);
+    }
+}
+
+impl Header {
+    fn pack(&self, image: Digest) -> [u8; RECORD_BYTES] {
+        let mut buf = [0; RECORD_BYTES];
+        buf[..3].copy_from_slice(&[RECORD, 1, self.op]);
+        buf[3..35].copy_from_slice(&image);
+        buf[35..67].copy_from_slice(&self.seal);
+        buf[67..99].copy_from_slice(&self.after);
+        buf[99..103].copy_from_slice(&(self.len as u32).to_le_bytes());
+        buf[103..].copy_from_slice(&self.hash);
+        buf
+    }
+
+    pub(in crate::book) fn unpack(buf: &[u8; RECORD_BYTES], image: &Digest) -> R<Self> {
+        if buf[..2] != [RECORD, 1] {
+            return Err((9, 0));
+        }
+        if &buf[3..35] != image || image == &[0; 32] {
+            return Err((31, 1));
+        }
+        let len = u32::from_le_bytes(buf[99..103].try_into().unwrap()) as usize;
+        if !(1..=MAX_REPLY).contains(&len) {
+            return Err((4, 0));
+        }
+        Ok(Self {
+            op: route(buf[2])?,
+            seal: buf[35..67].try_into().unwrap(),
+            after: buf[67..99].try_into().unwrap(),
+            len,
+            hash: buf[103..].try_into().unwrap(),
+        })
+    }
+
+    pub(in crate::book) fn parse(header: &[Value]) -> R<Self> {
+        let [family, mode, opcode, tag, post_rev, size, hash, simulated] = header else {
+            return Err((27, 1));
+        };
+        if family != 64 || mode != OP || simulated != false {
+            return Err((27, 1));
+        }
+        let predicted = route(
+            opcode
+                .as_u64()
+                .and_then(|n| u8::try_from(n).ok())
+                .ok_or((27, 2))?,
+        )?;
+        let n = size
+            .as_u64()
+            .filter(|&n| (1..=MAX_REPLY as u64).contains(&n))
+            .ok_or((4, 0))?;
+        let tag = post::revision(tag)?;
+        let post_rev = post::revision(post_rev)?;
+        let hash = post::revision(hash)?;
+        Ok(Self {
+            op: predicted,
+            seal: tag,
+            after: post_rev,
+            len: n as usize,
+            hash,
+        })
+    }
+
+    pub(in crate::book) fn diff(
+        &self,
+        op: u8,
+        seal: &Digest,
+        after: &Digest,
+        n: usize,
+        hash: &Digest,
+    ) -> u8 {
+        u8::from(op != self.op)
+            | u8::from(*seal != self.seal) << 1
+            | u8::from(*after != self.after) << 2
+            | u8::from(n != self.len) << 3
+            | u8::from(*hash != self.hash) << 4
+    }
 }

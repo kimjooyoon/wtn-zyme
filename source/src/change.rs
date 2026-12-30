@@ -77,7 +77,7 @@ pub(crate) fn before(root: &Path) -> Result<Option<String>> {
     Ok(env::var("ZYME_BEFORE").ok())
 }
 
-pub(crate) fn api() -> [Value; 6] {
+pub(crate) fn api() -> [Value; 9] {
     [
         json!([
             "native",
@@ -113,6 +113,24 @@ pub(crate) fn api() -> [Value; 6] {
             "forecast_match",
             ["find", ["show", "wtn-zyme#forecast_match"]],
             "64 149 compare observed reply bytes and post revision no settlement inference"
+        ]),
+        json!([
+            "lookup",
+            "forecast_record",
+            ["find", ["show", "wtn-zyme#forecast_record"]],
+            "151 save a binary bound prediction before WTN submission"
+        ]),
+        json!([
+            "lookup",
+            "forecast_pin",
+            ["find", ["show", "wtn-zyme#forecast_pin"]],
+            "64 151 pin ordered same evaluator recovery records"
+        ]),
+        json!([
+            "lookup",
+            "forecast_reconcile",
+            ["find", ["show", "wtn-zyme#forecast_reconcile"]],
+            "150 read historical WTN replies after interruption without retry"
         ]),
     ]
 }

@@ -4,6 +4,7 @@ use std::io::{BufRead, Read};
 
 pub mod join;
 pub mod pick;
+pub mod reconcile;
 pub mod resume;
 pub const OP: u8 = 120;
 pub const WIRE: usize = 120 << 10;
@@ -231,6 +232,20 @@ impl<'a> History<'a> {
         cap: usize,
         doc: &mut impl Projection,
     ) -> R<Vec<u8>> {
+        let mut output = Vec::new();
+        self.walk(input, size, revision, cap, doc, &mut output)?;
+        Ok(output)
+    }
+
+    fn walk<P: Projection>(
+        &self,
+        input: impl BufRead,
+        size: u64,
+        revision: &Revision,
+        cap: usize,
+        doc: &mut P,
+        sink: &mut impl reconcile::Sink<P>,
+    ) -> R<()> {
         if size > recovery::CAP || !(1..=OUTPUT).contains(&cap) {
             return Err((4, 0));
         }
@@ -242,7 +257,7 @@ impl<'a> History<'a> {
         };
         let mut key = join::Rows::new();
         let mut map = Vec::new();
-        let mut output = Vec::new();
+        let mut used = 0;
         let mut over = false;
         for (i, cut) in self.cuts.iter().enumerate() {
             if size < cut.end {
@@ -265,14 +280,16 @@ impl<'a> History<'a> {
                 binding.extend(&map);
             }
             let mut approved = Sha256::new();
+            sink.begin(doc, cut.end);
             stream.until(cut.end, doc, Some((&mut binding, &mut approved)))?;
+            let seal = binding.finish();
             key.append(
                 i,
                 &(
                     cut.start,
                     cut.end - cut.start,
                     hex::encode(pin),
-                    hex::encode(binding.finish()),
+                    hex::encode(seal),
                     hex::encode(approved.finalize()),
                 ),
             )?;
@@ -311,9 +328,10 @@ impl<'a> History<'a> {
                     }
                     doc.project(&query)?
                 };
-                over = result.len() > cap - output.len();
+                over = result.len() > cap - used;
                 if !over {
-                    output.extend_from_slice(&result)
+                    used += result.len();
+                    sink.push(doc, op, &seal, &stream.hash, &result)?;
                 }
             }
         }
@@ -327,7 +345,7 @@ impl<'a> History<'a> {
         if over {
             return Err((4, 0));
         }
-        Ok(output)
+        Ok(())
     }
 }
 

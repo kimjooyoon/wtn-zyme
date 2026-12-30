@@ -122,22 +122,22 @@ fn entry() -> R<bool> {
     }
     if env!("CARGO_BIN_NAME") == "wtn-zyme-bridge"
         && let [mode, dir, words @ ..] = opts.as_slice()
-        && matches!(mode.as_str(), "114" | "128" | "131" | "136" | "142" | "149")
+        && matches!(
+            mode.as_str(),
+            "114" | "128" | "131" | "136" | "142" | "149" | "151"
+        )
     {
         let out = io::BufWriter::new(io::stdout().lock());
         let input = io::stdin().lock();
-        return if mode == "149" {
-            Host::forecast(dir, words, input, out)
-        } else if mode == "142" {
-            Host::commit_snapshot(Path::new(dir), words, input, out)
-        } else if mode == "136" {
-            Host::commit_matrix(Path::new(dir), words, input, out)
-        } else if mode == "131" {
-            Host::commit_window_program(Path::new(dir), words, input, out)
-        } else if mode == "128" {
-            Host::commit_windows(Path::new(dir), words, input, out)
-        } else {
-            Host::commit_events(Path::new(dir), words, input, out)
+        return match mode.as_str() {
+            "151" => Host::record_forecast(dir, words, input, out),
+            "149" => Host::forecast(dir, words, input, out),
+            "142" => Host::commit_snapshot(Path::new(dir), words, input, out),
+            "136" => Host::commit_matrix(Path::new(dir), words, input, out),
+            "131" => Host::commit_window_program(Path::new(dir), words, input, out),
+            "128" => Host::commit_windows(Path::new(dir), words, input, out),
+            "114" => Host::commit_events(Path::new(dir), words, input, out),
+            _ => Err((27, 0)),
         };
     }
     run(&opts)?;
@@ -200,7 +200,7 @@ fn run(opts: &[String]) -> R<()> {
     {
         return Err((27, 0));
     }
-    if matches!(mode.as_str(), "120" | "121" | "146") {
+    if matches!(mode.as_str(), "120" | "121" | "146" | "150") {
         let root = Path::new(dir);
         let input = io::stdin().lock();
         let out = io::stdout().lock();
@@ -208,6 +208,7 @@ fn run(opts: &[String]) -> R<()> {
             "120" => Host::read_history(root, rest, input, out),
             "121" => Host::read_pick(root, rest, input, out),
             "146" => Host::read_join(root, rest, input, out),
+            "150" => Host::reconcile(root, rest, input, out),
             _ => Err((27, 0)),
         };
     }

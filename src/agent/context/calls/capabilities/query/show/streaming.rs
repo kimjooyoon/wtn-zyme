@@ -162,7 +162,7 @@ pub(super) fn more(key: &str) -> Vec<Value> {
 
 pub(super) fn details(n: &Node) -> Option<Value> {
     Some(match n.kind {
-        Bridge(149, 0) => effects::wire(n.key),
+        Bridge(149..=151, 0) => effects::wire(n.key),
         Wire(64) if effects::handles(n.key) => effects::wire(n.key),
         Wire(64) if n.key == "checked_plan" => json!({
             "wire":[64,116,"[name,args]*","max_frame_B","max_reply_B"],

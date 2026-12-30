@@ -159,6 +159,7 @@
   "src/book/fused/history.rs",
   "src/book/fused/history/join.rs",
   "src/book/fused/history/pick.rs",
+  "src/book/fused/history/reconcile.rs",
   "src/book/fused/history/resume.rs",
   "src/book/fused/matrix.rs",
   "src/book/fused/recovery.rs",

@@ -17,6 +17,23 @@ impl Host {
             return Err((27, 0));
         };
         let trial = Forecast::read(before, cap, op, &mut input)?;
+        Self::simulate(trial, args, input, out)
+    }
+
+    pub fn record_forecast(
+        before: &str,
+        words: &[String],
+        mut input: impl Read,
+        out: impl Write,
+    ) -> R<bool> {
+        let [op, args @ ..] = words else {
+            return Err((27, 0));
+        };
+        let trial = Forecast::record(before, op, &mut input)?;
+        Self::simulate(trial, args, input, out)
+    }
+
+    fn simulate(trial: Forecast, args: &[String], input: impl Read, out: impl Write) -> R<bool> {
         let mode = trial.route();
         let target = Target::Forecast(trial);
         match mode {

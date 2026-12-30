@@ -34,6 +34,8 @@ fn array(value: &Value) -> Result<&[Value]> {
         .ok_or_else(|| "events_schema".into())
 }
 
+mod reconcile;
+
 struct Controls {
     passed: usize,
     refused: usize,
@@ -43,16 +45,17 @@ struct Controls {
 }
 
 fn compare(
-    wt: &Path,
-    zy: &Path,
+    (wt, zy): (&Path, &Path),
     seed: &[u8],
     post: &[u8],
     ok: bool,
     u: &Unit,
     windows: Option<&program::Pair>,
+    replay: &mut reconcile::Replay,
 ) -> Result<(Vec<u8>, Vec<u8>)> {
     let reference = launch::fresh(seed)?;
     let candidate = launch::fresh(seed)?;
+    let issued = replay.issue(zy, &candidate.0, seed, u)?;
     let ack = launch::run(wt, 0, &reference.0, &u.statements, 4096)?;
     let output = launch::capture(u.command(zy, &candidate.0), &candidate.0, &u.frame, 16384)?;
     launch::image(&reference.0, post)?;
@@ -93,6 +96,7 @@ fn compare(
             "events_rollback",
         )?;
     }
+    replay.observe(issued, u, post, ok.then_some((&ack.stdout, &view.stdout)))?;
     let read = json!([64, 112, hash(post), 7, [[8, -1, 9, 1]], 1024]);
     let reply = Agent::open(None)
         .map_err(|_| "events_read")?
@@ -133,7 +137,11 @@ pub(super) fn exercise(
     let legacy = lifecycle::source(&probe[1..], &[], &schema)?;
     let mut agent = Agent::open(None).map_err(|_| "events_legacy")?;
     check(agent.request(&json!([45, legacy])).is_err(), "events_ascii")?;
+    let image = bins
+        .map(|(_, zy)| std::fs::read(zy).map(|b| hash(&b)))
+        .transpose()?;
     for case in 0..=5 {
+        let mut replay = reconcile::Replay::new(image.as_deref());
         let (rows, ids) = if case == 5 {
             (array(&bounds["history"])?, array(&bounds["ids"])?)
         } else {
@@ -196,9 +204,16 @@ pub(super) fn exercise(
             let id = hash(&unit.frame);
             let mut counts = vec![];
             if let Some((wt, zy)) = bins {
-                let (view, projection) =
-                    compare(wt, zy, &ledger[..cut], &ledger, ok, &unit, extra.as_ref())
-                        .map_err(|e| format!("{e}/case_{case}/{i}"))?;
+                let (view, projection) = compare(
+                    (wt, zy),
+                    &ledger[..cut],
+                    &ledger,
+                    ok,
+                    &unit,
+                    extra.as_ref(),
+                    &mut replay,
+                )
+                .map_err(|e| format!("{e}/case_{case}/{i}"))?;
                 if ok {
                     views.push(view);
                     counts = projection;
@@ -227,6 +242,9 @@ pub(super) fn exercise(
             )?;
         } else {
             check(count == [13, 4, 45], "events_history")?;
+        }
+        if let Some((_, zy)) = bins {
+            replay.verify(zy, &ledger, &tickets)?;
         }
         audit.push(&ledger, tickets, views, bins.map(|(_, z)| z))?;
         if let Some(log) = records.as_deref_mut() {
