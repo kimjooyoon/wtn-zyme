@@ -248,11 +248,17 @@ fn run() -> Result<bool> {
 }
 
 fn serve(g: &Graph) -> Result<bool> {
+    serve_bound(g, None)
+}
+
+fn serve_bound(g: &Graph, bound: Option<&advance::repeat::execute::Bound<'_>>) -> Result<bool> {
     let mut stdout = std::io::stdout().lock();
     let mut input = std::io::stdin().lock();
     while let Some(line) = query::line(&mut input)? {
         let v = serde_json::from_slice(&line).ok();
-        let answer = v.and_then(|v| g.ask(&v)).unwrap_or_else(|| json!([-1, 27]));
+        let answer = v
+            .and_then(|v| g.ask_bound(&v, bound))
+            .unwrap_or_else(|| json!([-1, 27]));
         writeln!(stdout, "{answer}")?;
     }
     Ok(true)

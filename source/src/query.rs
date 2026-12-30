@@ -216,6 +216,14 @@ impl Graph {
     }
 
     pub fn ask(&self, v: &Value) -> Option<Value> {
+        self.ask_bound(v, None)
+    }
+
+    pub(crate) fn ask_bound(
+        &self,
+        v: &Value,
+        bound: Option<&crate::advance::repeat::execute::Bound<'_>>,
+    ) -> Option<Value> {
         let fields = v.as_array()?;
         let op = fields.first()?.as_str()?;
         let empty = json!("");
@@ -227,8 +235,15 @@ impl Graph {
         if !(128..=4096).contains(&cap) {
             return None;
         }
-        let domain = if op == "api" { "api/6" } else { op };
+        let domain = if op == "api" { "api/7" } else { op };
         let epoch = self.replica.as_ref().map_or(&self.epoch, |r| &r.epoch);
+        let reply = bound.filter(|_| {
+            op == "work"
+                && key[0] == "replicate"
+                && key[1] == "reply"
+                && key.as_array().is_some_and(|a| a.len() != 3)
+        });
+        let epoch = reply.map_or(epoch.as_str(), |b| b.pin());
         let mut stamp = hash(format!("{epoch}\0{domain}\0{key}").as_bytes());
         stamp.truncate(32);
         let start = if let Some(cursor) = fields.get(3) {
@@ -239,6 +254,21 @@ impl Graph {
         } else {
             0
         };
+        if let Some(b) = reply {
+            let args = key.as_array()?.get(2..)?;
+            if args.is_empty() {
+                return page::emit(stamp, start, b.header(), cap);
+            }
+            if fields.len() != 3 && fields.len() != 2 {
+                return None;
+            }
+            let overhead = b"[\"\",1,null,[]]".len() + stamp.len();
+            return match b.select(args, cap.checked_sub(overhead)?)? {
+                Ok(v) => page::emit(stamp, 0, vec![v], cap),
+                Err(n) if n + overhead <= 4096 => Some(json!([-1, 4, n + overhead])),
+                Err(_) => page::emit(stamp, 0, vec![json!(["hold", "host_only", 0])], cap),
+            };
+        }
         let rows = match op {
             "features" | "counts" | "plan" | "stage" => self.inventory.query(op, key)?,
             "roadmap" | "goals" | "choose" | "why" | "metric" | "spec" | "feature" | "probe"

@@ -183,6 +183,17 @@ pub(super) struct Batch {
     pub discovery: Value,
 }
 pub(super) fn build(bin: &Path) -> Result<Batch> {
+    prepare(bin, None)
+}
+
+pub(super) fn input(bin: &Path, id: &str) -> Result<Vec<u8>> {
+    let mut b = prepare(bin, Some(id))?;
+    let mut c = b.cases.pop().ok_or("opt_case")?;
+    check(c.spec[0] == id && b.cases.is_empty(), "opt_target")?;
+    Ok(std::mem::take(&mut c.input[0]))
+}
+
+fn prepare(bin: &Path, only: Option<&str>) -> Result<Batch> {
     let mut sets = BTreeMap::new();
     let mut grouped = BTreeMap::new();
     for (id, op, args, want) in fixtures::column_cases() {
@@ -197,7 +208,9 @@ pub(super) fn build(bin: &Path) -> Result<Batch> {
             s.op == op && grouped.insert(op, id).is_none_or(|prev| prev == id),
             "column_identity",
         )?;
-        s.rows.push((json!([op, args]), want));
+        if only.is_none_or(|x| x == id) {
+            s.rows.push((json!([op, args]), want));
+        }
     }
     let (original, _, mut jobs) = octets::verified(bin)?;
     check(original["zyme_calls"] == jobs.len(), "column_wtn_total")?;
@@ -225,13 +238,16 @@ pub(super) fn build(bin: &Path) -> Result<Batch> {
             )?;
             s.refused += 1;
         } else {
-            s.rows.push((
-                row,
-                json!([{"authority":"none","dispatch":false,"preview":j["want"]}]),
-            ));
+            if only.is_none_or(|x| x == id) {
+                s.rows.push((
+                    row,
+                    json!([{"authority":"none","dispatch":false,"preview":j["want"]}]),
+                ));
+            }
             s.wtn += 1;
         }
     }
+    check(sets.len() == 90, "column_set")?;
     let mut cases = Vec::new();
     for key in &catalog().order {
         if let Some(s) = sets.remove(key.as_str()) {
@@ -240,10 +256,15 @@ pub(super) fn build(bin: &Path) -> Result<Batch> {
                 "column_wtn_scope",
             )?;
             let id = s.id;
-            cases.push(s.compile().map_err(|e| format!("{id}/{e}"))?);
+            if only.is_none_or(|x| x == id) {
+                cases.push(s.compile().map_err(|e| format!("{id}/{e}"))?);
+            }
         }
     }
-    check(sets.is_empty() && cases.len() == 90, "column_set")?;
+    check(
+        sets.is_empty() && cases.len() == if only.is_some() { 1 } else { 90 },
+        "column_set",
+    )?;
     Ok(Batch {
         original,
         cases,

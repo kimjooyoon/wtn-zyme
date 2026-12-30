@@ -14,7 +14,7 @@ pub(crate) fn guide(g: &Graph) -> Option<Value> {
     ]))
 }
 
-pub(crate) fn api() -> [Value; 3] {
+pub(crate) fn api() -> [Value; 4] {
     [
         json!([
             "work",
@@ -41,6 +41,12 @@ pub(crate) fn api() -> [Value; 3] {
                 "5|17|[84,id,code_B,reply_B,1?]?"
             ],
             "replicate offline host pins compile exact 71 LF",
+            "no_dispatch"
+        ]),
+        json!([
+            "work",
+            ["replicate", "reply"],
+            "85 offline host run selected preview 76 read page range MCP JSONL evidence pin",
             "no_dispatch"
         ]),
     ]
@@ -202,6 +208,7 @@ impl Index {
                 "stdin_71_lf",
                 "stdout_program_lf"
             ]));
+            out.push(json!(["work", ["replicate", "reply", id]]));
         }
         if c.costs.is_empty() {
             if i == 0 {
@@ -287,6 +294,7 @@ pub(crate) fn query(g: &Graph, args: &[Value]) -> Option<Vec<Value>> {
         [] => index.summary().as_array().cloned(),
         [op] if op == "source" => Some(index.source()),
         [op] if op == "images" => Some(index.images.rows()),
+        [op, tail @ ..] if op == "reply" => super::execute::guide(index, tail),
         [op, rest @ ..] if op == "limits" => index.limits(SETS, rest),
         [k, tail @ ..] => {
             let i = SETS.iter().position(|s| *s == k)?;

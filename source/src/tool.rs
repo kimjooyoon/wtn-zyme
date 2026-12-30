@@ -55,7 +55,14 @@ fn definition() -> Value {
             "next":{"type":"array","minItems":2,"maxItems":2}}}})
 }
 
+use crate::advance::repeat::execute::Bound;
+
+#[cfg(test)]
 fn answer(g: &Graph, args: &Value) -> Option<Value> {
+    answer_bound(g, args, None)
+}
+
+pub(crate) fn answer_bound(g: &Graph, args: &Value, bound: Option<&Bound<'_>>) -> Option<Value> {
     let fields = args.as_object()?;
     if fields.keys().any(|k| {
         !matches!(
@@ -94,7 +101,7 @@ fn answer(g: &Graph, args: &Value) -> Option<Value> {
     if serde_json::to_vec(&request).ok()?.len() >= 4096 {
         return None;
     }
-    let page = g.ask(&request)?;
+    let page = g.ask_bound(&request, bound)?;
     Some(if page[0] == -1 {
         json!({"need":page[2]})
     } else {
@@ -103,11 +110,15 @@ fn answer(g: &Graph, args: &Value) -> Option<Value> {
 }
 
 pub fn serve(g: Graph) -> Result<bool> {
+    serve_bound(&g, None)
+}
+
+pub(crate) fn serve_bound(g: &Graph, bound: Option<&Bound<'_>>) -> Result<bool> {
     rpc::serve(
         std::io::stdin().lock(),
         std::io::stdout().lock(),
         definition(),
-        |args| answer(&g, args).unwrap_or_else(|| json!({"fault":"invalid"})),
+        |args| answer_bound(g, args, bound).unwrap_or_else(|| json!({"fault":"invalid"})),
     )
     .map_err(|_| "transport")?;
     Ok(true)

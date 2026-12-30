@@ -3,7 +3,7 @@ use crate::plan;
 use std::collections::BTreeMap;
 mod compiler;
 pub(in crate::native) use compiler::emit;
-pub(crate) use compiler::write;
+pub(crate) use compiler::{budget, build, compile, sizes, write};
 
 pub(crate) const FILE: &str = "wtn-zyme/source/src/native/duel/columns/optimize.rs";
 pub(in crate::native::duel) const PROOF: (&str, &[u8]) = (
@@ -136,7 +136,9 @@ pub(super) fn collect(cases: &[Case], v: &mut Value) -> Result<()> {
         let arm = r[3].as_u64().ok_or("opt_arm")? as usize;
         let output = compiler::build(r, &c.input[0])?;
         check(
-            c.spec[0] == r[1] && output == c.prepared.input[arm] && hash(&c.answer) == r[7][2],
+            c.spec[0] == r[1]
+                && output == c.prepared.input[arm]
+                && crate::advance::repeat::execute::verify(r, &output)? == c.answer,
             "opt_program",
         )?;
     }

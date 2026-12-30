@@ -3,6 +3,7 @@ use crate::native::duel::columns::{optimize, samples::images::Compared};
 use std::path::{Path, PathBuf};
 
 mod cards;
+pub(crate) mod execute;
 pub(crate) mod limits;
 mod score;
 #[cfg(test)]
@@ -86,10 +87,11 @@ fn join(left: &mut Graph, right: &Graph, transport: Value) -> Result<()> {
     let g = [&*left, right];
     let proof = bind(g, &transport)?;
     let epoch = score::identity(&json!([
-        "zyme.replicate.2",
+        "zyme.replicate.3",
         left.epoch,
         proof,
-        hash(limits::PROOF.1)
+        hash(limits::PROOF.1),
+        hash(execute::PROOF.1)
     ]))?;
     let images = Compared::between(&left.paired, &right.paired).ok_or("replica_images")?;
     let series = [
@@ -106,6 +108,16 @@ fn join(left: &mut Graph, right: &Graph, transport: Value) -> Result<()> {
     }
     for file in [
         FILE,
+        execute::FILE,
+        "wtn-zyme/proof/ledger/replica_execute.smt2",
+        "wtn-zyme/source/src/advance/repeat/execute/tests.rs",
+        "wtn-zyme/source/src/native/duel/columns/optimize/compiler.rs",
+        "wtn-zyme/source/src/native/duel/columns/optimize.rs",
+        "wtn-zyme/source/src/native/duel/columns/program.rs",
+        "wtn-zyme/source/src/query.rs",
+        "wtn-zyme/source/src/tool.rs",
+        "wtn-zyme/source/src/main.rs",
+        "wtn-zyme/src/preview.rs",
         limits::FILE,
         "wtn-zyme/proof/ledger/replica_limits.smt2",
         "wtn-zyme/source/src/native/duel/columns/samples/images/tests.rs",
@@ -190,13 +202,18 @@ fn mode(args: &[String]) -> bool {
         [] => true,
         [op] => matches!(op.as_str(), "5" | "17"),
         [op, id, code, answer, rest @ ..] => {
-            op == "84"
+            matches!(op.as_str(), "84" | "85")
                 && !id.is_empty()
                 && [code, answer].iter().all(|s| {
                     s.parse::<usize>()
                         .is_ok_and(|n| (1..=8 << 20).contains(&n) && n.to_string() == **s)
                 })
-                && (rest.is_empty() || matches!(rest,[m] if m=="1"))
+                && if op == "84" {
+                    rest.is_empty() || matches!(rest,[m] if m=="1")
+                } else {
+                    matches!(rest,[view,input] if matches!(view.as_str(), "0"|"5"|"17")
+                        && !input.is_empty() && (input != "-" || view == "0"))
+                }
         }
         _ => false,
     }
@@ -211,7 +228,10 @@ pub(super) fn entry(args: &[String]) -> Result<bool> {
         attach(&mut g, other, pin)?;
         (g, tail)
     } else {
-        require(mode(args), "replica_arguments")?;
+        require(
+            mode(args) && !args.first().is_some_and(|a| a == "85"),
+            "replica_arguments",
+        )?;
         (online()?, args)
     };
     let index = g.replica.as_deref().ok_or("replica_missing")?;
@@ -222,7 +242,7 @@ pub(super) fn entry(args: &[String]) -> Result<bool> {
         }
         [op] if op == "5" => crate::serve(&g),
         [op] if op == "17" => crate::tool::serve(g),
-        [op, rest @ ..] if op == "84" => {
+        [op, rest @ ..] if matches!(op.as_str(), "84" | "85") => {
             let row = index.series[1]
                 .get(&rest[0])
                 .and_then(|c| c.program.as_ref())
@@ -230,7 +250,11 @@ pub(super) fn entry(args: &[String]) -> Result<bool> {
             let bin = std::env::var_os("ZYME")
                 .map(PathBuf::from)
                 .unwrap_or_else(|| "target/debug/wtn-zyme".into());
-            optimize::write(&bin, row, rest)
+            if op == "85" {
+                execute::open(&g, index, &bin, row, rest)
+            } else {
+                optimize::write(&bin, row, rest)
+            }
         }
         _ => Err("replica_arguments".into()),
     }

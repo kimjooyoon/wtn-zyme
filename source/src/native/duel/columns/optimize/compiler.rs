@@ -9,7 +9,7 @@ use wtn_zyme::Agent;
 
 const LIMIT: usize = 8 << 20;
 
-fn sizes(row: &Value) -> Result<[usize; 3]> {
+pub(crate) fn sizes(row: &Value) -> Result<[usize; 3]> {
     let sizes: [usize; 3] = serde_json::from_value(row[6].clone())?;
     check(
         sizes.iter().all(|x| (1..=LIMIT).contains(x)) && sizes[1] <= sizes[0],
@@ -18,7 +18,7 @@ fn sizes(row: &Value) -> Result<[usize; 3]> {
     Ok(sizes)
 }
 
-pub(super) fn build(row: &Value, source: &[u8]) -> Result<Vec<u8>> {
+pub(crate) fn build(row: &Value, source: &[u8]) -> Result<Vec<u8>> {
     let [original, target, expected] = sizes(row)?;
     check(
         source.len() == original && row[7][0] == hash(source),
@@ -65,7 +65,7 @@ pub(super) fn build(row: &Value, source: &[u8]) -> Result<Vec<u8>> {
     Ok(output)
 }
 
-fn budget(row: &Value, program: usize, reply: usize) -> Result<usize> {
+pub(crate) fn budget(row: &Value, program: usize, reply: usize) -> Result<usize> {
     let [input, a, b] = sizes(row)?;
     check(a <= program && b <= reply, "opt_cap")?;
     Ok(input)
@@ -136,7 +136,7 @@ pub(in crate::native) fn emit(bin: &Path, args: &[String]) -> Result<bool> {
     write(bin, row, rest)
 }
 
-pub(crate) fn write(bin: &Path, row: &Value, rest: &[String]) -> Result<bool> {
+pub(crate) fn compile(bin: &Path, row: &Value, rest: &[String]) -> Result<Vec<u8>> {
     let [id, code, reply, mode @ ..] = rest else {
         return Err("opt_args".into());
     };
@@ -151,18 +151,14 @@ pub(crate) fn write(bin: &Path, row: &Value, rest: &[String]) -> Result<bool> {
                 .read_to_end(&mut raw)?;
             raw
         }
-        [m] if m == "1" => {
-            let batch = super::super::program::build(bin)?;
-            let mut case = batch
-                .cases
-                .into_iter()
-                .find(|c| c.spec[0] == *id)
-                .ok_or("opt_case")?;
-            std::mem::take(&mut case.input[0])
-        }
+        [m] if m == "1" => super::super::program::input(bin, id)?,
         _ => return Err("opt_args".into()),
     };
-    let bytes = build(row, &input)?;
+    build(row, &input)
+}
+
+pub(crate) fn write(bin: &Path, row: &Value, rest: &[String]) -> Result<bool> {
+    let bytes = compile(bin, row, rest)?;
     io::stdout().lock().write_all(&bytes)?;
     Ok(true)
 }
