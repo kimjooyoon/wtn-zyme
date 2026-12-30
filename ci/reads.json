@@ -188,6 +188,7 @@
   "src/book/phase/residual.rs",
   "src/book/phase/source.rs",
   "src/book/phase/source/stream.rs",
+  "src/book/phase/sparse.rs",
   "src/book/phase/sweep.rs",
   "src/book/phase/sweep/window.rs",
   "src/book/post.rs",
