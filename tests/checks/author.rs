@@ -146,6 +146,58 @@ fn json_tool_requires_the_exact_program_and_read_set() {
     cli(&["bind", "bad"], &[], false);
     cli(&["bind", observed["digest"].as_str().unwrap()], &[], true);
     assert_eq!(cli(&["audit"], &[], true)["count"], 3);
+    let age = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000_000);
+    let age_trace = |file: &std::path::Path| {
+        fs::File::options()
+            .write(true)
+            .open(file)
+            .unwrap()
+            .set_modified(age)
+            .unwrap()
+    };
+    let inputs = tmp.join("ci/reads.json");
+    let proof = tmp.join("ci/inputs/ci/reads.json.z");
+    let files = || [fs::read(&inputs).unwrap(), fs::read(&proof).unwrap()];
+    let saved = files();
+    age_trace(&deps);
+    let stale = cli(&["audit"], &[], false);
+    assert_eq!(stale["hold"], "stale_dep_info");
+    assert_eq!(stale["source"], "target/debug/wtn-zyme.d");
+    assert_eq!(
+        stale["next"],
+        json!([
+            "cargo",
+            "build",
+            "--locked",
+            "--bin",
+            "wtn-zyme",
+            "--example",
+            "wtn-zyme-trial"
+        ])
+    );
+    assert_eq!(stale["ok"], false);
+    assert!(stale.get("digest").is_none());
+    assert_eq!(
+        cli(&["bind", observed["digest"].as_str().unwrap()], &[], false),
+        stale
+    );
+    assert_eq!(saved, files());
+    trace(&["main.rs", "lib.rs", "a.rs"]);
+    assert_eq!(cli(&["audit"], &[], true)["count"], 3);
+    fs::write(src.join("new.rs"), []).unwrap();
+    let module = src.join("lib.rs");
+    fs::write(&module, "mod new;").unwrap();
+    let after = deps.metadata().unwrap().modified().unwrap() + std::time::Duration::from_secs(60);
+    fs::File::options()
+        .write(true)
+        .open(&module)
+        .unwrap()
+        .set_modified(after)
+        .unwrap();
+    let added = cli(&["audit"], &[], false);
+    assert_eq!(added["input"], "src/lib.rs");
+    assert_eq!(added["hold"], "stale_dep_info");
+    assert_eq!(files(), saved);
     trace(&["main.rs", "lib.rs", "b.rs"]);
     let mismatch = cli(&["audit"], &[], false);
     assert_eq!(mismatch["missing"], json!(["src/a.rs"]));
@@ -174,6 +226,13 @@ fn json_tool_requires_the_exact_program_and_read_set() {
     bind(&["a.rs"]);
     let row = cli(&["audit", "trial"], &[], true);
     assert_eq!(row["projection"], json!([policy, edge[4], "trial"]));
+    age_trace(&trial);
+    let stale = cli(&["audit", "trial"], &[], false);
+    assert_eq!(stale["source"], "target/debug/examples/wtn-zyme-trial.d");
+    assert_eq!(stale["hold"], "stale_dep_info");
+    assert!(stale.get("digest").is_none());
+    bind(&["a.rs"]);
+    assert_eq!(cli(&["audit", "trial"], &[], true), row);
     assert_eq!(row["count"], 3);
     for names in [&["a.rs", "main.rs"][..], &["b.rs"], &["a.rs", "a.rs"], &[]] {
         bind(names);
@@ -181,6 +240,19 @@ fn json_tool_requires_the_exact_program_and_read_set() {
     }
     bind(&["a.rs"]);
     cli(&["audit", "bundle"], &[], false);
+    let bundle = tmp.join("target/trial-build/release/examples/wtn-zyme-trial.d");
+    fs::create_dir_all(bundle.parent().unwrap()).unwrap();
+    let program = fs::read_to_string(&trial).unwrap().replace(
+        "target/debug/examples/",
+        "target/trial-build/release/examples/",
+    );
+    fs::write(&bundle, program).unwrap();
+    let valid = cli(&["audit", "bundle"], &[], true);
+    assert_eq!(valid["projection"][2], "bundle");
+    age_trace(&bundle);
+    let stale = cli(&["audit", "bundle"], &[], false);
+    assert_eq!(stale["hold"], "stale_dep_info");
+    assert_eq!(stale["next"], json!(["sh", "ci/trial-bundle.sh"]));
     cli(&["audit", "other"], &[], false);
     fs::write(tmp.join(policy), grant).unwrap();
     cli(&["audit", "trial"], &[], false);

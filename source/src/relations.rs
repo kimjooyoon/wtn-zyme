@@ -137,6 +137,29 @@ impl Graph {
             self.data
                 .link(&reads, "compiles", &format!("{repo}/{item}"));
         }
+        let checker = format!("{repo}/src/author/store/inputs.rs");
+        if self.files.contains_key(&checker) {
+            if !list(&plan)?.any(|path| path == "src/author/store/inputs.rs") {
+                self.data.fault(&reads, "missing:compiles", &checker);
+            }
+            for (path, relation) in [
+                ("author.sh", "executes"),
+                ("queue.sh", "executes"),
+                ("trial-bundle.sh", "executes"),
+                ("trial-reads.json", "checked_by"),
+            ] {
+                let from = format!("{repo}/ci/{path}");
+                self.data.link(&from, relation, &checker);
+                if !self.files.contains_key(&from) {
+                    self.data.fault(&from, relation, &checker);
+                }
+            }
+            self.data.link(
+                &checker,
+                "checked_by",
+                &format!("{repo}/tests/checks/author.rs"),
+            );
+        }
         self.host_policy(repo)?;
         Ok(())
     }

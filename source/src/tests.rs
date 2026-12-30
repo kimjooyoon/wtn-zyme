@@ -213,6 +213,38 @@ fn routing_is_reachable_from_workflows_and_a_missing_driver_blocks_the_graph() {
 }
 
 #[test]
+fn a_stale_read_guard_must_be_compiled_and_link_to_its_test() {
+    let mut g = Graph::default();
+    let src = "p/src/author/store/inputs.rs";
+    let test = "p/tests/checks/author.rs";
+    add(&mut g, src, "");
+    add(
+        &mut g,
+        "p/src/checks/graph.json",
+        &json!({"classes":[[1,"cargo_test",[]]]}).to_string(),
+    );
+    add(&mut g, "p/ci/reads.json", "[]");
+    add(&mut g, "p/ci/peers.json", "[]");
+    g.connect().unwrap();
+    for (a, r, b) in [
+        (src, "checked_by", test),
+        ("p/ci/queue.sh", "executes", src),
+        ("p/ci/trial-bundle.sh", "executes", src),
+        ("p/ci/trial-reads.json", "checked_by", src),
+        ("p/ci/author.sh", "executes", src),
+    ] {
+        let edge = (a.into(), r.into(), b.into());
+        assert!(g.data.edges.contains(&edge));
+        assert!(g.data.faults.contains(&edge));
+    }
+    assert!(g.data.faults.contains(&(
+        "p/ci/reads.json".into(),
+        "missing:compiles".into(),
+        src.into()
+    )));
+}
+
+#[test]
 fn the_queue_has_no_silent_suite() {
     let mut g = Graph::default();
     add(

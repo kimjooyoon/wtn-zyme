@@ -1,9 +1,14 @@
 const LIST: &str = "ci/reads.json";
 const TRIAL: &str = "ci/trial-reads.json";
 const ENTRY: &str = "examples/wtn-zyme-trial.rs";
-fn inputs(bin: &str, entry: &str) -> R<BTreeSet<String>> {
-    let text =
-        String::from_utf8(read(&format!("{bin}.d"))?.ok_or((11, 0))?).map_err(|_| (13, 0))?;
+fn inputs(bin: &str, entry: &str) -> R<(BTreeSet<String>, Option<String>)> {
+    let info = format!("{bin}.d");
+    safe(&info)?;
+    let stamp = fs::symlink_metadata(&info)
+        .and_then(|m| m.modified())
+        .map_err(|_| (11, 0))?;
+    let mut stale = None;
+    let text = String::from_utf8(read(&info)?.ok_or((11, 0))?).map_err(|_| (13, 0))?;
     let root = std::env::current_dir().map_err(|_| (11, 0))?;
     let (target, deps) = text.trim_end().split_once(": ").ok_or((13, 0))?;
     if Path::new(&target.replace("\\ ", " ")) != root.join(bin) {
@@ -19,20 +24,24 @@ fn inputs(bin: &str, entry: &str) -> R<BTreeSet<String>> {
             .ok_or((13, 0))?;
         validate_input(rel)?;
         safe(rel)?;
+        let meta = fs::symlink_metadata(rel).map_err(|_| (36, set.len()))?;
         if !(rel == entry
             || rel.ends_with(".json")
             || rel.ends_with(".lean")
             || rel.starts_with("src/") && rel.ends_with(".rs"))
-            || !Path::new(rel).is_file()
+            || !meta.is_file()
             || !set.insert(rel.to_owned())
         {
             return Err((36, set.len()));
+        }
+        if stale.is_none() && meta.modified().map_err(|_| (11, set.len()))? > stamp {
+            stale = Some(rel.to_owned());
         }
     }
     if !set.contains("src/lib.rs") || !set.contains(entry) {
         return Err((36, 0));
     }
-    Ok(set)
+    Ok((set, stale))
 }
 fn trial_inputs(required: &mut BTreeSet<String>) -> R<String> {
     let policy = FilePlan::load(TRIAL)?;
@@ -81,7 +90,26 @@ fn audit(out: &mut impl Write, scope: &str, bind: Option<&str>) -> R<()> {
         "bundle" => ("target/trial-build/release/examples/wtn-zyme-trial", ENTRY),
         _ => return Err((27, 0)),
     };
-    let actual = inputs(bin, entry)?;
+    let (actual, stale) = inputs(bin, entry)?;
+    if let Some(path) = stale {
+        let next = if scope == "bundle" {
+            json!(["sh", "ci/trial-bundle.sh"])
+        } else {
+            json!([
+                "cargo",
+                "build",
+                "--locked",
+                "--bin",
+                "wtn-zyme",
+                "--example",
+                "wtn-zyme-trial"
+            ])
+        };
+        let hold = json!({"ok":false,"hold":"stale_dep_info","scope":scope,
+            "source":format!("{bin}.d"),"input":path,"next":next});
+        writeln!(out, "{hold}").map_err(|_| (11, 0))?;
+        return Err((36, 0));
+    }
     let projection = if entry == ENTRY {
         Some(trial_inputs(&mut required)?)
     } else {
