@@ -2,6 +2,7 @@ use super::{Result, replies};
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
+pub(super) mod ranked;
 mod vectors;
 
 const TASKS: usize = 220;

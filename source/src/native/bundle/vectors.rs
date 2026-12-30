@@ -13,11 +13,18 @@ fn word(s: &str) -> bool {
 }
 
 pub(super) fn coverage(c: &[Value]) -> Result<()> {
-    let mut ids = BTreeSet::new();
-    let mut names = BTreeSet::new();
     if c.len() != TASKS || c[4][4].as_array().is_none_or(|a| a.len() != 4) {
         return Err("fixture_coverage".into());
     }
+    ranked(c)
+}
+
+pub(super) fn ranked(c: &[Value]) -> Result<()> {
+    if !(110..=2047).contains(&c.len()) {
+        return Err("fixture_ranks".into());
+    }
+    let mut ids = BTreeSet::new();
+    let mut names = BTreeSet::new();
     for (i, v) in c.iter().enumerate() {
         let id = v[1].as_str().ok_or("fixture_id")?;
         let name = v[2].as_str().ok_or("fixture_name")?;
@@ -94,7 +101,7 @@ pub(super) fn expand(raw: &[u8]) -> Result<Vec<Value>> {
     Ok(c)
 }
 
-fn allowance(i: usize) -> usize {
+pub(super) fn allowance(i: usize) -> usize {
     8192 + 4096 * i
 }
 
@@ -115,7 +122,7 @@ pub(super) fn frames(bytes: &mut Vec<u8>, c: &[Value]) -> Result<()> {
     Ok(())
 }
 
-fn matches(reply: &Value, i: usize, expected: &Value) -> bool {
+pub(super) fn matches(reply: &Value, i: usize, expected: &Value) -> bool {
     let body = &reply[1];
     let upper = allowance(i) as u64;
     if reply.as_array().is_none_or(|a| a.len() != 2)

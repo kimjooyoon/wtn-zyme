@@ -77,7 +77,7 @@ pub(crate) fn before(root: &Path) -> Result<Option<String>> {
     Ok(env::var("ZYME_BEFORE").ok())
 }
 
-pub(crate) fn api() -> [Value; 20] {
+pub(crate) fn api() -> [Value; 21] {
     [
         json!([
             "native",
@@ -196,6 +196,17 @@ pub(crate) fn api() -> [Value; 20] {
             ["wtn-zyme-source", 12, 11, "main0|check1", "sha", "run"],
             ["wtn-zyme-source", 12, 11, "-"],
             "stdin_local_only_no_promotion"
+        ]),
+        json!([
+            "ranked_vectors",
+            [
+                "wtn-zyme-source",
+                13,
+                156,
+                "checkpoint_directory",
+                "ci/vectors.jsonl"
+            ],
+            "pinned_rank_order_and_arity_no_authority"
         ]),
         json!([
             "order_review",

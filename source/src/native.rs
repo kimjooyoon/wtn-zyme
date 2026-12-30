@@ -143,7 +143,7 @@ fn run(cmd: &mut Command, bytes: &[u8]) -> Result<Output> {
         Ok(out)
     })
 }
-fn session(bin: &Path, mode: &str, bytes: &[u8]) -> Result<Vec<u8>> {
+fn isolated(bin: &Path, mode: &str) -> Result<(Session, Command)> {
     let path = std::env::temp_dir().join(format!(
         "zyme-{}-{}",
         std::process::id(),
@@ -153,17 +153,19 @@ fn session(bin: &Path, mode: &str, bytes: &[u8]) -> Result<Vec<u8>> {
     ));
     fs::DirBuilder::new().mode(0o700).create(&path)?;
     let dir = Session(path);
-    let out = run(
-        Command::new(bin)
-            .arg(mode)
-            .env_clear()
-            .env("PATH", "/usr/bin:/bin")
-            .env("LC_ALL", "C")
-            .env("HOME", &dir.0)
-            .env("TMPDIR", &dir.0)
-            .current_dir(&dir.0),
-        bytes,
-    )?;
+    let mut cmd = Command::new(bin);
+    cmd.arg(mode)
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .env("LC_ALL", "C")
+        .env("HOME", &dir.0)
+        .env("TMPDIR", &dir.0)
+        .current_dir(&dir.0);
+    Ok((dir, cmd))
+}
+fn session(bin: &Path, mode: &str, bytes: &[u8]) -> Result<Vec<u8>> {
+    let (_dir, mut cmd) = isolated(bin, mode)?;
+    let out = run(&mut cmd, bytes)?;
     if mode == "22" && bytes == b"[52,{}]\n" {
         if out.status.success() || !out.stdout.is_empty() || out.stderr != b"[13,0]\n" {
             return Err("stream_mode".into());
@@ -258,6 +260,7 @@ pub(super) fn entry(args: &[String]) -> Result<bool> {
         .map(PathBuf::from)
         .unwrap_or_else(|| "target/debug/wtn-zyme".into());
     let result = match args {
+        [op, dir, cases] if op == "156" => bundle::ranked::run(&bin, Path::new(dir), cases)?,
         [op] if op == "113" => duel::cover::probe()?,
         [op] if op == "108" => cost::plan(),
         [op, step] if op == "108" => cost::run(step)?,
