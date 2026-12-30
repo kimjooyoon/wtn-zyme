@@ -9,6 +9,7 @@ use rawzip::{CompressionMethod as Method, ZipArchive};
 use std::{collections::BTreeSet, io::Read};
 
 const MAX: usize = 8 << 20;
+pub(super) const AWARD: &str = "review-cost.json";
 
 pub(super) fn select(run: &Run, list: &Value) -> Result<(Value, usize)> {
     choose(run, list, 0)
@@ -59,7 +60,7 @@ pub(super) fn limit(name: &str) -> Option<usize> {
         "plan.json" | "gate.json" | "checkpoint.json" => Some(2 << 20),
         "fixtures.json" | "resale.json" | "resale-proof.json" => Some(65536),
         "stream-gate.json" | "bundle-gate.json" => Some(131072),
-        super::award::FILE => Some(16384),
+        AWARD => Some(16384),
         _ => None,
     }
 }

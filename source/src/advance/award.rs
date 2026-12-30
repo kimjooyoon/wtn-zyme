@@ -2,8 +2,6 @@ use super::*;
 mod series;
 use series::*;
 
-pub(super) const FILE: &str = "review-cost.json";
-
 fn inspect_case(i: usize, v: &Value, k: &mut wtn_zyme::Kernel<'_>) -> Result<Value> {
     let input: Vec<_> = (0..ROWS).map(|r| row(i, r as u64)).collect();
     let expected: Vec<_> = input.iter().copied().map(original).collect();
@@ -76,7 +74,7 @@ fn inspect(raw: &[u8], origin: &Value) -> Result<Value> {
 }
 
 pub(super) fn verify(run: &Run, files: &Bytes, present: bool) -> Result<Option<Value>> {
-    match (files.get(FILE), present) {
+    match (files.get(archive::AWARD), present) {
         (None, false) => Ok(None),
         (Some(raw), true) => inspect(raw, &json!([run.sha, run.id, run.attempt])).map(Some),
         _ => Err("review_evidence".into()),
