@@ -25,18 +25,11 @@ use std::{
     time::Instant,
 };
 
-fn digest(value: &std::ffi::OsStr) -> bool {
-    value.to_str().is_some_and(|s| {
-        s.len() == 64
-            && s.bytes()
-                .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
-    })
-}
-
-fn within(arg: &std::ffi::OsStr, max: u64) -> bool {
-    arg.to_str()
-        .is_some_and(|s| s.parse::<u64>().is_ok_and(|v| (1..=max).contains(&v)))
-}
+#[path = "../src/native/duel/phase/events/sequence/fixture.rs"]
+mod fixture;
+#[path = "meter/series.rs"]
+mod series;
+use series::{digest, within};
 fn windows(join: bool, args: &[std::ffi::OsString]) -> bool {
     let bounds = if join {
         let Some((n, rest)) = args.split_first() else {
@@ -167,6 +160,9 @@ fn main() -> io::Result<()> {
         [bin, params @ ..] if Path::new(bin).is_absolute() => {
             let root = env::current_dir()?;
             let valid = match params {
+                [op, ..] if matches!(op.to_str(), Some("151" | "152" | "153" | "154")) => {
+                    series::allowed(bin, &root, params)
+                }
                 [dir, op] if dir == root.as_os_str() && op == "mcp" => true,
                 [dir, cmd, tail] if dir == root.as_os_str() => {
                     (cmd == "add" || cmd == "snapshot") && tail == "-"

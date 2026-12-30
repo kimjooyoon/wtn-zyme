@@ -44,6 +44,28 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         Check,
         "replay ordered release evidence with exact run and artifact ownership",
     )?;
+    for (id, file) in [
+        (
+            2141,
+            "source/src/native/duel/phase/events/sequence/isolation.rs",
+        ),
+        (2142, "source/examples/meter/series.rs"),
+        (
+            2143,
+            "source/src/native/duel/phase/events/sequence/fixture.rs",
+        ),
+        (2144, "proof/ledger/series_meter.smt2"),
+    ] {
+        g.add(
+            id,
+            file,
+            Check,
+            "same-child timing and peak RSS with calibrated binary identity",
+        )?;
+        for k in [plan, host, costs, "forecast_chain", "forecast_replies"] {
+            g.link(k, CheckedBy, file)?;
+        }
+    }
     for (id, path) in (2133..).zip(files) {
         g.add(
             id,
@@ -77,6 +99,9 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
             "source/src/native/duel/phase/events/sequence.rs",
             "source/src/native/duel/phase/events/sequence/replies.rs",
             "source/src/native/duel/rules.rs",
+            "source/examples/zyme-meter.rs",
+            "source/src/native/duel/launch.rs",
+            "source/src/native/duel/receipt.rs",
             "source/src/native/duel.rs",
             "source/src/native.rs",
             "ci/source.sh",

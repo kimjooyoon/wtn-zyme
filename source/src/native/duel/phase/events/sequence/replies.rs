@@ -2,6 +2,7 @@ use super::*;
 use wtn_zyme::book::fused::history::reconcile::page;
 
 pub(super) struct Trial<'a> {
+    pub meter: &'a Sampler,
     pub wt: &'a Path,
     pub zy: &'a Path,
     pub data: &'a [u8],
@@ -34,12 +35,24 @@ impl Trial<'_> {
             let actual = if native {
                 let mut cmd = Command::new(self.zy);
                 cmd.arg("131").arg(root).args(&unit.args[3..]);
-                add(&mut costs, launch::capture(cmd, root, &unit.input, size)?)?
+                add(
+                    &mut costs,
+                    self.meter.capture(cmd, root, &unit.input, size)?,
+                )?
             } else {
-                let mut ack = add(&mut costs, launch::run(self.wt, 0, root, EDIT, 1024)?)?;
+                let mut ack = add(
+                    &mut costs,
+                    self.meter
+                        .capture(launch::command(self.wt, 0, root)?, root, EDIT, 1024)?,
+                )?;
                 ack.extend(add(
                     &mut costs,
-                    launch::run(self.wt, 1, root, self.query, WIDTH * 384)?,
+                    self.meter.capture(
+                        launch::command(self.wt, 1, root)?,
+                        root,
+                        self.query,
+                        WIDTH * 384,
+                    )?,
                 )?);
                 ack
             };
@@ -83,7 +96,11 @@ impl Trial<'_> {
             .args(["25", "0", "8"])
             .arg((n * 9 * WIDTH).to_string());
         input.extend(self.frame);
-        let out = launch::capture(cmd, root, &input, end - from)?;
+        let out = if corrupt {
+            launch::capture(cmd, root, &input, end - from)?
+        } else {
+            self.meter.capture(cmd, root, &input, end - from)?
+        };
         let costs = out.costs;
         if corrupt {
             check(

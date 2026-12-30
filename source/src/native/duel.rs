@@ -244,7 +244,7 @@ pub(crate) fn order_review(
     let mut obs = crate::record::record(observations)?;
     let ledger = receipt::wire::decode(obs["ledger"].take())?;
     receipt::verify(&binding, &ledger)?;
-    phase::events::sequence::order::validate_series(&ledger, docs)
+    phase::events::sequence::order::validate_series(&graph, &ledger, docs)
 }
 
 pub(super) fn entry(op: &str, args: &[String]) -> Result<Value> {
@@ -259,10 +259,8 @@ pub(super) fn entry(op: &str, args: &[String]) -> Result<Value> {
             let mut obs = crate::record::record(&crate::gate::read(file, 1 << 20)?)?;
             let r = receipt::wire::decode(obs["ledger"].take())?;
             check(r["binding"] == binding, "series_binding")?;
-            if !evidence.is_empty() {
-                receipt::verify(&binding, &r)?;
-            }
-            phase::events::sequence::attached(count, &r, evidence, op)
+            receipt::verify(&binding, &r)?;
+            phase::events::sequence::attached(&data, count, &r, evidence, op)
         }
         ("68", tail) if tail.len() <= 1 => {
             let sha = pipe::exchange(

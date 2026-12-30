@@ -11,10 +11,13 @@ use wtn_zyme::{
 pub(in crate::native::duel) mod order;
 mod replies;
 
-const BASE: &[u8] = b"deposit p 200\noffer c7 p 50\n";
-const EDIT: &[u8] = b"deposit p 30\nday\n";
+mod fixture;
+pub(in crate::native::duel) mod isolation;
+use fixture::{BASE, EDIT, WIDTH};
+use isolation::Sampler;
+pub(in crate::native::duel) use isolation::attached;
+pub(in crate::native) use isolation::measure;
 const REQUEST: &[u8] = b"phase_counts c0 c1 c2 c3 c4 c5 c6 c7 c8\n";
-const WIDTH: usize = 48;
 
 struct Unit {
     args: Vec<String>,
@@ -26,7 +29,13 @@ fn consume(out: launch::Output) -> Result<Vec<u8>> {
     Ok(out.stdout)
 }
 
-fn forecast(bin: &Path, dir: &Path, tasks: &[Unit], expected: &[u8]) -> Result<[u64; 2]> {
+fn forecast(
+    meter: &Sampler,
+    bin: &Path,
+    dir: &Path,
+    tasks: &[Unit],
+    expected: &[u8],
+) -> Result<[u64; 2]> {
     let mut ns = 0u64;
     let mut peak = 0;
     let mut rest = expected;
@@ -38,7 +47,7 @@ fn forecast(bin: &Path, dir: &Path, tasks: &[Unit], expected: &[u8]) -> Result<[
         } else {
             rest.split_at(RECORD_BYTES)
         };
-        let out = launch::capture(cmd, dir, &t.input, head.len())?;
+        let out = meter.capture(cmd, dir, &t.input, head.len())?;
         ns = ns.checked_add(out.costs[0]).ok_or("series_ns")?;
         peak = peak.max(out.costs[1]);
         check(consume(out)? == head, "series_record")?;
@@ -48,13 +57,14 @@ fn forecast(bin: &Path, dir: &Path, tasks: &[Unit], expected: &[u8]) -> Result<[
     Ok([ns, peak])
 }
 
-pub(in crate::native) fn measure(word: &str, op: &str) -> Result<Value> {
+fn collect(word: &str, op: &str, meter: &Sampler) -> Result<Value> {
     let recover = op != "152";
     let n = join::count(word).map_err(|_| "series_domain")?;
     let wt = path("WTN")?;
     let zy = path("ZYME_BRIDGE")?;
     let binary = |bin: &Path| -> Result<String> { Ok(hash(&std::fs::read(bin)?)) };
     let (original, image) = (binary(&wt)?, binary(&zy)?);
+    meter.check_bins(&original, &image)?;
     let mut agent = Agent::open(None).map_err(|_| "series_init")?;
     let src = json!([2, [[0, 1, [112]], [1, 0], [5, 1, [0, 1]], [5, 17, []]]]);
     let key = agent
@@ -194,9 +204,10 @@ pub(in crate::native) fn measure(word: &str, op: &str) -> Result<Value> {
     ]);
     let pins = json!([image, grant, hash(&raw), hash(&records)]);
     if recover {
-        let verified = forecast(&zy, &isolated.0, &combined, &records)?;
+        let verified = forecast(meter, &zy, &isolated.0, &combined, &records)?;
         launch::image(&isolated.0, &[])?;
         let trial = replies::Trial {
+            meter,
             wt: &wt,
             zy: &zy,
             data: &data,
@@ -220,7 +231,7 @@ pub(in crate::native) fn measure(word: &str, op: &str) -> Result<Value> {
     let mut rows = vec![];
     for j in 0..WARM + PAIRS {
         let order = (j + WARM) % 2;
-        let run = |tasks: &[Unit]| forecast(&zy, &isolated.0, tasks, &records);
+        let run = |tasks: &[Unit]| forecast(meter, &zy, &isolated.0, tasks, &records);
         let [a, b] = if order == 0 {
             [run(&split)?, run(&combined)?]
         } else {
@@ -341,51 +352,4 @@ fn series_rechecks_costs_and_cannot_delegate_authority() {
     }
     v["basis"][0] = 0.into();
     assert!(check(&v).is_err());
-}
-
-pub(in crate::native::duel) fn attached(
-    word: &str,
-    ledger: &Value,
-    evidence: &[String],
-    op: &str,
-) -> Result<Value> {
-    let n = join::count(word).map_err(|_| "series_domain")?;
-    let bound = json!([
-        ledger["binding"],
-        ledger["platform"],
-        hash(&serde_json::to_vec(ledger)?)
-    ]);
-    let v = match evidence {
-        [] => {
-            let mut v = measure(word, op)?;
-            if op == "154" {
-                v["control"]["basis"] = bound.clone();
-            }
-            v["basis"] = bound.clone();
-            v
-        }
-        [file, pin] => {
-            let raw = crate::gate::read(file, 16384)?;
-            check(hash(&raw) == *pin, "series_pin")?;
-            crate::record::record(&raw)?
-        }
-        _ => return Err("series_args".into()),
-    };
-    let verify = match op {
-        "154" => order::validate,
-        "153" => replies::validate,
-        _ => validate,
-    };
-    verify(&v, n, &ledger["raw"]["bins"], &bound)?;
-    if evidence.is_empty() {
-        return Ok(v);
-    }
-    Ok(json!([
-        op.parse::<u8>()?,
-        n,
-        v["measure"]["eligible"],
-        v["measure"]["ratio_milli"],
-        v["measure"]["reasons"],
-        false
-    ]))
 }

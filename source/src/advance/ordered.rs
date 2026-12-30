@@ -64,7 +64,7 @@ impl Review {
         let stats = |a: &Value| json!([a[0][1], a[0][2], a[1][1], a[1][4]]);
         json!({
             "run":self.run.source(),"lane":self.run.lane,"artifact":self.artifact,"sha256":self.pins,
-            "graph":v["basis"][0]["source"][0],"platform":v["basis"][1],
+            "graph":v["basis"][0]["source"][0],"platform":v["basis"][1],"meter":v["basis"][3],
             "samples":m["wtn"]["pairs"],"costs":[stats(&m["wtn"]["baseline"]),stats(&m["131"]["baseline"]),stats(&m["wtn"]["candidate"])],
             "eligible":m["eligible"],"hold":m["reasons"],"speed_1000x":m["speed_1000x"],"memory_1000x":m["memory_1000x"]
         })
@@ -100,6 +100,13 @@ fn select(a: &Value, b: &Value) -> Result<Vec<&'static str>> {
     }
     if a["tag"] != b["tag"] || a["control"]["oracle"] != b["control"]["oracle"] {
         hold.push("images_or_work");
+    }
+    let meter = &a["basis"][3][1];
+    if !meter.is_string() || meter != &b["basis"][3][1] {
+        hold.push("meter");
+    }
+    if a["control"]["pins"] != b["control"]["pins"] {
+        hold.push("bridge_or_records");
     }
     if [a, b].iter().any(|v| v["candidate"] != 154) {
         hold.push("local_veto");
@@ -178,7 +185,7 @@ mod tests {
             .map(|i| [i, i % 2, 10000 + delta, 9000, 7000 + delta, 8000])
             .collect();
         let zy = vec![[1000 + delta, 2000]; 31];
-        json!({"candidate":154,"basis":[{"source":["g"]},"arm64_linux"],"control":{"oracle":["wt"],"samples":wtn},"tag":"x","samples":zy})
+        json!({"candidate":154,"basis":[{"source":["g"]},"arm64_linux","h",["wait4_child_ns_B","m",[1,9999999]]],"control":{"oracle":["wt"],"samples":wtn,"pins":["zy"]},"tag":"x","samples":zy})
     }
     #[test]
     fn promotion_filters_do_not_pool_independent_failures() {
@@ -193,6 +200,9 @@ mod tests {
             ("/control/oracle/0", json!("other"), "images_or_work"),
             ("/tag", json!("other"), "images_or_work"),
             ("/candidate", Value::Null, "local_veto"),
+            ("/basis/3", Value::Null, "meter"),
+            ("/basis/3/1", json!("other"), "meter"),
+            ("/control/pins/0", json!("other"), "bridge_or_records"),
             ("/control/samples/30/4", json!(1), "131"),
         ] {
             let mut bad = b.clone();

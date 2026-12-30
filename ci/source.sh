@@ -41,6 +41,7 @@ if [ "$mode" = original ]; then
     measure 165 graph.plan sh ci/plan.sh "$out" "$stage/ledger-pairs.json"
     dir=$(dirname "$out")
     forecast() {
+        ZYME_METER="${CARGO_TARGET_DIR:-$PWD/target}/release/examples/zyme-meter" \
         WTN="$stage/ledger-pair/verified/wtn" ZYME_BRIDGE="${CARGO_TARGET_DIR:-$PWD/target}/release/wtn-zyme-bridge" \
             "$src" 13 "$@" "$out" "${GITHUB_RUN_ID:-0}" "${GITHUB_RUN_ATTEMPT:-1}" 16 "$dir/plan-observations.json"
     }

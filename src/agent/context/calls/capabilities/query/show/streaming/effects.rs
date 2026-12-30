@@ -83,9 +83,9 @@ pub(super) fn rows(key: &str) -> Option<Vec<Value>> {
             json!({"stdin":"same_bytes_as_2130","preflight":2111,"limits":2110,"count":[1,1024],"ops":[114,128,131,136,142],"mode":3,"host_only":true}),
             json!({"atomic":"per_commit","stdout":"ack_lf_view_each_step","check":["file_identity","start","revision","statement_grant","post","reply_hash","flush"],"stop":"first_fault"}),
             json!({"uncertain":[-1,21,"step0"],"on_interrupt":"hold","retry":false,"observe":117,"receipt_replay":2102,"attribution":null,"settled":null}),
-            json!({"measure":[13,154,"n"],"compared":["WTN.add+snapshot",131,154],"prepare_separate":true,"promote":false}),
+            json!({"measure":[13,154,"n"],"compared":["WTN.add+snapshot",131,154],"prepare_separate":true,"meter":"ZYME_METER","unbound":"diagnostic","promote":false}),
             json!({"replay":[13,154,"62.json","run","attempt","n","plan-observations.json","forecast-order.json","trusted_sha256"]}),
-            json!({"review":["wtn-zyme-source",12,10],"one":[12,10,"lane0_or_1","sha","run"],"remote":"github_read","auto_dispatch":false}),
+            json!({"review":["wtn-zyme-source",12,10],"one":[12,10,"lane0_or_1","sha","run"],"remote":"github_read","meter":["wait4_child_ns_B","sha256","probe_B"],"auto_dispatch":false}),
         ]);
     }
     if key == "forecast_range" {

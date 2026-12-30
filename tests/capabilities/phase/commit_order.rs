@@ -24,8 +24,10 @@ mod commit_order {
         assert_eq!(w[4]["retry"], false);
         assert_eq!(w[4]["observe"], 117);
         assert_eq!(w[5]["measure"], json!([13, 154, "n"]));
+        assert_eq!(w[5]["meter"],"ZYME_METER");
         assert_eq!(w[6]["replay"][7], "forecast-order.json");
         assert_eq!(w[7]["review"], json!(["wtn-zyme-source", 12, 10]));
+        assert_eq!(w[7]["meter"],json!(["wait4_child_ns_B","sha256","probe_B"]));
         for row in [&q, &w] {
             assert_eq!(row[1]["authority"], json!([]));
             assert_eq!(row[1]["dispatch"], false);

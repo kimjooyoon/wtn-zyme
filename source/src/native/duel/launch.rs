@@ -134,7 +134,7 @@ pub(super) fn write(
     Ok((out.status.success(), out.stdout, out.stderr))
 }
 
-fn command(bin: &Path, mode: u8, root: &Path) -> Result<Command> {
+pub(super) fn command(bin: &Path, mode: u8, root: &Path) -> Result<Command> {
     let op = mode.to_string();
     let cmd = match mode {
         0 | 1 => {
@@ -213,9 +213,20 @@ pub(super) fn measured(
     max: usize,
 ) -> Result<Output> {
     let child = command(bin, mode, root)?;
-    let mut cmd = Command::new(super::path("ZYME_METER")?);
+    via(&super::path("ZYME_METER")?, child, root, bytes, max)
+        .map_err(|e| format!("{e}/{mode}").into())
+}
+
+pub(super) fn via(
+    meter: &Path,
+    child: Command,
+    root: &Path,
+    bytes: &[u8],
+    max: usize,
+) -> Result<Output> {
+    let mut cmd = Command::new(meter);
     cmd.arg(child.get_program()).args(child.get_args());
-    isolated(cmd, root, bytes, max).map_err(|e| format!("{e}/{mode}").into())
+    isolated(cmd, root, bytes, max)
 }
 
 #[test]

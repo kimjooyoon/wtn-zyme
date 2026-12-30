@@ -124,6 +124,20 @@ fn layout(raw: &Value) -> Result<()> {
     check(fields.len() == expected, "pair_controls")
 }
 
+pub(super) fn check_meter(row: &Value) -> Result<()> {
+    let [method, exe, pair] = row.as_array().ok_or("pair_meter")?.as_slice() else {
+        return Err("pair_meter".into());
+    };
+    let [a, b]: [u64; 2] = serde_json::from_value(pair.clone())?;
+    check(
+        method == "wait4_child_ns_B"
+            && crate::record::digest(exe)
+            && a > 0
+            && b.saturating_sub(a) >= 8 << 20,
+        "pair_meter_probe",
+    )
+}
+
 pub(super) fn issue(binding: &Value, platform: &str, raw: &Value) -> Result<Value> {
     check(
         matches!(platform, "arm64_apple" | "arm64_linux"),
@@ -136,17 +150,7 @@ pub(super) fn issue(binding: &Value, platform: &str, raw: &Value) -> Result<Valu
             review == &super::review::collect(None)?,
             "pair_review_replay",
         )?;
-        let [method, exe, pair] = raw["meter"].as_array().ok_or("pair_meter")?.as_slice() else {
-            return Err("pair_meter".into());
-        };
-        let [a, b]: [u64; 2] = serde_json::from_value(pair.clone())?;
-        check(
-            method == "wait4_child_ns_B"
-                && crate::record::digest(exe)
-                && a > 0
-                && b.saturating_sub(a) >= 8 << 20,
-            "pair_meter_probe",
-        )?;
+        check_meter(&raw["meter"])?;
     }
     let gather = raw.get("gather").map(super::gather::replay).transpose()?;
     if let Some(series) = raw.get("paired") {

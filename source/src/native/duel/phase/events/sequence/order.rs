@@ -58,10 +58,12 @@ impl<'a> Run<'a> {
                 .arg(tag)
                 .arg(&self.delta)
                 .args(&self.unit.args[1..]);
-            launch::capture(cmd, &dir.0, &self.unit.input, t.expected.len())
+            cmd
         };
+        let refused =
+            |tag: &str| launch::capture(call(tag), &dir.0, &self.unit.input, t.expected.len());
         if i == 0 {
-            let out = call(t.grant)?;
+            let out = refused(t.grant)?;
             check(
                 out.stdout.is_empty()
                     && out.status.code() == Some(1)
@@ -70,12 +72,14 @@ impl<'a> Run<'a> {
             )?;
             launch::image(&dir.0, BASE)?;
         }
-        let out = call(&self.tag)?;
+        let out = t
+            .meter
+            .capture(call(&self.tag), &dir.0, &self.unit.input, t.expected.len())?;
         let costs = out.costs;
         check(consume(out)? == t.expected, "order_reply")?;
         launch::image(&dir.0, t.data)?;
         if i == 0 {
-            let out = call(&self.tag)?;
+            let out = refused(&self.tag)?;
             check(
                 out.stdout.is_empty()
                     && out.status.code() == Some(1)
@@ -188,17 +192,13 @@ pub(super) fn validate(v: &Value, n: usize, bins: &Value, basis: &Value) -> Resu
 }
 
 pub(in crate::native::duel) fn validate_series(
+    graph: &Value,
     ledger: &Value,
     [chain, replies, order]: [&Value; 3],
 ) -> Result<()> {
     let bins = &ledger["raw"]["bins"];
-    let basis = json!([
-        ledger["binding"],
-        ledger["platform"],
-        hash(&serde_json::to_vec(ledger)?)
-    ]);
-    super::validate(chain, 16, bins, &basis)?;
-    validate(order, 16, bins, &basis)?;
+    super::validate(chain, 16, bins, &isolation::basis(graph, ledger, chain)?)?;
+    validate(order, 16, bins, &isolation::basis(graph, ledger, order)?)?;
     check(
         order["control"] == *replies
             && chain["oracle"] == replies["oracle"]
