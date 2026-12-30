@@ -74,11 +74,34 @@ fn inspect_case(
     ))
 }
 
+fn stamp(build: &Value, local: bool) -> Result<Value> {
+    let [image, recipe, parts] = build.as_array().ok_or("review_build")?.as_slice() else {
+        return Err("review_build".into());
+    };
+    require(crate::record::digest(image), "review_image")?;
+    if local {
+        require(recipe.is_null() && parts.is_null(), "review_local")?;
+        return Ok(build.clone());
+    }
+    require(
+        crate::record::digest(recipe)
+            && parts.as_array().is_some_and(|a| {
+                a.len() == 7
+                    && a[..6].iter().all(crate::record::digest)
+                    && a[6] == "-Ctarget-cpu=native"
+            }),
+        "review_profile",
+    )?;
+    Ok(json!([image, recipe, hash(&serde_json::to_vec(parts)?)]))
+}
+
 fn inspect(raw: &[u8], origin: &Value) -> Result<Value> {
     let v = crate::record::record(raw)?;
     let spec = spec();
+    let build = stamp(&v["build"], origin.is_null())?;
     require(
-        *origin == v["origin"] && v == report(origin.clone(), v["cases"].clone(), &spec),
+        *origin == v["origin"]
+            && v == report(origin.clone(), v["cases"].clone(), &spec, &v["build"]),
         "review_identity",
     )?;
     let ir: Vec<u8> = serde_json::from_value(spec["ir"].clone())?;
@@ -96,7 +119,7 @@ fn inspect(raw: &[u8], origin: &Value) -> Result<Value> {
         .into_iter()
         .unzip();
     Ok(
-        json!({"feature":v["feature"],"wtn":v["wtn"],"sha256":hash(raw),
+        json!({"feature":v["feature"],"wtn":v["wtn"],"sha256":hash(raw),"build":build,
         "n":ROWS,"pairs":PAIRS,"arms":v["arms"],"scope":v["scope"],
         "fields":["case","p95_ns","peak_increment_B","p95_1000x_kernel_batch"],"rows":rows,
         "projector":{"feature":v["projector"][0],"columns":["case","p50_p95_max_ns","prove_ns","first_ns","decision"],
@@ -105,10 +128,27 @@ fn inspect(raw: &[u8], origin: &Value) -> Result<Value> {
     )
 }
 
-pub(super) fn verify(run: &Run, files: &Bytes, present: bool) -> Result<Option<Value>> {
+fn bind(summary: &Value, pins: Option<[String; 2]>) -> Result<()> {
+    let [host, recipe] = pins.ok_or("review_no_host")?;
+    require(
+        summary["build"][2] == host && summary["build"][1] == recipe,
+        "review_host",
+    )
+}
+
+pub(super) fn verify(
+    run: &Run,
+    files: &Bytes,
+    present: bool,
+    pins: Option<[String; 2]>,
+) -> Result<Option<Value>> {
     match (files.get(archive::AWARD), present) {
         (None, false) => Ok(None),
-        (Some(raw), true) => inspect(raw, &json!([run.sha, run.id, run.attempt])).map(Some),
+        (Some(raw), true) => {
+            let summary = inspect(raw, &json!([run.sha, run.id, run.attempt]))?;
+            bind(&summary, pins)?;
+            Ok(Some(summary))
+        }
         _ => Err("review_evidence".into()),
     }
 }
@@ -190,7 +230,38 @@ mod tests {
                 })
             })
             .collect::<Vec<_>>();
-        report(origin.clone(), json!(cases), &spec())
+        report(origin.clone(), json!(cases), &spec(), &profile())
+    }
+
+    pub(super) fn profile() -> Value {
+        let mut components = vec!["c".repeat(64); 6];
+        components.push("-Ctarget-cpu=native".into());
+        json!(["a".repeat(64), "b".repeat(64), components])
+    }
+
+    #[test]
+    fn host_and_recipe_must_match_the_independent_ledger_capture() -> Result<()> {
+        let v = profile();
+        let host = hash(&serde_json::to_vec(&v[2])?);
+        let summary = json!({"build":stamp(&v,false)?});
+        bind(&summary, Some([host.clone(), "b".repeat(64)]))?;
+        for pins in [
+            None,
+            Some([host.clone(), "a".repeat(64)]),
+            Some(["d".repeat(64), "b".repeat(64)]),
+        ] {
+            assert!(bind(&summary, pins).is_err());
+        }
+        for ptr in ["/0", "/1", "/2/0", "/2/5", "/2/6", "/2"] {
+            let mut bad = v.clone();
+            *bad.pointer_mut(ptr).unwrap() = Value::Null;
+            assert!(stamp(&bad, false).is_err());
+        }
+        let local = json!(["a".repeat(64), null, null]);
+        assert!(stamp(&local, true).is_ok());
+        assert!(stamp(&local, false).is_err());
+        assert!(stamp(&v, true).is_err());
+        Ok(())
     }
 
     #[test]

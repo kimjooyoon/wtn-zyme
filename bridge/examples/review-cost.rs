@@ -111,18 +111,48 @@ fn main() {
         panic!("release_required");
     }
 
-    let origin = match std::env::args().skip(1).collect::<Vec<_>>().as_slice() {
-        [] => Value::Null,
-        [sha, run, attempt] => json!([
-            sha,
-            run.parse::<u64>().unwrap(),
-            attempt.parse::<u64>().unwrap()
-        ]),
+    let (origin, supplied) = match std::env::args().skip(1).collect::<Vec<_>>().as_slice() {
+        [] => (Value::Null, None),
+        [sha, run, attempt, proof] => (
+            json!([
+                sha,
+                run.parse::<u64>().unwrap(),
+                attempt.parse::<u64>().unwrap()
+            ]),
+            Some(serde_json::from_str::<Value>(proof).unwrap()),
+        ),
         _ => panic!("review_args"),
     };
     let spec = spec();
     let ir: Vec<u8> = serde_json::from_value(spec["ir"].clone()).unwrap();
     let cases = [0, 1, 2, 3].map(|case| measure(case, &ir));
-    let result = report(origin, json!(cases), &spec);
+    let image = image_digest();
+    let build = supplied.unwrap_or_else(|| json!([image, null, null]));
+    assert_eq!(build[0], image);
+    let result = report(origin, json!(cases), &spec, &build);
     println!("{result}");
+}
+
+fn image_digest() -> String {
+    use sha2::{Digest, Sha256};
+    use std::io::Read;
+    #[cfg(target_os = "linux")]
+    let path = "/proc/self/exe";
+    #[cfg(not(target_os = "linux"))]
+    let path = std::env::current_exe().unwrap();
+    let file = std::fs::File::open(path).unwrap();
+    let len = file.metadata().unwrap().len();
+    assert!((1..=32 << 20).contains(&len));
+    let mut h = Sha256::new();
+    let mut reader = file.take(len + 1);
+    let mut block = [0; 16384];
+    loop {
+        let n = reader.read(&mut block).unwrap();
+        if n == 0 {
+            break;
+        }
+        h.update(&block[..n]);
+    }
+    assert_eq!(reader.limit(), 1);
+    hex::encode(h.finalize())
 }

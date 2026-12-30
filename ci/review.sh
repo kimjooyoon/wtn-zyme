@@ -10,7 +10,8 @@ cargo build --quiet --release --locked --manifest-path "$root/bridge/Cargo.toml"
 bin="$target/release/examples/review-cost"
 sh ci/arm.sh bin "$bin"
 if [ "${GITHUB_ACTIONS:-}" = true ]; then
-    "$bin" "$(git rev-parse HEAD)" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT"
+    proof=$("${ZYME_SOURCE:-target/debug/wtn-zyme-source}" 13 85 2 "$1" "$target")
+    "$bin" "$(git rev-parse HEAD)" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$proof"
 else
     "$bin"
 fi

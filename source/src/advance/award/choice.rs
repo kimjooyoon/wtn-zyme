@@ -7,6 +7,23 @@ const _: () = assert!(PAIRS == MIN_PAIRS);
 const ARMS: [&str; 4] = ["wtn", "kernel", "batch", "projector"];
 
 const POLICY: &[(&str, &[u8])] = &[
+    ("ci/review.sh", include_bytes!("../../../../ci/review.sh")),
+    (
+        "bridge/examples/review-cost.rs",
+        include_bytes!("../../../../bridge/examples/review-cost.rs"),
+    ),
+    (
+        "source/src/advance/award/series.rs",
+        include_bytes!("series.rs"),
+    ),
+    (
+        "source/src/native/duel/original.rs",
+        include_bytes!("../../native/duel/original.rs"),
+    ),
+    (
+        "source/src/native/duel/columns/samples.rs",
+        include_bytes!("../../native/duel/columns/samples.rs"),
+    ),
     (
         "source/src/advance/award/choice.rs",
         include_bytes!("choice.rs"),
@@ -55,6 +72,7 @@ impl Case {
 
 struct Record {
     origin: Value,
+    build: Value,
     cases: [Case; 4],
 }
 
@@ -67,7 +85,10 @@ fn collect(proof: &Proof, files: &Bytes) -> Result<Record> {
         "review_receipt",
     )?;
     let v = crate::record::record(raw)?;
-    require(proof.source == v["origin"], "review_origin")?;
+    require(
+        proof.source == v["origin"] && receipt["build"] == stamp(&v["build"], false)?,
+        "review_origin",
+    )?;
     let cases = v["cases"]
         .as_array()
         .ok_or("review_cases")?
@@ -77,12 +98,16 @@ fn collect(proof: &Proof, files: &Bytes) -> Result<Record> {
     let origin = json!([proof.source, proof.artifact, receipt["sha256"]]);
     Ok(Record {
         origin,
+        build: v["build"].clone(),
         cases: cases.try_into().map_err(|_| "review_cases")?,
     })
 }
 
-fn verdict(name: &str, pair: [&Case; 2]) -> Value {
+fn verdict(name: &str, pair: [&Case; 2], aligned: bool) -> Value {
     let mut holds = vec![];
+    if !aligned {
+        holds.push(json!(["build"]));
+    }
     let mut best = u64::MAX;
     let mut worst = 0;
     let mut bounds = Vec::with_capacity(4);
@@ -122,14 +147,38 @@ fn verdict(name: &str, pair: [&Case; 2]) -> Value {
 }
 
 fn report(records: [Record; 2], graph: &str, platform: &Value) -> Result<Value> {
+    let [a, b] = records.each_ref().map(|r| &r.build);
+    let builds = [stamp(a, false)?, stamp(b, false)?];
+    let mut drift = vec![];
+    for (i, name) in ["cpu", "rustc", "cfg", "cargo", "cc", "kernel", "flags"]
+        .iter()
+        .enumerate()
+    {
+        if a[2][i] != b[2][i] {
+            drift.push(*name);
+        }
+    }
+    if a[1] != b[1] {
+        drift.push("recipe");
+    }
+    if a[0] != b[0] {
+        drift.push("executable");
+    }
     let outcomes: Vec<Value> = NAMES
         .iter()
         .enumerate()
-        .map(|(i, name)| verdict(name, [&records[0].cases[i], &records[1].cases[i]]))
+        .map(|(i, name)| {
+            verdict(
+                name,
+                [&records[0].cases[i], &records[1].cases[i]],
+                drift.is_empty(),
+            )
+        })
         .collect();
     let eligible = outcomes.iter().all(|row| row[3] == json!([]));
     let summary = json!({
-        "v":1,"feature":"wtn-zyme#reward.review_batch","graph":graph,"platform":platform,
+        "v":2,"feature":"wtn-zyme#reward.review_batch","graph":graph,"platform":platform,
+        "build_fields":["executable","recipe","host"],"builds":builds,"drift":drift,
         "origins":records.map(|s|s.origin),"arms":ARMS,"n":ROWS,"pairs_per_run":PAIRS,
         "limit_bp":MAX_SPREAD_BP,"fields":["case","min_max_ns","first_min_vs_prove_plus_first_ns","hold","speed_1000x"],
         "rows":outcomes,"candidate":eligible.then_some("Plan::projector"),
@@ -146,11 +195,14 @@ fn page(out: Value, pin: Option<&str>) -> Result<Value> {
         require(key == want, "review_changed")?;
         return Ok(out);
     }
-    let hold = out["rows"]
-        .as_array()
-        .ok_or("review_cases")?
-        .iter()
-        .find_map(|row| row[3].get(0).map(|first| json!([row[0], first])));
+    let rows = out["rows"].as_array().ok_or("review_cases")?;
+    let hold = out["drift"]
+        .get(0)
+        .map(|field| json!(["build", [field]]))
+        .or_else(|| {
+            rows.iter()
+                .find_map(|row| row[3].get(0).map(|first| json!([row[0], first])))
+        });
     let p = json!({"candidate":out["candidate"],"hold":hold,"next":[12,11,"pair",key],
       "scope":"prepared_only","dispatch":false,"promote":false,"retry":false,"authority":[]});
     require(serde_json::to_vec(&p)?.len() < 256, "review_page")?;

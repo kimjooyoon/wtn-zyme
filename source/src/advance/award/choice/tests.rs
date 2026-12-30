@@ -63,6 +63,7 @@ fn receipt_and_origin_must_cover_the_same_timings() -> Result<()> {
 
 fn record(run: u64) -> Record {
     Record {
+        build: super::super::tests::profile(),
         origin: json!([
             ["a".repeat(40), run, 1],
             [run, format!("sha256:{}", "b".repeat(64)), "z5-z0-1"],
@@ -74,6 +75,34 @@ fn record(run: u64) -> Record {
             prove: 1000,
         }),
     }
+}
+
+#[test]
+fn perfect_clocks_cannot_qualify_across_builds() -> Result<()> {
+    for (ptr, field) in [
+        ("/0", "executable"),
+        ("/1", "recipe"),
+        ("/2/0", "cpu"),
+        ("/2/1", "rustc"),
+        ("/2/2", "cfg"),
+        ("/2/3", "cargo"),
+        ("/2/4", "cc"),
+        ("/2/5", "kernel"),
+    ] {
+        let mut other = record(2);
+        *other.build.pointer_mut(ptr).unwrap() = json!("d".repeat(64));
+        let out = report([record(1), other], &"a".repeat(64), &json!("arm64_linux"))?;
+        assert_eq!(out["drift"], json!([field]));
+        assert!(out["candidate"].is_null());
+        for row in out["rows"].as_array().unwrap() {
+            assert_eq!(row[3], json!([["build"]]));
+            assert_eq!(row[4], false);
+        }
+        let brief = page(out, None)?;
+        assert_eq!(brief["hold"], json!(["build", [field]]));
+        assert_eq!(brief["retry"], false);
+    }
+    Ok(())
 }
 
 fn read(change: impl FnOnce(&mut Case)) -> Value {
@@ -123,7 +152,7 @@ fn strict_margin_and_proof_cost_are_both_required() {
     right.series[2] = [10300; PAIRS];
     left.series[3] = [9698; PAIRS];
     right.series[3] = [9700; PAIRS];
-    let score = |x: &Case, y: &Case| verdict("mixed", [x, y]);
+    let score = |x: &Case, y: &Case| verdict("mixed", [x, y], true);
     assert_eq!(score(left, right)[3], json!([["gain"]]));
     right.series[3] = [9699; PAIRS];
     assert_eq!(score(left, right)[3], json!([]));

@@ -42,6 +42,11 @@ pub(crate) struct Index(
     Option<Box<images::Pack>>,
 );
 impl Index {
+    pub(crate) fn host_recipe(&self) -> Option<[String; 2]> {
+        let pins = self.3.as_ref()?;
+        Some([hex::encode(pins[0]), hex::encode(pins[1])])
+    }
+
     fn insert(
         &mut self,
         key: &'static str,

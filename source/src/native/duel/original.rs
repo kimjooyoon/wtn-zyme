@@ -75,7 +75,7 @@ fn platform() -> Result<&'static str> {
     }
 }
 
-fn scope(base: &Path) -> Result<Value> {
+fn scope(base: &Path) -> Result<(Value, Value)> {
     let pin = record(include_bytes!("../../../../ci/source.json"))?;
     let wtn = pin
         .as_array()
@@ -98,7 +98,7 @@ fn scope(base: &Path) -> Result<Value> {
         check(!set.is_empty(), "original_cpu")?;
         hash(&serde_json::to_vec(&set)?)
     };
-    let identity = hash(&serde_json::to_vec(&(
+    let parts = json!([
         model,
         version("rustc", &["-vV"])?,
         version("rustc", &["--print", "cfg", "-Ctarget-cpu=native"])?,
@@ -106,7 +106,8 @@ fn scope(base: &Path) -> Result<Value> {
         version("cc", &["--version"])?,
         version("uname", &["-r"])?,
         env::var("RUSTFLAGS").ok(),
-    ))?);
+    ]);
+    let identity = hash(&serde_json::to_vec(&parts)?);
     let recipe = hash(&serde_json::to_vec(&(
         hash(include_bytes!("../../../../ci/ledger-reference.sh")),
         hash(include_bytes!("../../../../ci/ledger-pairs.sh")),
@@ -115,13 +116,16 @@ fn scope(base: &Path) -> Result<Value> {
         hash(include_bytes!("../../../../src/actions/span.rs")),
         hash(include_bytes!("../../../../src/actions/original.rs")),
     ))?);
-    Ok(json!([
-        wtn[2],
-        hash(&read(&base.join("wtn/Cargo.lock"), 2 << 20)?),
-        identity,
-        recipe,
-        host
-    ]))
+    Ok((
+        json!([
+            wtn[2],
+            hash(&read(&base.join("wtn/Cargo.lock"), 2 << 20)?),
+            identity,
+            recipe,
+            host
+        ]),
+        parts,
+    ))
 }
 
 fn enabled() -> bool {
@@ -196,7 +200,7 @@ pub(in crate::native) fn entry(mode: &str, base: &str, target: &str) -> Result<V
     )?;
     let stage = base.join("verified");
     let cache = target.join("zyme-scip");
-    let identity = scope(base)?;
+    let (identity, parts) = scope(base)?;
     if mode == "0" {
         let receipt = if enabled() { prior() } else { None };
         return offer(
@@ -206,6 +210,15 @@ pub(in crate::native) fn entry(mode: &str, base: &str, target: &str) -> Result<V
             &cache,
             &stage,
         );
+    }
+    if mode == "2" {
+        let r = record(&read(&base.join("reference"), 16384)?)?;
+        check(
+            r[0] == "original" && r[1][0] == identity && parts[6] == "-Ctarget-cpu=native",
+            "review_host",
+        )?;
+        let image = read(&target.join("release/examples/review-cost"), LIMIT)?;
+        return Ok(json!([hash(&image), identity[3], parts]));
     }
     check(mode == "1", "original_args")?;
     let offer = record(&read(&base.join("offer"), 4096)?)?;

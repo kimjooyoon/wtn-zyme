@@ -87,10 +87,10 @@ pub fn spec() -> Value {
     spec.clone()
 }
 
-pub fn report(origin: Value, cases: Value, spec: &Value) -> Value {
+pub fn report(origin: Value, cases: Value, spec: &Value, build: &Value) -> Value {
     let ir: Vec<u8> = serde_json::from_value(spec["ir"].clone()).unwrap();
     json!({
-        "v":2,"feature":"wtn-zyme#reward.review_revision","wtn":spec["wtn"],
+        "v":3,"feature":"wtn-zyme#reward.review_revision","wtn":spec["wtn"],"build":build,
         "projector":["wtn-zyme#reward.review_batch",
           digest(include_bytes!("../../../../src/kernel/projector.rs")),
           digest(include_bytes!("../../../../src/kernel/projector/certify.rs"))],
