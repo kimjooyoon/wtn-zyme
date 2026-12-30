@@ -66,6 +66,7 @@ impl Review {
             "run":self.run.source(),"lane":self.run.lane,"artifact":self.artifact,"sha256":self.pins,
             "graph":v["basis"][0]["source"][0],"platform":v["basis"][1],"meter":v["basis"][3],
             "samples":m["wtn"]["pairs"],"costs":[stats(&m["wtn"]["baseline"]),stats(&m["131"]["baseline"]),stats(&m["wtn"]["candidate"])],
+            "context_B":v.get("observation").map(|o| json!([o["reply_B"],o["report_B"]])),
             "eligible":m["eligible"],"hold":m["reasons"],"speed_1000x":m["speed_1000x"],"memory_1000x":m["memory_1000x"]
         })
     }

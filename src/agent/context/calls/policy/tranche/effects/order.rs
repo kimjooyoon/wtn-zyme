@@ -113,5 +113,59 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
             g.link(k, CheckedBy, f)?;
         }
     }
+    observed(g)
+}
+
+fn observed(g: &mut Graph) -> R<()> {
+    let key = "observed_order";
+    g.add(2150, key, Wire(64), "verify supplied ordered WTN receipt bytes against saved forecasts after interruption return matched prefix and next read")?;
+    for parent in [
+        "commit_order",
+        "wtn_commit_order",
+        "forecast_pin",
+        "forecast_chain",
+        "forecast_replies",
+        "forecast_match",
+    ] {
+        g.link(parent, Offers, key)?;
+    }
+    for target in ["forecast_range", "forecast_reconcile"] {
+        g.link(key, Offers, target)?;
+    }
+    g.link(key, Uses, "forecast_pin")?;
+    g.link(key, MeasuredBy, "commit_order_costs")?;
+    for rule in ["pure_runtime", "bounded_context"] {
+        g.link(key, Requires, rule)?;
+    }
+    for rule in ["implicit_write", "retry_uncertain_write"] {
+        g.link(key, Excludes, rule)?;
+    }
+    let checks = [
+        "src/book/fused/history/reconcile/observe.rs",
+        "proof/ledger/observed_order.smt2",
+        "tests/capabilities/phase/observed_order.rs",
+        "source/src/native/duel/phase/events/sequence/order/tests.rs",
+    ];
+    for (id, path) in (2151..).zip(checks) {
+        g.add(id, path, Check, "ordered reply prefix and bounded evidence")?;
+        g.link("commit_order_costs", CheckedBy, path)?;
+    }
+    for f in checks.into_iter().chain([
+        "src/book/fused/history/reconcile.rs",
+        "src/book/effects/forecast.rs",
+        "src/main.rs",
+        "src/agent/context/calls/policy/tranche/effects/order.rs",
+        "src/agent/context/calls/capabilities/query/show/streaming/effects.rs",
+        "tests/capabilities/phase/commit.rs",
+        "source/src/native/duel/rules.rs",
+        "source/src/native/duel/phase/events/sequence.rs",
+        "source/src/native/duel/phase/events/sequence/replies.rs",
+        "source/src/native/duel/phase/events/sequence/order.rs",
+        "source/src/native/duel/phase/events/sequence/isolation.rs",
+        "source/src/advance/ordered.rs",
+        "source/src/change.rs",
+    ]) {
+        g.link(key, CheckedBy, f)?;
+    }
     Ok(())
 }

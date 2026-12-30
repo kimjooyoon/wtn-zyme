@@ -161,6 +161,7 @@
   "src/book/fused/history/join.rs",
   "src/book/fused/history/pick.rs",
   "src/book/fused/history/reconcile.rs",
+  "src/book/fused/history/reconcile/observe.rs",
   "src/book/fused/history/reconcile/page.rs",
   "src/book/fused/history/resume.rs",
   "src/book/fused/history/sequence.rs",

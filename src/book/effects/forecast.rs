@@ -220,6 +220,9 @@ impl Header {
     pub(in crate::book) fn len(&self) -> usize {
         self.len
     }
+    pub(in crate::book) fn observation(self) -> (Digest, usize, Digest) {
+        (self.after, self.len, self.hash)
+    }
     pub(in crate::book) fn pack(&self, image: Digest) -> [u8; RECORD_BYTES] {
         let mut buf = [0; RECORD_BYTES];
         buf[..3].copy_from_slice(&[RECORD, 1, self.op]);

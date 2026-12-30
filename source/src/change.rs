@@ -77,7 +77,7 @@ pub(crate) fn before(root: &Path) -> Result<Option<String>> {
     Ok(env::var("ZYME_BEFORE").ok())
 }
 
-pub(crate) fn api() -> [Value; 16] {
+pub(crate) fn api() -> [Value; 17] {
     [
         json!([
             "native",
@@ -167,6 +167,12 @@ pub(crate) fn api() -> [Value; 16] {
             "wtn_commit_order",
             ["find", ["show", "wtn-zyme#wtn_commit_order"]],
             "154 host approval required per-commit durability stop on first uncertainty"
+        ]),
+        json!([
+            "lookup",
+            "observed_order",
+            ["find", ["show", "wtn-zyme#observed_order"]],
+            "64 155 verify the supplied reply prefix before an independent read"
         ]),
         json!([
             "order_review",

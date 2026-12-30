@@ -27,7 +27,7 @@ fn fixture(candidate: [u64; 2]) -> (Value, Value, Value) {
 #[test]
 fn selection_needs_both_controls_and_verified_binding() {
     let (v, bins, basis) = fixture([1000, 4]);
-    let ok = |v: &Value| validate(v, 1, &bins, &basis);
+    let ok = |v: &Value| validate(v, 1, &bins, &basis, &Value::Null);
     ok(&v).unwrap();
     assert_eq!(v["candidate"], 154);
     assert_eq!(v["measure"]["speed_1000x"], true);
@@ -56,8 +56,8 @@ fn selection_needs_both_controls_and_verified_binding() {
         *bad.pointer_mut(path).unwrap() = value;
         assert!(ok(&bad).is_err(), "{path}");
     }
-    assert!(validate(&v, 1, &json!([bins[1], bins[0]]), &basis).is_err());
-    assert!(validate(&v, 2, &bins, &basis).is_err());
+    assert!(validate(&v, 1, &json!([bins[1], bins[0]]), &basis, &Value::Null).is_err());
+    assert!(validate(&v, 2, &bins, &basis, &Value::Null).is_err());
     for sample in [[20_000, 4], [10, 1025]] {
         let (bad, _, _) = fixture(sample);
         ok(&bad).unwrap();
@@ -65,5 +65,43 @@ fn selection_needs_both_controls_and_verified_binding() {
         assert_eq!(bad["measure"]["131"]["eligible"], false);
         assert!(bad["candidate"].is_null());
         assert_eq!(bad["measure"]["eligible"], false);
+    }
+}
+
+#[test]
+fn observation_required_only_on_its_graph_and_rederived_from_control() {
+    let (mut v, bins, basis) = fixture([1000, 4]);
+    let mut graph = json!({"files":{}});
+    graph["files"][OBSERVE] = json!(1);
+    let verify = |v: &Value| validate(v, 1, &bins, &basis, &graph);
+    assert!(verify(&v).is_err());
+    let pin = hash(b"bridge");
+    let row = json!([64, 155, pin, 0, 1, 100, 100, 100, null, false]);
+    v["observation"] = evidence(row.clone(), 1).unwrap();
+    verify(&v).unwrap();
+    assert_eq!(v["observation"]["report_B"], row.to_string().len() + 1);
+    assert!(validate(&v, 1, &bins, &basis, &Value::Null).is_err());
+    for (field, value) in [
+        ("report/2", json!(hash(b"wrong"))),
+        ("report/3", json!(1)),
+        ("report/4", json!(0)),
+        ("report/6", json!(99)),
+        ("report/8", json!(2120)),
+        ("report/9", json!(true)),
+        ("arms", json!([154])),
+        ("report_B", json!(0)),
+        ("records_B", json!(136)),
+        ("samples_per_arm", json!(1)),
+        ("reply_B", json!(101)),
+        ("settled", json!(true)),
+        ("authority", json!([1])),
+        ("retry", json!(true)),
+        ("child_time_includes_check", json!(true)),
+    ] {
+        let mut bad = v.clone();
+        *bad["observation"]
+            .pointer_mut(&format!("/{field}"))
+            .unwrap() = value;
+        assert!(verify(&bad).is_err(), "{field}");
     }
 }

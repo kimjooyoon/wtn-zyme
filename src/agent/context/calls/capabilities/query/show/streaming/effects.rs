@@ -22,10 +22,14 @@ pub(super) fn handles(key: &str) -> bool {
             | "forecast_replies"
             | "commit_order"
             | "wtn_commit_order"
+            | "observed_order"
     )
 }
 
 pub(super) fn wire(key: &str) -> Value {
+    if key == "observed_order" {
+        return json!({"argv":[64,155,"count","records_sha256","bridge_sha256","last_post_sha256"],"stdin":["record2100[]","supplied_ack_lf_view_bytes","eof"],"dispatch":false,"retry":false,"authority":[]});
+    }
     if key == "commit_order" {
         return json!({"argv":[64,154,"count","key117","bytes","records_sha256"],"stdin":["seed","ordered_statements","read120_raw","eof"],"next":2131,"grant":false,"dispatch":false,"authority":[]});
     }
@@ -71,6 +75,16 @@ pub(super) fn wire(key: &str) -> Value {
 }
 
 pub(super) fn rows(key: &str) -> Option<Vec<Value>> {
+    if key == "observed_order" {
+        return Some(vec![
+            json!({"out":[64,155,"records_sha256","status","matched_rows","verified_B","seen_B","total_B","read_id|null",false],"max_B":crate::book::fused::history::reconcile::observe::MAX_REPORT}),
+            json!({"pins":"trusted_saved_2101_and_final_2100_post","count":[1,1024],"record_B":135,"replies_max_B":4194304,"row_state_B":36}),
+            json!({"status":["exact","short","changed","trailing"],"prefix":"whole_records_only","changed":"first_complete_mismatch","partial":"discard"}),
+            json!({"short":[2120,"from_B=verified_B"],"changed_or_trailing":[2102],"independent_read_required":true,"new_head":"discard_all_fragments"}),
+            json!({"scope":"supplied_bytes_only","verified_head":false,"attribution":null,"settled":null,"authority":[],"retry":false}),
+            json!({"evidence":[13,154,"n"],"arms":["wtn",131,154],"outside_child_timing":true}),
+        ]);
+    }
     if key == "commit_order" {
         return Some(vec![
             json!({"out":[64,154,"tag154","writes_sha256","seed_sha256","seed_B","writes_B","count",false],"max_B":256,"valid_WTN":null}),
@@ -83,7 +97,7 @@ pub(super) fn rows(key: &str) -> Option<Vec<Value>> {
             json!({"stdin":"same_bytes_as_2130","preflight":2111,"limits":2110,"count":[1,1024],"ops":[114,128,131,136,142],"mode":3,"host_only":true}),
             json!({"atomic":"per_commit","stdout":"ack_lf_view_each_step","check":["file_identity","start","revision","statement_grant","post","reply_hash","flush"],"stop":"first_fault"}),
             json!({"uncertain":[-1,21,"step0"],"on_interrupt":"hold","retry":false,"observe":117,"receipt_replay":2102,"attribution":null,"settled":null}),
-            json!({"measure":[13,154,"n"],"compared":["WTN.add+snapshot",131,154],"prepare_separate":true,"meter":"ZYME_METER","unbound":"diagnostic","promote":false}),
+            json!({"measure":[13,154,"n"],"compared":["WTN.add+snapshot",131,154],"prepare_separate":true,"meter":"ZYME_METER","unbound":"diagnostic","promote":false,"observe":2150}),
             json!({"replay":[13,154,"62.json","run","attempt","n","plan-observations.json","forecast-order.json","trusted_sha256"]}),
             json!({"review":["wtn-zyme-source",12,10],"one":[12,10,"lane0_or_1","sha","run"],"remote":"github_read","meter":["wait4_child_ns_B","sha256","probe_B"],"auto_dispatch":false}),
         ]);

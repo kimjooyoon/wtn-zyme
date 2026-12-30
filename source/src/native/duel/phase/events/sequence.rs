@@ -207,6 +207,7 @@ fn collect(word: &str, op: &str, meter: &Sampler) -> Result<Value> {
         let verified = forecast(meter, &zy, &isolated.0, &combined, &records)?;
         launch::image(&isolated.0, &[])?;
         let trial = replies::Trial {
+            monitor: order::Monitor::read(n, &records, &pins, &oracle)?,
             meter,
             wt: &wt,
             zy: &zy,

@@ -3,6 +3,7 @@ use crate::book::effects::forecast::{Header, MAX_REPLY, RECORD, RECORD_BYTES, ex
 use sha2::{Digest, Sha256};
 use std::io::{BufRead, Read};
 
+pub mod observe;
 pub mod page;
 
 pub const OP: u8 = 150;
@@ -32,7 +33,11 @@ pub struct Records {
 }
 
 impl Records {
-    fn parse(n: usize, input: &mut impl Read) -> R<Self> {
+    fn scan<T>(
+        n: usize,
+        input: &mut impl Read,
+        mut map: impl FnMut(usize, Header) -> R<T>,
+    ) -> R<(Vec<T>, Revision, Revision)> {
         if !(1..=recovery::MAX).contains(&n) {
             return Err((4, 0));
         }
@@ -45,14 +50,16 @@ impl Records {
             if i == 0 {
                 image.copy_from_slice(&buf[3..35])
             }
-            rows.push(Header::unpack(&buf, &image).map_err(|(e, _)| (e, i))?);
+            let row = Header::unpack(&buf, &image).map_err(|(e, _)| (e, i))?;
+            rows.push(map(i, row)?);
             hash.update(buf);
         }
-        Ok(Self {
-            rows,
-            pin: hash.finalize().into(),
-            image,
-        })
+        Ok((rows, hash.finalize().into(), image))
+    }
+
+    fn parse(n: usize, input: &mut impl Read) -> R<Self> {
+        let (rows, pin, image) = Self::scan(n, input, |_, row| Ok(row))?;
+        Ok(Self { rows, pin, image })
     }
 
     pub fn read(n: usize, pin: &Revision, input: &mut impl Read) -> R<Self> {
@@ -69,7 +76,7 @@ impl Records {
 
 pub fn pin(count: &str, mut input: impl BufRead) -> R<Value> {
     let n = join::count(count)?;
-    let records = Records::parse(n, &mut input)?;
+    let (_, pin, image) = Records::scan(n, &mut input, |_, _| Ok(()))?;
     if !input.fill_buf().map_err(|_| (11, 0))?.is_empty() {
         return Err((25, n));
     }
@@ -77,8 +84,8 @@ pub fn pin(count: &str, mut input: impl BufRead) -> R<Value> {
         64,
         RECORD,
         n,
-        hex::encode(records.pin),
-        hex::encode(records.image),
+        hex::encode(pin),
+        hex::encode(image),
         false
     ]))
 }

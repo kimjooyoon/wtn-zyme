@@ -2,6 +2,7 @@ use super::*;
 use wtn_zyme::book::fused::history::reconcile::page;
 
 pub(super) struct Trial<'a> {
+    pub monitor: order::Monitor,
     pub meter: &'a Sampler,
     pub wt: &'a Path,
     pub zy: &'a Path,
@@ -24,6 +25,7 @@ impl Trial<'_> {
     fn commits(&self, root: &Path, native: bool) -> Result<[u64; 2]> {
         let mut costs = [0; 2];
         let mut rest = self.expected;
+        let mut probe = self.monitor.begin();
         let (records, residue) = self.records.as_chunks::<RECORD_BYTES>();
         check(
             residue.is_empty() && records.len() == self.steps.len(),
@@ -56,11 +58,13 @@ impl Trial<'_> {
                 )?);
                 ack
             };
+            probe.push(&actual).map_err(|_| "observe_reply")?;
             check(actual == reply, "reply_bytes")?;
             launch::image(root, &self.data[..BASE.len() + (i + 1) * EDIT.len()])?;
             rest = tail;
         }
         check(rest.is_empty(), "reply_tail")?;
+        self.monitor.confirm(probe)?;
         Ok(costs)
     }
 

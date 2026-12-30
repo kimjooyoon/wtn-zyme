@@ -1,7 +1,61 @@
 use super::*;
+use wtn_zyme::book::fused::history::reconcile::observe;
+
+pub(in crate::native::duel) const OBSERVE: &str =
+    "wtn-zyme/src/book/fused/history/reconcile/observe.rs";
+
+pub(super) struct Monitor {
+    expected: observe::Expected,
+    report: Value,
+}
+
+fn summary(n: usize, pins: &Value, oracle: &Value) -> Value {
+    let end = &oracle[4];
+    json!([64, 155, pins[3], 0, n, end, end, end, null, false])
+}
+
+impl Monitor {
+    pub(super) fn read(n: usize, mut records: &[u8], pins: &Value, oracle: &Value) -> Result<Self> {
+        let expected = observe::Expected::read(
+            n,
+            digest(&pins[3])?,
+            digest(&pins[0])?,
+            digest(&oracle[2])?,
+            &mut records,
+        )
+        .map_err(|_| "observe_forecast")?;
+        check(records.is_empty(), "observe_records")?;
+        Ok(Self {
+            expected,
+            report: summary(n, pins, oracle),
+        })
+    }
+
+    pub(super) fn begin(&self) -> observe::Probe<'_> {
+        self.expected.begin()
+    }
+
+    pub(super) fn confirm(&self, probe: observe::Probe<'_>) -> Result<Value> {
+        let observed = probe.finish().map_err(|_| "observe_end")?;
+        check(observed == self.report, "observe_match")?;
+        Ok(observed)
+    }
+}
+
+fn evidence(report: Value, n: usize) -> Result<Value> {
+    let size = serde_json::to_vec(&report)?.len() + 1;
+    check(size <= observe::MAX_REPORT, "observe_context")?;
+    Ok(json!({
+        "tool":155,"arms":["wtn",131,154],"samples_per_arm":PAIRS,
+        "records_B":n*RECORD_BYTES,"reply_B":report[7],"report_B":size,"report":report,
+        "scope":"supplied_bytes","child_time_includes_check":false,
+        "settled":null,"authority":[],"retry":false
+    }))
+}
 
 pub(super) struct Run<'a> {
     unit: &'a Unit,
+    observed: Option<Value>,
     tag: String,
     delta: String,
     prep: [u64; 4],
@@ -42,6 +96,7 @@ impl<'a> Run<'a> {
         let quote = u64::try_from(start.elapsed().as_nanos())?;
         Ok(Self {
             unit,
+            observed: None,
             tag,
             delta,
             prep: [compiled, forecast[0], forecast[1], quote],
@@ -76,7 +131,11 @@ impl<'a> Run<'a> {
             .meter
             .capture(call(&self.tag), &dir.0, &self.unit.input, t.expected.len())?;
         let costs = out.costs;
-        check(consume(out)? == t.expected, "order_reply")?;
+        let actual = consume(out)?;
+        let mut probe = t.monitor.begin();
+        probe.push(&actual).map_err(|_| "observe_order")?;
+        self.observed = Some(t.monitor.confirm(probe)?);
+        check(actual == t.expected, "order_reply")?;
         launch::image(&dir.0, t.data)?;
         if i == 0 {
             let out = refused(&self.tag)?;
@@ -95,7 +154,9 @@ impl<'a> Run<'a> {
     }
 
     pub(super) fn finish(self, control: Value) -> Result<Value> {
-        let v = report(control, self.prep, self.unit.input.len(), self.rows)?;
+        let mut v = report(control, self.prep, self.unit.input.len(), self.rows)?;
+        let n = v["n"].as_u64().ok_or("order_count")? as usize;
+        v["observation"] = evidence(self.observed.ok_or("order_unobserved")?, n)?;
         check(v["tag"] == self.tag, "order_binding")?;
         Ok(v)
     }
@@ -180,13 +241,22 @@ fn report(control: Value, prep: [u64; 4], wire: usize, samples: Vec<[u64; 2]>) -
     }))
 }
 
-pub(super) fn validate(v: &Value, n: usize, bins: &Value, basis: &Value) -> Result<()> {
+pub(super) fn validate(
+    v: &Value,
+    n: usize,
+    bins: &Value,
+    basis: &Value,
+    graph: &Value,
+) -> Result<()> {
     let control = &v["control"];
     replies::validate(control, n, bins, basis)?;
     let samples = serde_json::from_value(v["samples"].clone())?;
     let prep = serde_json::from_value(v["prepare"].clone())?;
     let bytes = serde_json::from_value(v["stdin_B"].clone())?;
     let mut expected = report(control.clone(), prep, bytes, samples)?;
+    if graph["files"].get(OBSERVE).is_some() {
+        expected["observation"] = evidence(summary(n, &control["pins"], &control["oracle"]), n)?;
+    }
     expected["basis"] = basis.clone();
     check(v == &expected, "order_evidence")
 }
@@ -198,7 +268,13 @@ pub(in crate::native::duel) fn validate_series(
 ) -> Result<()> {
     let bins = &ledger["raw"]["bins"];
     super::validate(chain, 16, bins, &isolation::basis(graph, ledger, chain)?)?;
-    validate(order, 16, bins, &isolation::basis(graph, ledger, order)?)?;
+    validate(
+        order,
+        16,
+        bins,
+        &isolation::basis(graph, ledger, order)?,
+        graph,
+    )?;
     check(
         order["control"] == *replies
             && chain["oracle"] == replies["oracle"]

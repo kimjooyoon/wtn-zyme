@@ -128,12 +128,12 @@ pub(in crate::native::duel) fn attached(
         _ => return Err("series_args".into()),
     };
     let bound = basis(graph, ledger, &v)?;
-    let verify = match op {
-        "154" => order::validate,
-        "153" => replies::validate,
-        _ => validate,
-    };
-    verify(&v, n, &ledger["raw"]["bins"], &bound)?;
+    let bins = &ledger["raw"]["bins"];
+    match op {
+        "154" => order::validate(&v, n, bins, &bound, graph),
+        "153" => replies::validate(&v, n, bins, &bound),
+        _ => validate(&v, n, bins, &bound),
+    }?;
     if evidence.is_empty() {
         return Ok(v);
     }
