@@ -8,6 +8,7 @@ use wtn_zyme::{
     },
 };
 
+pub(in crate::native::duel) mod order;
 mod replies;
 
 const BASE: &[u8] = b"deposit p 200\noffer c7 p 50\n";
@@ -47,7 +48,8 @@ fn forecast(bin: &Path, dir: &Path, tasks: &[Unit], expected: &[u8]) -> Result<[
     Ok([ns, peak])
 }
 
-pub(in crate::native) fn measure(word: &str, recover: bool) -> Result<Value> {
+pub(in crate::native) fn measure(word: &str, op: &str) -> Result<Value> {
+    let recover = op != "152";
     let n = join::count(word).map_err(|_| "series_domain")?;
     let wt = path("WTN")?;
     let zy = path("ZYME_BRIDGE")?;
@@ -192,9 +194,9 @@ pub(in crate::native) fn measure(word: &str, recover: bool) -> Result<Value> {
     ]);
     let pins = json!([image, grant, hash(&raw), hash(&records)]);
     if recover {
-        forecast(&zy, &isolated.0, &combined, &records)?;
+        let verified = forecast(&zy, &isolated.0, &combined, &records)?;
         launch::image(&isolated.0, &[])?;
-        let result = replies::Trial {
+        let trial = replies::Trial {
             wt: &wt,
             zy: &zy,
             data: &data,
@@ -204,8 +206,11 @@ pub(in crate::native) fn measure(word: &str, recover: bool) -> Result<Value> {
             grant,
             frame: &raw,
             query: &query,
-        }
-        .measure(oracle, pins, compile[0])?;
+        };
+        let ordered = (op == "154")
+            .then(|| order::Run::new(&combined[0], &records, compile[1], verified))
+            .transpose()?;
+        let result = trial.measure(oracle, pins, compile[0], ordered)?;
         check(
             binary(&wt)? == original && binary(&zy)? == image,
             "series_image",
@@ -342,7 +347,7 @@ pub(in crate::native::duel) fn attached(
     word: &str,
     ledger: &Value,
     evidence: &[String],
-    recover: bool,
+    op: &str,
 ) -> Result<Value> {
     let n = join::count(word).map_err(|_| "series_domain")?;
     let bound = json!([
@@ -352,7 +357,10 @@ pub(in crate::native::duel) fn attached(
     ]);
     let v = match evidence {
         [] => {
-            let mut v = measure(word, recover)?;
+            let mut v = measure(word, op)?;
+            if op == "154" {
+                v["control"]["basis"] = bound.clone();
+            }
             v["basis"] = bound.clone();
             v
         }
@@ -363,13 +371,17 @@ pub(in crate::native::duel) fn attached(
         }
         _ => return Err("series_args".into()),
     };
-    let verify = if recover { replies::validate } else { validate };
+    let verify = match op {
+        "154" => order::validate,
+        "153" => replies::validate,
+        _ => validate,
+    };
     verify(&v, n, &ledger["raw"]["bins"], &bound)?;
     if evidence.is_empty() {
         return Ok(v);
     }
     Ok(json!([
-        if recover { 153 } else { 152 },
+        op.parse::<u8>()?,
         n,
         v["measure"]["eligible"],
         v["measure"]["ratio_milli"],

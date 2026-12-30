@@ -89,7 +89,7 @@ impl Grant {
         batch: Batch<'_, Q>,
         bounds: [u16; 2],
         start: Option<u64>,
-        mut out: impl Write,
+        out: impl Write,
         project: impl FnOnce(&Q, &Ledger, &str) -> R<Vec<u8>>,
     ) -> R<bool> {
         let Self {
@@ -116,17 +116,48 @@ impl Grant {
             }
         };
         let mut host = Host::access(root, scope, false)?;
+        let step = Submission {
+            pin,
+            start,
+            statements: batch.statements,
+            reads,
+        };
+        step.write(&mut host, out, |doc, next| project(&batch.reads, doc, next))
+            .map(|next| next.is_some())
+    }
+}
+
+pub(super) struct Submission<'a> {
+    pub(super) pin: Revision,
+    pub(super) start: Option<u64>,
+    pub(super) statements: &'a str,
+    pub(super) reads: u8,
+}
+
+impl Submission<'_> {
+    pub(super) fn write(
+        self,
+        host: &mut Host,
+        mut out: impl Write,
+        project: impl FnOnce(&Ledger, &str) -> R<Vec<u8>>,
+    ) -> R<Option<String>> {
+        let Self {
+            pin,
+            start,
+            statements,
+            reads,
+        } = self;
         let (guard, size) = host.lock(true)?;
         if start.is_some_and(|v| v != size) {
             return Err((19, 0));
         }
-        let parts: Vec<_> = batch.statements.lines().collect();
+        let parts: Vec<_> = statements.lines().collect();
         let (before, version) = host.store.read_versioned().map_err(|_| (10, 0))?;
         if revision(&version)? != pin {
             return Err((19, 0));
         }
         check_names(before, &parts)?;
-        let decision = judgment::capture(before, batch.statements);
+        let decision = judgment::capture(before, statements);
         let started = Cell::new(0);
         drop(guard);
         let next = match host.store.add_parts_observed(
@@ -140,13 +171,13 @@ impl Grant {
                 return match started.get() {
                     0 if e.starts_with("ledger_changed:") => Err((19, 0)),
                     0 => Err((10, 0)),
-                    i if i <= batch.count && reads & 16 != 0 => {
+                    i if i <= parts.len() && reads & 16 != 0 => {
                         writeln!(out, "{}", lines::fault(&e))
                             .and_then(|_| out.flush())
                             .map_err(|_| (11, i))?;
-                        Ok(false)
+                        Ok(None)
                     }
-                    i if i <= batch.count => Err((26, i)),
+                    i if i <= parts.len() => Err((26, i)),
                     _ => Err((21, 0)),
                 };
             }
@@ -156,13 +187,13 @@ impl Grant {
             .retained(&next)
             .map_err(|_| (21, 0))?
             .ok_or((21, 0))?;
-        let view = project(&batch.reads, doc, &next).map_err(|(_, i)| (21, i))?;
-        let receipt = judgment::receipt(doc, batch.count, decision);
+        let view = project(doc, &next).map_err(|(_, i)| (21, i))?;
+        let receipt = judgment::receipt(doc, parts.len(), decision);
         writeln!(out, "{receipt}")
             .and_then(|_| out.write_all(&view))
             .and_then(|_| out.flush())
             .map_err(|_| (21, 0))?;
-        Ok(true)
+        Ok(Some(next))
     }
 }
 

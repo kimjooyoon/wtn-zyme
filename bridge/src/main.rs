@@ -124,12 +124,13 @@ fn entry() -> R<bool> {
         && let [mode, dir, words @ ..] = opts.as_slice()
         && matches!(
             mode.as_str(),
-            "114" | "128" | "131" | "136" | "142" | "149" | "151" | "152"
+            "114" | "128" | "131" | "136" | "142" | "149" | "151" | "152" | "154"
         )
     {
         let out = io::BufWriter::new(io::stdout().lock());
         let input = io::stdin().lock();
         return match mode.as_str() {
+            "154" => Host::commit_order(Path::new(dir), words, input, out),
             "152" => Host::forecast_chain(dir, words, input, out),
             "151" => Host::record_forecast(dir, words, input, out),
             "149" => Host::forecast(dir, words, input, out),

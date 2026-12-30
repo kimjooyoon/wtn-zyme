@@ -85,6 +85,7 @@ fn five_wire_formats_share_the_same_prefix_and_match_separate_predictions() {
     let frame = hex::decode(plan[4].as_str().unwrap()).unwrap();
     let (args, input) = grants(&ledger, &plan[2], &frame, steps.len(), cap);
     assert_eq!(run(&args, &input).unwrap(), records);
+    order::mixed(&args, &input, &records, &ledger);
     let dir = Scratch::new();
     fs::write(dir.0.join("market.deals"), &ledger).unwrap();
     let (mut read, _) = resume::recover(plan, &ledger, cap);
@@ -136,7 +137,7 @@ fn five_wire_formats_share_the_same_prefix_and_match_separate_predictions() {
     assert!(run(&args, &[input.as_slice(), b"\n"].concat()).is_err());
 }
 
-fn pack(ledger: &[u8], tickets: Vec<Value>) -> (Vec<String>, Vec<u8>) {
+pub(super) fn pack(ledger: &[u8], tickets: Vec<Value>) -> (Vec<String>, Vec<u8>) {
     let mut agent = Agent::open(None).unwrap();
     let ticket = agent.request(&json!([64, 117, tickets])).unwrap();
     let plan = agent
@@ -199,4 +200,5 @@ fn late_refusal_does_not_release_a_valid_earlier_record() {
             .map(Value::to_string),
     );
     assert_eq!(run(&args, &input), Err((26, 1)));
+    order::invalid(&args, &input);
 }

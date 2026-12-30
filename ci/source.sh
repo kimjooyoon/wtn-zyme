@@ -40,10 +40,19 @@ if [ "$mode" = original ]; then
     measure 164 graph.pairs sh ci/ledger-pairs.sh "$stage" "$out" >"$stage/ledger-pairs.json"
     measure 165 graph.plan sh ci/plan.sh "$out" "$stage/ledger-pairs.json"
     dir=$(dirname "$out")
-    for item in 152:chain 153:replies; do
+    forecast() {
         WTN="$stage/ledger-pair/verified/wtn" ZYME_BRIDGE="${CARGO_TARGET_DIR:-$PWD/target}/release/wtn-zyme-bridge" \
-            "$src" 13 "${item%:*}" "$out" "${GITHUB_RUN_ID:-0}" "${GITHUB_RUN_ATTEMPT:-1}" 16 "$dir/plan-observations.json" >"$dir/forecast-${item#*:}.json"
-    done
+            "$src" 13 "$@" "$out" "${GITHUB_RUN_ID:-0}" "${GITHUB_RUN_ATTEMPT:-1}" 16 "$dir/plan-observations.json"
+    }
+    forecast 152 >"$dir/forecast-chain.json"
+    forecast 154 153 >"$stage/ordered"
+    {
+        IFS= read -r control
+        IFS= read -r ordered
+        if IFS= read -r extra; then exit 1; fi
+        printf '%s\n' "$control" >"$dir/forecast-replies.json"
+        printf '%s\n' "$ordered" >"$dir/forecast-order.json"
+    } <"$stage/ordered"
 else
     sh ci/plan.sh "$out"
 fi

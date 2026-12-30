@@ -1,4 +1,5 @@
 use super::*;
+mod order;
 
 pub(super) fn attach(g: &mut Graph) -> R<()> {
     let key = "commit_effects";
@@ -337,5 +338,5 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
             g.link(k, CheckedBy, file)?;
         }
     }
-    Ok(())
+    order::attach(g)
 }

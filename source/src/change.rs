@@ -77,7 +77,7 @@ pub(crate) fn before(root: &Path) -> Result<Option<String>> {
     Ok(env::var("ZYME_BEFORE").ok())
 }
 
-pub(crate) fn api() -> [Value; 13] {
+pub(crate) fn api() -> [Value; 16] {
     [
         json!([
             "native",
@@ -155,6 +155,25 @@ pub(crate) fn api() -> [Value; 13] {
             "forecast_replies",
             ["find", ["show", "wtn-zyme#forecast_replies"]],
             "153 reconstruct lost WTN replies after verifying every ordered record"
+        ]),
+        json!([
+            "lookup",
+            "commit_order",
+            ["find", ["show", "wtn-zyme#commit_order"]],
+            "64 154 bind the forecast transcript to every proposed ordered write"
+        ]),
+        json!([
+            "lookup",
+            "wtn_commit_order",
+            ["find", ["show", "wtn-zyme#wtn_commit_order"]],
+            "154 host approval required per-commit durability stop on first uncertainty"
+        ]),
+        json!([
+            "order_review",
+            ["wtn-zyme-source", 12, 10],
+            "read_remote",
+            "prepared_only",
+            "no_dispatch"
         ]),
     ]
 }

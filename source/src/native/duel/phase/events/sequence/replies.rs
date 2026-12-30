@@ -99,7 +99,13 @@ impl Trial<'_> {
         Ok(costs)
     }
 
-    pub(super) fn measure(&self, oracle: Value, pins: Value, prep: u64) -> Result<Value> {
+    pub(super) fn measure(
+        &self,
+        oracle: Value,
+        pins: Value,
+        prep: u64,
+        mut ordered: Option<order::Run>,
+    ) -> Result<Value> {
         let n = self.steps.len();
         let size = self.expected.len();
         let mut rows = Vec::with_capacity(PAIRS);
@@ -108,12 +114,22 @@ impl Trial<'_> {
             let a = launch::fresh(BASE)?;
             let b = launch::fresh(BASE)?;
             let order = (i + WARM) % 2;
+            if order == 1
+                && let Some(run) = &mut ordered
+            {
+                run.sample(self, i)?;
+            }
             let [x, y] = if order == 0 {
                 [self.commits(&a.0, false)?, self.commits(&b.0, true)?]
             } else {
                 let y = self.commits(&b.0, true)?;
                 [self.commits(&a.0, false)?, y]
             };
+            if order == 0
+                && let Some(run) = &mut ordered
+            {
+                run.sample(self, i)?;
+            }
             let read = self.recover(if order == 0 { &a.0 } else { &b.0 }, 0, size, false)?;
             if i == 0 {
                 for root in [&a.0, &b.0] {
@@ -132,7 +148,7 @@ impl Trial<'_> {
             n * (EDIT.len() + self.query.len()),
             self.steps.iter().map(|u| u.input.len()).sum(),
         ];
-        report(
+        let control = report(
             n,
             Evidence {
                 oracle,
@@ -142,11 +158,20 @@ impl Trial<'_> {
             },
             prep,
             reads,
-        )
+        )?;
+        match ordered {
+            None => Ok(control),
+            Some(run) => run.finish(control),
+        }
     }
 }
 
-fn report(n: usize, evidence: Evidence, prep: u64, reads: Vec<[u64; 2]>) -> Result<Value> {
+pub(super) fn report(
+    n: usize,
+    evidence: Evidence,
+    prep: u64,
+    reads: Vec<[u64; 2]>,
+) -> Result<Value> {
     let Evidence {
         oracle,
         pins,

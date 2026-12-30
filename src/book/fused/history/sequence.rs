@@ -10,6 +10,7 @@ use sha2::{Digest, Sha256};
 use std::io::Read;
 
 pub const OP: u8 = 152;
+pub mod order;
 
 pub struct Sequence {
     grant: Revision,
@@ -91,14 +92,10 @@ impl Sequence {
         &self.data
     }
 
-    pub fn quote(&self) -> R<Value> {
-        let Plan {
-            history,
-            verbs,
-            rows,
-        } = self.plan()?;
+    fn shape(&self) -> R<(Plan<'_>, Revision)> {
+        let plan = self.plan()?;
         let head = Sha256::digest(self.data.as_bytes()).into();
-        history.walk(
+        plan.history.walk(
             self.data.as_bytes(),
             self.data.len() as u64,
             &head,
@@ -106,6 +103,18 @@ impl Sequence {
             &mut Shape,
             &mut Vec::new(),
         )?;
+        Ok((plan, head))
+    }
+
+    pub fn quote(&self) -> R<Value> {
+        let (
+            Plan {
+                history,
+                verbs,
+                rows,
+            },
+            head,
+        ) = self.shape()?;
         Ok(json!([
             64,
             OP,
@@ -125,6 +134,15 @@ impl Sequence {
     }
 
     pub fn forecast(&self, end: &str, limits: &[String], doc: &mut impl Journal) -> R<Vec<u8>> {
+        self.verify(end, limits, doc).map(|(_, records)| records)
+    }
+
+    fn verify(
+        &self,
+        end: &str,
+        limits: &[String],
+        doc: &mut impl Journal,
+    ) -> R<(History<'_>, Vec<u8>)> {
         let [cap, verbs, rows, reads, lo, hi, positions] = limits else {
             return Err((27, 2));
         };
@@ -163,7 +181,7 @@ impl Sequence {
         if batch.out.len() != self.count * RECORD_BYTES {
             return Err((25, self.count));
         }
-        Ok(batch.out)
+        Ok((h, batch.out))
     }
 }
 

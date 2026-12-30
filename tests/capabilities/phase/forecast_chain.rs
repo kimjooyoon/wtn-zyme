@@ -64,6 +64,7 @@ mod forecast_chain {
             let expected = Sequence::read(n, key, &size, data).and_then(|s| s.quote());
             assert_eq!(expected.is_ok(), good);
             forecast_probe("152", &[n, key, &size], data, &expected);
+            commit_order::probe(n, key, &size, data, good);
             let Ok(value) = expected else {
                 return;
             };

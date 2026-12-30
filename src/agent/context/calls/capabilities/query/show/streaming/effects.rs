@@ -20,10 +20,18 @@ pub(super) fn handles(key: &str) -> bool {
             | "forecast_chain"
             | "forecast_range"
             | "forecast_replies"
+            | "commit_order"
+            | "wtn_commit_order"
     )
 }
 
 pub(super) fn wire(key: &str) -> Value {
+    if key == "commit_order" {
+        return json!({"argv":[64,154,"count","key117","bytes","records_sha256"],"stdin":["seed","ordered_statements","read120_raw","eof"],"next":2131,"grant":false,"dispatch":false,"authority":[]});
+    }
+    if key == "wtn_commit_order" {
+        return json!({"bridge":154,"bin":"wtn-zyme-bridge","argv":[154,"dir","host_approved_154","host_approved_writes_sha256","count","key117","end","bytes","cap","verbs","rows","reads","lo","hi","positions"],"input":2130,"dispatch":false,"retry":false,"authority":[]});
+    }
     if key == "forecast_range" {
         return json!({"argv":[64,153,"count","records_sha256","key117","head","from_B","limit_B"],"stdin":["record2100[]","eof"],"next":2121,"grant":false,"dispatch":false,"authority":[]});
     }
@@ -63,6 +71,23 @@ pub(super) fn wire(key: &str) -> Value {
 }
 
 pub(super) fn rows(key: &str) -> Option<Vec<Value>> {
+    if key == "commit_order" {
+        return Some(vec![
+            json!({"out":[64,154,"tag154","writes_sha256","seed_sha256","seed_B","writes_B","count",false],"max_B":256,"valid_WTN":null}),
+            json!({"before":[2110,2111,2101],"persist_before_approval":["records","key117","read120"],"binds":["seed","all_writes","frame","records","count","key117"]}),
+            json!({"host_review":["tag154","exact_ordered_writes","limits"],"quote_is_approval":false,"forecast_is_approval":false,"retry":false}),
+        ]);
+    }
+    if key == "wtn_commit_order" {
+        return Some(vec![
+            json!({"stdin":"same_bytes_as_2130","preflight":2111,"limits":2110,"count":[1,1024],"ops":[114,128,131,136,142],"mode":3,"host_only":true}),
+            json!({"atomic":"per_commit","stdout":"ack_lf_view_each_step","check":["file_identity","start","revision","statement_grant","post","reply_hash","flush"],"stop":"first_fault"}),
+            json!({"uncertain":[-1,21,"step0"],"on_interrupt":"hold","retry":false,"observe":117,"receipt_replay":2102,"attribution":null,"settled":null}),
+            json!({"measure":[13,154,"n"],"compared":["WTN.add+snapshot",131,154],"prepare_separate":true,"promote":false}),
+            json!({"replay":[13,154,"62.json","run","attempt","n","plan-observations.json","forecast-order.json","trusted_sha256"]}),
+            json!({"review":["wtn-zyme-source",12,10],"one":[12,10,"lane0_or_1","sha","run"],"remote":"github_read","auto_dispatch":false}),
+        ]);
+    }
     if key == "forecast_range" {
         return Some(vec![
             json!({"out":[64,153,"token","from_B","end_B",["first0","offset_B"],"last0","total_B","next_B|null",false],"pre":2101,"max_B":256}),

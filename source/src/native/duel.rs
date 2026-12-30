@@ -232,6 +232,21 @@ fn tools(binding: &Value, platform: &str, base: Option<&str>) -> Result<Value> {
     Ok(raw)
 }
 
+pub(crate) fn order_review(
+    raw: &[u8],
+    run: u64,
+    attempt: u64,
+    observations: &[u8],
+    docs: [&Value; 3],
+) -> Result<()> {
+    let graph = crate::record::record(raw)?;
+    let binding = receipt::binding(&graph, &hash(raw), run, attempt)?;
+    let mut obs = crate::record::record(observations)?;
+    let ledger = receipt::wire::decode(obs["ledger"].take())?;
+    receipt::verify(&binding, &ledger)?;
+    phase::events::sequence::order::validate_series(&ledger, docs)
+}
+
 pub(super) fn entry(op: &str, args: &[String]) -> Result<Value> {
     let [graph, run, attempt, rest @ ..] = args else {
         return Err("pair_args".into());
@@ -240,14 +255,14 @@ pub(super) fn entry(op: &str, args: &[String]) -> Result<Value> {
     let data = crate::record::record(&raw)?;
     let binding = receipt::binding(&data, &hash(&raw), run.parse()?, attempt.parse()?)?;
     match (op, rest) {
-        ("152" | "153", [count, file, evidence @ ..]) => {
+        ("152" | "153" | "154", [count, file, evidence @ ..]) => {
             let mut obs = crate::record::record(&crate::gate::read(file, 1 << 20)?)?;
             let r = receipt::wire::decode(obs["ledger"].take())?;
             check(r["binding"] == binding, "series_binding")?;
             if !evidence.is_empty() {
                 receipt::verify(&binding, &r)?;
             }
-            phase::events::sequence::attached(count, &r, evidence, op == "153")
+            phase::events::sequence::attached(count, &r, evidence, op)
         }
         ("68", tail) if tail.len() <= 1 => {
             let sha = pipe::exchange(

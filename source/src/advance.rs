@@ -1,6 +1,7 @@
 mod archive;
 mod checkpoint;
 mod history;
+mod ordered;
 pub(crate) use checkpoint::coverage;
 pub(crate) use history::guide as history_guide;
 mod remote;
@@ -268,6 +269,11 @@ pub(crate) fn comparison_epoch(epoch: &str, result: &Value) -> Result<String> {
 }
 
 pub(super) fn entry(args: &[String]) -> Result<bool> {
+    if let [op, tail @ ..] = args
+        && op == "10"
+    {
+        return ordered::entry(tail);
+    }
     if let [op, tail @ ..] = args
         && op == "9"
         && tail.len() != 1

@@ -4,6 +4,7 @@ include!("commit_forecast.rs");
 include!("forecast_reconcile.rs");
 include!("forecast_chain.rs");
 include!("forecast_replies.rs");
+include!("commit_order.rs");
 
 fn forecast_probe(
     op: &str,
