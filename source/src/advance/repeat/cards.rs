@@ -16,7 +16,13 @@ pub(super) struct Card {
 }
 
 impl Card {
-    fn guard(&mut self, g: [&Graph; 2], images: &Compared, set: &str, id: &str) -> Result<()> {
+    pub(super) fn guard(
+        &mut self,
+        g: [&Graph; 2],
+        images: &Compared,
+        set: &str,
+        id: &str,
+    ) -> Result<()> {
         self.inputs = g[0].paired.inputs(set, id).ok_or("replica_inputs")?;
         require(
             g[1].paired.inputs(set, id) == Some(self.inputs),

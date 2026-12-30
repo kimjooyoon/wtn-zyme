@@ -14,7 +14,7 @@ pub(crate) fn guide(g: &Graph) -> Option<Value> {
     ]))
 }
 
-pub(crate) fn api() -> [Value; 5] {
+pub(crate) fn api() -> [Value; 6] {
     [
         json!([
             "work",
@@ -53,6 +53,12 @@ pub(crate) fn api() -> [Value; 5] {
             "work",
             ["replicate", "strata"],
             "host-local 31 pairs, cost bounds, independent exclusions, filter for next verification",
+            "no_dispatch"
+        ]),
+        json!([
+            "work",
+            ["replicate", "read", "phase_counts|phases|phase_runs?"],
+            "paired prepared WTN.snapshot 112 125 phase_ranges phase_index train holdout",
             "no_dispatch"
         ]),
     ]
@@ -115,6 +121,9 @@ impl Index {
         out.push(json!(["work", ["replicate", "images"]]));
         out.push(json!(["work", ["replicate", "limits"]]));
         out.push(json!(["work", ["replicate", "strata"]]));
+        if self.has_reads() {
+            out.push(json!(["work", ["replicate", "read"]]));
+        }
         for (k, series) in SETS.iter().zip(&self.series) {
             for (id, c) in series {
                 if c.arm[0] != c.arm[1] || c.reason().is_none() {
@@ -273,7 +282,9 @@ impl Index {
 
 pub(crate) fn query(g: &Graph, args: &[Value]) -> Option<Vec<Value>> {
     let Some(index) = g.replica.as_ref() else {
-        if !args.is_empty() {
+        if !args.is_empty()
+            && !matches!(args, [op, rest @ ..] if op == "read" && super::read::request(rest))
+        {
             return None;
         }
         let mut out = vec![json!([
@@ -304,6 +315,7 @@ pub(crate) fn query(g: &Graph, args: &[Value]) -> Option<Vec<Value>> {
         [op, tail @ ..] if op == "reply" => super::execute::guide(index, tail),
         [op, rest @ ..] if op == "limits" => index.limits(SETS, rest),
         [op, rest @ ..] if op == "strata" => index.strata(SETS, rest),
+        [op, rest @ ..] if op == "read" => index.read(rest),
         [k, tail @ ..] => {
             let i = SETS.iter().position(|s| *s == k)?;
             let set = &index.series[i];

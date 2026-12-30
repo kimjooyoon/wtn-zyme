@@ -11,6 +11,7 @@ pub(in crate::native) fn link(g: &mut crate::Graph) {
         return;
     }
     super::ranges::link(g);
+    crate::advance::repeat::read::link(g);
     let proof = format!("wtn-zyme/{}", PROOF.0);
     for id in [
         "wtn-zyme#phase_scan",

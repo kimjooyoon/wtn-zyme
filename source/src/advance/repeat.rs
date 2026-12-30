@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 mod cards;
 pub(crate) mod execute;
 pub(crate) mod limits;
+pub(crate) mod read;
 mod score;
 pub(crate) mod strata;
 #[cfg(test)]
@@ -87,20 +88,32 @@ fn bind(g: [&Graph; 2], transport: &Value) -> Result<Value> {
 fn join(left: &mut Graph, right: &Graph, transport: Value) -> Result<()> {
     let g = [&*left, right];
     let proof = bind(g, &transport)?;
-    let epoch = score::identity(&json!([
+    let mut binding = json!([
         "zyme.replicate.4",
         left.epoch,
         proof,
         hash(limits::PROOF.1),
         hash(execute::PROOF.1),
         hash(strata::PROOF.1)
-    ]))?;
+    ]);
+    let reads = read::enabled(g)?;
+    if reads {
+        binding[0] = "zyme.replicate.5".into();
+        binding
+            .as_array_mut()
+            .unwrap()
+            .push(hash(read::PROOF.1).into());
+    }
+    let epoch = score::identity(&binding)?;
     let images = Compared::between(&left.paired, &right.paired).ok_or("replica_images")?;
-    let series = [
+    let mut series = [
         cards::trials(g, &images)?,
         cards::previews(g, &images)?,
         cards::ledger(g, &images)?,
     ];
+    if reads {
+        read::extend(g, &images, &mut series[2])?;
+    }
     let node = format!("replication/{epoch}");
     left.data.nodes.insert(node.clone());
     for side in [3, 4] {
@@ -109,6 +122,9 @@ fn join(left: &mut Graph, right: &Graph, transport: Value) -> Result<()> {
         left.data.link(&node, "observed_on", &key);
     }
     for file in [
+        read::FILE,
+        read::TEST,
+        read::MODEL,
         FILE,
         execute::FILE,
         "wtn-zyme/proof/ledger/replica_execute.smt2",

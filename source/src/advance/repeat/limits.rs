@@ -10,7 +10,7 @@ const TARGET: u128 = 1000;
 const _: () = assert!(MAX_SPREAD_BP == 300 && TARGET == 1000);
 
 pub(super) fn primary(part: &str) -> bool {
-    !part.ends_with("_128") && !part.ends_with("_split")
+    !part.ends_with("_128") && !part.ends_with("_split") && !part.ends_with("_112")
 }
 
 impl Cost {

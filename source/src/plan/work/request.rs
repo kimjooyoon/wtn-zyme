@@ -117,7 +117,11 @@ pub(super) fn ledger(g: &Graph, key: &Value) -> Option<Vec<Value>> {
                 key_name if series(key_name) => &r[0] == key,
                 _ => base,
             };
-            return Some(rows.iter().filter(include).cloned().collect());
+            let mut out: Vec<_> = rows.iter().filter(include).cloned().collect();
+            if let Some(pair) = &g.replica {
+                pair.read_routes(&mut out)?;
+            }
+            return Some(out);
         }
     }
     Some(vec![json!([

@@ -70,6 +70,7 @@ impl Index {
                 "replay_cover" => WTN,
                 "event_session" => SESSION,
                 "event_stage" => STAGE,
+                id if crate::advance::repeat::read::known(id) => BRIDGE,
                 id if wtn_zyme::book::decision::TABLES.iter().any(|s| s.0 == id) => BRIDGE,
                 _ => return None,
             },
