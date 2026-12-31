@@ -4,7 +4,6 @@ mod checkpoint;
 mod choice;
 mod discovery;
 mod series;
-pub(super) use series::REPORT_LIMIT;
 use series::*;
 
 fn inspect_case(

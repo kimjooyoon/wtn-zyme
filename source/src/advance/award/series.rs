@@ -5,7 +5,7 @@ mod reference;
 pub const ROWS: usize = 8192;
 pub const PAIRS: usize = 31;
 pub const IMAGE_LIMIT: u64 = 2 << 20;
-pub const REPORT_LIMIT: usize = 24 << 10;
+include!("../report.rs");
 pub type Row = [u64; 7];
 
 pub fn digest(bytes: &[u8]) -> String {

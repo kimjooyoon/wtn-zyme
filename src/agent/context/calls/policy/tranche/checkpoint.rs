@@ -16,6 +16,7 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         (2237, "src/agent/context/calls/policy/tranche/checkpoint.rs"),
         (2238, "source/src/relations/projection.rs"),
         (2239, "source/src/advance/award/checkpoint.rs"),
+        (2240, "source/src/advance/report.rs"),
     ] {
         g.add(id, path, Check, "checkpoint arithmetic comparison")?;
         g.link(cost, CheckedBy, path)?;

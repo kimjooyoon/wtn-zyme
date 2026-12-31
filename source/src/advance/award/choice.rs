@@ -8,6 +8,10 @@ const ARMS: [&str; 4] = ["wtn", "kernel", "batch", "projector"];
 
 const POLICY: &[(&str, &[u8])] = &[
     (
+        "source/src/advance/report.rs",
+        include_bytes!("../report.rs"),
+    ),
+    (
         "src/checkpoint.rs",
         include_bytes!("../../../../src/checkpoint.rs"),
     ),
