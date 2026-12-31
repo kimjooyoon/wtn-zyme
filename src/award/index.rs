@@ -168,6 +168,132 @@ impl Discovery {
     }
 }
 
+struct Slots<'a> {
+    history: &'a [[u64; 4]],
+    rows: &'a [[u64; 7]],
+    first: [[u8; 128]; 3],
+    link: [[u8; 128]; 3],
+    uses: [u8; 129],
+}
+
+const _: () = assert!(std::mem::size_of::<Slots<'_>>() <= 936);
+
+impl Slots<'_> {
+    #[inline(always)]
+    fn bucket(key: u64) -> usize {
+        (key.wrapping_mul(0x9e3779b97f4a7c15) >> 57) as usize
+    }
+
+    #[inline(always)]
+    fn find<const C: usize>(&self, key: u64) -> Option<u8> {
+        let mut tag = self.first[C][Self::bucket(key)];
+        for _ in 0..6 {
+            if tag == 0 {
+                return Some(0);
+            }
+            let j = tag as usize - 1;
+            let value = if j < N {
+                self.history[j][C]
+            } else {
+                self.rows[j - N][C]
+            };
+            if value == key {
+                return Some(tag);
+            }
+            tag = self.link[C][j];
+        }
+        (tag == 0).then_some(0)
+    }
+
+    #[inline(always)]
+    fn push<const C: usize>(&mut self, key: u64, tag: u8) {
+        let bucket = Self::bucket(key);
+        self.link[C][tag as usize - 1] = self.first[C][bucket];
+        self.first[C][bucket] = tag;
+    }
+
+    #[inline(always)]
+    fn retain(&mut self, row: &[u64], tag: u8, author: u8) {
+        self.push::<0>(row[0], tag);
+        self.push::<1>(row[1], tag);
+        if author == 0 {
+            self.push::<2>(row[2], tag);
+            self.uses[tag as usize] = 1;
+        } else {
+            self.uses[author as usize] += 1;
+        }
+    }
+}
+
+impl Discovery {
+    pub fn order_indexed(
+        history: &[[u64; 4]],
+        budget: [u64; 5],
+        rows: &[[u64; 7]],
+    ) -> R<([u8; N], [u64; 3])> {
+        if let Some(result) = indexed(history, budget, rows) {
+            return Ok(result);
+        }
+        Self::order(history, budget, rows)
+    }
+}
+
+#[inline(never)]
+fn indexed(
+    history: &[[u64; 4]],
+    budget: [u64; 5],
+    rows: &[[u64; 7]],
+) -> Option<([u8; N], [u64; 3])> {
+    if !(1..=N).contains(&rows.len()) || history.len() > N {
+        return None;
+    }
+    let mut book = Slots {
+        history,
+        rows,
+        first: [[0; 128]; 3],
+        link: [[0; 128]; 3],
+        uses: [0; 129],
+    };
+    let mut spent = 0u64;
+    for (i, h) in history.iter().enumerate() {
+        if h[..3].contains(&0) || book.find::<0>(h[0])? != 0 || book.find::<1>(h[1])? != 0 {
+            return None;
+        }
+        spent = spent.checked_add(h[3])?;
+        book.retain(h, (i + 1) as u8, book.find::<2>(h[2])?);
+    }
+    let mut n = history.len();
+    let mut row = [0; 16];
+    row[7..12].copy_from_slice(&budget);
+    let mut codes = [0u8; N];
+    let mut amounts = [0u64; 3];
+    for (i, r) in rows.iter().enumerate() {
+        if r[6] > 127 {
+            return None;
+        }
+        row[..7].copy_from_slice(r);
+        row[12] = u64::from(book.find::<0>(r[0])? != 0 || book.find::<1>(r[1])? != 0);
+        row[13] = n as u64;
+        row[14] = spent;
+        let author = if n == N { 0 } else { book.find::<2>(r[2])? };
+        row[15] = book.uses[author as usize] as u64;
+        let [code, gross, fee, net] = project::project(&row)?;
+        codes[i] = code as u8;
+        if code == 3 {
+            if n == N {
+                return None;
+            }
+            spent = spent.checked_add(gross)?;
+            book.retain(r, (i + N + 1) as u8, author);
+            n += 1;
+            for (total, delta) in amounts.iter_mut().zip([gross, fee, net]) {
+                *total = total.checked_add(delta)?;
+            }
+        }
+    }
+    Some((codes, amounts))
+}
+
 pub(super) fn history(rows: &Value, prior: &mut [[u64; 4]; N], at: usize) -> R<usize> {
     let rows = rows.as_array().ok_or((27, at))?;
     if rows.len() > N {

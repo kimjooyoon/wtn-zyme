@@ -110,6 +110,10 @@ fn every_prefix_matches_the_pinned_original_and_its_compiled_kernel() {
             );
             let actual = Discovery::order(&history, budget, &rows).unwrap();
             assert_eq!(Some(actual), Original::order(&history, budget, &rows));
+            assert_eq!(
+                Discovery::order_indexed(&history, budget, &rows).unwrap(),
+                actual
+            );
             assert_eq!(actual.0[i as usize - 1], answer[0] as u8);
             if answer[0] == 3 {
                 state.push([row[0], row[1], row[2], answer[1]]);
@@ -220,5 +224,55 @@ fn malformed_suffix_and_overflow_never_release_partial_words() {
         let result = Discovery::order(&base, budget, &rows).unwrap();
         assert_eq!(Some(result), Original::order(&base, budget, &rows));
         assert_eq!(result.1[2], if spent == u64::MAX - 106 { 100 } else { 0 });
+    }
+}
+
+#[test]
+fn buckets_never_replace_identity_or_count_a_repost() {
+    let budget = [5, 106, u64::MAX, 32, u64::MAX];
+    let id = |n: u64| n.wrapping_mul(0xf1de83e19937733d);
+    for n in 0..=64 {
+        let history = (1..=n)
+            .map(|i| [id(i), id(i + 100), id(i % 2 + 300), 100])
+            .collect::<Vec<_>>();
+        let mut rows = Vec::new();
+        for i in 1..=64 {
+            let key = if i % 5 == 0 { 1 } else { n + i };
+            let r = [
+                id(key),
+                id(i + 200),
+                id(i % 2 + 300),
+                4,
+                i,
+                i,
+                if i % 7 == 0 { 95 } else { 31 },
+            ];
+            rows.push(r);
+            let got = Discovery::order_indexed(&history, budget, &rows);
+            assert_eq!(got, Discovery::order(&history, budget, &rows));
+            assert_eq!(got.ok(), Original::order(&history, budget, &rows));
+        }
+    }
+    let mut rows = [ONE; 64];
+    rows[63] = [u64::MAX, u64::MAX, u64::MAX, 4, 1, 1, 31];
+    assert_eq!(
+        Discovery::order_indexed(&[], budget, &rows).unwrap().0[63],
+        3
+    );
+    rows[63][6] = 128;
+    for (h, r) in [
+        (&[][..], &rows[..]),
+        (&[[1, 2, 3, u64::MAX], [3, 4, 5, 1]][..], &[ONE][..]),
+        (&[[1, 2, 3, 0], [3, 2, 5, 1]], &[ONE]),
+        (&[[0, 2, 3, 0]], &[ONE]),
+        (&[[1, 2, 3, 0]; 65], &[ONE]),
+        (&[], &[]),
+        (&[], &[ONE; 65]),
+    ] {
+        assert!(Discovery::order(h, budget, r).is_err());
+        assert_eq!(
+            Discovery::order_indexed(h, budget, r),
+            Discovery::order(h, budget, r)
+        );
     }
 }

@@ -168,16 +168,17 @@ fn discovery_cost(n: usize) -> Value {
 fn order_cost() -> Value {
     let trial = discovery::order::Trial::new().unwrap();
     let mut output = vec![([0; 64], [0; 3]); trial.inputs.len()];
-    let mut samples = [[0; PAIRS]; 2];
-    let mut first = [0; 2];
-    let mut peaks = [0; 2];
+    let mut samples = [[0; PAIRS]; 3];
+    let mut first = [0; 3];
+    let mut peaks = [0; 3];
     for round in 0..=PAIRS {
-        for arm in [round % 2, 1 - round % 2] {
+        for offset in 0..3 {
+            let arm = (round + offset) % 3;
             output.fill(([u8::MAX; 64], [u64::MAX; 3]));
             let base = meter::reset();
             let time = Instant::now();
             for (b, out) in black_box(&trial.inputs).iter().zip(black_box(&mut output)) {
-                *out = b.execute(arm == 1).unwrap();
+                *out = b.execute(arm).unwrap();
             }
             black_box(&output);
             let ns = time.elapsed().as_nanos() as u64;

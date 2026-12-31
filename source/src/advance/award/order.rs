@@ -1,5 +1,6 @@
 use super::{Discovery, PAIRS, ROWS, Value, digest, json, original, quantiles};
 
+pub const ARMS: [&str; 3] = ["wtn", "zyme", "indexed"];
 pub type Output = ([u8; 64], [u64; 3]);
 pub struct Batch {
     history: Vec<[u64; 4]>,
@@ -37,9 +38,17 @@ impl Batch {
         let budget = [
             5,
             unit,
-            if serial.is_multiple_of(5) { 1000 } else { u64::MAX },
+            if serial.is_multiple_of(5) {
+                1000
+            } else {
+                u64::MAX
+            },
             1 + salt % 9,
-            if serial.is_multiple_of(7) { 3000 } else { u64::MAX },
+            if serial.is_multiple_of(7) {
+                3000
+            } else {
+                u64::MAX
+            },
         ];
         let requests = std::array::from_fn(|i| {
             let t = i as u64 + 1;
@@ -70,11 +79,12 @@ impl Batch {
         }
     }
 
-    pub fn execute(&self, zyme: bool) -> Option<Output> {
-        if zyme {
-            Discovery::order(&self.history, self.budget, &self.requests).ok()
-        } else {
-            original::Original::order(&self.history, self.budget, &self.requests)
+    pub fn execute(&self, arm: usize) -> Option<Output> {
+        match arm {
+            0 => original::Original::order(&self.history, self.budget, &self.requests),
+            1 => Discovery::order(&self.history, self.budget, &self.requests).ok(),
+            2 => Discovery::order_indexed(&self.history, self.budget, &self.requests).ok(),
+            _ => None,
         }
     }
 }
@@ -84,7 +94,7 @@ impl Trial {
         let inputs: Vec<_> = (0..(ROWS / 64) as u64).map(Batch::new).collect();
         let expected = inputs
             .iter()
-            .map(|b| b.execute(false))
+            .map(|b| b.execute(0))
             .collect::<Option<Vec<_>>>()?;
         Some(Self { inputs, expected })
     }
@@ -94,14 +104,14 @@ impl Trial {
             return None;
         }
         for (b, &expected) in self.inputs.iter().zip(&self.expected) {
-            if b.execute(true)? != expected {
+            if b.execute(1)? != expected || b.execute(2)? != expected {
                 return None;
             }
         }
         Some(())
     }
 
-    pub fn record(&self, first: [u64; 2], peaks: [u64; 2], timings: [[u64; PAIRS]; 2]) -> Value {
+    pub fn record(&self, first: [u64; 3], peaks: [u64; 3], timings: [[u64; PAIRS]; 3]) -> Value {
         let mut counts = [0u64; 4];
         let mut inputs = Vec::new();
         let mut outputs = Vec::new();
@@ -114,14 +124,14 @@ impl Trial {
             }
         }
         let ns = timings.map(quantiles);
-        json!({"feature":"wtn-zyme#reward.discovery_order","arms":["wtn","zyme"],
+        json!({"feature":"wtn-zyme#reward.discovery_order","arms":ARMS,"rotation":3,
             "batches":self.inputs.len(),"width":64,"rows":ROWS,"counts":counts,
             "input_sha256":digest(&inputs),"output_sha256":digest(&outputs),
             "series_sha256":digest(include_bytes!("order.rs")),
             "model_sha256":digest(include_bytes!("../../../../proof/ledger/discovery_order.smt2")),
             "scope":"synthetic_history_load_and_ordered_projection","first_ns":first,
             "peak_increment_B":peaks,"samples_ns":timings,"ns":ns,
-            "p95_1000x":ns[1][1]<=ns[0][1]/1000,"memory_1000x":null,
+            "p95_1000x":ns[1][1]<=ns[0][1]/1000,"indexed_p95_1000x":ns[2][1]<=ns[0][1]/1000,"memory_1000x":null,
             "promote":false,"authority":[],"retry":false})
     }
 }

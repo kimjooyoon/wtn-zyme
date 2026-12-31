@@ -36,7 +36,14 @@ fn only_the_matching_official_report_can_expand_a_small_decision() -> Result<()>
         vec!["A".repeat(64)],
         vec!["a".repeat(64), "b".repeat(64)],
     ] {
-        assert_eq!(entry(&args).unwrap_err().to_string(), "review_pin");
+        for mode in ["pair", "order"] {
+            let mut call = vec!["11".to_owned(), mode.to_owned()];
+            call.extend_from_slice(&args);
+            assert_eq!(
+                crate::advance::entry(&call).unwrap_err().to_string(),
+                "review_pin"
+            );
+        }
     }
     Ok(())
 }
@@ -70,6 +77,11 @@ fn record(run: u64) -> Record {
             [run, format!("sha256:{}", "b".repeat(64)), "z5-z0-1"],
             "c".repeat(64)
         ]),
+        order: Case {
+            series: [1_025_000, 2_000_000, 1000].map(|n| [n + run; PAIRS]),
+            first: [3000, 4000, 2000],
+            prove: 0,
+        },
         cases: std::array::from_fn(|_| Case {
             series: [1_025_000, 2_000_000, 1_500_000, 1000].map(|n| [n + run; PAIRS]),
             first: [3000, 4000, 5000, 2000],
@@ -82,7 +94,12 @@ fn record(run: u64) -> Record {
 fn perfect_clocks_cannot_qualify_across_builds() -> Result<()> {
     let mut shorter = record(2);
     shorter.image -= 1;
-    let v = report([record(1), shorter], &"a".repeat(64), &json!("arm64_linux"))?;
+    let v = report(
+        [record(1), shorter],
+        &"a".repeat(64),
+        &json!("arm64_linux"),
+        false,
+    )?;
     assert_eq!(v["drift"], json!(["image_B"]));
     assert!(v["candidate"].is_null());
     assert_eq!(v["image_B"], json!([IMAGE_LIMIT, IMAGE_LIMIT - 1]));
@@ -98,7 +115,12 @@ fn perfect_clocks_cannot_qualify_across_builds() -> Result<()> {
     ] {
         let mut other = record(2);
         *other.build.pointer_mut(ptr).unwrap() = json!("d".repeat(64));
-        let out = report([record(1), other], &"a".repeat(64), &json!("arm64_linux"))?;
+        let out = report(
+            [record(1), other],
+            &"a".repeat(64),
+            &json!("arm64_linux"),
+            false,
+        )?;
         assert_eq!(out["drift"], json!([field]));
         assert!(out["candidate"].is_null());
         for row in out["rows"].as_array().unwrap() {
@@ -115,7 +137,13 @@ fn perfect_clocks_cannot_qualify_across_builds() -> Result<()> {
 fn read(change: impl FnOnce(&mut Case)) -> Value {
     let mut other = record(2);
     change(&mut other.cases[3]);
-    report([record(1), other], &"a".repeat(64), &json!("arm64_linux")).unwrap()
+    report(
+        [record(1), other],
+        &"a".repeat(64),
+        &json!("arm64_linux"),
+        false,
+    )
+    .unwrap()
 }
 
 #[test]
@@ -192,4 +220,58 @@ fn a_bad_clock_cannot_become_a_cost_bound() {
             assert!(Case::parse(&mutated).is_err());
         }
     }
+}
+
+#[test]
+fn order_bound_to_own_series_and_canonical_report() -> Result<()> {
+    let choose = |b| report([record(1), b], &"f".repeat(64), &json!("arm64_linux"), true);
+    let good = choose(record(2))?;
+    assert_eq!(good["candidate"], "Discovery::order_indexed");
+    assert_eq!(good["arms"], json!(["wtn", "zyme", "indexed"]));
+    assert_eq!(good["rows"][0][4], true);
+    let p = page(good.clone(), None)?;
+    assert_eq!(p["next"][2], "order");
+    assert_eq!(p["scope"], "synthetic_order");
+    assert_eq!(p["authority"], json!([]));
+    for field in ["promote", "retry", "dispatch"] {
+        assert_eq!(p[field], false);
+    }
+    let digest = p["next"][3].as_str().unwrap();
+    assert_eq!(page(good.clone(), Some(digest))?, good);
+    assert!(page(read(|_| {}), Some(digest)).is_err());
+    for i in 0..3 {
+        for item in 0..PAIRS {
+            let mut b = record(2);
+            b.order.series[i][item] = u64::MAX;
+            let held = choose(b)?;
+            assert!(held["candidate"].is_null());
+            assert_eq!(page(held, None)?["hold"][1][0], "spread");
+        }
+        let mut b = record(2);
+        b.order.series[i] = record(1).order.series[i];
+        assert_eq!(page(choose(b)?, None)?["hold"][1][0], "duplicate_series");
+    }
+    let mut b = record(2);
+    b.order.first[2] = 3001;
+    assert_eq!(page(choose(b)?, None)?["hold"][1], json!(["first"]));
+    let mut b = record(2);
+    b.build[1] = json!("c".repeat(64));
+    assert_eq!(
+        page(choose(b)?, None)?["hold"],
+        json!(["build", ["recipe"]])
+    );
+    Ok(())
+}
+
+#[test]
+fn ordered_cost_cannot_borrow_another_receipt() -> Result<()> {
+    let mut proof = crate::advance::tests::proof(0, 0);
+    let raw = serde_json::to_vec(&super::super::tests::fixture(&proof.source))?;
+    proof.controls["award"] = inspect(&raw, &proof.source)?;
+    let files = Bytes::from([(archive::AWARD.to_owned(), raw)]);
+    let v = collect(&proof, &files)?;
+    assert_eq!(v.order.series[2], [6; PAIRS]);
+    proof.controls["award"]["discovery"]["order"]["ns"][2][1] = json!(1);
+    assert!(collect(&proof, &files).is_err());
+    Ok(())
 }

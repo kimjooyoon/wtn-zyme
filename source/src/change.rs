@@ -266,7 +266,9 @@ pub(crate) fn api() -> impl IntoIterator<Item = Value> {
             "stdin_local_only_no_promotion",
             ["wtn-zyme-source", 12, 11, "pair"],
             "github_verified_two_runs_prepared_read_only",
-            ["wtn-zyme-source", 12, 11, "pair", "report_sha256"]
+            ["wtn-zyme-source", 12, 11, "pair", "report_sha256"],
+            ["wtn-zyme-source", 12, 11, "order"],
+            ["wtn-zyme-source", 12, 11, "order", "report_sha256"]
         ]),
         json!([
             "ranked_vectors",

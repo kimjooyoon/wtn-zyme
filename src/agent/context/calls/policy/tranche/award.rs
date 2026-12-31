@@ -96,7 +96,7 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
     g.link(preview, Offers, ir)?;
     g.link(ir, Uses, "compile")?;
     let metric = "discovery_projection_costs";
-    g.add(2192, metric, Contract, "wtn-zyme-source 12 11 award.discovery WTN vs prepared private need projection, no authority")?;
+    g.add(2192, metric, Contract, "wtn-zyme-source 12 11 order [report_sha256] compares WTN scan and indexed ordered projections from paired CI, synthetic only")?;
     for key in [preview, ir] {
         g.link(key, Excludes, "retry_uncertain_write")?;
         g.link(key, MeasuredBy, metric)?;
@@ -207,9 +207,13 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         "tests/original/discovery_policy.rs",
         "tests/capabilities.rs",
         "source/src/change.rs",
+        "source/src/advance.rs",
         "source/src/native/duel/rules.rs",
         "source/src/advance/award.rs",
         "source/src/advance/award/discovery.rs",
+        "source/src/advance/award/tests.rs",
+        "source/src/advance/award/choice.rs",
+        "source/src/advance/award/choice/tests.rs",
         "bridge/examples/review-cost.rs",
     ] {
         g.link(order, CheckedBy, path)?;

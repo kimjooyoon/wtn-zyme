@@ -91,9 +91,9 @@ pub(super) fn fixture(origin: &Value) -> Value {
                 )
             })),
             discovery::order::Trial::new().unwrap().record(
-                [12, 10],
-                [0; 2],
-                [[11; PAIRS], [9; PAIRS]],
+                [12, 10, 7],
+                [0; 3],
+                [[11; PAIRS], [9; PAIRS], [6; PAIRS]],
             ),
         ),
     )
@@ -144,6 +144,11 @@ fn the_verdict_is_recomputed_from_original_inputs_and_raw_samples() {
         ("/discovery/index_sha256", Value::Null),
         ("/discovery/order/output_sha256", Value::Null),
         ("/discovery/order/samples_ns/0/0", json!(0)),
+        ("/discovery/order/arms/2", json!("wtn")),
+        ("/discovery/order/peak_increment_B/2", json!(1)),
+        ("/discovery/order/first_ns/2", json!(0)),
+        ("/discovery/order/samples_ns/2/0", json!(0)),
+        ("/discovery/order/indexed_p95_1000x", json!(true)),
         ("/discovery/order/counts/0", json!(0)),
         ("/discovery/order/promote", json!(true)),
         ("/discovery/order/model_sha256", Value::Null),

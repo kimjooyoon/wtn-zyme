@@ -116,12 +116,12 @@ fn preview(spec: &Value, page: &Value) -> Result<()> {
 fn validate_order(v: &Value) -> Result<Value> {
     let trial = discovery::order::Trial::new().ok_or("order_wtn")?;
     trial.check().ok_or("order_output")?;
-    let samples: [[u64; PAIRS]; 2] = serde_json::from_value(v["samples_ns"].clone())?;
-    let first: [u64; 2] = serde_json::from_value(v["first_ns"].clone())?;
-    let peak: [u64; 2] = serde_json::from_value(v["peak_increment_B"].clone())?;
+    let samples: [[u64; PAIRS]; 3] = serde_json::from_value(v["samples_ns"].clone())?;
+    let first: [u64; 3] = serde_json::from_value(v["first_ns"].clone())?;
+    let peak: [u64; 3] = serde_json::from_value(v["peak_increment_B"].clone())?;
     require(
         !first.contains(&0)
-            && peak == [0, 0]
+            && peak == [0; 3]
             && samples.iter().flatten().all(|&n| n > 0)
             && *v == trial.record(first, peak, samples),
         "order_replay",
@@ -269,10 +269,10 @@ pub(super) fn verify(
 }
 
 pub(super) fn entry(args: &[String]) -> Result<bool> {
-    if let [arg, tail @ ..] = args
-        && arg == "pair"
+    if let [mode, tail @ ..] = args
+        && matches!(mode.as_str(), "pair" | "order")
     {
-        return choice::entry(tail);
+        return choice::select(tail, mode == "order");
     }
     if args == ["-"] {
         use std::io::Read;
