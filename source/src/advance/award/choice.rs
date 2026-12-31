@@ -7,6 +7,7 @@ const _: () = assert!(PAIRS == MIN_PAIRS);
 const ARMS: [&str; 4] = ["wtn", "kernel", "batch", "projector"];
 
 const POLICY: &[(&str, &[u8])] = &[
+    ("source/src/advance/image.rs", include_bytes!("../image.rs")),
     (
         "source/src/advance/report.rs",
         include_bytes!("../report.rs"),
@@ -255,25 +256,9 @@ fn compare_arms<const N: usize>(
 fn report(records: [Record; 2], graph: &str, platform: &Value, mode: &str) -> Result<Value> {
     let [a, b] = records.each_ref().map(|r| &r.build);
     let builds = [stamp(a, false)?, stamp(b, false)?];
-    let mut drift = vec![];
-    for (i, name) in ["cpu", "rustc", "cfg", "cargo", "cc", "kernel", "flags"]
-        .iter()
-        .enumerate()
-    {
-        if a[2][i] != b[2][i] {
-            drift.push(*name);
-        }
-    }
-    if a[1] != b[1] {
-        drift.push("recipe");
-    }
-    if a[0] != b[0] {
-        drift.push("executable");
-    }
     let sizes = records.each_ref().map(|record| record.image);
-    if sizes[0] != sizes[1] {
-        drift.push("image_B");
-    }
+    let mut drift = vec![];
+    let parts = super::super::image::drift(a, b, sizes, &mut drift)?;
     let outcomes: Vec<Value> = if mode == "floor" {
         checkpoint::NAMES
             .iter()
@@ -333,7 +318,7 @@ fn report(records: [Record; 2], graph: &str, platform: &Value, mode: &str) -> Re
             "prepared_projection_only",
         )
     };
-    let summary = json!({
+    let mut summary = json!({
         "v":3,"feature":feature,"graph":graph,"platform":platform,
         "image_B":sizes,"ci_image_limit_B":IMAGE_LIMIT,
         "build_fields":["executable","recipe","host"],"builds":builds,"drift":drift,
@@ -343,6 +328,9 @@ fn report(records: [Record; 2], graph: &str, platform: &Value, mode: &str) -> Re
         "scope":scope,"peak_increment_B":0,"rss":null,"memory_1000x":null,
         "dispatch":false,"promote":false,"retry":false,"authority":[]
     });
+    if let Some(names) = parts {
+        summary["image_parts"] = json!(names);
+    }
     require(serde_json::to_vec(&summary)?.len() <= 3072, "review_budget")?;
     Ok(summary)
 }
@@ -382,6 +370,10 @@ pub(super) fn select(args: &[String], mode: &str) -> Result<bool> {
     };
     let (g, records) = repeat::online(collect)?;
     remote::verify_sources(&g, POLICY)?;
+    require(
+        records.iter().all(|r| r.build.get(3).is_some()),
+        "review_parts_missing",
+    )?;
     let origin = g.ledger.as_ref().ok_or("review_ledger")?;
     let graph = &g.review.as_ref().ok_or("review_origin")?.source;
     let out = page(report(records, graph, &origin[0][2], mode)?, pin)?;

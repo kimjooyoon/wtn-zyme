@@ -77,9 +77,15 @@ fn inspect_case(
 }
 
 fn stamp(build: &Value, local: bool) -> Result<Value> {
-    let [image, recipe, parts] = build.as_array().ok_or("review_build")?.as_slice() else {
+    let [image, recipe, parts, fields @ ..] = build.as_array().ok_or("review_build")?.as_slice()
+    else {
         return Err("review_build".into());
     };
+    match fields {
+        [] => (),
+        [profile] if !local => super::image::check(profile)?,
+        _ => return Err("review_build".into()),
+    }
     require(crate::record::digest(image), "review_image")?;
     if local {
         require(recipe.is_null() && parts.is_null(), "review_local")?;
@@ -244,7 +250,8 @@ fn inspect(raw: &[u8], origin: &Value) -> Result<Value> {
         .filter(|n| (1..=limit).contains(n))
         .ok_or("review_image_bytes")?;
     require(
-        *origin == v["origin"]
+        v["build"].get(3).is_none_or(|p| p[2] == image)
+            && *origin == v["origin"]
             && v == report(
                 origin.clone(),
                 v["cases"].clone(),

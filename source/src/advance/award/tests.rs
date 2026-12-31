@@ -2,11 +2,39 @@ use super::*;
 
 #[test]
 fn checkpoint_series_share_one_bounded_receipt_across_readers() {
-    let sample = fixture(&json!(["f".repeat(40), u64::MAX, u32::MAX]));
+    let mut sample = fixture(&json!(["f".repeat(40), u64::MAX, u32::MAX]));
+    with_parts(&mut sample["build"]);
     let n = serde_json::to_vec(&sample).unwrap().len();
     assert!(n + 1 < REPORT_LIMIT);
     assert_eq!(archive::limit(archive::AWARD), Some(REPORT_LIMIT));
     assert_eq!(archive::limit("unknown"), None);
+}
+
+pub(super) fn with_parts(build: &mut Value) {
+    let mut rows = vec![json!([12345, "e".repeat(64)]); 10];
+    rows[9][0] = json!(IMAGE_LIMIT - 9 * 12345);
+    build
+        .as_array_mut()
+        .unwrap()
+        .push(json!([1, "elf", IMAGE_LIMIT, "a".repeat(64), rows]));
+}
+
+#[test]
+fn historical_rows_remain_readable_but_section_lengths_are_exact() -> Result<()> {
+    let id = json!(["a".repeat(40), 9, 1]);
+    let mut sample = fixture(&id);
+    let read = |v: &Value| inspect(&serde_json::to_vec(v).unwrap(), &id);
+    read(&sample)?;
+    with_parts(&mut sample["build"]);
+    read(&sample)?;
+    for path in ["/build/3/0", "/build/3/2", "/build/3/4/7/1", "/image_B"] {
+        let mut bad = sample.clone();
+        *bad.pointer_mut(path).unwrap() = json!(4);
+        assert!(read(&bad).is_err());
+    }
+    sample["build"].as_array_mut().unwrap().push(Value::Null);
+    assert!(read(&sample).is_err());
+    Ok(())
 }
 
 #[test]

@@ -2,6 +2,7 @@ mod archive;
 mod award;
 mod checkpoint;
 mod history;
+pub(crate) mod image;
 mod ordered;
 pub(crate) use checkpoint::coverage;
 pub(crate) use history::guide as history_guide;

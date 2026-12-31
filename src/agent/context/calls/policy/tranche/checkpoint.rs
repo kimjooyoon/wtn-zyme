@@ -7,7 +7,7 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         2233,
         cost,
         Contract,
-        "wtn-zyme-source 12 11 floor [sha256] paired WTN checkpoint gates time and heap only",
+        "wtn-zyme-source 12 11 floor [sha256] WTN checkpoint time heap image_parts executable drift",
     )?;
     for (id, path) in [
         (2234, "src/checkpoint/generated.rs"),
@@ -22,6 +22,24 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         g.link(cost, CheckedBy, path)?;
         for s in crate::checkpoint::STEPS {
             g.link(s.key, CheckedBy, path)?;
+        }
+    }
+    for (id, path) in [
+        (2243, "source/src/advance/image.rs"),
+        (2244, "source/src/advance/image/tests.rs"),
+    ] {
+        g.add(
+            id,
+            path,
+            Check,
+            "ARM64 ELF Mach-O image_parts explain drift, full digest required",
+        )?;
+        for ledger in [
+            cost,
+            "review_projection_costs",
+            "discovery_projection_costs",
+        ] {
+            g.link(ledger, CheckedBy, path)?;
         }
     }
     g.link(program, Uses, "compile")?;

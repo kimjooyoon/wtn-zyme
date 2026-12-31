@@ -218,7 +218,8 @@ pub(in crate::native) fn entry(mode: &str, base: &str, target: &str) -> Result<V
             "review_host",
         )?;
         let image = read(&target.join("release/examples/review-cost"), LIMIT)?;
-        return Ok(json!([hash(&image), identity[3], parts]));
+        let profile = crate::advance::image::capture(&image)?;
+        return Ok(json!([hash(&image), identity[3], parts, profile]));
     }
     check(mode == "1", "original_args")?;
     let offer = record(&read(&base.join("offer"), 4096)?)?;

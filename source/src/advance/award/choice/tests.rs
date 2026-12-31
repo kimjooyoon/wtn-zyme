@@ -1,6 +1,47 @@
 use super::*;
 
 #[test]
+fn section_deltas_only_explain_a_hold() -> Result<()> {
+    for mode in ["floor", "order", "pair"] {
+        let compare = |other: Record| {
+            let mut first = record(1);
+            super::super::tests::with_parts(&mut first.build);
+            report([first, other], &"a".repeat(64), &json!("arm64_linux"), mode)
+        };
+        let missing = compare(record(2))?;
+        assert!(missing["candidate"].is_null());
+        assert_eq!(missing["image_parts"], json!(["missing"]));
+        for (index, expected) in [(0, "text"), (1, "rodata"), (6, "build_id"), (9, "outside")] {
+            for same_image in [true, false] {
+                let mut other = record(2);
+                super::super::tests::with_parts(&mut other.build);
+                other.build[3][4][index][1] = json!("d".repeat(64));
+                if !same_image {
+                    other.build[0] = json!("f".repeat(64));
+                }
+                let out = compare(other)?;
+                let reason = if same_image {
+                    "image_parts"
+                } else {
+                    "executable"
+                };
+                assert!(out["candidate"].is_null());
+                assert_eq!(out["image_parts"], json!([expected]));
+                assert_eq!(out["drift"], json!([reason]));
+                assert_eq!(page(out, None)?["hold"], json!(["build", [reason]]));
+            }
+        }
+        let mut equal = record(2);
+        super::super::tests::with_parts(&mut equal.build);
+        let out = compare(equal)?;
+        assert!(out["candidate"].is_string());
+        assert_eq!(out["image_parts"], json!([]));
+        assert_eq!(out["promote"], false);
+    }
+    Ok(())
+}
+
+#[test]
 fn checkpoint_decisions_require_both_rules_and_have_no_authority() -> Result<()> {
     let choose = |b| {
         report(
