@@ -2,6 +2,8 @@ use serde_json::{Value, json};
 use wtn_zyme::Agent;
 #[path = "capabilities/bundle.rs"]
 mod bundle;
+#[path = "capabilities/checkpoint.rs"]
+mod checkpoint;
 
 fn fresh() -> Agent {
     Agent::open(None).unwrap()

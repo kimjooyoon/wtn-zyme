@@ -7,6 +7,26 @@ const _: () = assert!(PAIRS == MIN_PAIRS);
 const ARMS: [&str; 4] = ["wtn", "kernel", "batch", "projector"];
 
 const POLICY: &[(&str, &[u8])] = &[
+    (
+        "src/checkpoint.rs",
+        include_bytes!("../../../../src/checkpoint.rs"),
+    ),
+    (
+        "src/checkpoint/generated.rs",
+        include_bytes!("../../../../src/checkpoint/generated.rs"),
+    ),
+    (
+        "proof/ledger/checkpoint.smt2",
+        include_bytes!("../../../../proof/ledger/checkpoint.smt2"),
+    ),
+    (
+        "tests/original/checkpoint.rs",
+        include_bytes!("../../../../tests/original/checkpoint.rs"),
+    ),
+    (
+        "source/src/advance/award/checkpoint.rs",
+        include_bytes!("checkpoint.rs"),
+    ),
     ("source/src/advance.rs", include_bytes!("../../advance.rs")),
     (
         "src/award/index.rs",
@@ -116,6 +136,7 @@ struct Record {
     image: u64,
     cases: [Case; 4],
     order: Case<3>,
+    floor: [Case<2>; 2],
 }
 
 fn collect(proof: &Proof, files: &Bytes) -> Result<Record> {
@@ -152,9 +173,23 @@ fn collect(proof: &Proof, files: &Bytes) -> Result<Record> {
         prove: 0,
     };
     let origin = json!([proof.source, proof.artifact, receipt["sha256"]]);
+    let gates = &v["checkpoint"];
+    require(
+        receipt["checkpoint"] == verify_checkpoint(gates)?,
+        "checkpoint_receipt",
+    )?;
+    let read = |i: usize| -> Result<Case<2>> {
+        let row = &gates["cases"][i];
+        Ok(Case {
+            series: serde_json::from_value(row["samples_ns"].clone())?,
+            first: serde_json::from_value(row["first_ns"].clone())?,
+            prove: 0,
+        })
+    };
     Ok(Record {
         origin,
         order,
+        floor: [read(0)?, read(1)?],
         build: v["build"].clone(),
         image,
         cases: cases.try_into().map_err(|_| "review_cases")?,
@@ -213,7 +248,7 @@ fn compare_arms<const N: usize>(
     json!([name, bounds, [first, start], holds, speed])
 }
 
-fn report(records: [Record; 2], graph: &str, platform: &Value, order: bool) -> Result<Value> {
+fn report(records: [Record; 2], graph: &str, platform: &Value, mode: &str) -> Result<Value> {
     let [a, b] = records.each_ref().map(|r| &r.build);
     let builds = [stamp(a, false)?, stamp(b, false)?];
     let mut drift = vec![];
@@ -235,7 +270,20 @@ fn report(records: [Record; 2], graph: &str, platform: &Value, order: bool) -> R
     if sizes[0] != sizes[1] {
         drift.push("image_B");
     }
-    let outcomes: Vec<Value> = if order {
+    let outcomes: Vec<Value> = if mode == "floor" {
+        checkpoint::NAMES
+            .iter()
+            .enumerate()
+            .map(|(i, name)| {
+                compare_arms(
+                    name,
+                    &checkpoint::ARMS,
+                    records.each_ref().map(|r| &r.floor[i]),
+                    drift.is_empty(),
+                )
+            })
+            .collect()
+    } else if mode == "order" {
         vec![compare_arms(
             "ordered",
             &discovery::order::ARMS,
@@ -256,7 +304,15 @@ fn report(records: [Record; 2], graph: &str, platform: &Value, order: bool) -> R
             .collect()
     };
     let eligible = outcomes.iter().all(|row| row[3] == json!([]));
-    let (feature, arms, first, candidate, scope) = if order {
+    let (feature, arms, first, candidate, scope) = if mode == "floor" {
+        (
+            "wtn-zyme#checkpoint.program",
+            checkpoint::ARMS.as_slice(),
+            "first_min_vs_lowered_first_ns",
+            "checkpoint::generated",
+            "prepared_checkpoint_arithmetic_only",
+        )
+    } else if mode == "order" {
         (
             "wtn-zyme#reward.discovery_order",
             discovery::order::ARMS.as_slice(),
@@ -301,7 +357,9 @@ fn page(out: Value, pin: Option<&str>) -> Result<Value> {
             rows.iter()
                 .find_map(|row| row[3].get(0).map(|first| json!([row[0], first])))
         });
-    let (mode, scope) = if out["feature"] == "wtn-zyme#reward.discovery_order" {
+    let (mode, scope) = if out["feature"] == "wtn-zyme#checkpoint.program" {
+        ("floor", "arithmetic_only")
+    } else if out["feature"] == "wtn-zyme#reward.discovery_order" {
         ("order", "synthetic_order")
     } else {
         ("pair", "prepared_only")
@@ -312,7 +370,7 @@ fn page(out: Value, pin: Option<&str>) -> Result<Value> {
     Ok(p)
 }
 
-pub(super) fn select(args: &[String], order: bool) -> Result<bool> {
+pub(super) fn select(args: &[String], mode: &str) -> Result<bool> {
     let pin = match args {
         [] => None,
         [s] if crate::record::digest(&json!(s)) => Some(s.as_str()),
@@ -322,7 +380,7 @@ pub(super) fn select(args: &[String], order: bool) -> Result<bool> {
     remote::verify_sources(&g, POLICY)?;
     let origin = g.ledger.as_ref().ok_or("review_ledger")?;
     let graph = &g.review.as_ref().ok_or("review_origin")?.source;
-    let out = page(report(records, graph, &origin[0][2], order)?, pin)?;
+    let out = page(report(records, graph, &origin[0][2], mode)?, pin)?;
     println!("{out}");
     Ok(true)
 }

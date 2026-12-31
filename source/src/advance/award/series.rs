@@ -5,6 +5,7 @@ mod reference;
 pub const ROWS: usize = 8192;
 pub const PAIRS: usize = 31;
 pub const IMAGE_LIMIT: u64 = 2 << 20;
+pub const REPORT_LIMIT: usize = 24 << 10;
 pub type Row = [u64; 7];
 
 pub fn digest(bytes: &[u8]) -> String {
@@ -90,10 +91,12 @@ pub fn report(
     build: &Value,
     image: u64,
     discovery: Value,
+    checkpoint: Value,
 ) -> Value {
     let ir: Vec<u8> = serde_json::from_value(spec["ir"].clone()).unwrap();
     json!({
-        "v":5,"feature":"wtn-zyme#reward.review_revision","wtn":spec["wtn"],"build":build,
+        "v":6,"feature":"wtn-zyme#reward.review_revision","wtn":spec["wtn"],"build":build,
+        "checkpoint":checkpoint,
         "discovery":discovery,
         "image_B":image,"ci_image_limit_B":IMAGE_LIMIT,
         "projector":["wtn-zyme#reward.review_batch",

@@ -1,6 +1,15 @@
 use super::*;
 
 #[test]
+fn checkpoint_series_share_one_bounded_receipt_across_readers() {
+    let sample = fixture(&json!(["f".repeat(40), u64::MAX, u32::MAX]));
+    let n = serde_json::to_vec(&sample).unwrap().len();
+    assert!(n + 1 < REPORT_LIMIT);
+    assert_eq!(archive::limit(archive::AWARD), Some(REPORT_LIMIT));
+    assert_eq!(archive::limit("unknown"), None);
+}
+
+#[test]
 fn identical_totals_and_counts_do_not_validate_wrong_recipients() {
     let mut t = discovery::order::Trial::new().unwrap();
     t.check().unwrap();
@@ -96,6 +105,15 @@ pub(super) fn fixture(origin: &Value) -> Value {
                 [[11; PAIRS], [9; PAIRS], [6; PAIRS]],
             ),
         ),
+        checkpoint::report(json!([
+            checkpoint::counters()
+                .record([12, 7], [0; 2], [[11; PAIRS], [6; PAIRS]])
+                .unwrap(),
+            checkpoint::timing()
+                .record([13, 8], [0; 2], [[12; PAIRS], [7; PAIRS]])
+                .unwrap()
+        ]))
+        .unwrap(),
     )
 }
 
@@ -142,6 +160,17 @@ fn the_verdict_is_recomputed_from_original_inputs_and_raw_samples() {
     for (path, replacement) in [
         ("/discovery/program_sha256", Value::Null),
         ("/discovery/index_sha256", Value::Null),
+        ("/checkpoint/wtn/2", Value::Null),
+        ("/checkpoint/cases/0/counts/0", json!(0)),
+        ("/checkpoint/cases/0/samples_ns/1/2", json!(0)),
+        (
+            "/checkpoint/cases/1/output_sha256",
+            raw["checkpoint"]["cases"][0]["output_sha256"].clone(),
+        ),
+        ("/checkpoint/cases/1/first_ns/1", json!(0)),
+        ("/checkpoint/cases/1/peak_increment_B/1", json!(1)),
+        ("/checkpoint/cases/1/p95_1000x", json!(true)),
+        ("/checkpoint/authority", json!(["install"])),
         ("/discovery/order/output_sha256", Value::Null),
         ("/discovery/order/samples_ns/0/0", json!(0)),
         ("/discovery/order/arms/2", json!("wtn")),

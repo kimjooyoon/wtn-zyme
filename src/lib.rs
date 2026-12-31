@@ -324,6 +324,7 @@ pub mod author;
 mod award;
 pub use award::{Discovery, discovery_ir, review_ir};
 mod casplan;
+pub mod checkpoint;
 pub mod checks;
 mod coalesce;
 mod covplan;

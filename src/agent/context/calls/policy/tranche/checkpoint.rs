@@ -1,0 +1,63 @@
+use super::*;
+
+pub(super) fn attach(g: &mut Graph) -> R<()> {
+    let program = "checkpoint.program";
+    let cost = "checkpoint_costs";
+    g.add(
+        2233,
+        cost,
+        Contract,
+        "wtn-zyme-source 12 11 floor [sha256] paired WTN checkpoint gates time and heap only",
+    )?;
+    for (id, path) in [
+        (2234, "src/checkpoint/generated.rs"),
+        (2235, "src/equivalence/checkpoint.rs"),
+        (2236, "tests/original/checkpoint.rs"),
+        (2237, "src/agent/context/calls/policy/tranche/checkpoint.rs"),
+        (2238, "source/src/relations/projection.rs"),
+        (2239, "source/src/advance/award/checkpoint.rs"),
+    ] {
+        g.add(id, path, Check, "checkpoint arithmetic comparison")?;
+        g.link(cost, CheckedBy, path)?;
+        for s in crate::checkpoint::STEPS {
+            g.link(s.key, CheckedBy, path)?;
+        }
+    }
+    g.link(program, Uses, "compile")?;
+    for s in crate::checkpoint::STEPS {
+        g.link("wtn", Offers, s.key)?;
+        if s.key != program {
+            g.link(program, Offers, s.key)?;
+            g.link(s.key, MeasuredBy, cost)?;
+        }
+        g.link(s.key, Excludes, "retry_uncertain_write")?;
+        for path in [
+            "src/tranche.rs",
+            "src/lib.rs",
+            "src/agent/context/calls/policy/tranche.rs",
+            "src/equivalence.rs",
+            "src/equivalence/discovery.rs",
+            "tests/capabilities.rs",
+            "source/src/change.rs",
+            "source/src/native/duel/rules.rs",
+        ] {
+            g.link(s.key, CheckedBy, path)?;
+        }
+    }
+    for path in [
+        "ci/review.sh",
+        "bridge/examples/review-cost.rs",
+        "source/src/advance/award.rs",
+        "source/src/advance/award/choice.rs",
+        "source/src/advance/award/choice/tests.rs",
+        "source/src/advance/award/tests.rs",
+        "source/src/advance/award/series.rs",
+        "src/checkpoint.rs",
+        "proof/ledger/checkpoint.smt2",
+        "tests/capabilities/checkpoint.rs",
+        "perf/src/meter.rs",
+    ] {
+        g.link(cost, CheckedBy, path)?;
+    }
+    Ok(())
+}

@@ -105,7 +105,14 @@ fn compiled_discovery_model_is_current() {
     }
 }
 
-fn lower(plan: &Plan, code: &[u8], key: &str, name: &str, n: usize, width: usize) -> String {
+pub(super) fn lower(
+    plan: &Plan,
+    code: &[u8],
+    key: &str,
+    name: &str,
+    n: usize,
+    width: usize,
+) -> String {
     assert_eq!(
         (plan.arity(), plan.effects(), plan.reads().len()),
         (n, 0, 0)

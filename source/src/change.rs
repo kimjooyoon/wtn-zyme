@@ -176,6 +176,27 @@ pub(crate) fn api() -> impl IntoIterator<Item = Value> {
         ]),
         json!([
             "lookup",
+            "checkpoint.program",
+            ["find", ["show", "wtn-zyme#checkpoint.program"]],
+            ["preview", ["pq_ir", null]],
+            "WTN counter and time programs without signature or authority checks"
+        ]),
+        json!([
+            "lookup",
+            "checkpoint.advance",
+            ["find", ["show", "wtn-zyme#checkpoint.advance"]],
+            ["preview", ["pq_advance", null]],
+            "filter counters only before pq-floor advance"
+        ]),
+        json!([
+            "lookup",
+            "checkpoint.observe",
+            ["find", ["show", "wtn-zyme#checkpoint.observe"]],
+            ["preview", ["pq_window", null]],
+            "filter expiry only before pq-observe"
+        ]),
+        json!([
+            "lookup",
             "reward.review_revision",
             ["find", ["show", "wtn-zyme#reward.review_revision"]],
             [

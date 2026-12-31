@@ -2,6 +2,8 @@ use crate::{Op, Plan, R};
 #[cfg(test)]
 mod award;
 #[cfg(test)]
+mod checkpoint;
+#[cfg(test)]
 mod discovery;
 #[cfg(test)]
 mod evidence_pair;

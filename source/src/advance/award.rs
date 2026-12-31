@@ -1,8 +1,10 @@
 use super::{Bytes, Run, archive, load, remote, require};
 use crate::{Result, Value, hash, json};
+mod checkpoint;
 mod choice;
 mod discovery;
 mod series;
+pub(super) use series::REPORT_LIMIT;
 use series::*;
 
 fn inspect_case(
@@ -188,6 +190,43 @@ fn validate_discovery(v: &Value) -> Result<Value> {
     )
 }
 
+fn verify_checkpoint(v: &Value) -> Result<Value> {
+    fn case<const N: usize>(rule: checkpoint::Trial<N>, row: &Value) -> Result<Value>
+    where
+        [u64; N]: checkpoint::Rule,
+    {
+        let first = serde_json::from_value(row["first_ns"].clone())?;
+        let peak = serde_json::from_value(row["peak_increment_B"].clone())?;
+        let samples = serde_json::from_value(row["samples_ns"].clone())?;
+        let actual = rule
+            .record(first, peak, samples)
+            .ok_or("checkpoint_replay")?;
+        require(*row == actual, "checkpoint_case")?;
+        let mut summary = actual;
+        summary
+            .as_object_mut()
+            .ok_or("checkpoint_case")?
+            .remove("samples_ns");
+        Ok(summary)
+    }
+    let cases = &v["cases"];
+    require(
+        cases.as_array().is_some_and(|r| r.len() == 2)
+            && checkpoint::report(cases.clone()).as_ref() == Some(v),
+        "checkpoint_report",
+    )?;
+    let page = wtn_zyme::Agent::open(None)
+        .and_then(|mut a| a.request(&json!([63, ["run", "pq_ir", [1]], 2048])))
+        .map_err(|_| "checkpoint_task")?;
+    preview(&wtn_zyme::checkpoint::ir(), &page)?;
+    let mut out = v.clone();
+    out["cases"] = json!([
+        case(checkpoint::counters(), &cases[0])?,
+        case(checkpoint::timing(), &cases[1])?
+    ]);
+    Ok(out)
+}
+
 fn inspect(raw: &[u8], origin: &Value) -> Result<Value> {
     let v = crate::record::record(raw)?;
     let spec = spec();
@@ -214,6 +253,7 @@ fn inspect(raw: &[u8], origin: &Value) -> Result<Value> {
                 &v["build"],
                 image,
                 v["discovery"].clone(),
+                v["checkpoint"].clone(),
             ),
         "review_identity",
     )?;
@@ -234,6 +274,7 @@ fn inspect(raw: &[u8], origin: &Value) -> Result<Value> {
     Ok(
         json!({"feature":v["feature"],"wtn":v["wtn"],"sha256":hash(raw),"build":build,
         "discovery":validate_discovery(&v["discovery"])?,
+        "checkpoint":verify_checkpoint(&v["checkpoint"])?,
         "image_B":image,"ci_image_limit_B":IMAGE_LIMIT,
         "n":ROWS,"pairs":PAIRS,"arms":v["arms"],"scope":v["scope"],
         "fields":["case","p95_ns","peak_increment_B","p95_1000x_kernel_batch"],"rows":rows,
@@ -270,18 +311,18 @@ pub(super) fn verify(
 
 pub(super) fn entry(args: &[String]) -> Result<bool> {
     if let [mode, tail @ ..] = args
-        && matches!(mode.as_str(), "pair" | "order")
+        && matches!(mode.as_str(), "pair" | "order" | "floor")
     {
-        return choice::select(tail, mode == "order");
+        return choice::select(tail, mode);
     }
     if args == ["-"] {
         use std::io::Read;
         let mut input = Vec::new();
         std::io::stdin()
             .lock()
-            .take(16385)
+            .take(REPORT_LIMIT as u64 + 1)
             .read_to_end(&mut input)?;
-        require(input.len() <= 16384, "review_input")?;
+        require(input.len() <= REPORT_LIMIT, "review_input")?;
         let summary = inspect(&input, &Value::Null)?;
         println!(
             "{}",

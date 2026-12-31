@@ -4,8 +4,8 @@ use std::sync::OnceLock;
 
 pub(crate) const EDGE: &str = "projection_name";
 
-fn fixtures() -> Option<&'static [Value; 10]> {
-    static SET: OnceLock<Option<[Value; 10]>> = OnceLock::new();
+fn fixtures() -> Option<&'static [Value; 13]> {
+    static SET: OnceLock<Option<[Value; 13]>> = OnceLock::new();
     SET.get_or_init(|| {
         let args = json!([1]);
         let ir = Agent::preview_task(&json!("review_ir"), &args).ok()?;
@@ -25,7 +25,15 @@ fn fixtures() -> Option<&'static [Value; 10]> {
         let ordered = batch.clone();
         batch[3].as_array_mut()?.reverse();
         batch.as_array_mut()?.push(basis.clone());
+        let gates=Agent::preview_task(&json!("pq_ir"),&args).ok()?;
+        if hash(&serde_json::to_vec(&gates).ok()?) != "b28dde05439e8355178fe8ea099c2b889936b08c71ed16c63f4da2c657dc76db" {
+            return None;
+        }
+        let statuses=|codes:&str|json!([{"authority":"none","dispatch":false,"preview":{"codes":codes,"current":null,"verified":false,"retry":false}}]);
         Some([
+            json!([null,"wtn-zyme#checkpoint.program","pq_ir",args,gates]),
+            json!([null,"wtn-zyme#checkpoint.advance","pq_advance",[[[1,0,2,1],[1,0,3,1]]],statuses("10")]),
+            json!([null,"wtn-zyme#checkpoint.observe","pq_window",[[[10,11,20,19,9],[10,11,20,19,10],[u64::MAX,0,1,0,0]]],statuses("102")]),
             json!([null,"wtn-zyme#reward.discovery_basis","discovery_basis",ordered,[{"authority":"none","dispatch":false,"preview":basis}]]),
             json!([null,"wtn-zyme#reward.discovery_replay","discovery_replay",batch,[{"authority":"none","dispatch":false,"preview":["synthetic","302","010",106,6,100,false]}]]),
             json!([null,"wtn-zyme#reward.discovery_order","discovery_order",[[5,106,106,1,106],[],[[1,2,3,4,7,7,31],[1,8,3,4,7,7,31],[8,9,6,4,7,7,31]]],[{"authority":"none","dispatch":false,"preview":["synthetic","312",106,6,100,false]}]]),

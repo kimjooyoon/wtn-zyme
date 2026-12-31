@@ -1,6 +1,34 @@
 use super::*;
 
 #[test]
+fn checkpoint_decisions_require_both_rules_and_have_no_authority() -> Result<()> {
+    let choose = |b| {
+        report(
+            [record(1), b],
+            &"e".repeat(64),
+            &json!("arm64_linux"),
+            "floor",
+        )
+    };
+    let v = choose(record(2))?;
+    assert_eq!(v["candidate"], "checkpoint::generated");
+    assert_eq!(v["authority"], json!([]));
+    let p = page(v.clone(), None)?;
+    assert_eq!(p["next"][2], "floor");
+    assert_eq!(p["dispatch"], false);
+    assert_eq!(page(v.clone(), p["next"][3].as_str())?, v);
+    for index in 0..2 {
+        let mut bad = record(2);
+        bad.floor[index].series[1][PAIRS - 1] = u64::MAX;
+        let held = choose(bad)?;
+        assert!(held["candidate"].is_null());
+        assert_eq!(held["rows"][index][4], false);
+        assert_eq!(page(held, None)?["hold"][0], checkpoint::NAMES[index]);
+    }
+    Ok(())
+}
+
+#[test]
 fn high_action_bits_cannot_alias_a_valid_action() {
     for rev in [1, 2, u64::MAX] {
         for op in [3, 1 << 32, (1 << 32) + 1, (1 << 32) + 2, u64::MAX] {
@@ -36,7 +64,7 @@ fn only_the_matching_official_report_can_expand_a_small_decision() -> Result<()>
         vec!["A".repeat(64)],
         vec!["a".repeat(64), "b".repeat(64)],
     ] {
-        for mode in ["pair", "order"] {
+        for mode in ["pair", "order", "floor"] {
             let mut call = vec!["11".to_owned(), mode.to_owned()];
             call.extend_from_slice(&args);
             assert_eq!(
@@ -82,6 +110,11 @@ fn record(run: u64) -> Record {
             first: [3000, 4000, 2000],
             prove: 0,
         },
+        floor: std::array::from_fn(|_| Case {
+            series: [1_025_000, 1000].map(|n| [n + run; PAIRS]),
+            first: [3000, 1000],
+            prove: 0,
+        }),
         cases: std::array::from_fn(|_| Case {
             series: [1_025_000, 2_000_000, 1_500_000, 1000].map(|n| [n + run; PAIRS]),
             first: [3000, 4000, 5000, 2000],
@@ -98,7 +131,7 @@ fn perfect_clocks_cannot_qualify_across_builds() -> Result<()> {
         [record(1), shorter],
         &"a".repeat(64),
         &json!("arm64_linux"),
-        false,
+        "pair",
     )?;
     assert_eq!(v["drift"], json!(["image_B"]));
     assert!(v["candidate"].is_null());
@@ -119,7 +152,7 @@ fn perfect_clocks_cannot_qualify_across_builds() -> Result<()> {
             [record(1), other],
             &"a".repeat(64),
             &json!("arm64_linux"),
-            false,
+            "pair",
         )?;
         assert_eq!(out["drift"], json!([field]));
         assert!(out["candidate"].is_null());
@@ -141,7 +174,7 @@ fn read(change: impl FnOnce(&mut Case)) -> Value {
         [record(1), other],
         &"a".repeat(64),
         &json!("arm64_linux"),
-        false,
+        "pair",
     )
     .unwrap()
 }
@@ -224,7 +257,14 @@ fn a_bad_clock_cannot_become_a_cost_bound() {
 
 #[test]
 fn order_bound_to_own_series_and_canonical_report() -> Result<()> {
-    let choose = |b| report([record(1), b], &"f".repeat(64), &json!("arm64_linux"), true);
+    let choose = |b| {
+        report(
+            [record(1), b],
+            &"f".repeat(64),
+            &json!("arm64_linux"),
+            "order",
+        )
+    };
     let good = choose(record(2))?;
     assert_eq!(good["candidate"], "Discovery::order_indexed");
     assert_eq!(good["arms"], json!(["wtn", "zyme", "indexed"]));
@@ -271,6 +311,11 @@ fn ordered_cost_cannot_borrow_another_receipt() -> Result<()> {
     let files = Bytes::from([(archive::AWARD.to_owned(), raw)]);
     let v = collect(&proof, &files)?;
     assert_eq!(v.order.series[2], [6; PAIRS]);
+    assert_eq!(v.floor[0].series[0], [11; PAIRS]);
+    let saved = proof.controls["award"]["checkpoint"].clone();
+    proof.controls["award"]["checkpoint"]["cases"][0]["ns"][0][1] = json!(1);
+    assert!(collect(&proof, &files).is_err());
+    proof.controls["award"]["checkpoint"] = saved;
     proof.controls["award"]["discovery"]["order"]["ns"][2][1] = json!(1);
     assert!(collect(&proof, &files).is_err());
     Ok(())

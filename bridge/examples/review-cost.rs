@@ -1,3 +1,5 @@
+#[path = "../../source/src/advance/award/checkpoint.rs"]
+mod checkpoint;
 #[path = "../../source/src/advance/award/discovery.rs"]
 mod discovery;
 #[path = "../../perf/src/meter.rs"]
@@ -196,6 +198,36 @@ fn order_cost() -> Value {
     trial.record(first, peaks, samples)
 }
 
+fn measure_checkpoint<const N: usize>(t: checkpoint::Trial<N>) -> Value
+where
+    [u64; N]: checkpoint::Rule,
+{
+    let mut out = vec![0; ROWS];
+    let mut series = [[0; PAIRS]; 2];
+    let mut first = [0; 2];
+    let mut peaks = [0; 2];
+    for i in 0..=PAIRS {
+        for k in 0..2 {
+            let arm = (i + k) % 2;
+            out.fill(u64::MAX);
+            let base = meter::reset();
+            let start = Instant::now();
+            black_box(&t).execute(arm, black_box(&mut out)).unwrap();
+            black_box(&out);
+            let elapsed = start.elapsed().as_nanos() as u64;
+            peaks[arm] = peaks[arm].max(meter::peak(base) as u64);
+            assert_eq!(meter::reset(), base);
+            assert_eq!(out, t.expected);
+            if i == 0 {
+                first[arm] = elapsed;
+            } else {
+                series[arm][i - 1] = elapsed;
+            }
+        }
+    }
+    t.record(first, peaks, series).unwrap()
+}
+
 fn main() {
     if cfg!(debug_assertions) {
         panic!("release_required");
@@ -230,7 +262,22 @@ fn main() {
             .iter()
             .all(|n| n.as_u64().unwrap() > 0)
     );
-    let result = report(origin, json!(cases), &spec, &build, bytes, admission);
+    let guards = checkpoint::report(json!([
+        measure_checkpoint(checkpoint::counters()),
+        measure_checkpoint(checkpoint::timing())
+    ]))
+    .unwrap();
+    let result = report(
+        origin,
+        json!(cases),
+        &spec,
+        &build,
+        bytes,
+        admission,
+        guards,
+    )
+    .to_string();
+    assert!(result.len() < REPORT_LIMIT);
     println!("{result}");
 }
 
