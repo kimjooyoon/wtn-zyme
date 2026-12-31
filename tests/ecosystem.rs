@@ -3,6 +3,9 @@ use sha2::{Digest, Sha256};
 use std::{fs, path::PathBuf};
 use wtn_zyme::{Agent, compile};
 
+#[path = "ecosystem/fleet.rs"]
+mod fleet;
+
 fn open() -> Agent {
     Agent::open(None).unwrap()
 }

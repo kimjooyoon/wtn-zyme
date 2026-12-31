@@ -1,5 +1,4 @@
 use deals::Purse;
-use ed25519_dalek::{Signer, SigningKey};
 use lines::{Document, Text};
 use needs::{Held, Known};
 use serde_json::{Value, from_value, json};
@@ -92,14 +91,7 @@ fn oracle(v: Value) -> Value {
             let (s, limit): (String, usize) = from_value(arg).unwrap();
             json!([u8::from(lines::events::name(&s, limit).is_ok())])
         }
-        5 => {
-            let (seed, payload): ([u8; 32], String) = from_value(arg).unwrap();
-            let key = SigningKey::from_bytes(&seed);
-            json!([
-                lines::to_hex(key.verifying_key().as_bytes()),
-                lines::to_hex(&key.sign(payload.as_bytes()).to_bytes())
-            ])
-        }
+        5 => json!({"error":"pqc_activation_required","authority":[],"retry":false}),
         26 => attempts(from_value(arg).unwrap()),
         _ => unreachable!(),
     }
