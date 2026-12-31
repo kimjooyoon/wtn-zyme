@@ -1,5 +1,28 @@
 use super::*;
 
+#[test]
+fn integration_tests_fit_the_source_limit_even_when_the_push_skips_their_edit() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests");
+    let mut pending = vec![root.clone()];
+    let mut checked = false;
+    while let Some(dir) = pending.pop() {
+        for item in std::fs::read_dir(dir).unwrap() {
+            let item = item.unwrap();
+            let path = item.path();
+            let kind = item.file_type().unwrap();
+            if kind.is_dir() {
+                pending.push(path);
+            } else if path.extension().is_some_and(|ext| ext == "rs") {
+                assert!(kind.is_file(), "{}", path.display());
+                let n = std::fs::read_to_string(&path).unwrap().lines().count();
+                assert!(n <= LIMIT, "{} {n}/{LIMIT}", path.display());
+                checked |= path == root.join("capabilities.rs");
+            }
+        }
+    }
+    assert!(checked);
+}
+
 fn add(g: &mut Graph, key: &str, body: &str) {
     let repo = key.split_once('/').unwrap().0;
     g.repos.insert(repo.into(), "a".repeat(40));

@@ -344,6 +344,14 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
     cover::attach(g)?;
     award::attach(g)?;
     checkpoint::attach(g)?;
+    for (id, file) in [
+        (2241, "tests/capabilities/qualified.rs"),
+        (2242, "source/src/tests.rs"),
+    ] {
+        g.add(id, file, Check, "bounded source graph verification")?;
+        g.link("capabilities", CheckedBy, file)?;
+        g.link("source_graph", CheckedBy, file)?;
+    }
     g.link("preview_rows", CheckedBy, "source/src/native/duel/rules.rs")?;
     for (id, file) in [
         (1644, "src/agent/context/calls/capabilities/query.rs"),
