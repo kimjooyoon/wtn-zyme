@@ -2,6 +2,12 @@ use super::*;
 
 #[test]
 fn identical_totals_and_counts_do_not_validate_wrong_recipients() {
+    let mut t = discovery::order::Trial::new().unwrap();
+    t.check().unwrap();
+    let words = &mut t.expected[0].0;
+    let k = words.iter().position(|a| *a != words[0]).unwrap();
+    words.swap(0, k);
+    assert!(t.check().is_none());
     let mut c = discovery::Case::new(32).unwrap();
     c.check().unwrap();
     let paid = c.expected.iter().position(|r| r[0] == 3).unwrap();
@@ -75,14 +81,21 @@ pub(super) fn fixture(origin: &Value) -> Value {
         &spec(),
         &profile(),
         IMAGE_LIMIT,
-        discovery::report(json!(discovery::HISTORY.map(|n| {
-            discovery::Case::new(n).unwrap().record(
-                [[5, 0, 0], [6, 4, 3], [4, 0, 0]],
-                [10, 20, 3],
-                [0, 0, 0],
-                [[5; PAIRS], [7; PAIRS], [2; PAIRS]],
-            )
-        }))),
+        discovery::report(
+            json!(discovery::HISTORY.map(|n| {
+                discovery::Case::new(n).unwrap().record(
+                    [[5, 0, 0], [6, 4, 3], [4, 0, 0]],
+                    [10, 20, 3],
+                    [0, 0, 0],
+                    [[5; PAIRS], [7; PAIRS], [2; PAIRS]],
+                )
+            })),
+            discovery::order::Trial::new().unwrap().record(
+                [12, 10],
+                [0; 2],
+                [[11; PAIRS], [9; PAIRS]],
+            ),
+        ),
     )
 }
 
@@ -128,6 +141,13 @@ fn the_verdict_is_recomputed_from_original_inputs_and_raw_samples() {
     assert!(check(&changed).is_err());
     for (path, replacement) in [
         ("/discovery/program_sha256", Value::Null),
+        ("/discovery/index_sha256", Value::Null),
+        ("/discovery/order/output_sha256", Value::Null),
+        ("/discovery/order/samples_ns/0/0", json!(0)),
+        ("/discovery/order/counts/0", json!(0)),
+        ("/discovery/order/promote", json!(true)),
+        ("/discovery/order/model_sha256", Value::Null),
+        ("/discovery/order/peak_increment_B/1", json!(1)),
         ("/discovery/cases/0/prepare_ns_peak_held/1/2", json!(0)),
         ("/discovery/cases/0/p95_1000x", json!(true)),
         (

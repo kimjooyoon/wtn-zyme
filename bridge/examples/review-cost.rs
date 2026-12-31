@@ -165,6 +165,36 @@ fn discovery_cost(n: usize) -> Value {
     case.record([baseline, interpreted, compiled], first, peak, samples)
 }
 
+fn order_cost() -> Value {
+    let trial = discovery::order::Trial::new().unwrap();
+    let mut output = vec![([0; 64], [0; 3]); trial.inputs.len()];
+    let mut samples = [[0; PAIRS]; 2];
+    let mut first = [0; 2];
+    let mut peaks = [0; 2];
+    for round in 0..=PAIRS {
+        for arm in [round % 2, 1 - round % 2] {
+            output.fill(([u8::MAX; 64], [u64::MAX; 3]));
+            let base = meter::reset();
+            let time = Instant::now();
+            for (b, out) in black_box(&trial.inputs).iter().zip(black_box(&mut output)) {
+                *out = b.execute(arm == 1).unwrap();
+            }
+            black_box(&output);
+            let ns = time.elapsed().as_nanos() as u64;
+            peaks[arm] = peaks[arm].max(meter::peak(base) as u64);
+            assert_eq!(meter::reset(), base);
+            assert_eq!(output, trial.expected);
+            if round == 0 {
+                first[arm] = ns;
+            } else {
+                samples[arm][round - 1] = ns;
+            }
+        }
+    }
+    trial.check().unwrap();
+    trial.record(first, peaks, samples)
+}
+
 fn main() {
     if cfg!(debug_assertions) {
         panic!("release_required");
@@ -190,7 +220,15 @@ fn main() {
     let build = supplied.unwrap_or_else(|| json!([image, null, null]));
     assert_eq!(build[0], image);
     assert!(discovery::original::pinned());
-    let admission = discovery::report(json!(discovery::HISTORY.map(discovery_cost)));
+    let admission = discovery::report(json!(discovery::HISTORY.map(discovery_cost)), order_cost());
+    let order = &admission["order"];
+    assert!(
+        order["counts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|n| n.as_u64().unwrap() > 0)
+    );
     let result = report(origin, json!(cases), &spec, &build, bytes, admission);
     println!("{result}");
 }

@@ -8,6 +8,18 @@ const ARMS: [&str; 4] = ["wtn", "kernel", "batch", "projector"];
 
 const POLICY: &[(&str, &[u8])] = &[
     (
+        "src/award/index.rs",
+        include_bytes!("../../../../src/award/index.rs"),
+    ),
+    (
+        "proof/ledger/discovery_order.smt2",
+        include_bytes!("../../../../proof/ledger/discovery_order.smt2"),
+    ),
+    (
+        "source/src/advance/award/order.rs",
+        include_bytes!("order.rs"),
+    ),
+    (
         "src/award/project.rs",
         include_bytes!("../../../../src/award/project.rs"),
     ),

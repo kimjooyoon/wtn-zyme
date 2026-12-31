@@ -1,10 +1,12 @@
 use super::series::{PAIRS, ROWS, digest, quantiles};
 use serde_json::{Value, json};
 use wtn_zyme::Discovery;
+#[path = "order.rs"]
+pub mod order;
 #[path = "../../../../tests/original/discovery.rs"]
 pub mod original;
 
-pub const HISTORY: [usize; 3] = [0, 32, 64];
+pub const HISTORY: [usize; 4] = [0, 32, 64, 31];
 pub type Request = [u64; 12];
 pub type Answer = [u64; 4];
 
@@ -17,7 +19,14 @@ pub struct Case {
 impl Case {
     pub fn new(n: usize) -> Option<Self> {
         let history: Vec<_> = (0..n as u64)
-            .map(|i| [100 + i, 200 + i, 300 + i, 100])
+            .map(|i| {
+                if n == 31 {
+                    let key = (i + 1).wrapping_mul(0x9e3779b97f4a7c15);
+                    [key, key.rotate_left(33), 300 + i % 5, 100]
+                } else {
+                    [100 + i, 200 + i, 300 + i, 100]
+                }
+            })
             .collect();
         let wtn = original::Original::prepare(&history)?;
         let rows: Vec<_> = (0..ROWS as u64)
@@ -34,9 +43,9 @@ impl Case {
                 if n != 0 {
                     let j = (value >> 32) % (n as u64);
                     match value % 13 {
-                        0 => row[0] = 100 + j,
-                        1 => row[1] = 200 + j,
-                        2 => row[2] = 300 + j,
+                        0 => row[0] = history[j as usize][0],
+                        1 => row[1] = history[j as usize][1],
+                        2 => row[2] = history[j as usize][2],
                         3 => row[3] = 3,
                         4 => row[6] |= 64,
                         5 => row[9] -= 1,
@@ -90,12 +99,13 @@ impl Case {
     }
 }
 
-pub fn report(rows: Value) -> Value {
+pub fn report(rows: Value, order: Value) -> Value {
     let program = wtn_zyme::discovery_ir();
     json!({
         "feature":"wtn-zyme#reward.discovery_check","arms":["wtn","kernel","aot"],
         "n":ROWS,"pairs":PAIRS,"stats":["p50","p95","max"],"rotation":3,
         "aot_sha256":digest(include_bytes!("../../../../src/award/project.rs")),
+        "index_sha256":digest(include_bytes!("../../../../src/award/index.rs")),"order":order,
         "unit":"prepared_projection_ns","shared_input_output_B":ROWS*16*8,
         "wtn":program["wtn"],"program_sha256":digest(&serde_json::to_vec(&program).unwrap()),
         "model_sha256":digest(include_bytes!("../../../../proof/ledger/discovery.smt2")),

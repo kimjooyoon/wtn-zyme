@@ -4,8 +4,8 @@ use std::sync::OnceLock;
 
 pub(crate) const EDGE: &str = "projection_name";
 
-fn fixtures() -> Option<&'static [Value; 7]> {
-    static SET: OnceLock<Option<[Value; 7]>> = OnceLock::new();
+fn fixtures() -> Option<&'static [Value; 8]> {
+    static SET: OnceLock<Option<[Value; 8]>> = OnceLock::new();
     SET.get_or_init(|| {
         let args = json!([1]);
         let ir = Agent::preview_task(&json!("review_ir"), &args).ok()?;
@@ -21,6 +21,7 @@ fn fixtures() -> Option<&'static [Value; 7]> {
             return None;
         }
         Some([
+            json!([null,"wtn-zyme#reward.discovery_order","discovery_order",[[5,106,106,1,106],[],[[1,2,3,4,7,7,31],[1,8,3,4,7,7,31],[8,9,6,4,7,7,31]]],[{"authority":"none","dispatch":false,"preview":["synthetic","312",106,6,100,false]}]]),
             json!([null,"wtn-zyme#reward.evidence_program","pair_ir",args,pair]),
             json!([null,"wtn-zyme#reward.evidence_pair","discovery_pair",[[1,2,3],[5,4,6,7,8,9,10,11],[5,3,6,7,8,12,10,13]],[{"authority":"none","dispatch":false,"preview":["apart","same","overlap",[]]}]]),
             json!([null,"wtn-zyme#reward.discovery_program","discovery_ir",args,discovery]),

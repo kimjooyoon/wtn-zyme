@@ -238,6 +238,28 @@ pub(crate) fn api() -> impl IntoIterator<Item = Value> {
             ["apart", "same", "overlap", []]
         ]),
         json!([
+            "lookup",
+            "reward.discovery_order",
+            ["find", ["show", "wtn-zyme#reward.discovery_order"]],
+            [
+                "task",
+                [
+                    "run",
+                    "discovery_order",
+                    [
+                        [5, 106, 106, 1, 106],
+                        [],
+                        [
+                            [1, 2, 3, 4, 7, 7, 31],
+                            [1, 8, 3, 4, 7, 7, 31],
+                            [8, 9, 6, 4, 7, 7, 31]
+                        ]
+                    ]
+                ]
+            ],
+            ["synthetic", "312", 106, 6, 100, false]
+        ]),
+        json!([
             "review_projection_costs",
             ["wtn-zyme-source", 12, 11, "main0|check1", "sha", "run"],
             ["wtn-zyme-source", 12, 11, "-"],

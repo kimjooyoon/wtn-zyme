@@ -113,10 +113,32 @@ fn preview(spec: &Value, page: &Value) -> Result<()> {
     )
 }
 
+fn validate_order(v: &Value) -> Result<Value> {
+    let trial = discovery::order::Trial::new().ok_or("order_wtn")?;
+    trial.check().ok_or("order_output")?;
+    let samples: [[u64; PAIRS]; 2] = serde_json::from_value(v["samples_ns"].clone())?;
+    let first: [u64; 2] = serde_json::from_value(v["first_ns"].clone())?;
+    let peak: [u64; 2] = serde_json::from_value(v["peak_increment_B"].clone())?;
+    require(
+        !first.contains(&0)
+            && peak == [0, 0]
+            && samples.iter().flatten().all(|&n| n > 0)
+            && *v == trial.record(first, peak, samples),
+        "order_replay",
+    )?;
+    let mut summary = v.clone();
+    summary
+        .as_object_mut()
+        .ok_or("order_record")?
+        .remove("samples_ns");
+    Ok(summary)
+}
+
 fn validate_discovery(v: &Value) -> Result<Value> {
     use discovery::{Case, HISTORY};
     require(
-        discovery::original::pinned() && *v == discovery::report(v["cases"].clone()),
+        discovery::original::pinned()
+            && *v == discovery::report(v["cases"].clone(), v["order"].clone()),
         "discovery_spec",
     )?;
     let ir = wtn_zyme::discovery_ir();
@@ -161,6 +183,7 @@ fn validate_discovery(v: &Value) -> Result<Value> {
     Ok(
         json!({"feature":v["feature"],"scope":v["scope"],"wtn":v["wtn"],"arms":v["arms"],
         "fields":["history","hold_prior_limit_would_record","prepare_ns_peak_held","first_ns","p50_p95_max_ns","peak_increment_B","p95_1000x"],
+        "order":validate_order(&v["order"])?,
         "rows":rows,"memory_1000x":null,"authority":[],"retry":false,"promote":false}),
     )
 }

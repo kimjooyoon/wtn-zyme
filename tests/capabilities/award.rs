@@ -1,5 +1,7 @@
 #[path = "discovery_admission.rs"]
 mod discovery_admission;
+#[path = "discovery_order.rs"]
+mod discovery_order;
 
 mod award {
     use super::*;
@@ -206,6 +208,7 @@ mod award {
             (2164, "reward.discovery_check"),
             (2165, "reward.evidence_program"),
             (2166, "reward.evidence_pair"),
+            (2167, "reward.discovery_order"),
         ] {
             let show = all(&mut a, json!(["show", format!("wtn-zyme#{key}")]));
             assert_eq!(show[0][0], id);

@@ -177,5 +177,42 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
             g.link(key, CheckedBy, file)?;
         }
     }
+    let order = "reward.discovery_order";
+    g.link("wtn", Offers, order)?;
+    g.link(preview, Offers, order)?;
+    g.link(order, Uses, ir)?;
+    g.link(order, Excludes, "retry_uncertain_write")?;
+    g.link(order, MeasuredBy, metric)?;
+    for (i, path) in [
+        (2203, "src/award/index.rs"),
+        (2204, "proof/ledger/discovery_order.smt2"),
+        (2205, "tests/capabilities/discovery_order.rs"),
+        (2206, "source/src/advance/award/order.rs"),
+    ] {
+        g.add(
+            i,
+            path,
+            Check,
+            "WTN ordered discovery decisions, prior history membership and shared reserve",
+        )?;
+        for key in [order, metric, preview] {
+            g.link(key, CheckedBy, path)?;
+        }
+    }
+    for path in [
+        "src/agent/context/calls/policy/tranche/award.rs",
+        "src/award/project.rs",
+        "proof/ledger/discovery.smt2",
+        "tests/original/discovery.rs",
+        "tests/original/discovery_policy.rs",
+        "tests/capabilities.rs",
+        "source/src/change.rs",
+        "source/src/native/duel/rules.rs",
+        "source/src/advance/award.rs",
+        "source/src/advance/award/discovery.rs",
+        "bridge/examples/review-cost.rs",
+    ] {
+        g.link(order, CheckedBy, path)?;
+    }
     Ok(())
 }

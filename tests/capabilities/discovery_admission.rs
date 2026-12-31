@@ -1,5 +1,5 @@
 #[path = "../original/discovery.rs"]
-mod original;
+pub(super) mod original;
 use original::Original;
 use wtn_zyme::Discovery;
 

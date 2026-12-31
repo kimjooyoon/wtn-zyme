@@ -22,6 +22,42 @@ pub fn pinned() -> bool {
 pub struct Original(History);
 
 impl Original {
+    pub fn order(
+        history: &[[u64; 4]],
+        budget: [u64; 5],
+        rows: &[[u64; 7]],
+    ) -> Option<([u8; 64], [u64; 3])> {
+        if !(1..=MAX_SLOTS).contains(&rows.len()) {
+            return None;
+        }
+        let mut book = Self::prepare(history)?;
+        let (mut codes, mut totals) = ([0; 64], [0u64; 3]);
+        for (i, row) in rows.iter().enumerate() {
+            if row[6] > 127 {
+                return None;
+            }
+            let mut request = [0; 12];
+            request[..7].copy_from_slice(row);
+            request[7..].copy_from_slice(&budget);
+            let [answer, amount, charge, net] = book.check(request);
+            codes[i] = u8::try_from(answer).ok()?;
+            if answer == 3 {
+                book.0.retain(
+                    Origin {
+                        need: row[0],
+                        event: row[1],
+                        author: row[2],
+                    },
+                    amount,
+                )?;
+            }
+            totals[0] = totals[0].checked_add(amount)?;
+            totals[1] = totals[1].checked_add(charge)?;
+            totals[2] = totals[2].checked_add(net)?;
+        }
+        Some((codes, totals))
+    }
+
     pub fn prepare(rows: &[[u64; 4]]) -> Option<Self> {
         let mut h = History::new();
         for &[need, event, author, gross] in rows {

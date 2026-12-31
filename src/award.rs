@@ -78,6 +78,19 @@ pub(crate) const STEPS: &[Step] = &[
         out: "[scope,origin,roles,missing_offsets] no credit",
         after: Some(2165),
     },
+    Step {
+        id: 2167,
+        key: "reward.discovery_order",
+        name: "discovery_order",
+        fields: &[
+            "[funder,unit,cap,per_operator,reserve]",
+            "0..64 [need,event,author,gross]",
+            "1..64 [need,event,author,witness,ticket,first,flags] as discovery_check",
+        ],
+        tags: "discovery_order WTN reward private unmet needs ordered reserve forecast alias prior shared budget",
+        out: "[synthetic,digits in order: 0 hold 1 prior 2 limit 3 would_record,gross,fee,net,retry=false]",
+        after: Some(2164),
+    },
 ];
 
 const WTN: &str = "4ee044bb37d64620ce4a64ebd228492bf772362b";
@@ -186,6 +199,7 @@ pub fn review_ir() -> Value {
 
 pub(crate) fn run(op: &str, args: &[&Value]) -> R<Value> {
     match (op, args) {
+        ("discovery_order", [budget, prior, rows]) => index::forecast(budget, prior, rows),
         ("pair_ir", [v]) if v.as_u64() == Some(1) => Ok(pair_ir()),
         ("discovery_pair", [roles, a, b]) => compare(roles, a, b),
         ("discovery_ir", [v]) if v.as_u64() == Some(1) => Ok(discovery_ir()),
@@ -241,83 +255,8 @@ pub(crate) const PAIR: &[u8] = &[
     41,10,2,129,35,41,10,4,129,35,41,10,12,129,35,41,130,45,45,32,48,
 ];
 
-pub struct Discovery {
-    ids: [[u64; 2]; 64],
-    authors: [u64; 64],
-    len: usize,
-    spent: u64,
-}
-
-impl Discovery {
-    pub fn prepare(history: &[[u64; 4]]) -> R<Self> {
-        if history.len() > 64 {
-            return Err((4, history.len()));
-        }
-        let mut ids = [[0; 2]; 64];
-        let mut authors = [0; 64];
-        let mut spent = 0u64;
-        for (i, &[need, event, author, gross]) in history.iter().enumerate() {
-            if need == 0
-                || event == 0
-                || author == 0
-                || ids[..i].iter().any(|v| v[0] == need || v[1] == event)
-            {
-                return Err((27, i));
-            }
-            spent = spent.checked_add(gross).ok_or((7, i))?;
-            ids[i] = [need, event];
-            authors[i] = author;
-        }
-        Ok(Self {
-            ids,
-            authors,
-            len: history.len(),
-            spent,
-        })
-    }
-
-    #[inline]
-    fn bind(&self, input: [u64; 12]) -> R<[u64; 16]> {
-        if input[6] > 127 {
-            return Err((27, 6));
-        }
-        let mut row = [0u64; 16];
-        row[..12].copy_from_slice(&input);
-        row[13] = self.len as u64;
-        row[14] = self.spent;
-        let seen = |&[need, event]: &[u64; 2]| u64::from((need == input[0]) | (event == input[1]));
-        if self.len == self.ids.len() {
-            row[12] = self.ids.iter().fold(0, |hit, pair| hit | seen(pair));
-        } else {
-            for (pair, &author) in self.ids[..self.len].iter().zip(&self.authors) {
-                row[12] |= seen(pair);
-                row[15] += u64::from(author == input[2]);
-            }
-        }
-        Ok(row)
-    }
-
-    #[inline]
-    pub fn check(&self, input: [u64; 12]) -> R<[u64; 4]> {
-        project::project(&self.bind(input)?).ok_or((7, 0))
-    }
-
-    pub fn interpreted(history: &[[u64; 4]]) -> R<impl FnMut([u64; 12]) -> R<[u64; 4]> + 'static> {
-        let prepared = Self::prepare(history)?;
-        static PLAN: OnceLock<R<Plan>> = OnceLock::new();
-        let mut kernel = PLAN
-            .get_or_init(|| compile(DISCOVERY))
-            .as_ref()
-            .map_err(|e| *e)?
-            .kernel()?;
-        Ok(move |input| {
-            kernel
-                .apply(&prepared.bind(input)?)?
-                .try_into()
-                .map_err(|_| (31, 0))
-        })
-    }
-}
+mod index;
+pub use index::Discovery;
 
 fn read(row: &Value, out: &mut [u64], at: usize) -> R<()> {
     let fields = row
@@ -369,15 +308,9 @@ fn discovery(ids: &Value, flags: &Value, budget: &Value, history: &Value) -> R<V
     read(ids, &mut input[..6], 0)?;
     input[6] = flags.as_u64().ok_or((27, 1))?;
     read(budget, &mut input[7..], 2)?;
-    let rows = history.as_array().ok_or((27, 3))?;
-    if rows.len() > 64 {
-        return Err((4, rows.len()));
-    }
     let mut prior = [[0; 4]; 64];
-    for (i, (row, out)) in rows.iter().zip(&mut prior).enumerate() {
-        read(row, out, i)?;
-    }
-    let [code, gross, fee, net] = Discovery::prepare(&prior[..rows.len()])?.check(input)?;
+    let n = index::history(history, &mut prior, 3)?;
+    let [code, gross, fee, net] = Discovery::prepare(&prior[..n])?.check(input)?;
     let name = ["hold", "prior", "limit", "would_record"]
         .get(code as usize)
         .ok_or((31, 0))?;
