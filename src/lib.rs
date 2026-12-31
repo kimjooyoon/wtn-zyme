@@ -322,7 +322,7 @@ mod actions;
 pub use actions::span;
 pub mod author;
 mod award;
-pub use award::review_ir;
+pub use award::{Discovery, discovery_ir, review_ir};
 mod casplan;
 pub mod checks;
 mod coalesce;

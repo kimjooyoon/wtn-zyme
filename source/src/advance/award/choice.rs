@@ -7,6 +7,26 @@ const _: () = assert!(PAIRS == MIN_PAIRS);
 const ARMS: [&str; 4] = ["wtn", "kernel", "batch", "projector"];
 
 const POLICY: &[(&str, &[u8])] = &[
+    (
+        "src/award/project.rs",
+        include_bytes!("../../../../src/award/project.rs"),
+    ),
+    (
+        "source/src/advance/award/discovery.rs",
+        include_bytes!("discovery.rs"),
+    ),
+    (
+        "tests/original/discovery.rs",
+        include_bytes!("../../../../tests/original/discovery.rs"),
+    ),
+    (
+        "tests/original/discovery_policy.rs",
+        include_bytes!("../../../../tests/original/discovery_policy.rs"),
+    ),
+    (
+        "proof/ledger/discovery.smt2",
+        include_bytes!("../../../../proof/ledger/discovery.smt2"),
+    ),
     ("src/award.rs", include_bytes!("../../../../src/award.rs")),
     ("src/lib.rs", include_bytes!("../../../../src/lib.rs")),
     ("src/kernel.rs", include_bytes!("../../../../src/kernel.rs")),

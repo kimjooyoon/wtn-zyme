@@ -8,7 +8,10 @@ mod award {
     }
 
     fn run(a: &mut Agent, name: &str, args: Value) -> Value {
-        let page = a.request(&json!([63, ["run", name, args], 1024])).unwrap();
+        let budget = if name == "discovery_ir" { 2048 } else { 1024 };
+        let page = a
+            .request(&json!([63, ["run", name, args], budget]))
+            .unwrap();
         let item = &page[1]["data"][0];
         assert!(
             page[1]["fault"].is_null() && page[1]["next"].is_null(),
@@ -31,12 +34,62 @@ mod award {
     }
 
     #[test]
+    fn private_discovery_has_no_payment_or_unchecked_history_input() {
+        let mut a = fresh();
+        let program = run(&mut a, "discovery_ir", json!([1]));
+        assert_eq!(program, wtn_zyme::discovery_ir());
+        assert_eq!(program["authority"], json!([]));
+        assert_eq!(program["validates"], json!([]));
+        assert_eq!(program["wtn"][0], wtn_zyme::review_ir()["wtn"][0]);
+        assert_eq!(program["wtn"][1], "src/bin/wtn-credit/discovery_policy.rs");
+        let good = json!([[1, 2, 3, 4, 7, 7], 31, [5, 106, 106, 1, 106], []]);
+        for (at, value, decision) in [
+            (3, json!([]), "would_record"),
+            (3, json!([[1, 6, 9, 106]]), "prior"),
+            (3, json!([[2, 6, 3, 0]]), "limit"),
+            (1, json!(63), "hold"),
+            (1, json!(95), "hold"),
+        ] {
+            let mut args = good.clone();
+            args[at] = value;
+            let out = run(&mut a, "discovery_check", args);
+            let ok = u64::from(decision == "would_record");
+            assert_eq!(
+                out,
+                json!({"decision":decision,"gross":ok*106,"fee":ok*6,"net":ok*100,"retry":false,"scope":"synthetic"})
+            );
+        }
+        for (at, value) in [
+            (0, json!(["text", 2, 3, 4, 7, 7])),
+            (0, json!([1, 2, 3, 4, 7])),
+            (1, json!(true)),
+            (1, json!(128)),
+            (2, json!([5, -1, 106, 1, 106])),
+            (3, json!({"spent":0})),
+            (3, json!([[1, 2, 3]])),
+            (3, json!([[7, 8, 9, 1], [7, 10, 11, 1]])),
+        ] {
+            let mut args = good.clone();
+            args[at] = value;
+            let reply = a
+                .request(&json!([63, ["run", "discovery_check", args], 1024]))
+                .unwrap();
+            assert!(
+                reply[1].get("fault").is_some() && reply[1].get("data").is_none(),
+                "{reply}"
+            );
+        }
+    }
+
+    #[test]
     fn revision_scoped_discovery_is_pure_and_usable_from_a_bundle() {
         let mut a = fresh();
         for (id, key) in [
             (2160, "reward.review_revision"),
             (2161, "reward.review_program"),
             (2162, "reward.review_batch"),
+            (2163, "reward.discovery_program"),
+            (2164, "reward.discovery_check"),
         ] {
             let show = all(&mut a, json!(["show", format!("wtn-zyme#{key}")]));
             assert_eq!(show[0][0], id);

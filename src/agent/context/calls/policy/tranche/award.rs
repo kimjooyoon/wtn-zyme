@@ -9,6 +9,7 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
     g.link(program, Offers, batch)?;
     g.link(program, Uses, "compile")?;
     for (id, path) in [
+        (2172, "proof/ledger/award.smt2"),
         (2173, "tests/original/review_rule.rs"),
         (2174, "src/equivalence/award.rs"),
         (2178, "src/equivalence.rs"),
@@ -88,6 +89,58 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
     }
     for k in [review, program, batch] {
         g.link(k, MeasuredBy, cost)?;
+    }
+    let preview = "reward.discovery_check";
+    let ir = "reward.discovery_program";
+    g.link("wtn", Offers, preview)?;
+    g.link(preview, Offers, ir)?;
+    g.link(ir, Uses, "compile")?;
+    let metric = "discovery_projection_costs";
+    g.add(2192, metric, Contract, "wtn-zyme-source 12 11 award.discovery WTN vs prepared private need projection, no authority")?;
+    for key in [preview, ir] {
+        g.link(key, Excludes, "retry_uncertain_write")?;
+        g.link(key, MeasuredBy, metric)?;
+        for file in [
+            "src/tranche.rs",
+            "src/agent/context/calls/policy/tranche/award.rs",
+            "source/src/native/duel/rules.rs",
+            "source/src/change.rs",
+            "src/lib.rs",
+            "src/kernel.rs",
+            "src/equivalence.rs",
+        ] {
+            g.link(key, CheckedBy, file)?;
+        }
+    }
+    for (id, file) in [
+        (2193, "proof/ledger/discovery.smt2"),
+        (2194, "src/equivalence/discovery.rs"),
+        (2195, "tests/discovery_admission.rs"),
+        (2196, "tests/original/discovery.rs"),
+        (2197, "tests/original/discovery_policy.rs"),
+        (2198, "source/src/advance/award/discovery.rs"),
+        (2199, "source/src/advance/award/tests.rs"),
+        (2200, "src/award/project.rs"),
+    ] {
+        g.add(
+            id,
+            file,
+            Check,
+            "WTN discovery admission and projection parity",
+        )?;
+        for key in [preview, ir, metric] {
+            g.link(key, CheckedBy, file)?;
+        }
+    }
+    for file in [
+        "source/src/advance/award.rs",
+        "source/src/advance/award/series.rs",
+        "source/src/advance/award/choice.rs",
+        "bridge/examples/review-cost.rs",
+        "ci/review.sh",
+        "perf/src/meter.rs",
+    ] {
+        g.link(metric, CheckedBy, file)?;
     }
     Ok(())
 }

@@ -1,3 +1,5 @@
+#[path = "../../source/src/advance/award/discovery.rs"]
+mod discovery;
 #[path = "../../perf/src/meter.rs"]
 mod meter;
 #[path = "../../source/src/advance/award/series.rs"]
@@ -106,6 +108,63 @@ fn measure(kind: usize, program: &[u8]) -> Value {
     })
 }
 
+fn prepare<T>(create: impl FnOnce() -> T) -> (T, [u64; 3]) {
+    let base = meter::reset();
+    let start = Instant::now();
+    let data = black_box(create());
+    let ns = start.elapsed().as_nanos() as u64;
+    let peak = meter::peak(base) as u64;
+    let held = (meter::reset() - base) as u64;
+    (data, [ns, peak, held])
+}
+
+fn discovery_cost(n: usize) -> Value {
+    let case = discovery::Case::new(n).unwrap();
+    let rows = case.history.as_slice();
+    let (wtn, baseline) =
+        prepare(|| discovery::original::Original::prepare(black_box(rows)).unwrap());
+    let (mut kernel, interpreted) =
+        prepare(|| wtn_zyme::Discovery::interpreted(black_box(rows)).unwrap());
+    let (zyme, compiled) = prepare(|| wtn_zyme::Discovery::prepare(black_box(rows)).unwrap());
+    let mut output = vec![[0; 4]; ROWS];
+    let mut samples = [[0; PAIRS]; 3];
+    let mut peak = [0; 3];
+    let mut first = [0; 3];
+    for round in 0..=PAIRS {
+        for arm in [round % 3, (round + 1) % 3, (round + 2) % 3] {
+            output.fill([u64::MAX; 4]);
+            let base = meter::reset();
+            let at = Instant::now();
+            let iter = black_box(&case.rows).iter().zip(black_box(&mut output));
+            if arm == 0 {
+                for (&x, y) in iter {
+                    *y = wtn.check(x);
+                }
+            } else if arm == 1 {
+                for (&x, y) in iter {
+                    *y = kernel(x).unwrap();
+                }
+            } else {
+                for (&x, y) in iter {
+                    *y = zyme.check(x).unwrap();
+                }
+            }
+            black_box(&output);
+            let ns = at.elapsed().as_nanos() as u64;
+            peak[arm] = peak[arm].max(meter::peak(base) as u64);
+            assert_eq!(meter::reset(), base);
+            assert_eq!(output, case.expected);
+            if round == 0 {
+                first[arm] = ns;
+            } else {
+                samples[arm][round - 1] = ns;
+            }
+        }
+    }
+    case.check().unwrap();
+    case.record([baseline, interpreted, compiled], first, peak, samples)
+}
+
 fn main() {
     if cfg!(debug_assertions) {
         panic!("release_required");
@@ -130,7 +189,9 @@ fn main() {
     assert!(origin.is_null() || bytes <= IMAGE_LIMIT);
     let build = supplied.unwrap_or_else(|| json!([image, null, null]));
     assert_eq!(build[0], image);
-    let result = report(origin, json!(cases), &spec, &build, bytes);
+    assert!(discovery::original::pinned());
+    let admission = discovery::report(json!(discovery::HISTORY.map(discovery_cost)));
+    let result = report(origin, json!(cases), &spec, &build, bytes, admission);
     println!("{result}");
 }
 

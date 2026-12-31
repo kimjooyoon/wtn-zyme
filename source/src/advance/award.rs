@@ -1,6 +1,7 @@
 use super::{Bytes, Run, archive, load, remote, require};
 use crate::{Result, Value, hash, json};
 mod choice;
+mod discovery;
 mod series;
 use series::*;
 
@@ -112,6 +113,58 @@ fn preview(spec: &Value, page: &Value) -> Result<()> {
     )
 }
 
+fn validate_discovery(v: &Value) -> Result<Value> {
+    use discovery::{Case, HISTORY};
+    require(
+        discovery::original::pinned() && *v == discovery::report(v["cases"].clone()),
+        "discovery_spec",
+    )?;
+    let ir = wtn_zyme::discovery_ir();
+    let page = wtn_zyme::Agent::open(None)
+        .and_then(|mut a| a.request(&json!([63, ["run", "discovery_ir", [1]], 2048])))
+        .map_err(|_| "discovery_ir")?;
+    preview(&ir, &page)?;
+    let cases = v["cases"].as_array().ok_or("discovery_cases")?;
+    require(cases.len() == HISTORY.len(), "discovery_length")?;
+    let mut rows = vec![];
+    for (c, n) in cases.iter().zip(HISTORY) {
+        let setup: [[u64; 3]; 3] = serde_json::from_value(c["prepare_ns_peak_held"].clone())?;
+        let first: [u64; 3] = serde_json::from_value(c["first_ns"].clone())?;
+        let peak: [u64; 3] = serde_json::from_value(c["peak_increment_B"].clone())?;
+        let samples: [[u64; PAIRS]; 3] = serde_json::from_value(c["samples_ns"].clone())?;
+        require(
+            setup.iter().all(|[ns, p, h]| *ns > 0 && p >= h)
+                && setup[0][1..] == [0, 0]
+                && setup[1][2] > 0
+                && setup[2][1..] == [0, 0]
+                && peak == [0, 0, 0]
+                && !first.contains(&0)
+                && samples.iter().flatten().all(|&t| t > 0),
+            "discovery_costs",
+        )?;
+        let case = Case::new(n).ok_or("discovery_wtn")?;
+        case.check().ok_or("discovery_mismatch")?;
+        require(
+            *c == case.record(setup, first, peak, samples),
+            "discovery_replay",
+        )?;
+        rows.push(json!([
+            n,
+            c["count_by_decision"],
+            setup,
+            first,
+            c["ns"],
+            peak,
+            c["p95_1000x"]
+        ]));
+    }
+    Ok(
+        json!({"feature":v["feature"],"scope":v["scope"],"wtn":v["wtn"],"arms":v["arms"],
+        "fields":["history","hold_prior_limit_would_record","prepare_ns_peak_held","first_ns","p50_p95_max_ns","peak_increment_B","p95_1000x"],
+        "rows":rows,"memory_1000x":null,"authority":[],"retry":false,"promote":false}),
+    )
+}
+
 fn inspect(raw: &[u8], origin: &Value) -> Result<Value> {
     let v = crate::record::record(raw)?;
     let spec = spec();
@@ -137,6 +190,7 @@ fn inspect(raw: &[u8], origin: &Value) -> Result<Value> {
                 &spec,
                 &v["build"],
                 image,
+                v["discovery"].clone(),
             ),
         "review_identity",
     )?;
@@ -156,6 +210,7 @@ fn inspect(raw: &[u8], origin: &Value) -> Result<Value> {
         .unzip();
     Ok(
         json!({"feature":v["feature"],"wtn":v["wtn"],"sha256":hash(raw),"build":build,
+        "discovery":validate_discovery(&v["discovery"])?,
         "image_B":image,"ci_image_limit_B":IMAGE_LIMIT,
         "n":ROWS,"pairs":PAIRS,"arms":v["arms"],"scope":v["scope"],
         "fields":["case","p95_ns","peak_increment_B","p95_1000x_kernel_batch"],"rows":rows,
@@ -242,152 +297,4 @@ pub(super) fn entry(args: &[String]) -> Result<bool> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn meter_must_match_one_complete_read_only_agent_result() {
-        let mut agent = wtn_zyme::Agent::open(None).unwrap();
-        let request = json!([63, ["run", "review_ir", [1]], 1024]);
-        let page = agent.request(&request).unwrap();
-        let s = spec();
-        preview(&s, &page).unwrap();
-        for (key, value) in [
-            ("ir", json!([0])),
-            ("wtn", json!([])),
-            ("authority", json!(["write"])),
-            ("validates", json!(["payment"])),
-            ("retry", json!(true)),
-        ] {
-            let mut other = page.clone();
-            other[1]["data"][0]["preview"][key] = value;
-            assert!(preview(&s, &other).is_err());
-            if matches!(key, "authority" | "validates" | "retry") {
-                assert!(preview(&other[1]["data"][0]["preview"], &other).is_err());
-            }
-        }
-        for (path, value) in [
-            ("/1/data/0/authority", json!("host")),
-            ("/1/data/0/dispatch", json!(true)),
-            ("/1/data", json!([page[1]["data"][0], page[1]["data"][0]])),
-        ] {
-            let mut other = page.clone();
-            *other.pointer_mut(path).unwrap() = value;
-            assert!(preview(&s, &other).is_err());
-        }
-        for key in ["fault", "next"] {
-            let mut other = page.clone();
-            other[1][key] = json!(1);
-            assert!(preview(&s, &other).is_err());
-        }
-    }
-
-    pub(super) fn fixture(origin: &Value) -> Value {
-        let cases = NAMES
-            .iter()
-            .enumerate()
-            .map(|(i, name)| {
-                let input: Vec<_> = (0..ROWS).map(|r| row(i, r as u64)).collect();
-                let expected: Vec<_> = input.iter().copied().map(original).collect();
-                let samples = [[1000; PAIRS], [10; PAIRS], [2; PAIRS]];
-                let extra = [1;PAIRS];
-                json!({
-                    "case":name,"rows":ROWS,"nonzero":expected.iter().filter(|&&x|x!=0).count(),
-                    "input_sha256":digest(&serde_json::to_vec(&input).unwrap()),
-                    "output_sha256":digest(&serde_json::to_vec(&expected).unwrap()),
-                    "samples_ns":samples,"ns":samples.map(quantiles),"peak_increment_B":[0,0,0],
-                    "projector":{"prove_ns":1,"prove_peak_B":0,"first_ns":1,"samples_ns":extra,
-                    "ns":quantiles(extra),"peak_increment_B":0,"decision":compare(samples.map(quantiles),quantiles(extra))},
-                    "p95_1000x":[false,false],"memory_1000x":null,
-                    "compile_both_ns_peak_held":[1,2,1],"first_ns":[1000,10,2],
-                    "warmup_zyme_ns_peak_held":[[10,0,0],[2,1,1]]
-                })
-            })
-            .collect::<Vec<_>>();
-        report(
-            origin.clone(),
-            json!(cases),
-            &spec(),
-            &profile(),
-            IMAGE_LIMIT,
-        )
-    }
-
-    pub(super) fn profile() -> Value {
-        let mut components = vec!["c".repeat(64); 6];
-        components.push("-Ctarget-cpu=native".into());
-        json!(["a".repeat(64), "b".repeat(64), components])
-    }
-
-    #[test]
-    fn host_and_recipe_must_match_the_independent_ledger_capture() -> Result<()> {
-        let v = profile();
-        let host = hash(&serde_json::to_vec(&v[2])?);
-        let summary = json!({"build":stamp(&v,false)?});
-        bind(&summary, Some([host.clone(), "b".repeat(64)]))?;
-        for pins in [
-            None,
-            Some([host.clone(), "a".repeat(64)]),
-            Some(["d".repeat(64), "b".repeat(64)]),
-        ] {
-            assert!(bind(&summary, pins).is_err());
-        }
-        for ptr in ["/0", "/1", "/2/0", "/2/5", "/2/6", "/2"] {
-            let mut bad = v.clone();
-            *bad.pointer_mut(ptr).unwrap() = Value::Null;
-            assert!(stamp(&bad, false).is_err());
-        }
-        let local = json!(["a".repeat(64), null, null]);
-        assert!(stamp(&local, true).is_ok());
-        assert!(stamp(&local, false).is_err());
-        assert!(stamp(&v, true).is_err());
-        Ok(())
-    }
-
-    #[test]
-    fn the_verdict_is_recomputed_from_original_inputs_and_raw_samples() {
-        let origin = json!(["synthetic", 1, 2]);
-        let raw = fixture(&origin);
-        let check = |v: &Value| inspect(&serde_json::to_vec(v).unwrap(), &origin);
-        assert!(check(&raw).is_ok());
-        let mut changed = raw.clone();
-        changed["cases"][0]["samples_ns"][0][0] = json!(2000);
-        assert!(check(&changed).is_err());
-        for (path, replacement) in [
-            ("/image_B", json!(0)),
-            ("/image_B", json!(IMAGE_LIMIT + 1)),
-            ("/ci_image_limit_B", json!(IMAGE_LIMIT + 1)),
-            ("/cases/0/projector", Value::Null),
-            ("/cases/0/projector/samples_ns/0", json!(0)),
-            ("/cases/0/projector/samples_ns/0", json!(9)),
-            ("/cases/0/projector/decision/p95_1000x", json!(false)),
-            ("/cases/0/projector/decision/promote", json!(true)),
-            ("/cases/0/projector/prove_peak_B", json!(1)),
-            ("/cases/0/projector/peak_increment_B", json!(1)),
-            ("/cases/1/projector/prove_ns", json!(0)),
-            ("/projector/1", json!("other")),
-            ("/rotation", json!(3)),
-        ] {
-            let mut v = raw.clone();
-            *v.pointer_mut(path).unwrap() = replacement;
-            assert!(check(&v).is_err(), "{path}");
-        }
-        let mut wrong = raw.clone();
-        wrong["cases"][0]["p95_1000x"][0] = json!(true);
-        assert!(check(&wrong).is_err());
-        for path in [
-            "/promote",
-            "/origin/2",
-            "/ir_sha256",
-            "/cases/0/nonzero",
-            "/cases/0/p95_1000x/1",
-            "/cases/0/samples_ns/0/0",
-            "/cases/0/peak_increment_B/0",
-            "/cases/0/output_sha256",
-        ] {
-            let mut v = raw.clone();
-            *v.pointer_mut(path).unwrap() = json!(true);
-            assert!(check(&v).is_err(), "{path}");
-        }
-    }
-}
+mod tests;

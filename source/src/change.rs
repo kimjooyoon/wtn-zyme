@@ -199,6 +199,20 @@ pub(crate) fn api() -> impl IntoIterator<Item = Value> {
             {"values":[0,5],"fused":true,"retry":false}
         ]),
         json!([
+            "lookup",
+            "reward.discovery_program",
+            ["find", ["show", "wtn-zyme#reward.discovery_program"]],
+            ["task", ["run", "discovery_ir", [1]]],
+            "synthetic_no_authority"
+        ]),
+        json!([
+            "lookup",
+            "reward.discovery_check",
+            ["find", ["show", "wtn-zyme#reward.discovery_check"]],
+            ["task", ["run", "discovery_check", [[1,2,3,4,7,7],31,[5,106,106,1,106],[]]]],
+            {"decision":"would_record","gross":106,"fee":6,"net":100,"scope":"synthetic","retry":false}
+        ]),
+        json!([
             "review_projection_costs",
             ["wtn-zyme-source", 12, 11, "main0|check1", "sha", "run"],
             ["wtn-zyme-source", 12, 11, "-"],

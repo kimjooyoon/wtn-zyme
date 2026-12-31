@@ -1,6 +1,8 @@
 use crate::{Op, Plan, R};
 #[cfg(test)]
 mod award;
+#[cfg(test)]
+mod discovery;
 use std::fmt::Write;
 use wasmparser::{BlockType, Operator::*, Parser, Payload, ValType, Validator};
 

@@ -4,15 +4,21 @@ use std::sync::OnceLock;
 
 pub(crate) const EDGE: &str = "projection_name";
 
-fn fixtures() -> Option<&'static [Value; 3]> {
-    static SET: OnceLock<Option<[Value; 3]>> = OnceLock::new();
+fn fixtures() -> Option<&'static [Value; 5]> {
+    static SET: OnceLock<Option<[Value; 5]>> = OnceLock::new();
     SET.get_or_init(|| {
         let args = json!([1]);
         let ir = Agent::preview_task(&json!("review_ir"), &args).ok()?;
         if hash(&serde_json::to_vec(&ir).ok()?) != "df9285e9cc5e24a42475c4bf83fef7b653986279249f7192d6f5c853c5187b8d" {
             return None;
         }
+        let discovery = Agent::preview_task(&json!("discovery_ir"), &args).ok()?;
+        if hash(&serde_json::to_vec(&discovery).ok()?) != "47f9a7c1db7436604b317615530383daf4bfd35ee2da2b0a778cef6df09a473f" {
+            return None;
+        }
         Some([
+            json!([null,"wtn-zyme#reward.discovery_program","discovery_ir",args,discovery]),
+            json!([null,"wtn-zyme#reward.discovery_check","discovery_check",[[1,2,3,4,7,7],31,[5,106,106,1,106],[]],[{"authority":"none","dispatch":false,"preview":{"decision":"would_record","fee":6,"gross":106,"net":100,"retry":false,"scope":"synthetic"}}]]),
             json!([null,"wtn-zyme#reward.review_revision","review_step",["read",[1,2,3],[1,2,1]],[{"authority":"none","dispatch":false,"preview":["hold","revision"]}]]),
             json!([null,"wtn-zyme#reward.review_program","review_ir",args,ir]),
             json!([null,"wtn-zyme#reward.review_batch","review_batch",[[[0,1,2,3,1,2,1],[2,1,2,4,1,2,4]]],[{"authority":"none","dispatch":false,"preview":{"values":[0,5],"fused":true,"retry":false}}]])
