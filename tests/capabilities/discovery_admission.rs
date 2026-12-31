@@ -1,4 +1,4 @@
-#[path = "original/discovery.rs"]
+#[path = "../original/discovery.rs"]
 mod original;
 use original::Original;
 use wtn_zyme::Discovery;

@@ -115,7 +115,7 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
     for (id, file) in [
         (2193, "proof/ledger/discovery.smt2"),
         (2194, "src/equivalence/discovery.rs"),
-        (2195, "tests/discovery_admission.rs"),
+        (2195, "tests/capabilities/discovery_admission.rs"),
         (2196, "tests/original/discovery.rs"),
         (2197, "tests/original/discovery_policy.rs"),
         (2198, "source/src/advance/award/discovery.rs"),
@@ -142,5 +142,7 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
     ] {
         g.link(metric, CheckedBy, file)?;
     }
+    g.link(preview, CheckedBy, "tests/capabilities.rs")?;
+    g.link(ir, CheckedBy, "tests/capabilities.rs")?;
     Ok(())
 }

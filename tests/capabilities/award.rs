@@ -1,3 +1,6 @@
+#[path = "discovery_admission.rs"]
+mod discovery_admission;
+
 mod award {
     use super::*;
     use sha2::{Digest, Sha256};
