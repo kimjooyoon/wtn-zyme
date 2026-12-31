@@ -105,18 +105,18 @@ fn compiled_discovery_model_is_current() {
     }
 }
 
-fn lower(plan: &Plan, code: &[u8]) -> String {
+fn lower(plan: &Plan, code: &[u8], key: &str, name: &str, n: usize, width: usize) -> String {
     assert_eq!(
         (plan.arity(), plan.effects(), plan.reads().len()),
-        (16, 0, 0)
+        (n, 0, 0)
     );
     let mut text = format!(
-        "#[rustfmt::skip]\nconst _: () = assert!(matches!(super::DISCOVERY, {code:?}));\n\n#[inline]\npub(super) fn project(row: &[u64; 16]) -> Option<[u64; 4]> {{\n"
+        "#[rustfmt::skip]\nconst _: () = assert!(matches!(super::{key}, {code:?}));\n\n#[inline]\npub(super) fn {name}(row: &[u64; {n}]) -> Option<[u64; {width}]> {{\n"
     );
     for (i, &Op(op, a, b)) in plan.graph.code.iter().enumerate() {
         let expr = match op {
             1 => format!("{a}u64"),
-            10 if a < 16 => format!("row[{a}]"),
+            10 if a < n as u64 => format!("row[{a}]"),
             32..=46 if a < i as u64 && u64::from(b) < i as u64 => {
                 format!("crate::calc({op}, v{a}, v{b})?")
             }
@@ -133,14 +133,24 @@ fn lower(plan: &Plan, code: &[u8]) -> String {
             format!("v{idx}")
         })
         .collect::<Vec<_>>();
-    assert_eq!(roots.len(), 4);
+    assert_eq!(roots.len(), width);
     writeln!(text, "    Some([{}])\n}}", roots.join(", ")).unwrap();
     text
 }
 
 #[test]
 fn compiled_discovery_lowering_is_current() {
-    let text = lower(&compile(DISCOVERY).unwrap(), DISCOVERY);
+    use crate::award::PAIR;
+    let mut text = lower(
+        &compile(DISCOVERY).unwrap(),
+        DISCOVERY,
+        "DISCOVERY",
+        "project",
+        16,
+        4,
+    );
+    text.push('\n');
+    text.push_str(&lower(&compile(PAIR).unwrap(), PAIR, "PAIR", "pair", 19, 3));
     if text != include_str!("../award/project.rs") {
         println!("{text}");
         panic!("stale discovery lowering")

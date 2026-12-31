@@ -56,6 +56,28 @@ pub(crate) const STEPS: &[Step] = &[
         out: "hold|prior|limit|would_record gross fee net synthetic only",
         after: Some(2163),
     },
+    Step {
+        id: 2165,
+        key: "reward.evidence_program",
+        name: "pair_ir",
+        fields: &["format:1"],
+        tags: "pair_ir WTN evidence scope exact input issuer origin overlap version rule synthetic bytecode",
+        out: "pure comparison only, no trust or credit",
+        after: None,
+    },
+    Step {
+        id: 2166,
+        key: "reward.evidence_pair",
+        name: "discovery_pair",
+        fields: &[
+            "[finder,funder,publisher]",
+            "A:[origin,verifier,need,version,source,input,expect,result]",
+            "B:same synthetic u64 0 unknown",
+        ],
+        tags: "discovery_pair WTN duplicate repost independent verifier publisher operator same input version conflict",
+        out: "[scope,origin,roles,missing_offsets] no credit",
+        after: Some(2165),
+    },
 ];
 
 const WTN: &str = "4ee044bb37d64620ce4a64ebd228492bf772362b";
@@ -164,6 +186,8 @@ pub fn review_ir() -> Value {
 
 pub(crate) fn run(op: &str, args: &[&Value]) -> R<Value> {
     match (op, args) {
+        ("pair_ir", [v]) if v.as_u64() == Some(1) => Ok(pair_ir()),
+        ("discovery_pair", [roles, a, b]) => compare(roles, a, b),
         ("discovery_ir", [v]) if v.as_u64() == Some(1) => Ok(discovery_ir()),
         ("discovery_check", [ids, flags, budget, history]) => {
             discovery(ids, flags, budget, history)
@@ -202,6 +226,20 @@ pub fn discovery_ir() -> Value {
 }
 
 mod project;
+
+#[rustfmt::skip]
+pub(crate) const PAIR: &[u8] = &[
+    10,5,129,35,10,6,129,35,41,10,7,129,35,41,10,8,129,35,41,10,9,129,35,41,
+    10,10,129,35,41,10,13,129,35,41,10,14,129,35,41,10,15,129,35,41,10,16,129,35,
+    41,10,17,129,35,41,10,18,129,35,41,10,5,10,13,40,10,6,10,14,40,41,10,7,
+    10,15,40,41,10,8,10,16,40,41,10,9,10,17,40,41,10,10,10,18,40,129,45,129,
+    32,45,129,32,45,48,10,3,129,35,10,11,129,35,41,10,3,10,11,44,129,35,129,45,
+    129,32,45,48,10,4,10,12,40,10,4,129,35,41,10,4,10,0,40,10,4,129,35,41,
+    42,10,4,10,1,40,10,4,129,35,41,42,10,4,10,2,40,10,4,129,35,41,42,10,
+    12,10,0,40,10,12,129,35,41,42,10,12,10,1,40,10,12,129,35,41,42,10,12,10,
+    2,40,10,12,129,35,41,42,4,129,45,5,129,45,128,40,10,0,129,35,10,1,129,35,
+    41,10,2,129,35,41,10,4,129,35,41,10,12,129,35,41,130,45,45,32,48,
+];
 
 pub struct Discovery {
     ids: [[u64; 2]; 64],
@@ -281,17 +319,52 @@ impl Discovery {
     }
 }
 
-fn discovery(ids: &Value, flags: &Value, budget: &Value, history: &Value) -> R<Value> {
-    fn read(row: &Value, out: &mut [u64], at: usize) -> R<()> {
-        let fields = row
-            .as_array()
-            .filter(|v| v.len() == out.len())
-            .ok_or((27, at))?;
-        for (v, slot) in fields.iter().zip(out) {
-            *slot = v.as_u64().ok_or((27, at))?;
-        }
-        Ok(())
+fn read(row: &Value, out: &mut [u64], at: usize) -> R<()> {
+    let fields = row
+        .as_array()
+        .filter(|v| v.len() == out.len())
+        .ok_or((27, at))?;
+    for (v, slot) in fields.iter().zip(out) {
+        *slot = v.as_u64().ok_or((27, at))?;
     }
+    Ok(())
+}
+fn pair_ir() -> Value {
+    json!({"ir":PAIR,"input":["finder","funder","publisher","A","B"],
+    "report":["origin","verifier","need","version","source","input","expect","result"],
+    "id":"synthetic host-local u64, 0 unknown, host-resolved operators",
+    "input_key":"exact including field presence","origin":"original report, retained across reposts",
+    "result":[SCOPE,ORIGIN,ROLES],"missing":"zero-based flattened input offsets",
+    "scope":"comparison_only","proof":"proof/ledger/evidence_pair.smt2","validates":[],"authority":[],"retry":false})
+}
+
+const SCOPE: [&str; 4] = ["partial", "apart", "disputed", "agree"];
+const ORIGIN: [&str; 3] = ["unknown", "same", "different"];
+const ROLES: [&str; 3] = ["unknown", "overlap", "unproven"];
+
+fn compare(roles: &Value, a: &Value, b: &Value) -> R<Value> {
+    let mut x = [0; 19];
+    read(roles, &mut x[..3], 0)?;
+    read(a, &mut x[3..11], 1)?;
+    read(b, &mut x[11..], 2)?;
+    let [s, o, r] = project::pair(&x).ok_or((7, 0))?;
+    let mut missing = [0u8; 19];
+    let mut n = 0;
+    for (i, &k) in x.iter().enumerate() {
+        if k == 0 {
+            missing[n] = i as u8;
+            n += 1;
+        }
+    }
+    Ok(json!([
+        SCOPE.get(s as usize).ok_or((31, 0))?,
+        ORIGIN.get(o as usize).ok_or((31, 1))?,
+        ROLES.get(r as usize).ok_or((31, 2))?,
+        &missing[..n]
+    ]))
+}
+
+fn discovery(ids: &Value, flags: &Value, budget: &Value, history: &Value) -> R<Value> {
     let mut input = [0; 12];
     read(ids, &mut input[..6], 0)?;
     input[6] = flags.as_u64().ok_or((27, 1))?;

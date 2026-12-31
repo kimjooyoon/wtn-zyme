@@ -11,7 +11,11 @@ mod award {
     }
 
     fn run(a: &mut Agent, name: &str, args: Value) -> Value {
-        let budget = if name == "discovery_ir" { 2048 } else { 1024 };
+        let budget = if matches!(name, "discovery_ir" | "pair_ir") {
+            2048
+        } else {
+            1024
+        };
         let page = a
             .request(&json!([63, ["run", name, args], budget]))
             .unwrap();
@@ -20,7 +24,7 @@ mod award {
             page[1]["fault"].is_null() && page[1]["next"].is_null(),
             "{page}"
         );
-        assert_eq!(item["authority"], "none");
+        assert_eq!(item["authority"], "none", "{page} {name} {args}");
         assert_eq!(item["dispatch"], false);
         item["preview"].clone()
     }
@@ -34,6 +38,113 @@ mod award {
         assert_eq!(v["wtn"][2], hex::encode(Sha256::digest(bytes)));
         assert_eq!(v["retry"], false);
         serde_json::from_value(v["ir"].clone()).unwrap()
+    }
+
+    #[test]
+    fn exact_inputs_preserve_one_origin_and_never_establish_independence() {
+        let mut a = fresh();
+        let spec = run(&mut a, "pair_ir", json!([1]));
+        assert_eq!(spec["scope"], "comparison_only");
+        assert_eq!(spec["authority"], json!([]));
+        assert_eq!(spec["validates"], json!([]));
+        let bytes: Vec<u8> = serde_json::from_value(spec["ir"].clone()).unwrap();
+        let plan = compile(&bytes).unwrap();
+        let mut k = plan.kernel().unwrap();
+        let keys = [1u64, 2, 3];
+        let first = [5u64, 4, 6, 7, 8, 9, 10, 11];
+        let mut other = [12u64, 13, 6, 7, 8, 9, 10, 14];
+        let mut check = |roles: [u64; 3], left: [u64; 8], right: [u64; 8], result: Value| {
+            let reply=a.tool(&json!({"call":"task","args":["run","discovery_pair",[roles,left,right]],"remaining":1024,"tokens":256}));
+            assert_eq!(
+                reply["data"],
+                json!([{"authority":"none","dispatch":false,"preview":result}]),
+                "{reply}"
+            );
+            assert!(reply.get("next").is_none() && reply.get("fault").is_none());
+            let v = &reply["data"][0]["preview"];
+            let row = [roles.as_slice(), &left, &right].concat();
+            let roots = k.apply(&row).unwrap();
+            for (i, &value) in roots.iter().enumerate() {
+                assert_eq!(v[i], spec["result"][i][value as usize]);
+            }
+        };
+        check(
+            keys,
+            first,
+            other,
+            json!(["disputed", "different", "unproven", []]),
+        );
+        check(keys, first, first, json!(["agree", "same", "overlap", []]));
+        for i in 2..7 {
+            let mut x = other;
+            x[i] = u64::MAX;
+            check(
+                keys,
+                first,
+                x,
+                json!(["apart", "different", "unproven", []]),
+            );
+            check(
+                keys,
+                x,
+                first,
+                json!(["apart", "different", "unproven", []]),
+            );
+            x[i] = 0;
+            check(
+                keys,
+                first,
+                x,
+                json!(["partial", "different", "unproven", [i + 11]]),
+            );
+        }
+        for verifier in [1, 2, 3, 4] {
+            other[1] = verifier;
+            check(
+                keys,
+                first,
+                other,
+                json!(["disputed", "different", "overlap", []]),
+            );
+        }
+        other[0] = first[0];
+        other[1] = 13;
+        other[7] = first[7];
+        check(keys, first, other, json!(["agree", "same", "unproven", []]));
+        other[1] = 3;
+        check(
+            [0, 2, 3],
+            first,
+            other,
+            json!(["agree", "same", "overlap", [0]]),
+        );
+        check(
+            [0; 3],
+            [0; 8],
+            [0; 8],
+            json!(["partial", "unknown", "unknown", (0..19).collect::<Vec<_>>()]),
+        );
+        fn intern<T: Eq + Copy>(rows: [T; 2]) -> [u64; 2] {
+            rows.map(|v| 1 + rows.iter().position(|x| *x == v).unwrap() as u64)
+        }
+        let [mut x, mut y] = [first, other];
+        [x[5], y[5]] = intern([Some([1]), None]);
+        [x[7], y[7]] = intern([[0, 0], [-3, 3]]);
+        check(keys, x, y, json!(["apart", "same", "overlap", []]));
+        for bad in [
+            json!(true),
+            json!(-1),
+            json!([1]),
+            json!("report"),
+            Value::Null,
+        ] {
+            let mut args = json!([keys, first, other]);
+            args[2][1] = bad;
+            let page = a
+                .request(&json!([63, ["run", "discovery_pair", args], 256]))
+                .unwrap();
+            assert!(page[1].get("data").is_none() && page[1].get("fault").is_some());
+        }
     }
 
     #[test]
@@ -93,6 +204,8 @@ mod award {
             (2162, "reward.review_batch"),
             (2163, "reward.discovery_program"),
             (2164, "reward.discovery_check"),
+            (2165, "reward.evidence_program"),
+            (2166, "reward.evidence_pair"),
         ] {
             let show = all(&mut a, json!(["show", format!("wtn-zyme#{key}")]));
             assert_eq!(show[0][0], id);

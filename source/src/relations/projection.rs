@@ -4,8 +4,8 @@ use std::sync::OnceLock;
 
 pub(crate) const EDGE: &str = "projection_name";
 
-fn fixtures() -> Option<&'static [Value; 5]> {
-    static SET: OnceLock<Option<[Value; 5]>> = OnceLock::new();
+fn fixtures() -> Option<&'static [Value; 7]> {
+    static SET: OnceLock<Option<[Value; 7]>> = OnceLock::new();
     SET.get_or_init(|| {
         let args = json!([1]);
         let ir = Agent::preview_task(&json!("review_ir"), &args).ok()?;
@@ -16,7 +16,13 @@ fn fixtures() -> Option<&'static [Value; 5]> {
         if hash(&serde_json::to_vec(&discovery).ok()?) != "47f9a7c1db7436604b317615530383daf4bfd35ee2da2b0a778cef6df09a473f" {
             return None;
         }
+        let pair=Agent::preview_task(&json!("pair_ir"),&args).ok()?;
+        if hash(&serde_json::to_vec(&pair).ok()?) != "fa0846f56172bcf0e7fb271774ac6652220561e6b5518d29d86600ef3f49cf9a" {
+            return None;
+        }
         Some([
+            json!([null,"wtn-zyme#reward.evidence_program","pair_ir",args,pair]),
+            json!([null,"wtn-zyme#reward.evidence_pair","discovery_pair",[[1,2,3],[5,4,6,7,8,9,10,11],[5,3,6,7,8,12,10,13]],[{"authority":"none","dispatch":false,"preview":["apart","same","overlap",[]]}]]),
             json!([null,"wtn-zyme#reward.discovery_program","discovery_ir",args,discovery]),
             json!([null,"wtn-zyme#reward.discovery_check","discovery_check",[[1,2,3,4,7,7],31,[5,106,106,1,106],[]],[{"authority":"none","dispatch":false,"preview":{"decision":"would_record","fee":6,"gross":106,"net":100,"retry":false,"scope":"synthetic"}}]]),
             json!([null,"wtn-zyme#reward.review_revision","review_step",["read",[1,2,3],[1,2,1]],[{"authority":"none","dispatch":false,"preview":["hold","revision"]}]]),

@@ -144,5 +144,38 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
     }
     g.link(preview, CheckedBy, "tests/capabilities.rs")?;
     g.link(ir, CheckedBy, "tests/capabilities.rs")?;
+    let pair = "reward.evidence_pair";
+    let code = "reward.evidence_program";
+    g.link("wtn", Offers, pair)?;
+    g.link(preview, Offers, pair)?;
+    g.link(pair, Offers, code)?;
+    g.link(code, Uses, "compile")?;
+    for (id, file) in [
+        (2201, "src/equivalence/evidence_pair.rs"),
+        (2202, "proof/ledger/evidence_pair.smt2"),
+    ] {
+        g.add(
+            id,
+            file,
+            Check,
+            "scope equality, report lineage and resolved operator overlap",
+        )?;
+    }
+    for key in [pair, code] {
+        g.link(key, Excludes, "retry_uncertain_write")?;
+        for file in [
+            "src/agent/context/calls/policy/tranche/award.rs",
+            "src/award/project.rs",
+            "src/equivalence.rs",
+            "src/equivalence/discovery.rs",
+            "src/equivalence/evidence_pair.rs",
+            "proof/ledger/evidence_pair.smt2",
+            "tests/capabilities.rs",
+            "source/src/change.rs",
+            "source/src/native/duel/rules.rs",
+        ] {
+            g.link(key, CheckedBy, file)?;
+        }
+    }
     Ok(())
 }

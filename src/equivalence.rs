@@ -3,6 +3,8 @@ use crate::{Op, Plan, R};
 mod award;
 #[cfg(test)]
 mod discovery;
+#[cfg(test)]
+mod evidence_pair;
 use std::fmt::Write;
 use wasmparser::{BlockType, Operator::*, Parser, Payload, ValType, Validator};
 
