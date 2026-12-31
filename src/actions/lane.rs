@@ -1,6 +1,7 @@
 use serde_json::{Value, json};
 use std::sync::OnceLock;
 pub(crate) const LINUX: &str = "ubuntu-24.04-arm";
+pub(crate) const PAIRED: &str = "native/check";
 pub(crate) fn limit(field: &str) -> u64 {
     static POLICY: OnceLock<Value> = OnceLock::new();
     let policy = POLICY.get_or_init(|| {

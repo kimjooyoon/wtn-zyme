@@ -11,6 +11,7 @@ pub(super) fn describe(n: &Node) -> Option<[Value; 2]> {
                     "out":[55,10,"reason","wait_s","age_s","host_or_null",false,false]}),
                 json!({"window_lt_s":lane::limit("window_s"),"queue_lt_s":lane::limit("queue_s"),
                     "reason":["aligned","revision","clock","expired","platform","queue"],"fallback":"auto",
+                    "push":[lane::PAIRED,lane::LINUX],
                     "authority":[],"dispatch":false,"skip":[],"measurements_reused":false}),
             ]);
         }

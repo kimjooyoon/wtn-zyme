@@ -6,6 +6,40 @@ const SHA: &str = "1234567890123456789012345678901234567890";
 const MAC: &str = "macos-15";
 const ARM: &str = "ubuntu-24.04-arm";
 
+#[test]
+fn paired_push_pins_only_previous_success_without_reusing_runner_observations() {
+    use super::{paired_push, policy};
+    let mut prior = run(8, "native/check", 2, "success");
+    prior["head_sha"] = json!(SHA);
+    let history = json!({"workflow_runs":[run(12,"native/check",2,"success"),run(11,"native/check",2,"failure"),run(10,"main",0,"success"),run(9,"native/arm64",1,"success"),prior]});
+    for elapsed in [0, 3599, 3600, 86400] {
+        let v = policy("auto", || {
+            paired_push("native/check", "push", &history, 12, NOW + elapsed)
+        })
+        .unwrap();
+        assert_eq!(v, (Some(SHA.to_owned()), ARM.into(), "paired_push".into()));
+    }
+    for (branch, event) in [
+        ("main", "push"),
+        ("native/arm64", "push"),
+        ("native/check", "workflow_dispatch"),
+        ("native/check", "pull_request"),
+        ("native/check", ""),
+    ] {
+        assert!(paired_push(branch, event, &history, 12, NOW).is_none());
+    }
+    for bad in [
+        Value::Null,
+        json!({"workflow_runs":[]}),
+        json!({"workflow_runs":[run(4,"native/check",2,"failure")]}),
+    ] {
+        assert_eq!(
+            paired_push("native/check", "push", &bad, 12, NOW),
+            Some((None, ARM.into(), "paired_push".into()))
+        );
+    }
+}
+
 fn run(id: u64, branch: &str, workflow: u8, end: &str) -> Value {
     let created = if branch == "main" {
         "2024-01-01T00:00:00Z"

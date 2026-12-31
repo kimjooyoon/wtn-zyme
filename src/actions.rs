@@ -211,7 +211,7 @@ pub(super) fn emit(src: &Value, params: &Value, checks: bool) -> R<Value> {
         original::wire(&mut workflow)?;
         original::expand(&mut workflow)?;
         workflow["name"] = json!("z7");
-        workflow["on"] = json!({"push":{"branches":["native/check"]}});
+        workflow["on"] = json!({"push":{"branches":[lane::PAIRED]}});
         workflow["concurrency"]["group"] = json!("z7-${{ github.ref }}");
     } else if profile == Some(true) {
         workflow["name"] = json!("z6");
@@ -234,10 +234,9 @@ pub(super) fn main_flow(src: &Value, params: &Value) -> R<Value> {
     let workflow = &mut out[3];
     workflow["name"] = json!("z12");
     workflow["on"] = json!({"push":{"branches":["main"]},"pull_request":{},"workflow_dispatch":{"inputs":{"runner":{"type":"choice","options":["auto","macos-15","ubuntu-24.04-arm"],"default":"auto","description":"arm64"}}}});
-    workflow["concurrency"]["group"] =
-        json!("z12-${{ github.ref }}-${{ inputs.runner || 'ubuntu-24.04-arm' }}");
-    workflow["jobs"]["host"]["steps"][1]["env"]["ZYME_HOST"] =
-        json!("${{ inputs.runner || 'ubuntu-24.04-arm' }}");
+    let runner = format!("${{{{ inputs.runner || '{}' }}}}", lane::LINUX);
+    workflow["concurrency"]["group"] = json!(format!("z12-${{{{ github.ref }}}}-{runner}"));
+    workflow["jobs"]["host"]["steps"][1]["env"]["ZYME_HOST"] = json!(runner);
     for job in ["z0", "l0"] {
         let steps = workflow["jobs"][job]["steps"]
             .as_array_mut()

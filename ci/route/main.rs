@@ -235,6 +235,14 @@ fn segment(s: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || b"_.-".contains(&c))
 }
 
+fn paired_push(branch: &str, event: &str, history: &Value, own: u64, at: u64) -> Option<Decision> {
+    if branch != lane::PAIRED || event != "push" {
+        return None;
+    }
+    let pin = history::select(history, branch, own, at).and_then(|v| v.0);
+    Some((pin, LINUX.to_owned(), "paired_push".to_owned()))
+}
+
 fn auto() -> Option<Decision> {
     let repo = env::var("GITHUB_REPOSITORY").ok()?;
     let (owner, name) = repo.split_once('/')?;
@@ -244,7 +252,7 @@ fn auto() -> Option<Decision> {
     let reference = env::var("GITHUB_REF").ok()?;
     let branch = reference
         .strip_prefix("refs/heads/")
-        .filter(|b| matches!(*b, "native/check" | "native/arm64"))
+        .filter(|b| matches!(*b, lane::PAIRED | "native/arm64"))
         .unwrap_or("main");
     let tail = "runs?event=push&per_page=30";
     let own = env::var("GITHUB_RUN_ID")
@@ -260,6 +268,10 @@ fn auto() -> Option<Decision> {
             .unwrap_or_default()
             .as_secs()
     };
+    let event = env::var("GITHUB_EVENT_NAME").unwrap_or_default();
+    if let Some(pair) = paired_push(branch, &event, &history, own, now()) {
+        return Some(pair);
+    }
     let attempt = env::var("GITHUB_RUN_ATTEMPT")
         .ok()
         .and_then(|s| s.parse::<u64>().ok())

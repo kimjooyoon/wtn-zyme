@@ -1,8 +1,32 @@
 #[test]
+fn paired_checks_share_the_generated_main_push_host() {
+    let mut agent=Agent::open(None).unwrap();
+    let mut workflow=|mode| {
+        let request=agent.request(&json!([30,mode])).unwrap();
+        agent.request(&request).unwrap()[3].clone()
+    };
+    let check=workflow(2);
+    assert_eq!(check["on"],json!({"push":{"branches":["native/check"]}}));
+    let host=|v:Value| v["jobs"]["host"]["steps"][1]["env"]["ZYME_HOST"].clone();
+    assert_eq!(host(workflow(1)),"${{ inputs.runner || 'auto' }}");
+    assert_eq!(host(check),"${{ inputs.runner || 'auto' }}");
+    assert_eq!(host(workflow(3)),"${{ inputs.runner || 'ubuntu-24.04-arm' }}");
+}
+
+#[test]
 fn main_job_only_guides_runner_placement() {
     let mut a = Agent::open(None).unwrap();
     let flag=a.request(&json!([52,{"call":"find","args":["show","check_runner"],"remaining":8192,"tokens":512}])).unwrap();
     assert_eq!(flag[1]["data"][0][1], "check_runner");
+    let mut q=flag[1]["next"].clone();
+    q["remaining"]=flag[1]["left"].clone();
+    q["tokens"]=json!(384);
+    let tail=a.request(&json!([52,q])).unwrap();
+    let spec=&tail[1]["data"][0];
+    assert_eq!(spec["push"],json!(["native/check","ubuntu-24.04-arm"]));
+    assert_eq!(spec["measurements_reused"],false);
+    assert_eq!(spec["authority"],json!([]));
+    assert!(tail[1].get("next").is_none());
     let rev = "b".repeat(40);
     let sample = json!([rev, 32, 1, 125, "ubuntu-24.04-arm", 1, 5, 124, 136]);
     let base = json!([55, 10, [rev, 40, 3600], sample]);
