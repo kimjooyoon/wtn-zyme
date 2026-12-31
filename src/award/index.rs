@@ -87,7 +87,7 @@ impl Discovery {
         Ok(d)
     }
 
-    #[inline]
+    #[inline(always)]
     fn bind(&self, input: [u64; 12]) -> R<[u64; 16]> {
         if input[6] > 127 {
             return Err((27, 6));
@@ -102,7 +102,9 @@ impl Discovery {
                 if self.packed[i] {
                     contains(&self.keys[i], input[i])
                 } else {
-                    u64::from(self.keys[i][..n].contains(&input[i]))
+                    self.keys[i][..n]
+                        .iter()
+                        .fold(0, |found, &v| found | u64::from(v == input[i]))
                 }
             };
             row[12] = prior(0) | prior(1);
@@ -144,7 +146,7 @@ impl Discovery {
         Ok((codes, amounts))
     }
 
-    #[inline]
+    #[inline(always)]
     pub fn check(&self, input: [u64; 12]) -> R<[u64; 4]> {
         project::project(&self.bind(input)?).ok_or((7, 0))
     }

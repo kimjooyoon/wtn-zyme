@@ -148,6 +148,7 @@
   "src/author/store/pointer.rs",
   "src/author/store/projection.rs",
   "src/award.rs",
+  "src/award/index.rs",
   "src/award/project.rs",
   "src/book.rs",
   "src/book/balances.rs",
