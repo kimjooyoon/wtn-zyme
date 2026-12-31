@@ -13,6 +13,7 @@ pub(super) struct Card {
     pub program: Option<Value>,
     pub op: Option<u64>,
     pub inputs: Scope,
+    pub batch: Option<Box<super::batch::BatchCosts>>,
 }
 
 impl Card {

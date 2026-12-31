@@ -88,8 +88,37 @@ pub(crate) const STEPS: &[Step] = &[
             "1..64 [need,event,author,witness,ticket,first,flags] as discovery_check",
         ],
         tags: "discovery_order WTN reward private unmet needs ordered reserve forecast alias prior shared budget",
-        out: "[synthetic,digits in order: 0 hold 1 prior 2 limit 3 would_record,gross,fee,net,retry=false]",
+        out: "[synthetic,caller order: hold0>prior1>limit2>would_record3,gross,fee,net,false] unbound",
         after: Some(2164),
+    },
+    Step {
+        id: 2168,
+        key: "reward.discovery_basis",
+        name: "discovery_basis",
+        fields: &[
+            "[jobs,history,policy] revision IDs >0",
+            "[funder,unit,cap,per_operator,reserve]",
+            "0..64 [need,event,author,gross]",
+            "1..64 discovery_order rows in host order, tickets unique >0",
+        ],
+        tags: "discovery_basis WTN reward private synthetic source revision order policy pin before replay",
+        out: "[1,scope,tickets,sha256] synthetic, retain separately, no auth",
+        after: Some(2167),
+    },
+    Step {
+        id: 2169,
+        key: "reward.discovery_replay",
+        name: "discovery_replay",
+        fields: &[
+            "scope",
+            "budget",
+            "history",
+            "permuted rows",
+            "retained discovery_basis",
+        ],
+        tags: "discovery_replay WTN reward private schedule ticket source order prior seen hold duplicate reserve",
+        out: "[synthetic,basis order: hold0>prior1>limit2>would_record3,seen bits by need or event,gross,fee,net,false]",
+        after: Some(2168),
     },
 ];
 
@@ -200,6 +229,12 @@ pub fn review_ir() -> Value {
 pub(crate) fn run(op: &str, args: &[&Value]) -> R<Value> {
     match (op, args) {
         ("discovery_order", [budget, prior, rows]) => index::forecast(budget, prior, rows),
+        ("discovery_basis", [scope, budget, prior, rows]) => {
+            index::schedule(scope, budget, prior, rows, None)
+        }
+        ("discovery_replay", [scope, budget, prior, rows, basis]) => {
+            index::schedule(scope, budget, prior, rows, Some(basis))
+        }
         ("pair_ir", [v]) if v.as_u64() == Some(1) => Ok(pair_ir()),
         ("discovery_pair", [roles, a, b]) => compare(roles, a, b),
         ("discovery_ir", [v]) if v.as_u64() == Some(1) => Ok(discovery_ir()),

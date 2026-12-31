@@ -11,11 +11,12 @@ plan="$dir/plan.json"
 gate="$dir/gate.json"
 "$src" 7 "$graph" "$pin" >"$plan"
 test -s "$plan"
-set -- "$graph" "$plan" "$run" "$attempt"
+set -- "$graph" "$plan" "$run" "$attempt" "$pin"
 samples="$dir/../plan-samples.json"
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/zyme-plan.XXXXXXXX")
+trap 'rm -f "$tmp/samples" "$tmp/result"; rmdir "$tmp"' EXIT
 if [ -n "$receipt" ]; then
-    packed=$(mktemp "${TMPDIR:-/tmp}/zyme-samples.XXXXXXXX")
-    trap 'rm -f "$packed"' EXIT
+    packed="$tmp/samples"
     if [ -f "$samples" ]; then
         "$src" 13 69 "$graph" "$run" "$attempt" "$receipt" "$samples" >"$packed"
     else
@@ -24,10 +25,16 @@ if [ -n "$receipt" ]; then
     samples=$packed
 fi
 if [ -f "$samples" ]; then
-    "$src" 10 "$@" "$samples" >"$dir/plan-observations.json"
-    set -- "$@" "$pin" "$dir/plan-observations.json"
+    "$src" 13 60 "$@" 10 "$samples" >"$tmp/result"
+    {
+        IFS= read -r observations
+        IFS= read -r verdict
+        if IFS= read -r extra || [ -n "$extra" ]; then exit 1; fi
+        test -n "$observations" && test -n "$verdict" || exit 1
+        printf '%s\n' "$observations" >"$dir/plan-observations.json"
+        printf '%s\n' "$verdict" >"$gate"
+    } <"$tmp/result"
 else
     test ! -e "$dir/plan-observations.json"
-    set -- "$@" "$pin"
+    "$src" 13 60 "$@" >"$gate"
 fi
-"$src" 13 60 "$@" >"$gate"

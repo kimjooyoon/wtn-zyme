@@ -100,6 +100,14 @@ pub(super) fn basis(graph: &Value, ledger: &Value, v: &Value) -> Result<Value> {
     Ok(bound)
 }
 
+pub(in crate::native::duel) fn series(graph: &Value, ledger: &Value) -> Result<Value> {
+    let chain = attached(graph, "16", ledger, &[], "152")?;
+    let result = attached(graph, "16", ledger, &[], "154")?;
+    order::validate_series(graph, ledger, [&chain, &result["control"], &result])?;
+    println!("{chain}\n{}", result["control"]);
+    Ok(result)
+}
+
 pub(in crate::native::duel) fn attached(
     graph: &Value,
     word: &str,

@@ -239,6 +239,20 @@ pub(crate) fn api() -> impl IntoIterator<Item = Value> {
         ]),
         json!([
             "lookup",
+            "reward.discovery_basis",
+            ["find", ["show", "wtn-zyme#reward.discovery_basis"]],
+            ["preview", ["discovery_basis", null]],
+            "retain synthetic host order independently for discovery_replay, no authority"
+        ]),
+        json!([
+            "lookup",
+            "reward.discovery_replay",
+            ["find", ["show", "wtn-zyme#reward.discovery_replay"]],
+            ["preview", ["discovery_replay", null]],
+            "basis order, hold before prior, seen by need or event, no authority"
+        ]),
+        json!([
+            "lookup",
             "reward.discovery_order",
             ["find", ["show", "wtn-zyme#reward.discovery_order"]],
             [

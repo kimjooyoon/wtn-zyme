@@ -31,7 +31,7 @@ fn sample() -> (Vec<u8>, V) {
     (source, plan)
 }
 fn rows(g: &[u8], p: &V) -> V {
-    let (_, b, _) = bind(g, p.to_string().as_bytes(), 44, 2).unwrap();
+    let b = bind(g, p.to_string().as_bytes(), 44, 2).unwrap().binding;
     let rows: Vec<_> = (2..=10)
         .flat_map(|n| (0..10).map(move |i| json!([10 * n, format!("m{i}"), 100, "us"])))
         .collect();
@@ -46,6 +46,46 @@ fn run(g: &[u8], p: &V, e: Option<&V>) -> Result<V> {
         e.map(|v| v.to_string().into_bytes()).as_deref(),
     )
 }
+#[test]
+fn reviewed_pack_binds_the_exact_output_and_rejects_drift() {
+    let (g, p) = sample();
+    let plan = p.to_string();
+    let e = rows(&g, &p);
+    let input = json!([
+        [hash(&g), 44, 2, crate::plan::catalog().anchor],
+        e["rows"],
+        []
+    ]);
+    let check = |v: &V| packed(&g, plan.as_bytes(), 44, 2, v.to_string().as_bytes());
+    let (gate, bytes) = check(&input).unwrap();
+    let duplicate = plan.replacen('{', "{\"v\":1,", 1);
+    assert!(bind(&g, duplicate.as_bytes(), 44, 2).is_err());
+    let mut duplicate = b"{\"ok\":true,".to_vec();
+    duplicate.extend_from_slice(&g[1..]);
+    let mut other = p.clone();
+    other["graph"] = hash(&duplicate).into();
+    assert!(bind(&duplicate, other.to_string().as_bytes(), 44, 2).is_err());
+    assert_eq!(bytes, format!("{e}\n").as_bytes());
+    assert_eq!(gate["observations"], hash(&bytes));
+    assert_eq!(
+        gate,
+        evaluate(&g, plan.as_bytes(), 44, 2, Some(&bytes)).unwrap()
+    );
+    for i in 0..4 {
+        let mut other = input.clone();
+        other[0][i] = V::Null;
+        assert!(check(&other).is_err());
+    }
+    for i in 0..4 {
+        let mut other = input.clone();
+        other[1][0][i] = V::Null;
+        assert!(check(&other).is_err());
+    }
+    let mut other = input;
+    other.as_array_mut().unwrap().push(json!({}));
+    assert!(check(&other).is_err());
+}
+
 #[test]
 fn exact_first_gate() {
     let (g, mut p) = sample();

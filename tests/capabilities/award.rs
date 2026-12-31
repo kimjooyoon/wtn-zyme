@@ -2,6 +2,8 @@
 mod discovery_admission;
 #[path = "discovery_order.rs"]
 mod discovery_order;
+#[path = "discovery_schedule.rs"]
+mod discovery_schedule;
 
 mod award {
     use super::*;

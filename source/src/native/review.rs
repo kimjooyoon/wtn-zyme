@@ -114,24 +114,24 @@ fn evaluate(args: &[String]) -> Result<Value> {
     let [source, program, run_id, attempt, digest, rest @ ..] = args else {
         return Err("review_args".into());
     };
-    let extra = match rest {
-        [] => None,
-        [file] => Some(gate::read(file, EIGHT)?),
-        _ => return Err("review_args".into()),
-    };
     let source = gate::read(source, EIGHT)?;
     let program = gate::read(program, TWO)?;
     let run_id = run_id.parse()?;
+    let attempt = attempt.parse()?;
     let mut graph = replay::decode(&source, digest)?;
     gate::exact(&graph, &program)?;
     let plan = record::record(&program)?;
-    let gate = gate::evaluate(
-        &source,
-        &program,
-        run_id,
-        attempt.parse()?,
-        extra.as_deref(),
-    )?;
+    let eval = |extra| gate::evaluate(&source, &program, run_id, attempt, extra);
+    let (gate, packed) = match rest {
+        [] => (eval(None)?, None),
+        [file] => (eval(Some(&gate::read(file, EIGHT)?))?, None),
+        [op, file] if op == "10" => {
+            let raw = gate::read(file, EIGHT)?;
+            let (verdict, bytes) = gate::packed(&source, &program, run_id, attempt, &raw)?;
+            (verdict, Some(bytes))
+        }
+        _ => return Err("review_args".into()),
+    };
     eprintln!(
         "{}",
         json!([
@@ -168,6 +168,9 @@ fn evaluate(args: &[String]) -> Result<Value> {
     }
     if run_id > 0 || gate["domains_due"] != json!([]) {
         verify_queries(&graph, &plan, &gate, true)?;
+    }
+    if let Some(bytes) = packed {
+        std::io::Write::write_all(&mut std::io::stdout().lock(), &bytes)?;
     }
     Ok(gate)
 }

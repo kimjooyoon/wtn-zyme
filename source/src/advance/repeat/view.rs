@@ -14,7 +14,7 @@ pub(crate) fn guide(g: &Graph) -> Option<Value> {
     ]))
 }
 
-pub(crate) fn api() -> [Value; 7] {
+pub(crate) fn api() -> [Value; 8] {
     [
         json!([
             "work",
@@ -59,6 +59,18 @@ pub(crate) fn api() -> [Value; 7] {
             "work",
             ["replicate", "read", "phase_counts|phases|phase_runs?"],
             "paired prepared WTN.snapshot 112 125 phase_ranges phase_index train holdout",
+            "no_dispatch"
+        ]),
+        json!([
+            "work",
+            [
+                "replicate",
+                "batch",
+                "cost",
+                "126|127|130|138",
+                "train|holdout"
+            ],
+            "WTN phase_counts p95 ns peak bytes compile once estimate per run, separate from selection",
             "no_dispatch"
         ]),
         json!([

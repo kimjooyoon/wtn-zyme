@@ -11,6 +11,14 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         g.link(key, Uses, &cost)?;
     }
     g.link(key, Offers, "session_decision")?;
+    g.add(
+        2207,
+        "source/src/gate/binding.rs",
+        Check,
+        "graph plan run attempt observation bytes and reviewed verdict",
+    )?;
+    g.link(key, CheckedBy, "source/src/gate/binding.rs")?;
+    g.link(key, CheckedBy, "source/src/record.rs")?;
     g.link("task_graph", Offers, key)?;
     for k in ["bounded_context", "host_authority", "verify_before_commit"] {
         g.link(key, Requires, k)?;

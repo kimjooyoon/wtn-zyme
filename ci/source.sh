@@ -46,12 +46,14 @@ if [ "$mode" = original ]; then
             "$src" 13 "$@" "$out" "${GITHUB_RUN_ID:-0}" "${GITHUB_RUN_ATTEMPT:-1}" 16 "$dir/plan-observations.json"
     }
     sh ci/review.sh "$stage/ledger-pair" >"$dir/review-cost.json"
-    forecast 152 >"$dir/forecast-chain.json"
-    forecast 154 153 >"$stage/ordered"
+    forecast 152 154 153 >"$stage/ordered"
     {
+        IFS= read -r chain
         IFS= read -r control
         IFS= read -r ordered
-        if IFS= read -r extra; then exit 1; fi
+        if IFS= read -r extra || [ -n "$extra" ]; then exit 1; fi
+        test -n "$chain" && test -n "$control" && test -n "$ordered" || exit 1
+        printf '%s\n' "$chain" >"$dir/forecast-chain.json"
         printf '%s\n' "$control" >"$dir/forecast-replies.json"
         printf '%s\n' "$ordered" >"$dir/forecast-order.json"
     } <"$stage/ordered"

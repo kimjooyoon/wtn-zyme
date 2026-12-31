@@ -297,6 +297,9 @@ pub(super) fn entry(args: &[String]) -> Result<bool> {
             println!("{}", v["control"]);
             v
         }
+        [a, b, c, rest @ ..] if a == "152" && b == "154" && c == "153" && rest.len() == 5 => {
+            duel::entry("series", rest)?
+        }
         [op, rest @ ..] if matches!(op.as_str(), "152" | "153" | "154") => duel::entry(op, rest)?,
         [op] if op == "86" => duel::phase::events::recovery::probe()?,
         [op] if op == "90" || op == "91" => {

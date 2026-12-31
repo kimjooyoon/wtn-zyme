@@ -305,23 +305,36 @@ pub(super) fn history(rows: &Value, prior: &mut [[u64; 4]; N], at: usize) -> R<u
     Ok(rows.len())
 }
 
-pub(super) fn forecast(budget: &Value, prior: &Value, requests: &Value) -> R<Value> {
+mod schedule;
+pub(super) use schedule::schedule;
+
+fn requests<'a>(
+    requests: &Value,
+    input: &'a mut [[u64; 7]; N],
+    at: usize,
+) -> R<&'a mut [[u64; 7]]> {
+    let rows = requests.as_array().ok_or((27, at))?;
+    if !(1..=N).contains(&rows.len()) {
+        return Err((4, rows.len()));
+    }
+    for (i, (row, out)) in rows.iter().zip(input.iter_mut()).enumerate() {
+        read(row, out, i)?;
+    }
+    Ok(&mut input[..rows.len()])
+}
+
+fn digits(codes: &[u8]) -> String {
+    codes.iter().map(|&c| char::from(b'0' + c)).collect()
+}
+
+pub(super) fn forecast(budget: &Value, prior: &Value, rows: &Value) -> R<Value> {
     let mut scope = [0; 5];
     read(budget, &mut scope, 0)?;
     let mut base = [[0; 4]; N];
     let n = history(prior, &mut base, 1)?;
-    let rows = requests.as_array().ok_or((27, 2))?;
-    if !(1..=N).contains(&rows.len()) {
-        return Err((4, rows.len()));
-    }
     let mut input = [[0; 7]; N];
-    for (i, (row, out)) in rows.iter().zip(&mut input).enumerate() {
-        read(row, out, i)?;
-    }
-    let (codes, [gross, fee, net]) = Discovery::order(&base[..n], scope, &input[..rows.len()])?;
-    let digits = codes[..rows.len()]
-        .iter()
-        .map(|&c| char::from(b'0' + c))
-        .collect::<String>();
+    let rows = requests(rows, &mut input, 2)?;
+    let (codes, [gross, fee, net]) = Discovery::order(&base[..n], scope, rows)?;
+    let digits = digits(&codes[..rows.len()]);
     Ok(json!(["synthetic", digits, gross, fee, net, false]))
 }

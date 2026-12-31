@@ -40,6 +40,77 @@ fn measured(second: [Pair; 4], block: bool) -> Result<Index> {
 }
 
 #[test]
+fn p95_is_observed_per_run_and_one_compile_never_overrides_a_hold() -> Result<()> {
+    let mut samples = data();
+    samples[2][0][0][4] = 9999;
+    samples[2][0][0][5] = 99999;
+    let mut idx = measured(samples, true)?;
+    idx.proof = json!(["revision", "digest", "platform", [73, 1], [81, 2]]);
+    let q = |op| [json!("cost"), json!(op), json!("holdout")];
+    assert!(idx.batch(&q(130)).is_none());
+    let cost = idx.series[2]
+        .get_mut(IDS[2])
+        .unwrap()
+        .batch
+        .as_mut()
+        .unwrap();
+    assert!(cost.compile(1, 0, &json!(0)).is_err());
+    cost.compile(1, 0, &json!(2))?;
+    cost.compile(1, 1, &json!(u64::MAX))?;
+    let result = idx.batch(&q(130)).unwrap();
+    assert_eq!(
+        result[2],
+        json!([
+            73,
+            1,
+            [1_000_000, 999],
+            [1_000_000, 99999],
+            2,
+            1001,
+            true,
+            false
+        ])
+    );
+    assert_eq!(
+        result[3],
+        json!([
+            81,
+            2,
+            [1_000_001, 1000],
+            [1_000_001, 1000],
+            u64::MAX,
+            null,
+            true,
+            null
+        ])
+    );
+    assert_eq!(result[4][1], "bridge_binary_mismatch");
+    assert_eq!(result[4][3], json!([false, false]));
+    assert!(idx.selected(1).is_none());
+    let stdin = idx.batch(&q(138)).unwrap();
+    assert_eq!(stdin[0][4], "identical_stdin");
+    assert_eq!(
+        stdin[2],
+        json!([
+            73,
+            1,
+            [1_000_000, 8000],
+            [1_000_000, 8000],
+            null,
+            null,
+            false,
+            null
+        ])
+    );
+    assert!(idx.batch(&q(129)).is_none());
+    assert!(
+        idx.batch(&[json!("cost"), json!(130), json!("other")])
+            .is_none()
+    );
+    Ok(())
+}
+
+#[test]
 fn only_raw_to_raw_gets_stdin_credit_and_no_borrowing_from_127() -> Result<()> {
     let idx = measured(data(), false)?;
     assert_eq!(idx.selected(0), Some(0));

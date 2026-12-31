@@ -183,6 +183,31 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
     g.link(order, Uses, ir)?;
     g.link(order, Excludes, "retry_uncertain_write")?;
     g.link(order, MeasuredBy, metric)?;
+    let basis = "reward.discovery_basis";
+    let replay = "reward.discovery_replay";
+    g.link(order, Offers, basis)?;
+    g.link(basis, Offers, replay)?;
+    g.link(replay, Uses, order)?;
+    for key in [basis, replay] {
+        g.link("wtn", Offers, key)?;
+        g.link(key, Uses, ir)?;
+        g.link(key, Excludes, "retry_uncertain_write")?;
+    }
+    for (id, path) in [
+        (2208, "src/award/index/schedule.rs"),
+        (2209, "proof/ledger/discovery_schedule.smt2"),
+        (2210, "tests/capabilities/discovery_schedule.rs"),
+    ] {
+        g.add(
+            id,
+            path,
+            Check,
+            "synthetic host order, scope equality, seen independent of hold",
+        )?;
+        for key in [basis, replay] {
+            g.link(key, CheckedBy, path)?;
+        }
+    }
     for (i, path) in [
         (2203, "src/award/index.rs"),
         (2204, "proof/ledger/discovery_order.smt2"),
@@ -197,6 +222,11 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         )?;
         for key in [order, metric, preview] {
             g.link(key, CheckedBy, path)?;
+        }
+        if i != 2206 {
+            for key in [basis, replay] {
+                g.link(key, CheckedBy, path)?;
+            }
         }
     }
     for path in [

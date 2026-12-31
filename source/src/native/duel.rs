@@ -255,11 +255,15 @@ pub(super) fn entry(op: &str, args: &[String]) -> Result<Value> {
     let data = crate::record::record(&raw)?;
     let binding = receipt::binding(&data, &hash(&raw), run.parse()?, attempt.parse()?)?;
     match (op, rest) {
-        ("152" | "153" | "154", [count, file, evidence @ ..]) => {
+        ("152" | "153" | "154" | "series", [count, file, evidence @ ..]) => {
             let mut obs = crate::record::record(&crate::gate::read(file, 1 << 20)?)?;
             let r = receipt::wire::decode(obs["ledger"].take())?;
             check(r["binding"] == binding, "series_binding")?;
             receipt::verify(&binding, &r)?;
+            if op == "series" {
+                check(count == "16" && evidence.is_empty(), "series_args")?;
+                return phase::events::sequence::isolation::series(&data, &r);
+            }
             phase::events::sequence::attached(&data, count, &r, evidence, op)
         }
         ("68", tail) if tail.len() <= 1 => {
@@ -326,14 +330,17 @@ pub(crate) fn proof_files() -> impl Iterator<Item = (&'static str, &'static [u8]
 }
 
 pub(crate) fn replay(
-    source: &[u8],
-    run: u64,
-    attempt: u64,
+    g: &Value,
+    scope: &Value,
     v: &Value,
     rows: &[Value],
 ) -> Result<(Value, Vec<crate::plan::Trial>)> {
-    let g = crate::record::record(source)?;
-    let b = receipt::binding(&g, &hash(source), run, attempt)?;
+    let b = receipt::binding(
+        g,
+        scope["graph"].as_str().ok_or("pair_graph")?,
+        scope["run"].as_u64().ok_or("pair_run")?,
+        scope["attempt"].as_u64().ok_or("pair_attempt")?,
+    )?;
     for (path, raw, why) in [
         (REVIEW_FILE, "review", "pair_review_version"),
         (GATHER_FILE, "gather", "gather_version"),
@@ -369,8 +376,8 @@ pub(crate) fn replay(
         g["files"].get(original::FILE).is_some() == original::present(&v["raw"]["scale"][0]),
         "original_version",
     )?;
-    columns::version(&g, v)?;
-    phase::sparse::version::replay(&g, v, || verified(&b, v, rows))
+    columns::version(g, v)?;
+    phase::sparse::version::replay(g, v, || verified(&b, v, rows))
 }
 
 fn verified(b: &Value, v: &Value, rows: &[Value]) -> Result<(Value, Vec<crate::plan::Trial>)> {

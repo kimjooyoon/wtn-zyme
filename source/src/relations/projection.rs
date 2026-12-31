@@ -4,8 +4,8 @@ use std::sync::OnceLock;
 
 pub(crate) const EDGE: &str = "projection_name";
 
-fn fixtures() -> Option<&'static [Value; 8]> {
-    static SET: OnceLock<Option<[Value; 8]>> = OnceLock::new();
+fn fixtures() -> Option<&'static [Value; 10]> {
+    static SET: OnceLock<Option<[Value; 10]>> = OnceLock::new();
     SET.get_or_init(|| {
         let args = json!([1]);
         let ir = Agent::preview_task(&json!("review_ir"), &args).ok()?;
@@ -20,7 +20,14 @@ fn fixtures() -> Option<&'static [Value; 8]> {
         if hash(&serde_json::to_vec(&pair).ok()?) != "fa0846f56172bcf0e7fb271774ac6652220561e6b5518d29d86600ef3f49cf9a" {
             return None;
         }
+        let mut batch = json!([[33,47,51],[5,106,106,1,106],[],[[16,20,3,4,90,90,31],[16,21,6,4,2,1,31],[17,22,6,4,7,7,31]]]);
+        let basis = json!([1,[33,47,51],[90,2,7],"768733dc1a9cbcf1256ad114381313842281a6b754a7d50bb5c933fce370912d"]);
+        let ordered = batch.clone();
+        batch[3].as_array_mut()?.reverse();
+        batch.as_array_mut()?.push(basis.clone());
         Some([
+            json!([null,"wtn-zyme#reward.discovery_basis","discovery_basis",ordered,[{"authority":"none","dispatch":false,"preview":basis}]]),
+            json!([null,"wtn-zyme#reward.discovery_replay","discovery_replay",batch,[{"authority":"none","dispatch":false,"preview":["synthetic","302","010",106,6,100,false]}]]),
             json!([null,"wtn-zyme#reward.discovery_order","discovery_order",[[5,106,106,1,106],[],[[1,2,3,4,7,7,31],[1,8,3,4,7,7,31],[8,9,6,4,7,7,31]]],[{"authority":"none","dispatch":false,"preview":["synthetic","312",106,6,100,false]}]]),
             json!([null,"wtn-zyme#reward.evidence_program","pair_ir",args,pair]),
             json!([null,"wtn-zyme#reward.evidence_pair","discovery_pair",[[1,2,3],[5,4,6,7,8,9,10,11],[5,3,6,7,8,12,10,13]],[{"authority":"none","dispatch":false,"preview":["apart","same","overlap",[]]}]]),

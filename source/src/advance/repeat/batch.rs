@@ -7,6 +7,8 @@ use super::{
     score::{self, Pair},
 };
 use crate::native::duel::assess_single;
+mod cost;
+pub(super) use cost::BatchCosts;
 
 pub(crate) const FILE: &str = "wtn-zyme/source/src/advance/repeat/batch.rs";
 pub(super) const TEST: &str = "wtn-zyme/source/src/advance/repeat/batch/tests.rs";
@@ -49,6 +51,9 @@ pub(crate) fn link(g: &mut Graph) {
                 g.data.link(&id, "src", path)
             }
             g.data.link(&id, "test", TEST);
+            if g.data.files.contains(cost::FILE) {
+                g.data.link(&id, "src", cost::FILE);
+            }
             g.data.link(&id, "checked_by", MODEL);
         }
     }
@@ -164,6 +169,9 @@ fn observe(cards: &mut [Card; 4], i: usize, key: String, pairs: &[Pair; 4]) -> R
     for (j, c) in cards.iter_mut().enumerate() {
         for k in 0..2 {
             let measured = assess_single(&pairs[j][k]).ok_or("replica_batch_samples")?;
+            c.batch
+                .get_or_insert_with(Default::default)
+                .record(i, k, &measured)?;
             c.arm[k] &= measured["eligible"] == true;
             if j == 2 {
                 let v = assess_single(&direct[k]).ok_or("replica_batch_contrast")?;
@@ -213,6 +221,12 @@ pub(super) fn extend(g: [&Graph; 2], images: &Compared, out: &mut Cards) -> Resu
             score::identity(&json!(subject))?,
             &[a?, b?, c?, d?],
         )?;
+        for (card, name) in cards[..3].iter_mut().zip(NAMES) {
+            let cost = card.batch.as_mut().ok_or("batch_cost")?;
+            for (k, h) in g.into_iter().enumerate() {
+                cost.compile(i, k, &row(h, name, part, "batch", 2)?[7])?;
+            }
+        }
     }
     for (i, card) in cards.into_iter().enumerate() {
         for (h, pass) in g.into_iter().zip(card.arm) {
@@ -238,7 +252,9 @@ pub(super) fn extend(g: [&Graph; 2], images: &Compared, out: &mut Cards) -> Resu
 const REQUESTS: [&str; 3] = ["window", "mixed", "stdin"];
 const CHOICES: [&[usize]; 3] = [&[0], &[2, 1], &[3]];
 pub(super) fn request(args: &[Value]) -> bool {
-    args.is_empty() || matches!(args,[k] if k.as_str().is_some_and(|v|REQUESTS.contains(&v)))
+    args.is_empty()
+        || matches!(args,[k] if k.as_str().is_some_and(|v|REQUESTS.contains(&v)))
+        || cost::request(args).is_some()
 }
 impl Index {
     pub(super) fn has_batch(&self) -> bool {
@@ -263,6 +279,9 @@ impl Index {
                 "dispatch",
                 false
             ])]);
+        }
+        if let Some((arm, part)) = cost::request(args) {
+            return cost::page(self, arm, part);
         }
         let mut out = vec![json!([
             "phase_counts",
@@ -311,6 +330,10 @@ impl Index {
                 }
                 for part in PARTS {
                     out.push(json!(["work", ["pairs", NAMES[i], part]]));
+                    out.push(json!([
+                        "work",
+                        ["replicate", "batch", "cost", OPS[i], part]
+                    ]));
                 }
             }
         }

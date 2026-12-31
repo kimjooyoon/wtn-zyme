@@ -58,56 +58,8 @@ fn meet(n: u64, op: &str, limit: u64) -> Result<bool> {
     })
 }
 
-fn bind(source: &[u8], plan: &[u8], run: u64, attempt: u64) -> Result<(V, V, bool)> {
-    let g: V = serde_json::from_slice(source)?;
-    let p: V = serde_json::from_slice(plan)?;
-    check(
-        attempt > 0
-            && g["v"] == 1
-            && g["ok"] == true
-            && g["hold"] == json!([])
-            && p["v"] == 1
-            && p["graph"] == hash(source),
-    )?;
-    let repo = g["repo"].as_object().ok_or("repo")?;
-    check(!repo.is_empty() && repo.len() == p["repo"].as_object().ok_or("pins")?.len())?;
-    for (k, row) in repo {
-        let rev = text(&row[0])?;
-        check(
-            p["repo"][k] == rev
-                && matches!(rev.len(), 40 | 64)
-                && rev.bytes().all(|b| b.is_ascii_hexdigit()),
-        )?;
-    }
-    let current = set(&p["current"])?;
-    let planned = set(&p["targets"])?;
-    check(!current.is_empty() && !planned.is_empty())?;
-    let mut union = BTreeSet::new();
-    for s in array(&p["stages"])? {
-        let ids = set(&s["features"])?;
-        check(ids.contains(text(&s["feature"])?))?;
-        union.extend(ids);
-    }
-    check(union == set(&p["families"])?)?;
-    let counts = &p["counts"];
-    check(
-        counts["current"] == current.len()
-            && counts["targets"] == planned.len()
-            && counts["planned"] == planned.difference(&current).count()
-            && counts["in_progress"] == planned.intersection(&current).count()
-            && counts["done"] == 0
-            && counts["total"] == current.union(&planned).count()
-            && counts["remaining"] == planned.len(),
-    )?;
-    let observed = p["observed"].as_object().ok_or("observed")?;
-    check(observed.len() == first().len() && observed.get("repos") == Some(&json!(repo.len())))?;
-    for (name, _, _) in first() {
-        let _ = number(observed.get(name).ok_or("sample")?)?;
-    }
-    let out = json!({"v":1,"policy":hash(&serde_json::to_vec(&p["stages"])?),"graph":p["graph"],"plan":hash(plan),"repo":p["repo"],"run":run,"attempt":attempt});
-    let decisions = g["files"].get(samples::decision::ledger::FILE).is_some();
-    Ok((p, out, decisions))
-}
+mod binding;
+use binding::{Bound, bind};
 
 pub(crate) fn evaluate(
     source: &[u8],
@@ -127,7 +79,22 @@ pub(crate) fn capture(
     evidence: Option<&[u8]>,
     samples: Option<&mut samples::Index>,
 ) -> Result<V> {
-    let (p, mut out, decisions) = bind(source, plan, run, attempt)?;
+    assess(bind(source, plan, run, attempt)?, evidence, samples)
+}
+
+fn assess(
+    bound: Bound,
+    evidence: Option<&[u8]>,
+    samples: Option<&mut samples::Index>,
+) -> Result<V> {
+    let Bound {
+        graph,
+        plan: p,
+        binding: mut out,
+    } = bound;
+    let decisions = graph["files"]
+        .get(samples::decision::ledger::FILE)
+        .is_some();
     let mut values = std::collections::BTreeMap::new();
     let mut targets = None;
     let mut trials = Vec::new();
@@ -146,7 +113,7 @@ pub(crate) fn capture(
         }
         let rows = array(&e["rows"])?;
         if let Some(proof) = e.get("ledger") {
-            (out["ledger"], trials) = duel::replay(source, run, attempt, proof, rows)?;
+            (out["ledger"], trials) = duel::replay(&graph, &out, proof, rows)?;
             samples::attach(samples, &trials, &proof["raw"], &out["ledger"], decisions)?;
         }
         check((targets.is_some() || !rows.is_empty()) && rows.len() <= 90)?;
@@ -159,7 +126,6 @@ pub(crate) fn capture(
         }
         out["observations"] = hash(raw).into();
     }
-    let graph: V = serde_json::from_slice(source)?;
     let result = crate::plan::assessed(&p, &graph, targets.as_ref(), trials, out.get("ledger"))?;
     let mut current = set(&p["current"])?;
     let done = set(&result["verified"])?;
@@ -358,33 +324,32 @@ pub(crate) fn bind_review(g: &mut crate::Graph, gate: &V, digest: &str) -> Resul
     Ok(())
 }
 
-pub fn entry(args: &[String], pack: bool) -> Result<()> {
+pub(crate) fn packed(
+    source: &[u8],
+    plan: &[u8],
+    run: u64,
+    attempt: u64,
+    raw: &[u8],
+) -> Result<(V, Vec<u8>)> {
+    let bound = bind(source, plan, run, attempt)?;
+    let bytes = bound.pack(raw)?;
+    let verdict = assess(bound, Some(&bytes), None)?;
+    Ok((verdict, bytes))
+}
+
+pub fn entry(args: &[String], packing: bool) -> Result<()> {
     check(matches!(args.len(), 4 | 5))?;
     let source = read(&args[0], 8 << 20)?;
     let plan = read(&args[1], 2 << 20)?;
-    let g = crate::replay::load(std::path::Path::new(&args[0]), &hash(&source))?;
+    let g = crate::replay::decode(&source, &hash(&source))?;
     exact(&g, &plan)?;
     let run = args[2].parse::<u64>()?;
     let attempt = args[3].parse::<u64>()?;
     let extra = args.get(4).map(|s| read(s, 8 << 20)).transpose()?;
-    if pack {
-        let v = crate::record::record(extra.as_deref().ok_or("samples")?)?;
-        check(
-            matches!(array(&v)?.len(), 3 | 4)
-                && v[0] == json!([g.epoch, run, attempt, crate::plan::catalog().anchor]),
-        )?;
-        let (_, binding, _) = bind(&source, &plan, run, attempt)?;
-        let mut e = json!({"binding":binding,"rows":v[1]});
-        if let Some(receipt) = v.get(3) {
-            e["ledger"] = receipt.clone();
-        }
-        if !array(&v[2])?.is_empty() {
-            e["batches"] = v[2].clone()
-        }
-        let bytes = serde_json::to_vec(&e)?;
-        check(bytes.len() < 8 << 20)?;
-        evaluate(&source, &plan, run, attempt, Some(&bytes))?;
-        println!("{e}");
+    if packing {
+        let raw = extra.as_deref().ok_or("samples")?;
+        let (_, bytes) = packed(&source, &plan, run, attempt, raw)?;
+        std::io::Write::write_all(&mut std::io::stdout().lock(), &bytes)?;
         return Ok(());
     }
     let answer = evaluate(&source, &plan, run, attempt, extra.as_deref())?;
