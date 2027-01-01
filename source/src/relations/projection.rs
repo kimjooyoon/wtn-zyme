@@ -4,7 +4,40 @@ use std::sync::OnceLock;
 
 pub(crate) const EDGE: &str = "projection_name";
 
-pub(crate) fn gate(key: &str, op: &str, scope: &str) -> Value {
+pub(crate) fn checkpoints() -> [Value; 8] {
+    [
+        gate(
+            "checkpoint.program",
+            "pq_ir",
+            "WTN counter and time programs without signature or authority checks",
+        ),
+        gate(
+            "checkpoint.advance",
+            "pq_advance",
+            "filter counters only before pq-floor advance",
+        ),
+        gate(
+            "checkpoint.observe",
+            "pq_window",
+            "filter expiry only before pq-observe",
+        ),
+        gate("checkpoint.cutover", "pq_cutover", "inventory_only"),
+        gate(
+            "checkpoint.handover",
+            "pq_handover",
+            "reported_fields_only_no_authority",
+        ),
+        gate("checkpoint.floor_program", "pq_floor_ir", "predicate_only"),
+        gate("checkpoint.floor", "pq_floor", "no_write_or_authority"),
+        gate(
+            "checkpoint.floor_trace",
+            "pq_floor_trace",
+            "serial_lost_ack_hold",
+        ),
+    ]
+}
+
+fn gate(key: &str, op: &str, scope: &str) -> Value {
     json!([
         "lookup",
         key,

@@ -78,7 +78,6 @@ pub(crate) fn before(root: &Path) -> Result<Option<String>> {
 }
 
 pub(crate) fn api() -> impl IntoIterator<Item = Value> {
-    use crate::relations::projection::gate;
     [
         json!([
             "native",
@@ -175,34 +174,10 @@ pub(crate) fn api() -> impl IntoIterator<Item = Value> {
             ["find", ["show", "wtn-zyme#observed_order"]],
             "64 155 verify the supplied reply prefix before an independent read"
         ]),
-        gate(
-            "checkpoint.program",
-            "pq_ir",
-            "WTN counter and time programs without signature or authority checks",
-        ),
-        gate(
-            "checkpoint.advance",
-            "pq_advance",
-            "filter counters only before pq-floor advance",
-        ),
-        gate(
-            "checkpoint.observe",
-            "pq_window",
-            "filter expiry only before pq-observe",
-        ),
-        gate("checkpoint.cutover", "pq_cutover", "inventory_only"),
-        gate(
-            "checkpoint.handover",
-            "pq_handover",
-            "reported_fields_only_no_authority",
-        ),
-        gate("checkpoint.floor_program", "pq_floor_ir", "predicate_only"),
-        gate("checkpoint.floor", "pq_floor", "no_write_or_authority"),
-        gate(
-            "checkpoint.floor_trace",
-            "pq_floor_trace",
-            "serial_lost_ack_hold",
-        ),
+    ]
+    .into_iter()
+    .chain(crate::relations::projection::checkpoints())
+    .chain([
         json!([
             "lookup",
             "reward.review_revision",
@@ -331,7 +306,7 @@ pub(crate) fn api() -> impl IntoIterator<Item = Value> {
             "prepared_only",
             "no_dispatch"
         ]),
-    ]
+    ])
 }
 
 fn report(pins: [&str; 2], [a, b]: [&Value; 2]) -> Result<(bool, Value)> {
