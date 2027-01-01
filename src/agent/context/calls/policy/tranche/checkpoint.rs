@@ -24,6 +24,19 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
     g.link(review, Offers, handover)?;
     g.link(handover, Uses, "checkpoint.observe")?;
     g.link(handover, Excludes, "retry_uncertain_write")?;
+    let custody = crate::cutover::STEPS[2].key;
+    for (id, path) in [
+        (2264, "src/cutover/custody.rs"),
+        (2265, "tests/capabilities/custody.rs"),
+        (2266, "proof/ledger/custody.smt2"),
+    ] {
+        g.add(id, path, Check, "pinned opening report, no authority")?;
+        g.link(custody, CheckedBy, path)?;
+    }
+    g.link("wtn", Offers, custody)?;
+    g.link(handover, Offers, custody)?;
+    g.link(custody, Uses, "checkpoint.observe")?;
+    g.link(custody, Excludes, "retry_uncertain_write")?;
     let cost = "checkpoint_costs";
     g.add(
         2233,
@@ -157,16 +170,24 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         "src/tranche.rs",
         "src/agent/context/calls/policy/tranche/checkpoint.rs",
         "tests/capabilities.rs",
-        "tests/capabilities/handover.rs",
         "source/src/native/duel/rules.rs",
         "proof/ledger/checkpoint.smt2",
         "src/checkpoint.rs",
         "tests/original/checkpoint.rs",
     ] {
         g.link(handover, CheckedBy, path)?;
+        g.link(custody, CheckedBy, path)?;
     }
+    g.link(handover, CheckedBy, "tests/capabilities/handover.rs")?;
     g.link(program, Uses, "compile")?;
-    for key in [review, handover, floor_ir.key, floor.key, trace.key] {
+    for key in [
+        review,
+        handover,
+        custody,
+        floor_ir.key,
+        floor.key,
+        trace.key,
+    ] {
         g.link(key, CheckedBy, "source/src/relations/projection.rs")?;
         g.link(key, CheckedBy, "source/src/change.rs")?;
     }

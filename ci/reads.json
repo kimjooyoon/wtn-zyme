@@ -271,6 +271,7 @@
   "src/crash/log.rs",
   "src/crash/replay.rs",
   "src/cutover.rs",
+  "src/cutover/custody.rs",
   "src/daemon.rs",
   "src/daemon/state.rs",
   "src/dindex.rs",

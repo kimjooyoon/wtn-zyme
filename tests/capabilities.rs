@@ -4,6 +4,8 @@ use wtn_zyme::Agent;
 mod bundle;
 #[path = "capabilities/checkpoint.rs"]
 mod checkpoint;
+#[path = "capabilities/custody.rs"]
+mod custody;
 #[path = "capabilities/cutover.rs"]
 mod cutover;
 #[path = "capabilities/floor.rs"]

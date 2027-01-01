@@ -1,5 +1,7 @@
 use crate::{R, Value, json, library::hash, tranche::Step};
 
+mod custody;
+
 pub(crate) const STEPS: &[Step] = &[
     Step {
         id: 2250,
@@ -20,6 +22,17 @@ pub(crate) const STEPS: &[Step] = &[
         tags: "pq_handover pq-handover WTN first appointments founder pool custody external_latest lost acknowledgement",
         out: "redacted hold, reported scope and time only, no signature verification or retry",
         after: Some(2250),
+    },
+    Step {
+        id: 2252,
+        key: "checkpoint.custody",
+        name: "pq_custody",
+        fields: &[
+            "0 profile | 1 inputs | profile | [pins,retained_challenge_base64,now_s,elapsed_s,reply|null]",
+        ],
+        tags: "pq_custody pq-custody WTN founder rewards opening challenge receipt retained ML-DSA-87",
+        out: "reported opening and clock only, no authorization or retry",
+        after: Some(2251),
     },
 ];
 
@@ -93,6 +106,7 @@ pub(crate) fn run(op: &str, args: &[&Value]) -> R<Value> {
     };
     let mut out = match op {
         "pq_handover" => handover(arg)?,
+        "pq_custody" => custody::inspect(arg)?,
         "pq_cutover" => match arg.as_u64() {
             Some(0) => {
                 json!({"wtn":SOURCE,"argv":["wtn-asset","pq-cutover","BIN_DIR"],"hold_exit":2,"input":ID})
@@ -130,18 +144,39 @@ const SUITE: &str = "wtn.native.ml-dsa-87.1";
 const SECONDS: u64 = 90;
 const BAD: crate::Fault = (27, 0);
 
+fn hexword(s: &str) -> bool {
+    s.len() == 64
+        && s.bytes().any(|c| c != b'0')
+        && s.bytes()
+            .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
+}
+
 fn distinct(v: &Value, n: usize) -> bool {
     v.as_array().is_some_and(|a| {
         a.len() == n
-            && a.iter().enumerate().all(|(i, k)| {
-                k.as_str().is_some_and(|s| {
-                    s.len() == 64
-                        && s.bytes().any(|c| c != b'0')
-                        && s.bytes()
-                            .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
-                }) && !a[..i].contains(k)
-            })
+            && a.iter()
+                .enumerate()
+                .all(|(i, k)| k.as_str().is_some_and(hexword) && !a[..i].contains(k))
     })
+}
+
+fn counts(
+    v: &Value,
+    slots: impl IntoIterator<Item = usize, IntoIter: ExactSizeIterator>,
+) -> R<&[Value]> {
+    let slots = slots.into_iter();
+    let rows = v.as_array().filter(|a| a.len() == slots.len()).ok_or(BAD)?;
+    for (i, slot) in slots.enumerate() {
+        let bounds = match slot {
+            0 | 4 | 5 | 9 => 3..=3,
+            10 | 15 => 3..=64,
+            _ => 1..=64,
+        };
+        if !rows[i].as_u64().is_some_and(|n| bounds.contains(&n)) {
+            return Err((27, i));
+        }
+    }
+    Ok(rows)
 }
 
 fn base(mode: &str, pins: &Value) -> Value {
@@ -187,20 +222,7 @@ fn receipt(mode: &str, pins: &Value, now: u64, elapsed: u64, v: &Value) -> R<Val
     if v.is_null() {
         return Ok(json!({"op":mode,"result":"unknown","next":"fresh_read"}));
     }
-    let counts = v["signature_counts"]
-        .as_array()
-        .filter(|a| a.len() == 16)
-        .ok_or(BAD)?;
-    for (i, c) in counts.iter().enumerate() {
-        let range = match i {
-            0 | 4 | 5 | 9 => 3..=3,
-            10 | 15 => 3..=64,
-            _ => 1..=64,
-        };
-        if !c.as_u64().is_some_and(|n| range.contains(&n)) {
-            return Err((27, i));
-        }
-    }
+    let counts = counts(&v["signature_counts"], 0..16)?;
     let checked = v["checked_at"].as_u64().ok_or(BAD)?;
     let end = v["expires_at"].as_u64().ok_or(BAD)?;
     let start = end.checked_sub(SECONDS).ok_or(BAD)?;
