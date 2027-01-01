@@ -216,7 +216,9 @@ fn verify_checkpoint(v: &Value) -> Result<Value> {
     }
     let cases = &v["cases"];
     require(
-        cases.as_array().is_some_and(|r| r.len() == 2)
+        cases
+            .as_array()
+            .is_some_and(|r| r.len() == checkpoint::NAMES.len())
             && checkpoint::report(cases.clone()).as_ref() == Some(v),
         "checkpoint_report",
     )?;
@@ -224,10 +226,15 @@ fn verify_checkpoint(v: &Value) -> Result<Value> {
         .and_then(|mut a| a.request(&json!([63, ["run", "pq_ir", [1]], 2048])))
         .map_err(|_| "checkpoint_task")?;
     preview(&wtn_zyme::checkpoint::ir(), &page)?;
+    let page = wtn_zyme::Agent::open(None)
+        .and_then(|mut a| a.request(&json!([63, ["run", "pq_floor_ir", [1]], 2048])))
+        .map_err(|_| "floor_task")?;
+    preview(&wtn_zyme::floor::ir(), &page)?;
     let mut out = v.clone();
     out["cases"] = json!([
         case(checkpoint::counters(), &cases[0])?,
-        case(checkpoint::timing(), &cases[1])?
+        case(checkpoint::timing(), &cases[1])?,
+        case(checkpoint::locked(), &cases[2])?
     ]);
     Ok(out)
 }

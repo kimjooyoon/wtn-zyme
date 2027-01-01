@@ -264,7 +264,8 @@ fn main() {
     );
     let guards = checkpoint::report(json!([
         measure_checkpoint(checkpoint::counters()),
-        measure_checkpoint(checkpoint::timing())
+        measure_checkpoint(checkpoint::timing()),
+        measure_checkpoint(checkpoint::locked())
     ]))
     .unwrap();
     let result = report(

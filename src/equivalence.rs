@@ -7,6 +7,8 @@ mod checkpoint;
 mod discovery;
 #[cfg(test)]
 mod evidence_pair;
+#[cfg(test)]
+mod floor;
 use std::fmt::Write;
 use wasmparser::{BlockType, Operator::*, Parser, Payload, ValType, Validator};
 

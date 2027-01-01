@@ -78,6 +78,15 @@ pub(crate) fn before(root: &Path) -> Result<Option<String>> {
 }
 
 pub(crate) fn api() -> impl IntoIterator<Item = Value> {
+    let gate = |key: &str, op: &str, scope: &str| {
+        json!([
+            "lookup",
+            key,
+            ["find", ["show", format!("wtn-zyme#{key}")]],
+            ["preview", [op, null]],
+            scope
+        ])
+    };
     [
         json!([
             "native",
@@ -174,27 +183,24 @@ pub(crate) fn api() -> impl IntoIterator<Item = Value> {
             ["find", ["show", "wtn-zyme#observed_order"]],
             "64 155 verify the supplied reply prefix before an independent read"
         ]),
-        json!([
-            "lookup",
+        gate(
             "checkpoint.program",
-            ["find", ["show", "wtn-zyme#checkpoint.program"]],
-            ["preview", ["pq_ir", null]],
-            "WTN counter and time programs without signature or authority checks"
-        ]),
-        json!([
-            "lookup",
+            "pq_ir",
+            "WTN counter and time programs without signature or authority checks",
+        ),
+        gate(
             "checkpoint.advance",
-            ["find", ["show", "wtn-zyme#checkpoint.advance"]],
-            ["preview", ["pq_advance", null]],
-            "filter counters only before pq-floor advance"
-        ]),
-        json!([
-            "lookup",
+            "pq_advance",
+            "filter counters only before pq-floor advance",
+        ),
+        gate(
             "checkpoint.observe",
-            ["find", ["show", "wtn-zyme#checkpoint.observe"]],
-            ["preview", ["pq_window", null]],
-            "filter expiry only before pq-observe"
-        ]),
+            "pq_window",
+            "filter expiry only before pq-observe",
+        ),
+        gate("checkpoint.cutover", "pq_cutover", "inventory_only"),
+        gate("checkpoint.floor_program", "pq_floor_ir", "predicate_only"),
+        gate("checkpoint.floor", "pq_floor", "no_write_or_authority"),
         json!([
             "lookup",
             "reward.review_revision",

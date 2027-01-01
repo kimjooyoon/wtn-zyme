@@ -4,7 +4,7 @@ use crate::{
     compile,
 };
 
-fn circuit(code: &[u8], arity: usize) -> String {
+pub(super) fn circuit(code: &[u8], arity: usize) -> String {
     let plan = compile(code).unwrap();
     assert_eq!(
         (plan.arity(), plan.effects(), plan.reads().len()),

@@ -13,6 +13,25 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         Contract,
         "wtn-zyme-source 12 11 floor [sha256] WTN checkpoint time heap image_parts executable drift",
     )?;
+    let [floor_ir, floor] = crate::floor::STEPS else {
+        return Err((31, 0));
+    };
+    g.link(program, Offers, floor_ir.key)?;
+    g.link(floor_ir.key, Offers, floor.key)?;
+    g.link(floor_ir.key, Uses, "compile")?;
+    g.link(floor.key, MeasuredBy, cost)?;
+    for (id, path) in [
+        (2283, "src/equivalence/floor.rs"),
+        (2284, "src/floor/generated.rs"),
+        (2285, "tests/original/floor.rs"),
+        (2286, "tests/original/floor_rule.rs"),
+    ] {
+        g.add(id, path, Check, "WTN locked checkpoint compare")?;
+        g.link(cost, CheckedBy, path)?;
+        for s in crate::floor::STEPS {
+            g.link(s.key, CheckedBy, path)?;
+        }
+    }
     for (id, path) in [
         (2234, "src/checkpoint/generated.rs"),
         (2235, "src/equivalence/checkpoint.rs"),
@@ -47,6 +66,32 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         }
     }
     g.link(program, Uses, "compile")?;
+    for key in [review, floor_ir.key, floor.key] {
+        g.link(key, CheckedBy, "source/src/relations/projection.rs")?;
+        g.link(key, CheckedBy, "source/src/change.rs")?;
+    }
+    for s in crate::floor::STEPS {
+        g.link("wtn", Offers, s.key)?;
+        g.link(s.key, Excludes, "retry_uncertain_write")?;
+        for path in [
+            "tests/original/checkpoint.rs",
+            "tests/capabilities/checkpoint.rs",
+            "src/agent/context/calls/policy/tranche/checkpoint.rs",
+            "src/checkpoint.rs",
+            "src/equivalence/checkpoint.rs",
+            "src/equivalence/discovery.rs",
+            "src/tranche.rs",
+            "src/lib.rs",
+            "src/equivalence.rs",
+            "tests/capabilities.rs",
+            "source/src/native/duel/rules.rs",
+            "source/src/advance/award/checkpoint.rs",
+            "source/src/advance/award/choice.rs",
+            "bridge/examples/review-cost.rs",
+        ] {
+            g.link(s.key, CheckedBy, path)?;
+        }
+    }
     for path in [
         "src/tranche.rs",
         "src/lib.rs",
@@ -76,6 +121,9 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         }
     }
     for path in [
+        "src/floor.rs",
+        "proof/ledger/floor.smt2",
+        "tests/capabilities/floor.rs",
         "ci/review.sh",
         "bridge/examples/review-cost.rs",
         "source/src/advance/award.rs",

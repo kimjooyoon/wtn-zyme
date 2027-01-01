@@ -42,7 +42,7 @@ fn section_deltas_only_explain_a_hold() -> Result<()> {
 }
 
 #[test]
-fn checkpoint_decisions_require_both_rules_and_have_no_authority() -> Result<()> {
+fn checkpoint_decisions_require_all_rules_and_have_no_authority() -> Result<()> {
     let choose = |b| {
         report(
             [record(1), b],
@@ -52,13 +52,13 @@ fn checkpoint_decisions_require_both_rules_and_have_no_authority() -> Result<()>
         )
     };
     let v = choose(record(2))?;
-    assert_eq!(v["candidate"], "checkpoint::generated");
+    assert_eq!(v["candidate"], "checkpoint+floor::generated");
     assert_eq!(v["authority"], json!([]));
     let p = page(v.clone(), None)?;
     assert_eq!(p["next"][2], "floor");
     assert_eq!(p["dispatch"], false);
     assert_eq!(page(v.clone(), p["next"][3].as_str())?, v);
-    for index in 0..2 {
+    for index in 0..checkpoint::NAMES.len() {
         let mut bad = record(2);
         bad.floor[index].series[1][PAIRS - 1] = u64::MAX;
         let held = choose(bad)?;
@@ -353,6 +353,7 @@ fn ordered_cost_cannot_borrow_another_receipt() -> Result<()> {
     let v = collect(&proof, &files)?;
     assert_eq!(v.order.series[2], [6; PAIRS]);
     assert_eq!(v.floor[0].series[0], [11; PAIRS]);
+    assert_eq!(v.floor[2].series[0], [13; PAIRS]);
     let saved = proof.controls["award"]["checkpoint"].clone();
     proof.controls["award"]["checkpoint"]["cases"][0]["ns"][0][1] = json!(1);
     assert!(collect(&proof, &files).is_err());

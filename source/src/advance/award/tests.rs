@@ -139,6 +139,9 @@ pub(super) fn fixture(origin: &Value) -> Value {
                 .unwrap(),
             checkpoint::timing()
                 .record([13, 8], [0; 2], [[12; PAIRS], [7; PAIRS]])
+                .unwrap(),
+            checkpoint::locked()
+                .record([14, 9], [0; 2], [[13; PAIRS], [8; PAIRS]])
                 .unwrap()
         ]))
         .unwrap(),
@@ -199,6 +202,11 @@ fn the_verdict_is_recomputed_from_original_inputs_and_raw_samples() {
         ("/checkpoint/cases/1/peak_increment_B/1", json!(1)),
         ("/checkpoint/cases/1/p95_1000x", json!(true)),
         ("/checkpoint/authority", json!(["install"])),
+        ("/checkpoint/floor/wtn/2", Value::Null),
+        ("/checkpoint/floor/model_sha256", Value::Null),
+        ("/checkpoint/cases/2/width", json!(5)),
+        ("/checkpoint/cases/2/counts/4", json!(0)),
+        ("/checkpoint/cases/2/peak_increment_B/0", json!(1)),
         ("/discovery/order/output_sha256", Value::Null),
         ("/discovery/order/samples_ns/0/0", json!(0)),
         ("/discovery/order/arms/2", json!("wtn")),

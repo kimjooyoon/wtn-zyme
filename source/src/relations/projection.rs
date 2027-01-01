@@ -4,8 +4,8 @@ use std::sync::OnceLock;
 
 pub(crate) const EDGE: &str = "projection_name";
 
-fn fixtures() -> Option<&'static [Value; 13]> {
-    static SET: OnceLock<Option<[Value; 13]>> = OnceLock::new();
+fn fixtures() -> Option<&'static [Value; 16]> {
+    static SET: OnceLock<Option<[Value; 16]>> = OnceLock::new();
     SET.get_or_init(|| {
         let args = json!([1]);
         let ir = Agent::preview_task(&json!("review_ir"), &args).ok()?;
@@ -29,8 +29,17 @@ fn fixtures() -> Option<&'static [Value; 13]> {
         if hash(&serde_json::to_vec(&gates).ok()?) != "b28dde05439e8355178fe8ea099c2b889936b08c71ed16c63f4da2c657dc76db" {
             return None;
         }
+        let floor=Agent::preview_task(&json!("pq_floor_ir"),&args).ok()?;
+        let cutover=Agent::preview_task(&json!("pq_cutover"),&json!([0])).ok()?;
+        if hash(&serde_json::to_vec(&floor).ok()?) != "ef6683b7abb77b05beecaf2207a556b42da839e86717876daa34b8a1e478af13"
+            || hash(&serde_json::to_vec(&cutover).ok()?) != "c9c1786cf3eb5a48cd4846071716cffc35c8f6946946eb599092dafab66b47e5"{
+            return None;
+        }
         let statuses=|codes:&str|json!([{"authority":"none","dispatch":false,"preview":{"codes":codes,"current":null,"verified":false,"retry":false}}]);
         Some([
+            json!([null,"wtn-zyme#checkpoint.cutover","pq_cutover",[0],cutover]),
+            json!([null,"wtn-zyme#checkpoint.floor_program","pq_floor_ir",args,floor]),
+            json!([null,"wtn-zyme#checkpoint.floor","pq_floor",[[[2,1,0,1,1,1,2,0,3,1],[2,1,0,1,1,1,3,1,3,1],[1,1,1,0,0,0,3,1,3,1]]],statuses("746")]),
             json!([null,"wtn-zyme#checkpoint.program","pq_ir",args,gates]),
             json!([null,"wtn-zyme#checkpoint.advance","pq_advance",[[[1,0,2,1],[1,0,3,1]]],statuses("10")]),
             json!([null,"wtn-zyme#checkpoint.observe","pq_window",[[[10,11,20,19,9],[10,11,20,19,10],[u64::MAX,0,1,0,0]]],statuses("102")]),

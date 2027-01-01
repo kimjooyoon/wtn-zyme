@@ -6,6 +6,8 @@ mod bundle;
 mod checkpoint;
 #[path = "capabilities/cutover.rs"]
 mod cutover;
+#[path = "capabilities/floor.rs"]
+mod floor;
 
 fn fresh() -> Agent {
     Agent::open(None).unwrap()

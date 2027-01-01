@@ -6,7 +6,17 @@ use crate::plan::{MAX_SPREAD_BP, MIN_PAIRS};
 const _: () = assert!(PAIRS == MIN_PAIRS);
 const ARMS: [&str; 4] = ["wtn", "kernel", "batch", "projector"];
 
+macro_rules! pinned {
+    ($path:literal) => {
+        ($path, include_bytes!(concat!("../../../../", $path)))
+    };
+}
 const POLICY: &[(&str, &[u8])] = &[
+    pinned!("src/floor.rs"),
+    pinned!("src/floor/generated.rs"),
+    pinned!("proof/ledger/floor.smt2"),
+    pinned!("tests/original/floor.rs"),
+    pinned!("tests/original/floor_rule.rs"),
     ("source/src/advance/image.rs", include_bytes!("../image.rs")),
     (
         "source/src/advance/report.rs",
@@ -141,7 +151,7 @@ struct Record {
     image: u64,
     cases: [Case; 4],
     order: Case<3>,
-    floor: [Case<2>; 2],
+    floor: [Case<2>; checkpoint::NAMES.len()],
 }
 
 fn collect(proof: &Proof, files: &Bytes) -> Result<Record> {
@@ -194,7 +204,7 @@ fn collect(proof: &Proof, files: &Bytes) -> Result<Record> {
     Ok(Record {
         origin,
         order,
-        floor: [read(0)?, read(1)?],
+        floor: [read(0)?, read(1)?, read(2)?],
         build: v["build"].clone(),
         image,
         cases: cases.try_into().map_err(|_| "review_cases")?,
@@ -298,8 +308,8 @@ fn report(records: [Record; 2], graph: &str, platform: &Value, mode: &str) -> Re
             "wtn-zyme#checkpoint.program",
             checkpoint::ARMS.as_slice(),
             "first_min_vs_lowered_first_ns",
-            "checkpoint::generated",
-            "prepared_checkpoint_arithmetic_only",
+            "checkpoint+floor::generated",
+            "prepared_counters_window_locked_compare",
         )
     } else if mode == "order" {
         (
@@ -350,7 +360,7 @@ fn page(out: Value, pin: Option<&str>) -> Result<Value> {
                 .find_map(|row| row[3].get(0).map(|first| json!([row[0], first])))
         });
     let (mode, scope) = if out["feature"] == "wtn-zyme#checkpoint.program" {
-        ("floor", "arithmetic_only")
+        ("floor", "prepared_predicates")
     } else if out["feature"] == "wtn-zyme#reward.discovery_order" {
         ("order", "synthetic_order")
     } else {

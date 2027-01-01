@@ -335,6 +335,7 @@ mod equivalence;
 mod fair;
 mod fdelta;
 mod findex;
+pub mod floor;
 mod fundguard;
 mod gatereview;
 pub mod grants;

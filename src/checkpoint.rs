@@ -70,7 +70,11 @@ pub fn observe(row: &[u64; 5]) -> R<u64> {
     generated::observe(row).map(|[x]| x).ok_or((7, 0))
 }
 
-fn batch<const N: usize>(arg: &Value, rule: fn(&[u64; N]) -> R<u64>) -> R<Value> {
+pub(crate) fn batch<const N: usize>(
+    arg: &Value,
+    rule: fn(&[u64; N]) -> R<u64>,
+    digits: &[u8],
+) -> R<Value> {
     let rows = arg.as_array().ok_or((27, 0))?;
     if !(1..=64).contains(&rows.len()) {
         return Err((4, rows.len()));
@@ -82,7 +86,7 @@ fn batch<const N: usize>(arg: &Value, rule: fn(&[u64; N]) -> R<u64>) -> R<Value>
         for (w, d) in words.iter().zip(&mut args) {
             *d = w.as_u64().ok_or((27, i))?;
         }
-        codes[i] = *b"012".get(rule(&args)? as usize).ok_or((31, i))?;
+        codes[i] = *digits.get(rule(&args)? as usize).ok_or((31, i))?;
     }
     let codes = std::str::from_utf8(&codes[..rows.len()]).map_err(|_| (31, 0))?;
     Ok(json!({"codes":codes,"current":null,"verified":false,"retry":false}))
@@ -91,8 +95,8 @@ fn batch<const N: usize>(arg: &Value, rule: fn(&[u64; N]) -> R<u64>) -> R<Value>
 pub(crate) fn run(op: &str, args: &[&Value]) -> R<Value> {
     match (op, args) {
         ("pq_ir", [v]) if v.as_u64() == Some(1) => Ok(ir()),
-        ("pq_advance", [rows]) => batch(rows, advance),
-        ("pq_window", [rows]) => batch(rows, observe),
+        ("pq_advance", [rows]) => batch(rows, advance, b"012"),
+        ("pq_window", [rows]) => batch(rows, observe, b"012"),
         _ => Err((27, 0)),
     }
 }
