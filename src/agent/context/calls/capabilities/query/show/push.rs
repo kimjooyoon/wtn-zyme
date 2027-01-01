@@ -25,11 +25,18 @@ pub(super) fn describe(n: &Node) -> Option<[Value; 2]> {
                 "authority":[],"measurements_reused":false,"always":"cargo_locked"}),
             ]);
         }
+        "mcp_release" => {
+            return Some([
+                json!({"exe":"wtn-zyme-source","argv":[17,87],"dispatch":false,"requires":"trusted_host"}),
+                json!({"suite":"ML-DSA-87","pins":["issuer_key_sha256","latest_message_sha256"],
+                    "authority":[],"unsigned_mcp":false,"fallback":false}),
+            ]);
+        }
         "verified_snapshot" => {
             return Some([
                 json!({"exe":"wtn-zyme-source","argv":[12,6,"main_sha","run","new_dir"],"source":"github_actions","requires":"explicit","dispatch":false}),
                 json!({"bind":["current_main","exact_attempt","artifact_sha256","pins","checkpoint","gate","report"],"out":"receipt.json",
-                "query":["query","mcp"],"overwrite":false,"authority":[],"next":1656}),
+                "query":["query","mcp"],"executable_included":false,"mcp_requires":2296,"overwrite":false,"authority":[],"next":1656}),
             ]);
         }
         "push_range" => json!({

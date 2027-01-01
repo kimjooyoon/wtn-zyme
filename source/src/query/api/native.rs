@@ -12,9 +12,10 @@ pub(super) fn append(entries: &mut Vec<Value>) {
         json!([
             "native",
             [12, 6, "main_sha", "run", "new_dir"],
-            "verified_snapshot explicit GitHub main replay then offline graph and MCP",
+            "verified_snapshot offline graph, independent ML-DSA-87 approval required for MCP",
             "host_only"
         ]),
+        json!(["native",[17,87],"mcp_release",crate::mcp_release::policy()]),
         json!([
             "native",
             [

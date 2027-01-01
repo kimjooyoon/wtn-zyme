@@ -93,11 +93,7 @@ fn reconnect(f: &Bytes, a: &Value, src: &Value) -> Result<Value> {
 }
 
 fn save(root: &Path, name: &str, data: &[u8]) -> Result<()> {
-    let mode = if name == "wtn-zyme-source" {
-        0o500
-    } else {
-        0o400
-    };
+    let mode = 0o400;
     fs::OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -191,11 +187,10 @@ pub(super) fn entry(sha: &str, id: u64, dest: &str) -> Result<bool> {
         data.insert(k.into(), get(&f, k)?.to_owned());
     }
     data.insert("report.json".into(), body);
-    data.insert("wtn-zyme-source".into(), fs::read(env::current_exe()?)?);
     let sums: BTreeMap<_, _> = data.iter().map(|(k, v)| (k.clone(), hash(v))).collect();
     let tool = |op: usize| {
         json!([
-            "./wtn-zyme-source",
+            "PINNED_WTN_ZYME_SOURCE",
             op,
             "62.json",
             sums["62.json"],
@@ -209,7 +204,8 @@ pub(super) fn entry(sha: &str, id: u64, dest: &str) -> Result<bool> {
         ("linux", "aarch64") => "aarch64-unknown-linux-gnu",
         _ => return Err("host".into()),
     };
-    let receipt = json!({"v":1,"source":src,"artifact":a,"authority":[],"contract":report["fixtures"]["suite"]["contract"],
+    let receipt = json!({"v":2,"source":src,"artifact":a,"authority":[],"contract":report["fixtures"]["suite"]["contract"],
+        "trust":crate::mcp_release::policy(),"executable_included":false,
         "runtime":runtime,"counts":p["counts"],"hashes":sums,"mcp":tool(17),"query":tool(5)});
     fs::DirBuilder::new().mode(0o700).create(d)?;
     for (name, data) in data {

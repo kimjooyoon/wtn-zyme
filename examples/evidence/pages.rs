@@ -114,7 +114,7 @@ pub fn run(paths: &[String]) -> Value {
         binary.push(sha(&fs::read(&exe).unwrap()));
         let mut c = Channel::new(
             Command::new(exe)
-                .arg("17")
+                .args(["17", "0"])
                 .env_clear()
                 .current_dir(stage.dir(&i.to_string())),
         );

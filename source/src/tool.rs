@@ -1,4 +1,4 @@
-use crate::{Graph, Result, Value, json, rpc};
+use crate::{Graph, Result, Value, json};
 
 pub(super) const OPS: &[&str] = &[
     "api",
@@ -114,14 +114,12 @@ pub fn serve(g: Graph) -> Result<bool> {
 }
 
 pub(crate) fn serve_bound(g: &Graph, bound: Option<&Bound<'_>>) -> Result<bool> {
-    rpc::serve(
-        std::io::stdin().lock(),
-        std::io::stdout().lock(),
-        definition(),
-        |args| answer_bound(g, args, bound).unwrap_or_else(|| json!({"fault":"invalid"})),
-    )
-    .map_err(|_| "transport")?;
-    Ok(true)
+    let Some(lease) = crate::mcp_release::authorize(g, bound)? else {
+        return Ok(true);
+    };
+    crate::mcp_release::serve(lease, definition(), |args| {
+        answer_bound(g, args, bound).unwrap_or_else(|| json!({"fault":"invalid"}))
+    })
 }
 
 #[cfg(test)]

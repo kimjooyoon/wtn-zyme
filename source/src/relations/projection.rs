@@ -42,7 +42,7 @@ fn fixtures() -> Option<&'static [Value; 17]> {
         let floor=Agent::preview_task(&json!("pq_floor_ir"),&args).ok()?;
         let cutover=Agent::preview_task(&json!("pq_cutover"),&json!([0])).ok()?;
         if hash(&serde_json::to_vec(&floor).ok()?) != "ef6683b7abb77b05beecaf2207a556b42da839e86717876daa34b8a1e478af13"
-            || hash(&serde_json::to_vec(&cutover).ok()?) != "c9c1786cf3eb5a48cd4846071716cffc35c8f6946946eb599092dafab66b47e5"{
+            || hash(&serde_json::to_vec(&cutover).ok()?) != "0f71d3aa07def923d8957034deddc642c71cc36f868c03e5f2415aff032c7e90"{
             return None;
         }
         let statuses=|codes:&str|json!([{"authority":"none","dispatch":false,"preview":{"codes":codes,"current":null,"verified":false,"retry":false}}]);

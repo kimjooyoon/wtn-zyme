@@ -103,6 +103,25 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
     }
     let name = "claim_build";
     let snapshot = "verified_snapshot";
+    let release = "mcp_release";
+    g.add(
+        2296,
+        release,
+        Rule,
+        "mcp_release graph MCP issuer latest proof MLDSA87 executable expiry host",
+    )?;
+    for (id, file) in [
+        (2297, "source/src/mcp_release.rs"),
+        (2298, "source/src/mcp_release/tests.rs"),
+        (2299, "source/tests/mcp_release.rs"),
+        (2300, "source/src/tool.rs"),
+        (2301, "src/mcp_session.rs"),
+        (2302, "mcp.json"),
+    ] {
+        g.add(id, file, Check, "MCP graph release")?;
+        g.link(release, CheckedBy, file)?;
+    }
+    g.link(release, Excludes, "implicit_write")?;
     g.add(
         1656,
         name,
@@ -126,6 +145,7 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         ("source_graph", Offers, snapshot),
         ("advance_batch", Offers, snapshot),
         (snapshot, Uses, name),
+        (snapshot, Requires, release),
         (snapshot, Excludes, "implicit_write"),
     ] {
         g.link(a, rel, b)?;

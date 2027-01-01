@@ -1,7 +1,7 @@
 #[test]
 fn build_discovery_and_reuse_are_read_only() {
     let mut agent = Agent::open(None).unwrap();
-    for (key, id) in [("claim_build", 1656), ("verified_snapshot", 1657)] {
+    for (key, id) in [("claim_build", 1656), ("verified_snapshot", 1657), ("mcp_release", 2296)] {
         let v = agent
             .request(
                 &json!([52,{"call":"find","args":["show",key],"remaining":16384,"tokens":512}]),
@@ -11,6 +11,10 @@ fn build_discovery_and_reuse_are_read_only() {
         assert_eq!(rows[0][0], id);
         assert_eq!(rows[0][1], key);
         assert_eq!(rows[1]["dispatch"], false);
+        if key == "mcp_release" {
+            assert_eq!(rows[1]["argv"], json!([17,87]));
+            assert_eq!(rows[2]["unsigned_mcp"], false);
+        }
     }
     let d = |s: &str| s.repeat(64);
     let scope = json!(["a".repeat(40), 20, 1, "arm64_linux", d("1")]);

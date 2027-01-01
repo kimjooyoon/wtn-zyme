@@ -10,7 +10,7 @@ case "$1" in
         trap 'rm -f "$file"' EXIT
         sh ci/record.sh "$2" claim-profile >"$file"
         key=$(sha "$file")
-        "$z" 17 741 "$key" "$file" </dev/null
+        "$z" 17 0 741 "$key" "$file" </dev/null
         path="$dir/$key"
         if [ ! -e "$path" ] && [ ! -L "$path" ]; then ln "$file" "$path" || test -f "$path"; fi
         test ! -L "$path" && test -f "$path" && cmp -s "$file" "$path" || exit 1
@@ -75,8 +75,8 @@ for n in 1 64; do
             {"jsonrpc":"2.0","id":(2+$i),"method":"tools/call","params":{"name":"zyme",
              "arguments":{"call":"task","args":(if $choice==1 then ["claim",$m] else ["run","claim_prefer",[$m,$p[0][6]]] end),
              "remaining":4096,"tokens":192}}})' >"$d/profile-input"
-        set -- 17
-        if [ "$choice" = 1 ]; then set -- 17 741 "$key" "$d/local-profile"; fi
+        set -- 17 0
+        if [ "$choice" = 1 ]; then set -- 17 0 741 "$key" "$d/local-profile"; fi
         "$z" "$@" <"$d/profile-input" >"$d/profile-response"
         jq -ne --argjson choice "$choice" --argjson n "$n" --argjson bytes "$(wc -c <"$d/profile-input")" --argjson size "$(wc -c <"$d/profile-response")" \
             --arg sum "$(sha "$d/profile-response")" --slurpfile cost "$d/checked-profile" --slurpfile answers "$d/profile-response" \

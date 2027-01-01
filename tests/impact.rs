@@ -205,7 +205,8 @@ fn existing_ci_outputs_feed_managed_lookup_and_fail_closed_on_drift() {
     write("16.json", json!({"totals":[0,0,4]}));
     let start = || {
         Command::new(bin)
-            .arg("17")
+            .args(["17", "0"])
+            .env_clear()
             .env("ZYME_IMPACT", &tmp)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())

@@ -4,13 +4,13 @@ pub(crate) const STEPS: &[Step] = &[Step {
     id: 2250,
     key: "checkpoint.cutover",
     name: "pq_cutover",
-    fields: &["0 inventory | 1 anchor | 2 review | pq-images.2 object"],
-    tags: "pq_cutover wtn post quantum ml-dsa-87 ml-dsa-65 pq-anchor pq-cutover wallet validator treasury award recovery hold",
+    fields: &["0 inventory | 1 anchor | 2 review | 3 action | pq-images.2 object"],
+    tags: "pq_cutover wtn post quantum ml-dsa-87 ml-dsa-65 pq-anchor pq-cutover pq-action wallet validator treasury award recovery hold",
     out: "first filename, blocked_rows zero based in images, reported status only, no authority",
     after: None,
 }];
 
-const SOURCE: &str = "f5d4018460d95423e463f5635026e42772f5feef";
+const SOURCE: &str = "67f2e5bcf62565b2cf86b9fb2b436504c40f2235";
 const ID: &str = "wtn.native.pq-images.2";
 const ROLES: &str = "39c48b12e36e26d759b80463382e6225309030750daccc2015ad96ef654b3c21";
 
@@ -86,8 +86,12 @@ pub(crate) fn run(op: &str, args: &[&Value]) -> R<Value> {
             json!({"argv":["wtn-asset","pq-anchor"],"stdin":["policy.json","1.ml65"],"encoding":"concatenated_bytes","height":1})
         }
         Some(2) => {
-            json!({"argv":["wtn-asset","pq"],"pointer":"/transition/floor/observe/cutover",
+            json!({"argv":["wtn-asset","pq"],"pointer":"/transition/floor/observe/cutover","v":2,
                 "from":"wtn.native.ml-dsa-65.1","to":"wtn.native.ml-dsa-87.1","cutover_hold":2})
+        }
+        Some(3) => {
+            json!({"argv":["wtn-asset","pq"],"id":"wtn.native.pq-action.1",
+                "pointer":"/transition/floor/observe/cutover/finality/action","cutover_hold":2})
         }
         None if arg.is_object() => inventory(arg)?,
         _ => return Err((27, 0)),

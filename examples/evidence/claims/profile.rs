@@ -24,7 +24,7 @@ fn series(root: &Path, profile: &Value, digest: &str, count: usize) -> Value {
     let inputs = [false, true].map(|b| packets(profile, count, b));
     let execute = |side: usize, rss: bool| {
         let mut cmd = zyme();
-        cmd.arg("17")
+        cmd.args(["17", "0"])
             .env_clear()
             .env("HOME", root)
             .current_dir(root);

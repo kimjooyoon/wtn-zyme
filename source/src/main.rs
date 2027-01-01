@@ -7,6 +7,7 @@ use wtn_zyme::span;
 mod gate;
 mod git;
 mod inventory;
+mod mcp_release;
 mod native;
 mod obligations;
 mod order;
@@ -21,6 +22,8 @@ mod replay;
 mod report;
 #[path = "../../src/rpc.rs"]
 mod rpc;
+#[path = "../../src/mcp_session.rs"]
+mod session;
 mod syntax;
 #[cfg(test)]
 mod tests;
@@ -161,6 +164,19 @@ impl Graph {
 fn run() -> Result<bool> {
     let mut args = env::args().skip(1);
     let mode = args.next().ok_or("mode")?;
+    if mode == "17" {
+        let options = args.collect::<Vec<_>>();
+        match options.as_slice() {
+            [] => return mcp_release::managed(None),
+            [op] if op == "87" => {
+                println!("{}", mcp_release::policy());
+                return Ok(true);
+            }
+            [op, pin, file] if op == "741" => return mcp_release::managed(Some((pin, file))),
+            _ => {}
+        }
+        return replay_mode(&mode, options.into_iter());
+    }
     if mode == "12" {
         return advance::entry(&args.collect::<Vec<_>>());
     }
@@ -196,41 +212,47 @@ fn run() -> Result<bool> {
         partition::emit()?;
         return Ok(true);
     }
-    if mode == "5" || mode == "17" {
-        let path = args.next().ok_or("path")?;
-        let pin = args.next().ok_or("digest")?;
-        let mut graph = replay::load(Path::new(&path), &pin)?;
-        if graph.data.nodes.contains("plan/10")
-            && !graph.data.nodes.contains(&plan::catalog().anchor)
-        {
-            return Err("contract_mismatch".into());
-        }
-        if let Some(dir) = args.next() {
-            let digest = args.next().ok_or("gate_digest")?;
-            let report = args.next();
-            gate::attach(&mut graph, &path, &dir, &digest, report.as_deref())?;
-            if let Some(other) = args.next() {
-                let pin = args.next().ok_or("replica_digest")?;
-                if args.next().is_some() {
-                    return Err("args".into());
-                }
-                advance::repeat::attach(&mut graph, &other, &pin)?;
-            }
-        }
-        return if mode == "17" {
-            tool::serve(graph)
-        } else {
-            serve(&graph)
-        };
+    if mode == "5" {
+        return replay_mode(&mode, args);
     }
+    build_mode(&mode, args)
+}
+
+fn replay_mode(mode: &str, mut args: impl Iterator<Item = String>) -> Result<bool> {
+    let path = args.next().ok_or("path")?;
+    let pin = args.next().ok_or("digest")?;
+    let mut graph = replay::load(Path::new(&path), &pin)?;
+    if graph.data.nodes.contains("plan/10") && !graph.data.nodes.contains(&plan::catalog().anchor) {
+        return Err("contract_mismatch".into());
+    }
+    if let Some(dir) = args.next() {
+        let digest = args.next().ok_or("gate_digest")?;
+        let report = args.next();
+        gate::attach(&mut graph, &path, &dir, &digest, report.as_deref())?;
+        if let Some(other) = args.next() {
+            let pin = args.next().ok_or("replica_digest")?;
+            if args.next().is_some() {
+                return Err("args".into());
+            }
+            advance::repeat::attach(&mut graph, &other, &pin)?;
+        }
+    }
+    if mode == "17" {
+        tool::serve(graph)
+    } else {
+        serve(&graph)
+    }
+}
+
+fn build_mode(mode: &str, args: impl Iterator<Item = String>) -> Result<bool> {
     let mut roots = args.map(PathBuf::from).collect::<Vec<_>>();
     if roots.is_empty() {
         roots.push(PathBuf::from("."));
     }
-    if !matches!(mode.as_str(), "0" | "1" | "2" | "3") {
+    if !matches!(mode, "0" | "1" | "2" | "3") {
         return Err("mode".into());
     }
-    let mut g = Graph::build(&roots, &mode)?;
+    let mut g = Graph::build(&roots, mode)?;
     if mode == "1" || mode == "2" {
         for root in roots.iter().take(if mode == "1" { roots.len() } else { 1 }) {
             if mode == "1" {

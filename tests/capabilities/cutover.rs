@@ -57,6 +57,7 @@ fn cutover_graph_routes_to_wtn_without_granting_authority() {
         "ML-DSA-87",
         "ML-DSA-65",
         "pq-anchor",
+        "pq-action",
     ] {
         let hits = all(&mut a, json!(["search", term]));
         assert_eq!(hits[0][1], "checkpoint.cutover", "{term}: {hits:?}");
@@ -73,7 +74,15 @@ fn cutover_graph_routes_to_wtn_without_granting_authority() {
     let spec = preview(&json!(2));
     assert_eq!(spec["to"], "wtn.native.ml-dsa-87.1");
     assert_eq!(spec["from"], "wtn.native.ml-dsa-65.1");
-    for mode in 0..3 {
+    assert_eq!(spec["v"], 2);
+    let action = preview(&json!(3));
+    assert_eq!(action["argv"], spec["argv"]);
+    assert_eq!(action["id"], "wtn.native.pq-action.1");
+    assert_eq!(
+        action["pointer"],
+        format!("{}/finality/action", spec["pointer"].as_str().unwrap())
+    );
+    for mode in 0..4 {
         let call =
             json!({"call":"task","args":["run","pq_cutover",[mode]],"tokens":384,"remaining":4096});
         let page = a.tool(&call);
@@ -129,7 +138,7 @@ fn cutover_refuses_substitutions_and_self_asserted_authority() {
     let refuse =
         |v: Value| assert!(Agent::preview_task(&json!("pq_cutover"), &json!([v])).is_err());
     for x in [
-        json!(3),
+        json!(4),
         json!(-1),
         json!(0.0),
         json!(true),

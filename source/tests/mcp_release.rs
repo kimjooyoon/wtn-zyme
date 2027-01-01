@@ -1,0 +1,202 @@
+use aws_lc_rs::signature::{KeyPair, ML_DSA_87_SIGNING, PqdsaKeyPair};
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use std::{
+    fs,
+    io::Write,
+    os::unix::fs::symlink,
+    process::{Command, Output, Stdio},
+    time::{SystemTime, UNIX_EPOCH},
+};
+
+fn hash(bytes: &[u8]) -> String {
+    hex::encode(Sha256::digest(bytes))
+}
+
+const EXE: &str = env!("CARGO_BIN_EXE_wtn-zyme-source");
+const KEY: &str = "ZYME_MCP_ISSUER_SHA256";
+const HEAD: &str = "ZYME_MCP_LATEST_SHA256";
+const PROOF: &str = "ZYME_MCP_PROOF";
+const REQUEST: &str = "ZYME_MCP_REQUEST";
+
+fn run(command: &mut Command) -> Output {
+    let managed = command.get_args().count() == 1;
+    let mut child = command
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut input = child.stdin.take().unwrap();
+    for frame in [
+        json!({"id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25"}}),
+        json!({"method":"notifications/initialized"}),
+        json!({"id":2,"method":"tools/list"}),
+        if managed {
+            json!({"id":3,"method":"tools/call","params":{"name":"zyme","arguments":{"call":"find","args":["guard","claim_issue","available"],"tokens":256,"remaining":4096}}})
+        } else {
+            json!({"id":3,"method":"tools/call","params":{"name":"zyme_graph","arguments":{"op":"repos"}}})
+        },
+    ] {
+        let mut msg = frame;
+        msg["jsonrpc"] = json!("2.0");
+        if writeln!(input, "{msg}").is_err() {
+            break;
+        }
+    }
+    drop(input);
+    child.wait_with_output().unwrap()
+}
+
+fn denied(cmd: &mut Command) {
+    let o = run(cmd);
+    assert_eq!(o.status.code(), Some(2));
+    assert!(o.stdout.is_empty());
+}
+
+#[test]
+fn mcp_requires_external_pins_on_every_start_before_any_rpc() {
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
+    let dir = std::env::temp_dir().join(format!(
+        "zyme-release-{}-{}",
+        std::process::id(),
+        now.as_nanos()
+    ));
+    fs::create_dir(&dir).unwrap();
+    let graph = json!({"v":1,"limit":400,"epoch":hash(b"synthetic"),"repo":{},"files":{},"before":{},
+        "nodes":[],"edges":[],"defines":{},"copies":{},"hold":[],"unresolved":[],"review":[],"ok":true});
+    let data = serde_json::to_vec(&graph).unwrap();
+    fs::write(dir.join("graph"), &data).unwrap();
+    let cmd = |bytes: &[u8]| {
+        let mut cmd = Command::new(EXE);
+        cmd.env_clear()
+            .current_dir(&dir)
+            .args(["17", "graph", &hash(bytes)]);
+        cmd
+    };
+    let policy = Command::new(EXE)
+        .env_clear()
+        .args(["17", "87"])
+        .output()
+        .unwrap();
+    let policy: Value = serde_json::from_slice(&policy.stdout).unwrap();
+    assert_eq!(policy["host"], json!([KEY, HEAD, PROOF]));
+    assert_eq!(policy["unsigned_mcp"], false);
+    denied(&mut cmd(&data));
+    let key = PqdsaKeyPair::from_seed(&ML_DSA_87_SIGNING, &[88; 32]).unwrap();
+    let public = key.public_key().as_ref();
+    let issuer = hash(public);
+    let start = now.as_secs();
+    let end = start + 300;
+    let window = json!([start, end]).to_string();
+    let draft = run(cmd(&data).env(KEY, &issuer).env(REQUEST, &window));
+    assert!(
+        draft.status.success(),
+        "{:?}",
+        String::from_utf8_lossy(&draft.stderr)
+    );
+    let row: Value = serde_json::from_slice(&draft.stdout).unwrap();
+    assert_eq!(row["serve"], false);
+    let bytes = hex::decode(row["message_hex"].as_str().unwrap()).unwrap();
+    let latest = hash(&bytes);
+    assert_eq!(row["sha256"], latest);
+    let message: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(message[6][2], hash(&fs::read(EXE).unwrap()));
+    assert_eq!(message[6][3], hash(&data));
+    let mut proof = [start.to_be_bytes().as_slice(), &end.to_be_bytes(), public].concat();
+    let mut sig = vec![0; 4627];
+    assert_eq!(key.sign(&bytes, &mut sig).unwrap(), sig.len());
+    proof.extend_from_slice(&sig);
+    fs::write(dir.join("proof"), &proof).unwrap();
+    let launch = |graph: &[u8]| {
+        let mut c = cmd(graph);
+        c.env(KEY, &issuer).env(HEAD, &latest).env(PROOF, "proof");
+        c
+    };
+    let host = || {
+        let mut c = Command::new(EXE);
+        c.env_clear().current_dir(&dir).arg("17");
+        c
+    };
+    denied(&mut host());
+    denied(
+        host()
+            .env(KEY, &issuer)
+            .env(HEAD, &latest)
+            .env(PROOF, "proof"),
+    );
+    let offer = run(host().env(KEY, &issuer).env(REQUEST, &window));
+    assert!(offer.status.success());
+    let offer: Value = serde_json::from_slice(&offer.stdout).unwrap();
+    let subject = hex::decode(offer["message_hex"].as_str().unwrap()).unwrap();
+    let plan: Value = serde_json::from_slice(&subject).unwrap();
+    assert_eq!(plan[0], policy["managed"]["id"]);
+    assert_ne!(plan[0], message[0]);
+    assert_eq!(plan[6]["exe"], message[6][2]);
+    assert_eq!(plan[6]["context"], hash(b"[null,null]"));
+    let mut other = proof[..16 + public.len()].to_vec();
+    assert_eq!(key.sign(&subject, &mut sig).unwrap(), sig.len());
+    other.extend_from_slice(&sig);
+    fs::write(dir.join("managed"), other).unwrap();
+    let start_host = || {
+        let mut c = host();
+        c.env(KEY, &issuer)
+            .env(HEAD, hash(&subject))
+            .env(PROOF, "managed");
+        c
+    };
+    denied(
+        launch(&data)
+            .env(HEAD, hash(&subject))
+            .env(PROOF, "managed"),
+    );
+    denied(start_host().env(HEAD, &latest));
+    denied(start_host().env("ZYME_IMPACT", "absent"));
+    let output = run(&mut start_host());
+    assert!(
+        output.status.success(),
+        "{:?}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let host_frames: Vec<Value> = serde_json::Deserializer::from_slice(&output.stdout)
+        .into_iter()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    assert_eq!(host_frames.len(), 3);
+    assert_eq!(host_frames[1]["result"]["tools"][0]["name"], "zyme");
+    let result: Value = serde_json::from_str(
+        host_frames[2]["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(result["data"], json!([[1, 1]]), "{result}");
+    let good = run(&mut launch(&data));
+    assert!(
+        good.status.success(),
+        "{:?}",
+        String::from_utf8_lossy(&good.stderr)
+    );
+    let frames: Vec<Value> = serde_json::Deserializer::from_slice(&good.stdout)
+        .into_iter()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    assert_eq!(frames.len(), 3);
+    assert_eq!(frames[1]["result"]["tools"][0]["name"], "zyme_graph");
+    assert_eq!(frames[2]["result"]["isError"], false, "{frames:?}");
+    denied(launch(&data).env_remove(HEAD));
+    denied(launch(&data).env(HEAD, hash(b"replacement")));
+    denied(launch(&data).env(KEY, hash(b"other")));
+    denied(launch(&data).env(REQUEST, window));
+    symlink("proof", dir.join("link")).unwrap();
+    denied(launch(&data).env(PROOF, "link"));
+    let mut changed = data.clone();
+    changed.push(b'\n');
+    fs::write(dir.join("graph"), &changed).unwrap();
+    denied(&mut launch(&changed));
+    fs::write(dir.join("graph"), &data).unwrap();
+    *proof.last_mut().unwrap() ^= 1;
+    fs::write(dir.join("proof"), proof).unwrap();
+    denied(&mut launch(&data));
+    fs::remove_dir_all(&dir).unwrap();
+}

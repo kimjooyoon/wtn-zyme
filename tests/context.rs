@@ -209,8 +209,24 @@ fn discovery_compiles_and_runs_without_opcode_input() {
 
 #[test]
 fn mcp_stdio_is_single_tool_and_bounded() {
+    let denied = Command::new(env!("CARGO_BIN_EXE_wtn-zyme"))
+        .args(["17", "0"])
+        .env_clear()
+        .env("ZYME_MCP_PROOF", "missing")
+        .output()
+        .unwrap();
+    assert!(!denied.status.success() && denied.stdout.is_empty());
+    for args in [vec!["17"], vec!["17", "741", "0", "missing"]] {
+        let denied = Command::new(env!("CARGO_BIN_EXE_wtn-zyme"))
+            .args(args)
+            .env_clear()
+            .output()
+            .unwrap();
+        assert!(!denied.status.success() && denied.stdout.is_empty());
+    }
     let mut p = Command::new(env!("CARGO_BIN_EXE_wtn-zyme"))
-        .arg("17")
+        .args(["17", "0"])
+        .env_clear()
         .env("PATH", "")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -229,7 +245,7 @@ fn mcp_stdio_is_single_tool_and_bounded() {
         ("ping",json!({})),
         ("tools/call",json!({"name":"zyme","arguments":{"q":"?"}})),
         ("tools/call",json!({"name":"zyme","arguments":{"q":"??comments","tokens":180}})),
-        ("tools/call",json!({"name":"zyme","arguments":{"call":"find","args":["guard","comments","excluded","append","requires","host_authority","claim_issue","available"]}})),
+        ("tools/call",json!({"name":"zyme","arguments":{"call":"find","args":["guard","comments","excluded","append","requires","host_authority","claim_issue","needs_17"]}})),
     ].into_iter().enumerate(){
         let mut packet=json!({"jsonrpc":"2.0","method":method,"params":params});
         if i!=2{packet["id"]=json!(i)}
@@ -270,6 +286,10 @@ fn advertised_bootstrap_and_budgeted_dataflow() {
     let config: Value = serde_json::from_str(include_str!("../context.json")).unwrap();
     let entry: Value = serde_json::from_str(include_str!("../README.md")).unwrap();
     let rpc: Value = serde_json::from_str(include_str!("../mcp.json")).unwrap();
+    assert_eq!(
+        rpc["mcpServers"]["zyme"]["command"],
+        "./target/release/wtn-zyme-source"
+    );
     assert_eq!(entry["tx"], config["bootstrap"]["tx"]);
     let packet = hex::decode(entry["tx"].as_str().unwrap()).unwrap();
     assert_eq!(
