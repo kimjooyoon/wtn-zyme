@@ -4,8 +4,18 @@ use std::sync::OnceLock;
 
 pub(crate) const EDGE: &str = "projection_name";
 
-fn fixtures() -> Option<&'static [Value; 16]> {
-    static SET: OnceLock<Option<[Value; 16]>> = OnceLock::new();
+pub(crate) fn gate(key: &str, op: &str, scope: &str) -> Value {
+    json!([
+        "lookup",
+        key,
+        ["find", ["show", format!("wtn-zyme#{key}")]],
+        ["preview", [op, null]],
+        scope
+    ])
+}
+
+fn fixtures() -> Option<&'static [Value; 17]> {
+    static SET: OnceLock<Option<[Value; 17]>> = OnceLock::new();
     SET.get_or_init(|| {
         let args = json!([1]);
         let ir = Agent::preview_task(&json!("review_ir"), &args).ok()?;
@@ -39,6 +49,10 @@ fn fixtures() -> Option<&'static [Value; 16]> {
         Some([
             json!([null,"wtn-zyme#checkpoint.cutover","pq_cutover",[0],cutover]),
             json!([null,"wtn-zyme#checkpoint.floor_program","pq_floor_ir",args,floor]),
+            json!([null,"wtn-zyme#checkpoint.floor_trace","pq_floor_trace",
+                [1,[[2,1,4,5,0,1,2],[3,2,6,7,1,4,5],[3,2,8,9,1,4,5]],[[2,2,0],[2,3,0],[1,3,0],[1,2,0]]],
+                [{"authority":"none","dispatch":false,"preview":{"codes":"7436","stored":2,"unknown":null,
+                    "scope":"synthetic","current":null,"verified":false,"retry":false}}]]),
             json!([null,"wtn-zyme#checkpoint.floor","pq_floor",[[[2,1,0,1,1,1,2,0,3,1],[2,1,0,1,1,1,3,1,3,1],[1,1,1,0,0,0,3,1,3,1]]],statuses("746")]),
             json!([null,"wtn-zyme#checkpoint.program","pq_ir",args,gates]),
             json!([null,"wtn-zyme#checkpoint.advance","pq_advance",[[[1,0,2,1],[1,0,3,1]]],statuses("10")]),

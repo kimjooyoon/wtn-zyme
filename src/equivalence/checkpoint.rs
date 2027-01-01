@@ -4,7 +4,14 @@ use crate::{
     compile,
 };
 
-pub(super) fn circuit(code: &[u8], arity: usize) -> String {
+pub(super) fn apply(
+    q: &mut Query,
+    code: &[u8],
+    arity: usize,
+    input: impl Fn(usize) -> String,
+    fault: &str,
+    output: &str,
+) {
     let plan = compile(code).unwrap();
     assert_eq!(
         (plan.arity(), plan.effects(), plan.reads().len()),
@@ -13,8 +20,7 @@ pub(super) fn circuit(code: &[u8], arity: usize) -> String {
     let [[0, root, 0]] = plan.graph.roots.as_slice() else {
         panic!()
     };
-    let mut q = Query::new(arity);
-    let terms = q.source(&plan, false);
+    let terms = q.source_with(&plan, false, input);
     let errors = terms
         .iter()
         .filter(|t| t.fail != "false")
@@ -25,12 +31,26 @@ pub(super) fn circuit(code: &[u8], arity: usize) -> String {
     } else {
         format!("(or {})", errors.join(" "))
     };
-    writeln!(q.text, "(define-fun fault () Bool {faults})").unwrap();
-    writeln!(q.text, "(define-fun output () {BV} {})", terms[*root].expr).unwrap();
+    writeln!(q.text, "(define-fun {fault} () Bool {faults})").unwrap();
+    writeln!(
+        q.text,
+        "(define-fun {output} () {BV} {})",
+        terms[*root].expr
+    )
+    .unwrap();
+}
+
+pub(super) fn query(code: &[u8], arity: usize) -> Query {
+    let mut q = Query::new(arity);
+    apply(&mut q, code, arity, |i| format!("p{i}"), "fault", "output");
     writeln!(q.text, "(define-fun zero () {BV} {ZERO})").unwrap();
     writeln!(q.text, "(define-fun one () {BV} {ONE})").unwrap();
     writeln!(q.text, "(define-fun top () {BV} {MAX})").unwrap();
-    q.text
+    q
+}
+
+pub(super) fn circuit(code: &[u8], arity: usize) -> String {
+    query(code, arity).text
 }
 
 fn model() -> String {

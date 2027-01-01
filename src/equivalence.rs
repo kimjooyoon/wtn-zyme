@@ -44,13 +44,17 @@ impl Query {
     }
 
     fn source(&mut self, p: &Plan, cuts: bool) -> Vec<Step> {
+        self.source_with(p, cuts, |a| format!("p{a}"))
+    }
+
+    fn source_with(&mut self, p: &Plan, cuts: bool, input: impl Fn(usize) -> String) -> Vec<Step> {
         let mut vars: Vec<String> = vec![];
         let mut steps = vec![];
         for (i, &Op(op, a, b)) in p.graph.code.iter().enumerate() {
             let mut fail = "false".to_string();
             let expr = match op {
                 1 => constant(a),
-                10 => format!("p{a}"),
+                10 => input(a as usize),
                 16..=18 => format!("p{}", p.arity() + a as usize),
                 _ => {
                     let (x, y) = (&vars[a as usize], &vars[b as usize]);

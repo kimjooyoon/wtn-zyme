@@ -78,15 +78,7 @@ pub(crate) fn before(root: &Path) -> Result<Option<String>> {
 }
 
 pub(crate) fn api() -> impl IntoIterator<Item = Value> {
-    let gate = |key: &str, op: &str, scope: &str| {
-        json!([
-            "lookup",
-            key,
-            ["find", ["show", format!("wtn-zyme#{key}")]],
-            ["preview", [op, null]],
-            scope
-        ])
-    };
+    use crate::relations::projection::gate;
     [
         json!([
             "native",
@@ -201,6 +193,11 @@ pub(crate) fn api() -> impl IntoIterator<Item = Value> {
         gate("checkpoint.cutover", "pq_cutover", "inventory_only"),
         gate("checkpoint.floor_program", "pq_floor_ir", "predicate_only"),
         gate("checkpoint.floor", "pq_floor", "no_write_or_authority"),
+        gate(
+            "checkpoint.floor_trace",
+            "pq_floor_trace",
+            "serial_lost_ack_hold",
+        ),
         json!([
             "lookup",
             "reward.review_revision",

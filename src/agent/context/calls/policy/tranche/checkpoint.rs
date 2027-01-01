@@ -13,11 +13,13 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         Contract,
         "wtn-zyme-source 12 11 floor [sha256] WTN checkpoint time heap image_parts executable drift",
     )?;
-    let [floor_ir, floor] = crate::floor::STEPS else {
+    let [floor_ir, floor, trace] = crate::floor::STEPS else {
         return Err((31, 0));
     };
     g.link(program, Offers, floor_ir.key)?;
     g.link(floor_ir.key, Offers, floor.key)?;
+    g.link(floor.key, Offers, trace.key)?;
+    g.link(trace.key, Uses, floor_ir.key)?;
     g.link(floor_ir.key, Uses, "compile")?;
     g.link(floor.key, MeasuredBy, cost)?;
     for (id, path) in [
@@ -66,7 +68,7 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         }
     }
     g.link(program, Uses, "compile")?;
-    for key in [review, floor_ir.key, floor.key] {
+    for key in [review, floor_ir.key, floor.key, trace.key] {
         g.link(key, CheckedBy, "source/src/relations/projection.rs")?;
         g.link(key, CheckedBy, "source/src/change.rs")?;
     }
