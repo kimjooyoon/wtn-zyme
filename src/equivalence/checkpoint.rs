@@ -1,6 +1,6 @@
 use super::*;
 use crate::{
-    checkpoint::{ADVANCE, OBSERVE, QUORUM},
+    checkpoint::{ADVANCE, APPOINT, OBSERVE, QUORUM},
     compile,
 };
 
@@ -137,6 +137,46 @@ fn quorum_model() -> String {
     t
 }
 
+fn appointment_model() -> String {
+    let mut t = circuit(APPOINT, 5);
+    t.push_str(
+        r#"(define-fun three () (_ BitVec 64) (_ bv3 64))
+(define-fun consensus () Bool (or (= p0 (_ bv4 64)) (= p0 (_ bv5 64)) (= p0 (_ bv9 64))))
+(define-fun recovery () Bool (= p0 (_ bv10 64)))
+(define-fun enough () Bool
+    (bvugt (bvmul ((_ zero_extend 2) p1) (_ bv3 66))
+           (bvmul ((_ zero_extend 2) p2) (_ bv2 66))))
+(define-fun valid () Bool
+    (and (bvule one p0) (bvule p0 (_ bv14 64))
+         (bvule one p1) (bvule p1 p3) (bvule p3 p2) (bvule p2 (_ bv64 64))
+         (= p3 p4) (=> (bvugt p0 three) (= p2 p3))
+         (=> consensus (and (= p1 three) (= p2 three)))
+         (=> recovery (and (bvuge p2 three) enough))))
+(push)
+(assert (or fault (distinct output (ite valid one zero))))
+(check-sat)
+(pop)
+(push)
+(assert (= output one))
+(assert (or (= p0 zero) (bvuge p0 (_ bv15 64)) (distinct p3 p4)
+            (and recovery (not enough)) (and (bvuge p0 (_ bv4 64)) (bvult p3 p2))))
+(check-sat)
+(pop)
+(push)
+(assert (and recovery (= p2 (_ bv64 64)) (= p1 (_ bv43 64)) (= output one)))
+(check-sat)
+(pop)
+(push)
+(assert (and recovery (= p1 (_ bv2 64)) (= p2 three) (= p3 three) (= p4 three) (= output zero)))
+(check-sat)
+(pop)
+(assert (and (= p0 one) (= p2 (_ bv64 64)) (= p3 one) (= output one)))
+(check-sat)
+"#,
+    );
+    t
+}
+
 fn lowering() -> String {
     let emit = super::discovery::lower;
     let mut text = emit(
@@ -165,6 +205,15 @@ fn lowering() -> String {
         6,
         1,
     ));
+    text.push('\n');
+    text.push_str(&emit(
+        &compile(APPOINT).unwrap(),
+        APPOINT,
+        "APPOINT",
+        "appoint",
+        5,
+        1,
+    ));
     text
 }
 
@@ -173,11 +222,15 @@ fn checkpoint_artifacts_match_the_compiled_plans() {
     let rust = lowering();
     let proof = model();
     let quorum = quorum_model();
+    let appointments = appointment_model();
     if quorum != include_str!("../../proof/ledger/custody_quorum.smt2")
+        || appointments != include_str!("../../proof/ledger/custody_appointments.smt2")
         || rust != include_str!("../checkpoint/generated.rs")
         || proof != include_str!("../../proof/ledger/checkpoint.smt2")
     {
-        print!("BEGIN_RUST\n{rust}BEGIN_SMT\n{proof}BEGIN_QUORUM\n{quorum}END_MODEL\n");
+        print!(
+            "BEGIN_RUST\n{rust}BEGIN_SMT\n{proof}BEGIN_QUORUM\n{quorum}BEGIN_APPOINTMENTS\n{appointments}END_MODEL\n"
+        );
         panic!("checkpoint artifacts");
     }
 }

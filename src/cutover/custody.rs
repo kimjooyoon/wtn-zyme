@@ -200,6 +200,7 @@ pub(super) fn inspect(v: &Value) -> R<Value> {
         }
         Some(2) => prompt::contract(),
         Some(3) => evidence::discovery(),
+        Some(4) => evidence::extended_hint(),
         None if v.as_object().is_some_and(|m| m.len() == 20)
             && v["id"] == ID
             && hash(v) == CONTRACT =>

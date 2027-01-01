@@ -1,14 +1,15 @@
 use crate::{Result, Value, json};
 use aws_lc_rs::signature::{ML_DSA_87, ParsedPublicKey};
 use std::io::{self, BufRead};
-use wtn_zyme::checkpoint::{custody_contract, custody_messages};
+use wtn_zyme::checkpoint::{
+    CustodyMessage, custody_appointments, custody_contract, custody_extended, custody_messages,
+};
 
 #[cfg(test)]
 mod tests;
 
-fn verify(pins: &[String], retained: &str, input: impl BufRead) -> Option<Value> {
-    let messages = custody_messages(pins, retained, input).ok()?;
-    for group in &messages {
+fn authenticate<const N: usize>(messages: &[CustodyMessage; N]) -> Option<[usize; N]> {
+    for group in messages {
         let keys = group
             .keys
             .iter()
@@ -19,25 +20,61 @@ fn verify(pins: &[String], retained: &str, input: impl BufRead) -> Option<Value>
             keys.get(*idx)?.verify_sig(&group.message, sig).ok()?;
         }
     }
-    let counts = messages.each_ref().map(|g| g.signatures.len());
-    Some(
-        json!({"basis":"seven_pinned_messages_only","suite":custody_contract()["suite"],
+    Some(messages.each_ref().map(|g| g.signatures.len()))
+}
+
+fn report(counts: [usize; 7]) -> Value {
+    json!({"basis":"seven_pinned_messages_only","suite":custody_contract()["suite"],
         "signature_counts":counts,"signatures_verified":true,"scope":"pinned_opening_only",
         "external_pins_authenticated":null,"report_authenticated":false,"archive_verified":false,
         "ledger_replayed":null,"current":null,"issuer_authorized":null,"independent_control":null,
-        "ready":false,"authority":[],"write":false,"sign":false,"retry":false,"activation":false}),
-    )
+        "ready":false,"authority":[],"write":false,"sign":false,"retry":false,"activation":false})
+}
+
+fn verify(pins: &[String], retained: &str, input: impl BufRead) -> Option<Value> {
+    Some(report(authenticate(
+        &custody_messages(pins, retained, input).ok()?,
+    )?))
+}
+
+fn clock(s: &str) -> Option<u64> {
+    let v = s.parse::<u64>().ok()?;
+    (s == v.to_string()).then_some(v)
+}
+
+fn check(args: &[String], input: impl BufRead) -> Option<Value> {
+    match args {
+        [mode, pins @ .., retained, now, elapsed] if mode == "1" => {
+            let at = [clock(now)?, clock(elapsed)?];
+            let (prior, live) = custody_appointments(pins, retained, at, input).ok()?;
+            let counts = authenticate(&prior)?;
+            let mut out = report(authenticate(&live)?);
+            out["basis"] = json!("pinned_ml_dsa_87_appointments_and_custody");
+            out["appointments"] = json!({"slots":[1,14],"signature_counts":counts});
+            out["retiring_validators_verified"] = json!(false);
+            out["window"] =
+                json!({"caller_observation_s":at,"within":true,"clock_authenticated":false});
+            Some(out)
+        }
+        [pins @ .., retained] => verify(pins, retained, input),
+        _ => None,
+    }
 }
 
 pub(crate) fn run(args: &[String]) -> Result<bool> {
-    if args.is_empty() {
-        println!("{}", custody_contract());
-        return Ok(true);
+    match args {
+        [] => {
+            println!("{}", custody_contract());
+            return Ok(true);
+        }
+        [mode] if mode == "1" => {
+            println!("{}", custody_extended());
+            return Ok(true);
+        }
+        _ => {}
     }
-    if let [pins @ .., retained] = args
-        && let Some(report) = verify(pins, retained, io::stdin().lock())
-    {
-        println!("{report}");
+    if let Some(reply) = check(args, io::stdin().lock()) {
+        println!("{reply}");
         return Ok(true);
     }
     println!(

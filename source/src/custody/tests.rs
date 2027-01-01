@@ -3,6 +3,8 @@ use aws_lc_rs::signature::{KeyPair, ML_DSA_87_SIGNING, PqdsaKeyPair};
 use fixture::{digest, encode, packet_for, plan};
 use sha2::{Digest, Sha256};
 
+#[path = "appointments.rs"]
+mod appointments;
 #[path = "../../../tests/capabilities/custody/fixture.rs"]
 mod fixture;
 

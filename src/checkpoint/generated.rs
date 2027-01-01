@@ -112,3 +112,66 @@ pub(super) fn quorum(row: &[u64; 6]) -> Option<[u64; 1]> {
     let v49 = crate::calc(45, v48, v4)?;
     Some([v49])
 }
+
+#[rustfmt::skip]
+const _: () = assert!(matches!(super::APPOINT, [10, 0, 129, 35, 142, 10, 0, 35, 41, 10, 1, 129, 35, 41, 10, 3, 10, 1, 35, 41, 10, 2, 10, 3, 35, 41, 192, 10, 2, 35, 41, 10, 3, 10, 4, 40, 41, 131, 10, 0, 35, 10, 3, 10, 2, 40, 42, 41, 10, 0, 132, 40, 10, 0, 133, 40, 42, 10, 0, 137, 40, 42, 129, 129, 40, 46, 10, 1, 131, 40, 10, 2, 131, 40, 41, 42, 41, 10, 0, 138, 40, 129, 129, 40, 46, 10, 2, 131, 35, 10, 1, 10, 2, 192, 36, 130, 34, 131, 38, 129, 32, 35, 41, 42, 41, 129, 45, 48]));
+
+#[inline]
+pub(super) fn appoint(row: &[u64; 5]) -> Option<[u64; 1]> {
+    let v0 = row[0];
+    let v1 = 1u64;
+    let v2 = crate::calc(35, v0, v1)?;
+    let v3 = 14u64;
+    let v4 = crate::calc(35, v3, v0)?;
+    let v5 = crate::calc(41, v2, v4)?;
+    let v6 = row[1];
+    let v7 = crate::calc(35, v6, v1)?;
+    let v8 = crate::calc(41, v5, v7)?;
+    let v9 = row[3];
+    let v10 = crate::calc(35, v9, v6)?;
+    let v11 = crate::calc(41, v8, v10)?;
+    let v12 = row[2];
+    let v13 = crate::calc(35, v12, v9)?;
+    let v14 = crate::calc(41, v11, v13)?;
+    let v15 = 64u64;
+    let v16 = crate::calc(35, v15, v12)?;
+    let v17 = crate::calc(41, v14, v16)?;
+    let v18 = row[4];
+    let v19 = crate::calc(40, v9, v18)?;
+    let v20 = crate::calc(41, v17, v19)?;
+    let v21 = 3u64;
+    let v22 = crate::calc(35, v21, v0)?;
+    let v23 = crate::calc(40, v9, v12)?;
+    let v24 = crate::calc(42, v22, v23)?;
+    let v25 = crate::calc(41, v20, v24)?;
+    let v26 = 4u64;
+    let v27 = crate::calc(40, v0, v26)?;
+    let v28 = 5u64;
+    let v29 = crate::calc(40, v0, v28)?;
+    let v30 = crate::calc(42, v27, v29)?;
+    let v31 = 9u64;
+    let v32 = crate::calc(40, v0, v31)?;
+    let v33 = crate::calc(42, v30, v32)?;
+    let v34 = crate::calc(40, v1, v1)?;
+    let v35 = crate::calc(46, v33, v34)?;
+    let v36 = crate::calc(40, v6, v21)?;
+    let v37 = crate::calc(40, v12, v21)?;
+    let v38 = crate::calc(41, v36, v37)?;
+    let v39 = crate::calc(42, v35, v38)?;
+    let v40 = crate::calc(41, v25, v39)?;
+    let v41 = 10u64;
+    let v42 = crate::calc(40, v0, v41)?;
+    let v43 = crate::calc(46, v42, v34)?;
+    let v44 = crate::calc(35, v12, v21)?;
+    let v45 = crate::calc(36, v12, v15)?;
+    let v46 = 2u64;
+    let v47 = crate::calc(34, v45, v46)?;
+    let v48 = crate::calc(38, v47, v21)?;
+    let v49 = crate::calc(32, v48, v1)?;
+    let v50 = crate::calc(35, v6, v49)?;
+    let v51 = crate::calc(41, v44, v50)?;
+    let v52 = crate::calc(42, v43, v51)?;
+    let v53 = crate::calc(41, v40, v52)?;
+    let v54 = crate::calc(45, v53, v1)?;
+    Some([v54])
+}

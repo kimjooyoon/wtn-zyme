@@ -35,6 +35,24 @@ pub(super) fn purpose(index: usize) -> &'static str {
     }
 }
 
+pub(super) fn message(
+    s: &Value,
+    domain: &str,
+    slot: usize,
+    purpose: &str,
+    subject: String,
+) -> R<Vec<u8>> {
+    serde_json::to_vec(&(
+        domain,
+        &s[1],
+        &s[2],
+        &s[3],
+        &s[11][slot],
+        Scope { purpose, subject },
+    ))
+    .map_err(|_| BAD)
+}
+
 pub(super) fn check(
     pins: &Value,
     statement: &Value,
@@ -66,18 +84,13 @@ pub(super) fn check(
         if role != LIVE[i] || *role != statement[10][INDEX[i]] {
             return Err(fault);
         }
-        let scope = Scope {
-            purpose: purpose(i),
-            subject: hash(&json!([ID, role, binding])),
-        };
-        let message = serde_json::to_vec(&(
+        let message = message(
+            statement,
             ID,
-            &statement[1],
-            &statement[2],
-            &statement[3],
-            &statement[11][INDEX[i]],
-            scope,
-        ))
+            INDEX[i],
+            purpose(i),
+            hash(&json!([ID, role, binding])),
+        )
         .map_err(|_| fault)?;
         let len = message.len().div_ceil(3) * 4;
         let encoded = bytes.as_str().ok_or(fault)?;

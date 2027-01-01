@@ -60,11 +60,17 @@ fn lookup_then_bounded_read() {
         "checked_by",
         "source/src/custody.rs",
         "checkpoint.custody",
+        "checked_by",
+        "proof/ledger/custody_appointments.smt2",
+        "checkpoint.custody",
+        "checked_by",
+        "src/cutover/custody/evidence/appointments.rs",
+        "checkpoint.custody",
         "excludes",
         "retry_uncertain_write"
     ]);
-    assert_eq!(all(&mut agent, edges), [json!([1, 6])]);
-    for input in [json!(0), json!(1), json!(3), sample(100).0] {
+    assert_eq!(all(&mut agent, edges), [json!([1, 8])]);
+    for input in [json!(0), json!(1), json!(3), json!(4), sample(100).0] {
         let expected = preview(&input).unwrap();
         let row=agent.tool(&json!({"call":"task","args":["run","pq_custody",[input]],"tokens":512,"remaining":2048}));
         assert_eq!(row["data"][0]["preview"], expected, "{row}");
@@ -73,6 +79,9 @@ fn lookup_then_bounded_read() {
     let contract = preview(&json!(3)).unwrap();
     assert_eq!(contract["source"], json!([17, 88]));
     assert_eq!(contract["suite"], "wtn.native.ml-dsa-87.1");
+    let ext = preview(&json!(4)).unwrap();
+    assert_eq!(ext["source"], json!([17, 88, 1]));
+    assert_eq!(ext["checks"], "appointments_and_custody");
     let mut missing = sample(100).0;
     missing[4] = Value::Null;
     assert_eq!(preview(&missing).unwrap()["next"], "fresh_read");

@@ -8,6 +8,10 @@ use std::{
     io::{BufRead, Read},
 };
 
+mod appointments;
+pub use appointments::custody_extended;
+pub(super) use appointments::extended_hint;
+
 const TRUST: [&str; 10] = [
     "version",
     "algorithm",
@@ -23,7 +27,7 @@ const TRUST: [&str; 10] = [
 const CAPS: [usize; 5] = [4096, prompt::LIMIT, 4096, 262144, 524288];
 
 pub(super) fn discovery() -> Value {
-    json!({"source":[17,88],"suite":SUITE,"checks":"seven_pinned_messages_only"})
+    json!({"source":[17,88],"suite":SUITE,"checks":"seven_pinned_messages_only","extended":[17,88,1]})
 }
 
 pub fn custody_contract() -> Value {
@@ -91,21 +95,21 @@ fn binary(v: &Value, n: usize) -> R<Vec<u8>> {
     Ok(b)
 }
 
-fn roster(v: &Value, s: &Value, i: usize) -> R<Vec<Vec<u8>>> {
+fn roster(v: &Value, s: &Value, slot: usize, purpose: &str) -> R<Vec<Vec<u8>>> {
     if v.as_object().map(|x| x.len()) != Some(TRUST.len())
         || v["version"] != SUITE
         || v["algorithm"] != "ML-DSA-87"
         || v["chain"] != s[1]
         || v["genesis"] != s[2]
         || v["policy"] != s[3]
-        || v["purpose"] != prompt::purpose(i)
+        || v["purpose"] != purpose
         || v["start"] != 2
         || v["end"].as_u64().is_none_or(|end| end < 3)
     {
         return Err(BAD);
     }
     let raw = serde_json::to_vec(&Ordered(v)).map_err(|_| BAD)?;
-    if s[11][INDEX[i]] != hex::encode(Sha256::digest(raw)) {
+    if s[11][slot] != hex::encode(Sha256::digest(raw)) {
         return Err(BAD);
     }
     v["keys"]
@@ -133,58 +137,120 @@ fn proofs(rows: &[Value], count: usize) -> R<Vec<(usize, Vec<u8>)>> {
         .collect()
 }
 
-pub fn custody_messages(
+struct Header {
+    statement: Value,
+    envelope: Value,
+    report: Value,
+}
+
+fn header(
     pins: &[String],
     retained: &str,
-    mut input: impl BufRead,
-) -> R<[CustodyMessage; 7]> {
+    input: &mut impl BufRead,
+    time: Option<[u64; 2]>,
+) -> R<Header> {
     if pins.len() != 6 || pins.iter().any(|x| x.len() != 64) || retained.len() != 64 {
         return Err(BAD);
     }
-    let statement = item(&mut input, CAPS[0])?;
-    let wire = String::from_utf8(line(&mut input, CAPS[1])?).map_err(|_| BAD)?;
+    let statement = item(&mut *input, CAPS[0])?;
+    let wire = String::from_utf8(line(&mut *input, CAPS[1])?).map_err(|_| BAD)?;
     let envelope: Value = serde_json::from_str(&wire).map_err(|_| BAD)?;
-    let report = item(&mut input, CAPS[2])?;
+    let report = item(&mut *input, CAPS[2])?;
     if field(&report, "challenge_sha256")? != retained {
         return Err(BAD);
     }
+    let (now, elapsed) = time.map_or_else(
+        || (report["checked_at"].clone(), json!(0)),
+        |[now, elapsed]| (json!(now), json!(elapsed)),
+    );
     let args = [
         json!(pins),
         envelope["challenge"].clone(),
-        report["checked_at"].clone(),
-        json!(0),
+        now,
+        elapsed,
         statement,
         Value::String(wire),
         report,
     ];
-    review(&args)?;
-    let (s, r) = (&args[4], &args[6]);
-    let mut seen = BTreeSet::new();
-    let mut out: Vec<CustodyMessage> = Vec::with_capacity(LIVE.len());
-    for (i, slot) in INDEX.into_iter().enumerate() {
-        let v = item(&mut input, CAPS[3])?;
-        let signatures = item(&mut input, CAPS[4])?;
-        let rows = signatures.as_array().ok_or(BAD)?;
-        let n = v["keys"].as_array().ok_or(BAD)?.len();
-        let archived = if slot == 15 {
+    let status = review(&args)?;
+    if time.is_some() && status["within_window"] != true {
+        return Err(BAD);
+    }
+    let [_, _, _, _, statement, _, report] = args;
+    Ok(Header {
+        statement,
+        envelope,
+        report,
+    })
+}
+
+fn live(
+    input: &mut impl BufRead,
+    h: &Header,
+    keys: Vec<Vec<u8>>,
+    threshold: u64,
+    i: usize,
+) -> R<CustodyMessage> {
+    let slot = INDEX[i];
+    let signatures = item(input, CAPS[4])?;
+    let rows = signatures.as_array().ok_or(BAD)?;
+    let n = keys.len();
+    let counts = [
+        i as u64,
+        threshold,
+        n as u64,
+        rows.len() as u64,
+        if slot == 15 {
             0
         } else {
-            r["archived"][slot].as_u64().ok_or(BAD)?
-        };
-        let counts = [
-            i as u64,
-            v["threshold"].as_u64().ok_or(BAD)?,
-            n as u64,
-            rows.len() as u64,
-            archived,
-            r["signature_counts"][i].as_u64().ok_or(BAD)?,
-        ];
-        if quorum(&counts)? != 1 {
+            h.report["archived"][slot].as_u64().ok_or(BAD)?
+        },
+        h.report["signature_counts"][i].as_u64().ok_or(BAD)?,
+    ];
+    if quorum(&counts)? != 1 {
+        return Err(BAD);
+    }
+    Ok(CustodyMessage {
+        keys,
+        signatures: proofs(rows, n)?,
+        message: decoded(
+            h.envelope["messages"][i][1].as_str().ok_or(BAD)?,
+            4..=prompt::LIMIT,
+        )?,
+    })
+}
+
+fn read(
+    pins: &[String],
+    retained: &str,
+    mut input: impl BufRead,
+    time: Option<[u64; 2]>,
+) -> R<(Vec<CustodyMessage>, [CustodyMessage; 7])> {
+    let h = header(pins, retained, &mut input, time)?;
+    let mut seen = BTreeSet::new();
+    let mut prior = Vec::new();
+    let mut out: Vec<CustodyMessage> = Vec::with_capacity(LIVE.len());
+    for slot in 1..=15 {
+        let index = INDEX.iter().position(|&x| x == slot);
+        if time.is_none() && index.is_none() {
+            continue;
+        }
+        let v = item(&mut input, CAPS[3])?;
+        let n = v["keys"].as_array().ok_or(BAD)?.len();
+        if !(1..=64).contains(&n) {
             return Err(BAD);
         }
-        let keys = roster(&v, s, i)?;
+        let threshold = v["threshold"].as_u64().ok_or(BAD)?;
+        let purpose = match slot {
+            1..=3 => "update",
+            4..=12 => h.statement[10][slot].as_str().ok_or(BAD)?,
+            13 | 14 => "transfer",
+            15 => "checkpoint",
+            _ => return Err(BAD),
+        };
+        let keys = roster(&v, &h.statement, slot, purpose)?;
         if matches!(slot, 5 | 9) {
-            if keys != out[0].keys {
+            if keys != out.first().ok_or(BAD)?.keys {
                 return Err(BAD);
             }
         } else if keys
@@ -193,19 +259,36 @@ pub fn custody_messages(
         {
             return Err(BAD);
         }
-        let signatures = proofs(rows, n)?;
-        let message = decoded(
-            envelope["messages"][i][1].as_str().ok_or(BAD)?,
-            4..=prompt::LIMIT,
-        )?;
-        out.push(CustodyMessage {
-            keys,
-            signatures,
-            message,
-        });
+        if time.is_some() && slot < 15 {
+            let saved = appointments::message(&mut input, &h, slot, purpose, threshold, keys)?;
+            if let Some(i) = index {
+                out.push(live(&mut input, &h, saved.keys.clone(), threshold, i)?);
+            }
+            prior.push(saved);
+        } else {
+            out.push(live(&mut input, &h, keys, threshold, index.ok_or(BAD)?)?);
+        }
     }
     if !input.fill_buf().map_err(|_| BAD)?.is_empty() {
         return Err(BAD);
     }
-    out.try_into().map_err(|_| BAD)
+    Ok((prior, out.try_into().map_err(|_| BAD)?))
+}
+
+pub fn custody_messages(
+    pins: &[String],
+    retained: &str,
+    input: impl BufRead,
+) -> R<[CustodyMessage; 7]> {
+    Ok(read(pins, retained, input, None)?.1)
+}
+
+pub fn custody_appointments(
+    pins: &[String],
+    retained: &str,
+    at: [u64; 2],
+    input: impl BufRead,
+) -> R<([CustodyMessage; 14], [CustodyMessage; 7])> {
+    let (prior, live) = read(pins, retained, input, Some(at))?;
+    Ok((prior.try_into().map_err(|_| BAD)?, live))
 }

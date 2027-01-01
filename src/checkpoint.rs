@@ -1,4 +1,6 @@
-pub use crate::cutover::custody::evidence::{CustodyMessage, custody_contract, custody_messages};
+pub use crate::cutover::custody::evidence::{
+    CustodyMessage, custody_appointments, custody_contract, custody_extended, custody_messages,
+};
 use crate::{R, Value, json, tranche::Step};
 
 pub mod folded;
@@ -60,6 +62,24 @@ pub(crate) const QUORUM: &[u8] = &[
     133,10,0,35,10,4,10,2,40,41,42,41,
     10,0,130,40,10,0,132,35,42,10,1,131,40,10,2,131,40,41,42,41,129,45,48,
 ];
+
+#[rustfmt::skip]
+pub(crate) const APPOINT: &[u8] = &[
+    10,0,129,35,142,10,0,35,41,
+    10,1,129,35,41,10,3,10,1,35,41,10,2,10,3,35,41,192,10,2,35,41,
+    10,3,10,4,40,41,
+    131,10,0,35,10,3,10,2,40,42,41,
+    10,0,132,40,10,0,133,40,42,10,0,137,40,42,129,129,40,46,
+      10,1,131,40,10,2,131,40,41,42,41,
+    10,0,138,40,129,129,40,46,
+      10,2,131,35,10,1,10,2,192,36,130,34,131,38,129,32,35,41,42,41,
+    129,45,48,
+];
+
+#[inline]
+pub(crate) fn appoint(row: &[u64; 5]) -> R<u64> {
+    generated::appoint(row).map(|[x]| x).ok_or((7, 0))
+}
 
 #[inline]
 pub(crate) fn quorum(row: &[u64; 6]) -> R<u64> {
