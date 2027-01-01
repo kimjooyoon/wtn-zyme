@@ -320,6 +320,7 @@
   "src/link.rs",
   "src/link/cases.rs",
   "src/main.rs",
+  "src/mcp_session.rs",
   "src/octets.rs",
   "src/octets/body.rs",
   "src/octets/orders.rs",

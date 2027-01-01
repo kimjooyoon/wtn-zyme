@@ -1,1 +1,8 @@
-{"mcpServers":{"zyme":{"command":"./target/release/wtn-zyme-source","args":["17"]}}}
+{
+  "mcpServers":{
+    "zyme":{
+      "args":["17"],
+      "command":"./target/release/wtn-zyme-source"
+    }
+  }
+}
