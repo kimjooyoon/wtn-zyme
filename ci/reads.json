@@ -221,6 +221,7 @@
   "src/casplan/bundle.rs",
   "src/casplan/race.rs",
   "src/checkpoint.rs",
+  "src/checkpoint/folded.rs",
   "src/checkpoint/generated.rs",
   "src/checks.rs",
   "src/checks/approved.json",
