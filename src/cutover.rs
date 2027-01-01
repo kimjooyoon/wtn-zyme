@@ -1,14 +1,27 @@
 use crate::{R, Value, json, library::hash, tranche::Step};
 
-pub(crate) const STEPS: &[Step] = &[Step {
-    id: 2250,
-    key: "checkpoint.cutover",
-    name: "pq_cutover",
-    fields: &["0 inventory | 1 anchor | 2 review | 3 action | pq-images.2 object"],
-    tags: "pq_cutover wtn post quantum ml-dsa-87 ml-dsa-65 pq-anchor pq-cutover pq-action wallet validator treasury award recovery hold",
-    out: "first filename, blocked_rows zero based in images, reported status only, no authority",
-    after: None,
-}];
+pub(crate) const STEPS: &[Step] = &[
+    Step {
+        id: 2250,
+        key: "checkpoint.cutover",
+        name: "pq_cutover",
+        fields: &["0 inventory | 1 anchor | 2 review | 3 action | pq-images.2 object"],
+        tags: "pq_cutover wtn post quantum ml-dsa-87 ml-dsa-65 pq-anchor pq-cutover pq-action wallet validator treasury award recovery hold",
+        out: "first filename, blocked_rows zero based in images, reported status only, no authority",
+        after: None,
+    },
+    Step {
+        id: 2251,
+        key: "checkpoint.handover",
+        name: "pq_handover",
+        fields: &[
+            "0 profile | 1 pins | profile or plan | [stage|read,pins,now_s,elapsed_since_challenge_s,reply|null]",
+        ],
+        tags: "pq_handover pq-handover WTN first appointments founder pool custody external_latest lost acknowledgement",
+        out: "redacted hold, reported scope and time only, no signature verification or retry",
+        after: Some(2250),
+    },
+];
 
 const SOURCE: &str = "67f2e5bcf62565b2cf86b9fb2b436504c40f2235";
 const ID: &str = "wtn.native.pq-images.2";
@@ -75,25 +88,29 @@ fn inventory(v: &Value) -> R<Value> {
 }
 
 pub(crate) fn run(op: &str, args: &[&Value]) -> R<Value> {
-    let ("pq_cutover", [arg]) = (op, args) else {
+    let [arg] = args else {
         return Err((27, 0));
     };
-    let mut out = match arg.as_u64() {
-        Some(0) => {
-            json!({"wtn":SOURCE,"argv":["wtn-asset","pq-cutover","BIN_DIR"],"hold_exit":2,"input":ID})
-        }
-        Some(1) => {
-            json!({"argv":["wtn-asset","pq-anchor"],"stdin":["policy.json","1.ml65"],"encoding":"concatenated_bytes","height":1})
-        }
-        Some(2) => {
-            json!({"argv":["wtn-asset","pq"],"pointer":"/transition/floor/observe/cutover","v":2,
+    let mut out = match op {
+        "pq_handover" => handover(arg)?,
+        "pq_cutover" => match arg.as_u64() {
+            Some(0) => {
+                json!({"wtn":SOURCE,"argv":["wtn-asset","pq-cutover","BIN_DIR"],"hold_exit":2,"input":ID})
+            }
+            Some(1) => {
+                json!({"argv":["wtn-asset","pq-anchor"],"stdin":["policy.json","1.ml65"],"encoding":"concatenated_bytes","height":1})
+            }
+            Some(2) => {
+                json!({"argv":["wtn-asset","pq"],"pointer":"/transition/floor/observe/cutover","v":2,
                 "from":"wtn.native.ml-dsa-65.1","to":"wtn.native.ml-dsa-87.1","cutover_hold":2})
-        }
-        Some(3) => {
-            json!({"argv":["wtn-asset","pq"],"id":"wtn.native.pq-action.1",
+            }
+            Some(3) => {
+                json!({"argv":["wtn-asset","pq"],"id":"wtn.native.pq-action.1",
                 "pointer":"/transition/floor/observe/cutover/finality/action","cutover_hold":2})
-        }
-        None if arg.is_object() => inventory(arg)?,
+            }
+            None if arg.is_object() => inventory(arg)?,
+            _ => return Err((27, 0)),
+        },
         _ => return Err((27, 0)),
     };
     out["authority"] = json!([]);
@@ -102,4 +119,140 @@ pub(crate) fn run(op: &str, args: &[&Value]) -> R<Value> {
     out["sign"] = json!(false);
     out["retry"] = json!(false);
     Ok(out)
+}
+
+const PREFIX: &str = "bc5d3325ef900c65592362d51ae922702bd4b5b026efbabb1d8a6136c5df1c26";
+const HANDOVER: &str = "wtn.native.pq-handover.1";
+const REVISION: &str = "085bc88533dbe394914a07e318e221f233c6b103";
+const CONTRACT: &str = "54067122ca9e741d7d72c947c81b2650a26218fce662eae0fac9d6e13d7671f6";
+const HEAD: &str = "992cd0ed74b4a320d92f130d4d990ed7cd7094d71d6203f95571b5c630b93c83";
+const SUITE: &str = "wtn.native.ml-dsa-87.1";
+const SECONDS: u64 = 90;
+const BAD: crate::Fault = (27, 0);
+
+fn distinct(v: &Value, n: usize) -> bool {
+    v.as_array().is_some_and(|a| {
+        a.len() == n
+            && a.iter().enumerate().all(|(i, k)| {
+                k.as_str().is_some_and(|s| {
+                    s.len() == 64
+                        && s.bytes().any(|c| c != b'0')
+                        && s.bytes()
+                            .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
+                }) && !a[..i].contains(k)
+            })
+    })
+}
+
+fn base(mode: &str, pins: &Value) -> Value {
+    json!({"id":HANDOVER,"op":mode,"suite":SUITE,"candidate":pins,"height":1,"head":HEAD,
+        "scope":"detached_handover_only","ledger_replayed":false,"approved":false,
+        "genesis_signatures":3,"issued_period":0,"issued":10_000_000_000_000u64,"mint":0,"balance_delta":0,
+        "chain_write":false,"local_write":mode=="stage","operator_model":"single","independent_control":null,
+        "external_pins_authenticated":null,"issuer_authorized":null,"current":null,"runtime":null,
+        "sign":false,"install":false,"activation":false,"authority":[],"ready":false,"retry":false})
+}
+
+fn plan(v: &Value) -> R<Value> {
+    let pins = &v["candidate"];
+    let s = &v["statement"];
+    let roots = &s[11];
+    if !distinct(pins, 6)
+        || !distinct(roots, 16)
+        || s.as_array().map(Vec::len) != Some(12)
+        || s[9] != pins[4]
+        || [1, 2, 3, 15]
+            .iter()
+            .enumerate()
+            .any(|(i, j)| roots[*j] != pins[i])
+    {
+        return Err(BAD);
+    }
+    let header = hash(&json!([&s.as_array().ok_or(BAD)?[..9], s[10]]));
+    if header != PREFIX || hash(s) != pins[5] {
+        return Err(BAD);
+    }
+    let mut expected = base("plan", pins);
+    expected["statement"] = s.clone();
+    if v != &expected {
+        return Err(BAD);
+    }
+    Ok(json!({"op":"plan","next":"independent_pin_review","use_candidate_as_pin":false}))
+}
+
+fn receipt(mode: &str, pins: &Value, now: u64, elapsed: u64, v: &Value) -> R<Value> {
+    if !matches!(mode, "stage" | "read") || !distinct(pins, 6) {
+        return Err(BAD);
+    }
+    if v.is_null() {
+        return Ok(json!({"op":mode,"result":"unknown","next":"fresh_read"}));
+    }
+    let counts = v["signature_counts"]
+        .as_array()
+        .filter(|a| a.len() == 16)
+        .ok_or(BAD)?;
+    for (i, c) in counts.iter().enumerate() {
+        let range = match i {
+            0 | 4 | 5 | 9 => 3..=3,
+            10 | 15 => 3..=64,
+            _ => 1..=64,
+        };
+        if !c.as_u64().is_some_and(|n| range.contains(&n)) {
+            return Err((27, i));
+        }
+    }
+    let checked = v["checked_at"].as_u64().ok_or(BAD)?;
+    let end = v["expires_at"].as_u64().ok_or(BAD)?;
+    let start = end.checked_sub(SECONDS).ok_or(BAD)?;
+    let mut expected = base(mode, pins);
+    expected["signature_counts"] = json!(counts);
+    expected["checked_at"] = json!(checked);
+    expected["expires_at"] = json!(end);
+    expected["challenge_verified"] = json!(true);
+    expected["next"] = json!("read");
+    if v != &expected || crate::checkpoint::observe(&[start, start, end, checked, 0])? != 1 {
+        return Err(BAD);
+    }
+    let within = crate::checkpoint::observe(&[start, checked, end, now, elapsed])? == 1;
+    let next = if mode == "read" && within {
+        "independent_checkpoint_review"
+    } else {
+        "fresh_read"
+    };
+    Ok(json!({"op":mode,"within_window":within,"next":next,"basis":"reported_fields_only"}))
+}
+
+fn handover(v: &Value) -> R<Value> {
+    let mut view = if v.as_u64() == Some(0) {
+        json!({"wtn":REVISION,"argv":["wtn-asset","pq"],"pointer":"/transition/floor/handover",
+            "id":HANDOVER,"sha256":CONTRACT,"hold_exit":2})
+    } else if v.as_u64() == Some(1) {
+        json!({"pins":["policy_root","founder_root","pool_root","latest_root","artifact","checkpoint"],
+          "observed":["stage|read","pins","now_s","age_s","reply|null"],
+          "ttl_s":SECONDS,"source":"outside_restore_domain"})
+    } else if v.is_object()
+        && v["id"] == HANDOVER
+        && v.get("op").is_none()
+        && v.as_object().is_some_and(|m| m.len() == 35)
+        && hash(v) == CONTRACT
+    {
+        json!({"argv":["wtn-asset","pq-handover","plan","BIN_DIR"],"next":"independent_pin_review",
+          "use_candidate_as_pin":false,"external_latest_quorum":v["external_latest_quorum"]})
+    } else if v.is_object() && v["op"] == "plan" {
+        plan(v)?
+    } else if let Some([mode, pins, now, elapsed, report]) = v.as_array().map(Vec::as_slice) {
+        receipt(
+            mode.as_str().ok_or(BAD)?,
+            pins,
+            now.as_u64().ok_or(BAD)?,
+            elapsed.as_u64().ok_or(BAD)?,
+            report,
+        )?
+    } else {
+        return Err(BAD);
+    };
+    view["verified"] = json!(false);
+    view["activation"] = json!(false);
+    view["write"] = json!(false);
+    Ok(view)
 }

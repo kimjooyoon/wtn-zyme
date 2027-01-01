@@ -14,8 +14,8 @@ pub(crate) fn gate(key: &str, op: &str, scope: &str) -> Value {
     ])
 }
 
-fn fixtures() -> Option<&'static [Value; 17]> {
-    static SET: OnceLock<Option<[Value; 17]>> = OnceLock::new();
+fn fixtures() -> Option<&'static [Value; 18]> {
+    static SET: OnceLock<Option<[Value; 18]>> = OnceLock::new();
     SET.get_or_init(|| {
         let args = json!([1]);
         let ir = Agent::preview_task(&json!("review_ir"), &args).ok()?;
@@ -47,6 +47,10 @@ fn fixtures() -> Option<&'static [Value; 17]> {
         }
         let statuses=|codes:&str|json!([{"authority":"none","dispatch":false,"preview":{"codes":codes,"current":null,"verified":false,"retry":false}}]);
         Some([
+            json!([null,"wtn-zyme#checkpoint.handover","pq_handover",[0],
+            [{"authority":"none","dispatch":false,"preview":{"argv":["wtn-asset","pq"],"wtn":"085bc88533dbe394914a07e318e221f233c6b103","id":"wtn.native.pq-handover.1",
+              "pointer":"/transition/floor/handover","sha256":"54067122ca9e741d7d72c947c81b2650a26218fce662eae0fac9d6e13d7671f6","hold_exit":2,
+              "verified":false,"current":null,"ready":false,"activation":false,"sign":false,"retry":false,"write":false,"authority":[]}}]]),
             json!([null,"wtn-zyme#checkpoint.cutover","pq_cutover",[0],cutover]),
             json!([null,"wtn-zyme#checkpoint.floor_program","pq_floor_ir",args,floor]),
             json!([null,"wtn-zyme#checkpoint.floor_trace","pq_floor_trace",

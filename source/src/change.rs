@@ -191,6 +191,11 @@ pub(crate) fn api() -> impl IntoIterator<Item = Value> {
             "filter expiry only before pq-observe",
         ),
         gate("checkpoint.cutover", "pq_cutover", "inventory_only"),
+        gate(
+            "checkpoint.handover",
+            "pq_handover",
+            "reported_fields_only_no_authority",
+        ),
         gate("checkpoint.floor_program", "pq_floor_ir", "predicate_only"),
         gate("checkpoint.floor", "pq_floor", "no_write_or_authority"),
         gate(

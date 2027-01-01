@@ -8,6 +8,8 @@ mod checkpoint;
 mod cutover;
 #[path = "capabilities/floor.rs"]
 mod floor;
+#[path = "capabilities/handover.rs"]
+mod handover;
 
 fn fresh() -> Agent {
     Agent::open(None).unwrap()
