@@ -28,9 +28,9 @@ pub(crate) const STEPS: &[Step] = &[
         key: "checkpoint.custody",
         name: "pq_custody",
         fields: &[
-            "0 profile | 1 inputs | 2 prompt | 3 signed evidence | 4 appointments + custody | profile | [pins,retained_challenge_base64,now_s,elapsed_s,reply|null] | [pins,retained,now_s,elapsed_s,statement,prompt_lf,reply?]",
+            "0 profile | 1 inputs | 2 prompt | 3 signed evidence | 4 appointments + custody | 5 archive binding | profile | opening receipt | [pins,retained_challenge_base64,now_s,elapsed_s,reply|null] | [pins,retained,now_s,elapsed_s,statement,prompt_lf,reply?]",
         ],
-        tags: "pq_custody pq-custody WTN founder rewards opening challenge receipt retained ML-DSA-87 signer prompt role bytes signatures quorum appointments offline verify 17 88",
+        tags: "pq_custody pq-custody WTN founder rewards opening challenge receipt retained ML-DSA-87 signer prompt role bytes signatures quorum appointments offline verify 17 88 opening_archive conservation",
         out: "opening, optional exact role requests and clock only, no authorization or retry",
         after: Some(2251),
     },
@@ -137,7 +137,7 @@ pub(crate) fn run(op: &str, args: &[&Value]) -> R<Value> {
 
 const PREFIX: &str = "bc5d3325ef900c65592362d51ae922702bd4b5b026efbabb1d8a6136c5df1c26";
 const HANDOVER: &str = "wtn.native.pq-handover.1";
-const REVISION: &str = "085bc88533dbe394914a07e318e221f233c6b103";
+const REVISION: &str = "f85de2e8b9e6492b1b424c934759cb54342fa7be";
 const CONTRACT: &str = "54067122ca9e741d7d72c947c81b2650a26218fce662eae0fac9d6e13d7671f6";
 const HEAD: &str = "992cd0ed74b4a320d92f130d4d990ed7cd7094d71d6203f95571b5c630b93c83";
 const SUITE: &str = "wtn.native.ml-dsa-87.1";

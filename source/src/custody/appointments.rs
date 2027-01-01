@@ -215,3 +215,23 @@ fn signed_counts_are_insufficient_without_scoped_distinct_rosters() {
         );
     }
 }
+
+#[test]
+fn archive_binding_requires_the_opening_even_if_all_new_signatures_match() {
+    let (p, _, _) = packet("");
+    let mut argv = args(&p, "101", "1");
+    let wire = p.wire();
+    assert!(check(&argv, wire.as_bytes()).unwrap()["signatures_verified"] == true);
+    argv[0] = "2".into();
+    assert!(check(&argv, wire.as_bytes()).is_none());
+    assert!(check(&argv, &[0u8; 1][..]).is_none());
+    assert!(check(&argv[..1], wire.as_bytes()).is_none());
+    assert!(check(&["2".into(), "0".into()], wire.as_bytes()).is_none());
+    let spec = super::super::opening_contract();
+    assert_eq!(spec["source"], json!([17, 88, 2]));
+    assert_eq!(spec["archive"][0], 1616866);
+    assert_eq!(spec["suite"], "wtn.native.ml-dsa-87.1");
+    assert_eq!(spec["proof"], "proof/ledger/custody_opening.smt2");
+    assert_eq!(spec["authority"], json!([]));
+    assert_eq!(spec["current"], Value::Null);
+}

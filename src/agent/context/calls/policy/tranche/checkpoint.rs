@@ -39,6 +39,8 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         (2277, "src/cutover/custody/evidence/appointments.rs"),
         (2278, "proof/ledger/custody_appointments.smt2"),
         (2279, "source/src/custody/appointments.rs"),
+        (2303, "src/cutover/custody/evidence/opening.rs"),
+        (2304, "proof/ledger/custody_opening.smt2"),
     ] {
         g.add(id, path, Check, "pinned opening report, no authority")?;
         g.link(custody, CheckedBy, path)?;

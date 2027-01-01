@@ -9,8 +9,10 @@ use std::{
 };
 
 mod appointments;
+pub(super) mod opening;
 pub use appointments::custody_extended;
 pub(super) use appointments::extended_hint;
+pub use opening::{custody_bound, custody_opening, opening_contract};
 
 const TRUST: [&str; 10] = [
     "version",
@@ -27,7 +29,7 @@ const TRUST: [&str; 10] = [
 const CAPS: [usize; 5] = [4096, prompt::LIMIT, 4096, 262144, 524288];
 
 pub(super) fn discovery() -> Value {
-    json!({"source":[17,88],"suite":SUITE,"checks":"seven_pinned_messages_only","extended":[17,88,1]})
+    json!({"source":[17,88],"suite":SUITE,"checks":"seven_pinned_messages_only","extended":[17,88,1],"opening_archive":[17,88,2]})
 }
 
 pub fn custody_contract() -> Value {
@@ -148,6 +150,7 @@ fn header(
     retained: &str,
     input: &mut impl BufRead,
     time: Option<[u64; 2]>,
+    opening: Option<&Value>,
 ) -> R<Header> {
     if pins.len() != 6 || pins.iter().any(|x| x.len() != 64) || retained.len() != 64 {
         return Err(BAD);
@@ -177,6 +180,13 @@ fn header(
         return Err(BAD);
     }
     let [_, _, _, _, statement, _, report] = args;
+    if let Some(expected) = opening
+        && (time.is_none()
+            || statement[11][0] != opening::RETIRING
+            || &report["opening"] != expected)
+    {
+        return Err(BAD);
+    }
     Ok(Header {
         statement,
         envelope,
@@ -225,8 +235,9 @@ fn read(
     retained: &str,
     mut input: impl BufRead,
     time: Option<[u64; 2]>,
+    bound: Option<&Value>,
 ) -> R<(Vec<CustodyMessage>, [CustodyMessage; 7])> {
-    let h = header(pins, retained, &mut input, time)?;
+    let h = header(pins, retained, &mut input, time, bound)?;
     let mut seen = BTreeSet::new();
     let mut prior = Vec::new();
     let mut out: Vec<CustodyMessage> = Vec::with_capacity(LIVE.len());
@@ -280,7 +291,7 @@ pub fn custody_messages(
     retained: &str,
     input: impl BufRead,
 ) -> R<[CustodyMessage; 7]> {
-    Ok(read(pins, retained, input, None)?.1)
+    Ok(read(pins, retained, input, None, None)?.1)
 }
 
 pub fn custody_appointments(
@@ -289,6 +300,6 @@ pub fn custody_appointments(
     at: [u64; 2],
     input: impl BufRead,
 ) -> R<([CustodyMessage; 14], [CustodyMessage; 7])> {
-    let (prior, live) = read(pins, retained, input, Some(at))?;
+    let (prior, live) = read(pins, retained, input, Some(at), None)?;
     Ok((prior.try_into().map_err(|_| BAD)?, live))
 }

@@ -2,7 +2,8 @@ use crate::{Result, Value, json};
 use aws_lc_rs::signature::{ML_DSA_87, ParsedPublicKey};
 use std::io::{self, BufRead};
 use wtn_zyme::checkpoint::{
-    CustodyMessage, custody_appointments, custody_contract, custody_extended, custody_messages,
+    CustodyMessage, custody_appointments, custody_bound, custody_contract, custody_extended,
+    custody_messages, custody_opening, opening_contract,
 };
 
 #[cfg(test)]
@@ -44,12 +45,30 @@ fn clock(s: &str) -> Option<u64> {
 
 fn check(args: &[String], input: impl BufRead) -> Option<Value> {
     match args {
-        [mode, pins @ .., retained, now, elapsed] if mode == "1" => {
+        [mode, scope] if mode == "2" && scope == "0" => custody_opening(input).ok(),
+        [mode, pins @ .., retained, now, elapsed]
+            if matches!(mode.as_str(), "1" | "2") && pins.len() == 6 =>
+        {
             let at = [clock(now)?, clock(elapsed)?];
-            let (prior, live) = custody_appointments(pins, retained, at, input).ok()?;
+            let bound = mode == "2";
+            let (prior, live) = if bound {
+                custody_bound(pins, retained, at, input)
+            } else {
+                custody_appointments(pins, retained, at, input)
+            }
+            .ok()?;
             let counts = authenticate(&prior)?;
             let mut out = report(authenticate(&live)?);
             out["basis"] = json!("pinned_ml_dsa_87_appointments_and_custody");
+            if bound {
+                out["basis"] = json!("pinned_opening_ml_dsa_87_appointments_and_custody");
+                out["archive_bytes_matched"] = json!(true);
+                out["opening_bytes_matched"] = json!(true);
+                out["retiring_roster_matched"] = json!(true);
+                out["balances_checked"] = json!(true);
+                out["historical_height"] = json!(1);
+                out["wtn"] = opening_contract()["wtn"].clone();
+            }
             out["appointments"] = json!({"slots":[1,14],"signature_counts":counts});
             out["retiring_validators_verified"] = json!(false);
             out["window"] =
@@ -69,6 +88,10 @@ pub(crate) fn run(args: &[String]) -> Result<bool> {
         }
         [mode] if mode == "1" => {
             println!("{}", custody_extended());
+            return Ok(true);
+        }
+        [mode] if mode == "2" => {
+            println!("{}", opening_contract());
             return Ok(true);
         }
         _ => {}

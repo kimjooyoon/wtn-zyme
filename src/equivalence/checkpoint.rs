@@ -1,6 +1,6 @@
 use super::*;
 use crate::{
-    checkpoint::{ADVANCE, APPOINT, OBSERVE, QUORUM},
+    checkpoint::{ADVANCE, APPOINT, OBSERVE, OPENING, QUORUM},
     compile,
 };
 
@@ -177,6 +177,40 @@ fn appointment_model() -> String {
     t
 }
 
+fn opening_model() -> String {
+    let mut t = circuit(OPENING, 10);
+    t.push_str(
+        r#"(define-fun total () (_ BitVec 64) (_ bv10000000000000 64))
+(define-fun half () (_ BitVec 64) (_ bv5000000000000 64))
+(define-fun exact () Bool
+  (and (= p0 one) (= p1 (_ bv3 64)) (= p2 total) (= p3 half) (= p4 half)
+       (= p5 zero) (= p6 zero) (= p7 zero) (= p8 zero) (= p9 zero)))
+(define-fun conserved () Bool
+  (= ((_ zero_extend 1) p2) (bvadd ((_ zero_extend 1) p3) ((_ zero_extend 1) p4))))
+(push)
+(assert (or fault (distinct output (ite exact one zero))))
+(check-sat)
+(pop)
+(push)
+(assert (and (= output one) (or (not conserved) (distinct p8 zero) (distinct p9 zero))))
+(check-sat)
+(pop)
+(push)
+(assert (= output one))
+(check-sat)
+(pop)
+(push)
+(assert (and (= p2 total) (= p3 p4) (= (bvadd p3 p4) p2) (not conserved) (= output zero)))
+(check-sat)
+(pop)
+(assert (and (= p3 half) (= p4 half) (= p2 total) (= p0 one) (= p1 (_ bv3 64))
+             (= p5 zero) (= p6 zero) (= p7 zero) (= p8 one) (= p9 zero) (= output zero)))
+(check-sat)
+"#,
+    );
+    t
+}
+
 fn lowering() -> String {
     let emit = super::discovery::lower;
     let mut text = emit(
@@ -214,6 +248,15 @@ fn lowering() -> String {
         5,
         1,
     ));
+    text.push('\n');
+    text.push_str(&emit(
+        &compile(OPENING).unwrap(),
+        OPENING,
+        "OPENING",
+        "opening",
+        10,
+        1,
+    ));
     text
 }
 
@@ -223,13 +266,15 @@ fn checkpoint_artifacts_match_the_compiled_plans() {
     let proof = model();
     let quorum = quorum_model();
     let appointments = appointment_model();
+    let opening = opening_model();
     if quorum != include_str!("../../proof/ledger/custody_quorum.smt2")
         || appointments != include_str!("../../proof/ledger/custody_appointments.smt2")
+        || opening != include_str!("../../proof/ledger/custody_opening.smt2")
         || rust != include_str!("../checkpoint/generated.rs")
         || proof != include_str!("../../proof/ledger/checkpoint.smt2")
     {
         print!(
-            "BEGIN_RUST\n{rust}BEGIN_SMT\n{proof}BEGIN_QUORUM\n{quorum}BEGIN_APPOINTMENTS\n{appointments}END_MODEL\n"
+            "BEGIN_RUST\n{rust}BEGIN_SMT\n{proof}BEGIN_QUORUM\n{quorum}BEGIN_APPOINTMENTS\n{appointments}BEGIN_OPENING\n{opening}END_MODEL\n"
         );
         panic!("checkpoint artifacts");
     }

@@ -86,11 +86,11 @@ fn fixtures() -> Option<&'static [Value; 19]> {
         let statuses=|codes:&str|json!([{"authority":"none","dispatch":false,"preview":{"codes":codes,"current":null,"verified":false,"retry":false}}]);
         Some([
             json!([null,"wtn-zyme#checkpoint.custody","pq_custody",[0],
-            [{"authority":"none","dispatch":false,"preview":{"argv":["wtn-asset","pq"],"wtn":"1329bb92ba744a59e08447e7ff699f79d5cdf42d","id":"wtn.native.pq-custody.1",
-              "pointer":"/transition/floor/custody","sha256":"f0bf4d2f95f1a578155a49b3f2fa9047bd7ee67a0ab656a284ecdb0aa37c0e16","hold_exit":2,
+            [{"authority":"none","dispatch":false,"preview":{"argv":["wtn-asset","pq"],"wtn":"f85de2e8b9e6492b1b424c934759cb54342fa7be","id":"wtn.native.pq-custody.1",
+              "pointer":"/transition/floor/custody","sha256":"de15e3714eff1d2d67a3c3d4772ba3ac6502e2216e98eb9e41472450342cb660","hold_exit":2,
               "verified":false,"current":null,"ready":false,"activation":false,"sign":false,"retry":false,"write":false,"authority":[]}}]]),
             json!([null,"wtn-zyme#checkpoint.handover","pq_handover",[0],
-            [{"authority":"none","dispatch":false,"preview":{"argv":["wtn-asset","pq"],"wtn":"085bc88533dbe394914a07e318e221f233c6b103","id":"wtn.native.pq-handover.1",
+            [{"authority":"none","dispatch":false,"preview":{"argv":["wtn-asset","pq"],"wtn":"f85de2e8b9e6492b1b424c934759cb54342fa7be","id":"wtn.native.pq-handover.1",
               "pointer":"/transition/floor/handover","sha256":"54067122ca9e741d7d72c947c81b2650a26218fce662eae0fac9d6e13d7671f6","hold_exit":2,
               "verified":false,"current":null,"ready":false,"activation":false,"sign":false,"retry":false,"write":false,"authority":[]}}]]),
             json!([null,"wtn-zyme#checkpoint.cutover","pq_cutover",[0],cutover]),

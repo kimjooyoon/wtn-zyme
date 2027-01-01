@@ -1,5 +1,6 @@
 pub use crate::cutover::custody::evidence::{
-    CustodyMessage, custody_appointments, custody_contract, custody_extended, custody_messages,
+    CustodyMessage, custody_appointments, custody_bound, custody_contract, custody_extended,
+    custody_messages, custody_opening, opening_contract,
 };
 use crate::{R, Value, json, tranche::Step};
 
@@ -75,6 +76,19 @@ pub(crate) const APPOINT: &[u8] = &[
       10,2,131,35,10,1,10,2,192,36,130,34,131,38,129,32,35,41,42,41,
     129,45,48,
 ];
+
+#[rustfmt::skip]
+pub(crate) const OPENING: &[u8] = &[
+    10,0,129,40,10,1,131,40,41,
+    10,2,1,0,160,114,78,24,9,0,0,40,41,
+    10,3,10,4,40,41,10,2,10,3,43,10,4,40,41,
+    10,5,128,40,41,10,6,128,40,41,10,7,128,40,41,10,8,128,40,41,10,9,128,40,41,129,45,48,
+];
+
+#[inline]
+pub(crate) fn opening(row: &[u64; 10]) -> R<u64> {
+    generated::opening(row).map(|[x]| x).ok_or((7, 0))
+}
 
 #[inline]
 pub(crate) fn appoint(row: &[u64; 5]) -> R<u64> {

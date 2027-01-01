@@ -1,4 +1,4 @@
-use super::{BAD, HEAD, SECONDS, SUITE, counts, distinct, hexword};
+use super::{BAD, HEAD, REVISION, SECONDS, SUITE, counts, distinct, hexword};
 use crate::{R, Value, checkpoint::observe, json, library::hash};
 use serde::{Serialize, Serializer, ser::SerializeStruct};
 use sha2::{Digest, Sha256};
@@ -7,8 +7,8 @@ pub(crate) mod evidence;
 mod prompt;
 
 const ID: &str = "wtn.native.pq-custody.1";
-const REVISION: &str = "1329bb92ba744a59e08447e7ff699f79d5cdf42d";
-const CONTRACT: &str = "f0bf4d2f95f1a578155a49b3f2fa9047bd7ee67a0ab656a284ecdb0aa37c0e16";
+const CONTRACT: &str = "de15e3714eff1d2d67a3c3d4772ba3ac6502e2216e98eb9e41472450342cb660";
+const PREVIOUS: &str = "f0bf4d2f95f1a578155a49b3f2fa9047bd7ee67a0ab656a284ecdb0aa37c0e16";
 const LIVE: [&str; 7] = [
     "prepare",
     "vote",
@@ -201,12 +201,17 @@ pub(super) fn inspect(v: &Value) -> R<Value> {
         Some(2) => prompt::contract(),
         Some(3) => evidence::discovery(),
         Some(4) => evidence::extended_hint(),
-        None if v.as_object().is_some_and(|m| m.len() == 20)
-            && v["id"] == ID
-            && hash(v) == CONTRACT =>
-        {
-            json!({"argv":v["argv"],"hold_exit":2,"next":"external_pin_review","use_candidate_as_pin":false})
-        }
+        Some(5) => evidence::opening::hint(),
+        None if v.is_object() && v["id"] == ID => match hash(v).as_str() {
+            CONTRACT => {
+                json!({"argv":v["argv"],"hold_exit":2,"next":"external_pin_review","use_candidate_as_pin":false,
+                "native_argv":v["opening_only"]["argv"],"bind":[17,88,2]})
+            }
+            PREVIOUS => {
+                json!({"historical":true,"next":"refresh_profile","use_candidate_as_pin":false})
+            }
+            _ => evidence::opening::preview(v)?,
+        },
         None => review(v.as_array().ok_or(BAD)?)?,
         _ => return Err(BAD),
     };
