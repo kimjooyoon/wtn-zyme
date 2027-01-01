@@ -16,9 +16,13 @@ struct Stage {
 }
 
 const LEGACY: [u64; 14] = [161, 163, 164, 1, 2, 3, 4, 5, 6, 165, 166, 167, 162, 160];
-const ORDER: [u64; 24] = [
+const HISTORICAL: [u64; 24] = [
     168, 169, 170, 171, 172, 173, 174, 175, 161, 163, 164, 1, 2, 3, 4, 5, 6, 165, 166, 167, 162,
     176, 177, 160,
+];
+const ORDER: [u64; 27] = [
+    168, 169, 170, 171, 172, 173, 174, 175, 161, 163, 164, 1, 2, 3, 4, 5, 6, 178, 165, 179, 180,
+    166, 167, 162, 176, 177, 160,
 ];
 const TRIAL: [&str; 10] = [
     "trial.audit",
@@ -45,6 +49,9 @@ fn spec(key: u64) -> Result<(&'static str, Option<u64>)> {
         166 => ("graph.reference", Some(161)),
         167 => ("graph.external", Some(161)),
         168..=177 => (TRIAL[(key - 168) as usize], None),
+        178 => ("ledger.duel", Some(164)),
+        179 => ("ledger.review", Some(161)),
+        180 => ("ledger.forecast", Some(161)),
         _ => return Err("queue_stage".into()),
     })
 }
@@ -80,10 +87,13 @@ fn decode(source: impl Read, require: bool, branch: Option<bool>) -> Result<Valu
                 if next == 0 && key == 161 && branch.is_none() {
                     order = &LEGACY;
                 }
-                if (order.get(next) == Some(&6) && key == 165)
+                if (order.get(next) == Some(&6) && matches!(key, 165 | 178))
                     || (order.get(next) == Some(&175) && key == 161 && branch != Some(true))
                 {
                     next += 1
+                }
+                if branch.is_none() && order.get(next) == Some(&178) && key == 165 {
+                    order = &HISTORICAL;
                 }
                 if failed.is_some()
                     || (key == 175 && branch == Some(false))

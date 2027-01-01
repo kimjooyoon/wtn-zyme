@@ -18,6 +18,7 @@ fn build(reuse: bool) -> Vec<u8> {
                 161 => 400,
                 164 => 350,
                 5 => 260,
+                178 => 47,
                 _ => 5,
             };
             emit(
@@ -49,8 +50,19 @@ fn aggregate_is_nested_and_every_partial_line_or_lost_close_holds() {
         assert_eq!(data["max_self_ms"], json!([5, 260]));
         assert_eq!(
             data["rows"].as_array().unwrap().len(),
-            23 + usize::from(reuse)
+            26 + usize::from(reuse)
         );
+        let row = |k: u64| {
+            data["rows"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|v| v[0] == k)
+                .unwrap()
+        };
+        assert_eq!(row(164)[5], if reuse { 18 } else { 23 });
+        assert_eq!(row(161)[5], 20);
+        assert_eq!(row(178), &json!([178, "ledger.duel", 164, 47, 10, 47]));
         for n in 0..bytes.len() {
             let cut = &bytes[..n];
             assert!(read(cut, true).is_err());
@@ -131,14 +143,21 @@ fn trial_chain_is_required_before_the_expensive_graph_and_never_confuses_profile
             }
         }
     }
-    for key in 168..=177 {
+    for key in 168..=180 {
         let lost = filter(&[key]);
         assert!(release(&lost[..], true).is_err());
         if key != 175 {
             assert!(release(&filter(&[175, key])[..], false).is_err());
         }
     }
-    let legacy = filter(&(168..=177).collect::<Vec<_>>());
+    for skip in [vec![178, 179, 180], vec![6, 175, 178, 179, 180]] {
+        let previous = filter(&skip);
+        assert!(read(&previous[..], true).is_ok());
+        for branch in [true, false] {
+            assert!(release(&previous[..], branch).is_err());
+        }
+    }
+    let legacy = filter(&(168..=180).collect::<Vec<_>>());
     assert!(read(&legacy[..], true).is_ok());
     assert!(release(&legacy[..], false).is_err());
     assert!(release(&legacy[..], true).is_err());
@@ -165,4 +184,12 @@ fn queue_script_executes_each_declared_trial_once_in_order() {
     }
     assert!(script.contains("policy=queue-main"));
     assert!(script.contains("policy=queue-branch"));
+    let graph = include_str!("../../../../../ci/source.sh");
+    let pairs = include_str!("../../../../../ci/ledger-pairs.sh");
+    for (k, source) in [(178, pairs), (179, graph), (180, graph)] {
+        let marker = format!("{k} {} ", spec(k).unwrap().0);
+        assert_eq!(source.matches(&marker).count(), 1);
+    }
+    assert!(pairs.contains("178 ledger.duel \"$base/duel.time\""));
+    assert_eq!(pairs.matches("13 68 ").count(), 1);
 }

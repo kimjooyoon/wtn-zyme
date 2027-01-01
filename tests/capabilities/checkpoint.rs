@@ -7,6 +7,30 @@ use wtn_zyme::{Agent, checkpoint, compile};
 
 const M: u64 = u64::MAX;
 
+#[test]
+fn queue_costs_lead_to_verified_review_inputs() {
+    let mut agent = super::fresh();
+    for contract in [
+        "checkpoint_costs",
+        "review_projection_costs",
+        "discovery_projection_costs",
+    ] {
+        let path = json!([
+            "guard",
+            "queue",
+            "measured_by",
+            "ledger_ci_costs",
+            "ledger_ci_costs",
+            "uses",
+            contract,
+            contract,
+            "checked_by",
+            "bridge/sparse.toml"
+        ]);
+        assert_eq!(super::all(&mut agent, path), [json!([1, 3])]);
+    }
+}
+
 fn ask(task: &str, inputs: &Value) -> Value {
     let data = Agent::preview_task(&json!(task), inputs).unwrap();
     assert_eq!(data.as_array().unwrap().len(), 1);

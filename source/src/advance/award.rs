@@ -83,7 +83,7 @@ fn stamp(build: &Value, local: bool) -> Result<Value> {
     };
     match fields {
         [] => (),
-        [profile] if !local => super::image::check(profile)?,
+        [profile] | [profile, _] if !local => super::image::check(profile)?,
         _ => return Err("review_build".into()),
     }
     require(crate::record::digest(image), "review_image")?;
@@ -247,6 +247,7 @@ fn inspect(raw: &[u8], origin: &Value) -> Result<Value> {
         .map_err(|_| "review_task")?;
     preview(&spec, &page)?;
     let build = stamp(&v["build"], origin.is_null())?;
+    super::image::verify_object(&v["build"], origin)?;
     let limit = if origin.is_null() {
         32 << 20
     } else {

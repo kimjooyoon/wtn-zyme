@@ -4,10 +4,47 @@ use super::*;
 fn checkpoint_series_share_one_bounded_receipt_across_readers() {
     let mut sample = fixture(&json!(["f".repeat(40), u64::MAX, u32::MAX]));
     with_parts(&mut sample["build"]);
+    let origin = sample["origin"].clone();
+    with_object(&mut sample["build"], &origin, "e");
     let n = serde_json::to_vec(&sample).unwrap().len();
     assert!(n + 1 < REPORT_LIMIT);
     assert_eq!(archive::limit(archive::AWARD), Some(REPORT_LIMIT));
     assert_eq!(archive::limit("unknown"), None);
+}
+
+pub(super) fn with_object(build: &mut Value, origin: &Value, digit: &str) {
+    build.as_array_mut().unwrap().push(Value::Null);
+    super::super::image::attach(build, origin, 1024, json!(digit.repeat(64))).unwrap();
+}
+
+#[test]
+fn object_is_bound_to_image_profile_host_and_original_run() -> Result<()> {
+    let id = json!(["a".repeat(40), 9, 1]);
+    let mut sample = fixture(&id);
+    with_parts(&mut sample["build"]);
+    with_object(&mut sample["build"], &id, "e");
+    let read = |v: &Value| inspect(&serde_json::to_vec(v).unwrap(), &v["origin"]);
+    read(&sample)?;
+    for (path, value) in [
+        ("/origin/0", json!("c".repeat(40))),
+        ("/origin/1", json!(10)),
+        ("/origin/2", json!(2)),
+        ("/build/0", json!("f".repeat(64))),
+        ("/build/1", json!("f".repeat(64))),
+        ("/build/2/0", json!("f".repeat(64))),
+        ("/build/3/3", json!("f".repeat(64))),
+        ("/build/4/0", json!(2)),
+        ("/build/4/1", json!(0)),
+        ("/build/4/1", json!(1025)),
+        ("/build/4/1", json!(u64::MAX)),
+        ("/build/4/2", json!("f".repeat(64))),
+        ("/build/4/3", json!("e".repeat(64))),
+    ] {
+        let mut bad = sample.clone();
+        *bad.pointer_mut(path).unwrap() = value;
+        assert!(read(&bad).is_err(), "{path}");
+    }
+    Ok(())
 }
 
 pub(super) fn with_parts(build: &mut Value) {

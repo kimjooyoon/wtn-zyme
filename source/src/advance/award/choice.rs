@@ -12,6 +12,8 @@ macro_rules! pinned {
     };
 }
 const POLICY: &[(&str, &[u8])] = &[
+    pinned!("bridge/sparse.toml"),
+    pinned!("ci/ledger-pairs.sh"),
     pinned!("src/floor.rs"),
     pinned!("src/floor/generated.rs"),
     pinned!("proof/ledger/floor.smt2"),
@@ -22,18 +24,9 @@ const POLICY: &[(&str, &[u8])] = &[
         "source/src/advance/report.rs",
         include_bytes!("../report.rs"),
     ),
-    (
-        "src/checkpoint.rs",
-        include_bytes!("../../../../src/checkpoint.rs"),
-    ),
-    (
-        "src/checkpoint/generated.rs",
-        include_bytes!("../../../../src/checkpoint/generated.rs"),
-    ),
-    (
-        "proof/ledger/checkpoint.smt2",
-        include_bytes!("../../../../proof/ledger/checkpoint.smt2"),
-    ),
+    pinned!("src/checkpoint.rs"),
+    pinned!("src/checkpoint/generated.rs"),
+    pinned!("proof/ledger/checkpoint.smt2"),
     (
         "tests/original/checkpoint.rs",
         include_bytes!("../../../../tests/original/checkpoint.rs"),
@@ -265,10 +258,14 @@ fn compare_arms<const N: usize>(
 
 fn report(records: [Record; 2], graph: &str, platform: &Value, mode: &str) -> Result<Value> {
     let [a, b] = records.each_ref().map(|r| &r.build);
+    for r in &records {
+        super::super::image::verify_object(&r.build, &r.origin[0])?;
+    }
     let builds = [stamp(a, false)?, stamp(b, false)?];
     let sizes = records.each_ref().map(|record| record.image);
     let mut drift = vec![];
     let parts = super::super::image::drift(a, b, sizes, &mut drift)?;
+    let observed = a.get(4).is_some() && b.get(4).is_some();
     let outcomes: Vec<Value> = if mode == "floor" {
         checkpoint::NAMES
             .iter()
@@ -341,6 +338,9 @@ fn report(records: [Record; 2], graph: &str, platform: &Value, mode: &str) -> Re
     if let Some(names) = parts {
         summary["image_parts"] = json!(names);
     }
+    if observed {
+        summary["compiler_object_match"] = json!(!drift.contains(&"compiler_object"));
+    }
     require(serde_json::to_vec(&summary)?.len() <= 3072, "review_budget")?;
     Ok(summary)
 }
@@ -380,15 +380,19 @@ pub(super) fn select(args: &[String], mode: &str) -> Result<bool> {
     };
     let (g, records) = repeat::online(collect)?;
     remote::verify_sources(&g, POLICY)?;
-    require(
-        records.iter().all(|r| r.build.get(3).is_some()),
-        "review_parts_missing",
-    )?;
+    current(&records)?;
     let origin = g.ledger.as_ref().ok_or("review_ledger")?;
     let graph = &g.review.as_ref().ok_or("review_origin")?.source;
     let out = page(report(records, graph, &origin[0][2], mode)?, pin)?;
     println!("{out}");
     Ok(true)
+}
+
+fn current(records: &[Record; 2]) -> Result<()> {
+    require(
+        records.iter().all(|r| r.build.get(4).is_some()),
+        "review_object_missing",
+    )
 }
 
 #[cfg(test)]

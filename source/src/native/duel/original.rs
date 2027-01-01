@@ -111,6 +111,9 @@ fn scope(base: &Path) -> Result<(Value, Value)> {
     let recipe = hash(&serde_json::to_vec(&(
         hash(include_bytes!("../../../../ci/ledger-reference.sh")),
         hash(include_bytes!("../../../../ci/ledger-pairs.sh")),
+        hash(include_bytes!("../../../../ci/review.sh")),
+        hash(include_bytes!("../../../../bridge/sparse.toml")),
+        hash(include_bytes!("../../advance/image.rs")),
         hash(include_bytes!("original.rs")),
         hash(include_bytes!("../../../../ci/route/push.rs")),
         hash(include_bytes!("../../../../src/actions/span.rs")),
@@ -218,8 +221,19 @@ pub(in crate::native) fn entry(mode: &str, base: &str, target: &str) -> Result<V
             "review_host",
         )?;
         let image = read(&target.join("release/examples/review-cost"), LIMIT)?;
-        let profile = crate::advance::image::capture(&image)?;
-        return Ok(json!([hash(&image), identity[3], parts, profile]));
+        let object = read(&base.join("review.o"), crate::advance::image::OBJECT_LIMIT)?;
+        let origin = json!([
+            env::var("GITHUB_SHA")?,
+            env::var("GITHUB_RUN_ID")?.parse::<u64>()?,
+            env::var("GITHUB_RUN_ATTEMPT")?.parse::<u64>()?
+        ]);
+        return crate::advance::image::capture_build(
+            &image,
+            &object,
+            &identity[3],
+            &parts,
+            &origin,
+        );
     }
     check(mode == "1", "original_args")?;
     let offer = record(&read(&base.join("offer"), 4096)?)?;

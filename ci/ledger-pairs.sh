@@ -72,5 +72,9 @@ if [ -n "$graph" ]; then
     sh ci/arm.sh bin "$ZYME_HEAP"
     export ZYME_LOOKUP="$base/lookup.json"
     sh ci/lookup.sh "$stage" "$target" "$tool" >"$ZYME_LOOKUP"
-    "$tool" 13 68 "$graph" "${GITHUB_RUN_ID:-0}" "${GITHUB_RUN_ATTEMPT:-1}" "$base"
+    set -- "$tool" 13 68 "$graph" "${GITHUB_RUN_ID:-0}" "${GITHUB_RUN_ATTEMPT:-1}" "$base"
+    if [ "${ZYME_QUEUE_TRACE:-}" = 1 ]; then
+        set -- sh ci/observe.sh 178 ledger.duel "$base/duel.time" "$@"
+    fi
+    "$@"
 fi

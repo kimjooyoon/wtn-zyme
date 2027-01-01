@@ -11,7 +11,7 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         2233,
         cost,
         Contract,
-        "wtn-zyme-source 12 11 floor [sha256] WTN checkpoint time heap image_parts executable drift",
+        "wtn-zyme-source 12 11 floor [sha256] WTN checkpoint time heap compiler_object image_parts executable drift",
     )?;
     let [floor_ir, floor, trace] = crate::floor::STEPS else {
         return Err((31, 0));
@@ -22,6 +22,45 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
     g.link(trace.key, Uses, floor_ir.key)?;
     g.link(floor_ir.key, Uses, "compile")?;
     g.link(floor.key, MeasuredBy, cost)?;
+    let times = "ledger_ci_costs";
+    g.add(
+        2287,
+        times,
+        Contract,
+        "wtn-zyme-source 13 108 queue stdin queue.jsonl 178 ledger.duel 13 68 179 ledger.review 180 ledger.forecast ms outside children peak RSS",
+    )?;
+    g.link("queue", MeasuredBy, times)?;
+    for (id, path) in [
+        (2288, "ci/queue.sh"),
+        (2289, "source/src/native/cost/queue.rs"),
+        (2290, "source/src/native/cost/queue/tests.rs"),
+    ] {
+        g.add(id, path, Check, "ordered cost observations")?;
+        g.link(times, CheckedBy, path)?;
+    }
+    for path in [
+        "ci/source.sh",
+        "ci/observe.sh",
+        "ci/review.sh",
+        "ci/ledger-pairs.sh",
+        "source/src/query/api/native.rs",
+    ] {
+        g.link(times, CheckedBy, path)?;
+    }
+    g.add(
+        2291,
+        "bridge/sparse.toml",
+        Check,
+        "single review codegen unit",
+    )?;
+    for key in [
+        cost,
+        "review_projection_costs",
+        "discovery_projection_costs",
+    ] {
+        g.link(times, Uses, key)?;
+        g.link(key, CheckedBy, "bridge/sparse.toml")?;
+    }
     for (id, path) in [
         (2283, "src/equivalence/floor.rs"),
         (2284, "src/floor/generated.rs"),
@@ -57,7 +96,7 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
             id,
             path,
             Check,
-            "ARM64 ELF Mach-O image_parts explain drift, full digest required",
+            "ARM64 ELF Mach-O compiler_object and final image independently required",
         )?;
         for ledger in [
             cost,
@@ -124,6 +163,7 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
     }
     for path in [
         "src/floor.rs",
+        "source/src/native/duel/original.rs",
         "proof/ledger/floor.smt2",
         "tests/capabilities/floor.rs",
         "ci/review.sh",

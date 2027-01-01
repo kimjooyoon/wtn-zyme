@@ -6,6 +6,80 @@ const GROUPS: [&str; 10] = [
     "text", "rodata", "data", "reloc", "unwind", "link", "build_id", "comment", "other", "outside",
 ];
 const N: usize = GROUPS.len();
+pub(crate) const OBJECT_LIMIT: u64 = 8 << 20;
+
+fn binding(build: &Value, origin: &Value, bytes: u64, digest: &Value) -> Result<String> {
+    let [sha, run, attempt] = origin.as_array().ok_or("review_run")?.as_slice() else {
+        return Err("review_run".into());
+    };
+    require(
+        sha.as_str().is_some_and(crate::span::revision)
+            && run.as_u64().is_some_and(|n| n != 0)
+            && attempt.as_u64().is_some_and(|n| n != 0)
+            && (1..=OBJECT_LIMIT).contains(&bytes)
+            && crate::record::digest(digest)
+            && *digest != hash(&[])
+            && *digest != build[0],
+        "review_object",
+    )?;
+    Ok(hash(&serde_json::to_vec(&(
+        "wtn-zyme/review-object/1",
+        origin,
+        &build[0],
+        &build[1],
+        &build[2],
+        &build[3],
+        bytes,
+        digest,
+    ))?))
+}
+
+pub(crate) fn capture_build(
+    image: &[u8],
+    object: &[u8],
+    recipe: &Value,
+    host: &Value,
+    origin: &Value,
+) -> Result<Value> {
+    use object::ObjectKind;
+    let file = object::File::parse(object)?;
+    let exe = object::File::parse(image)?;
+    require(
+        file.kind() == ObjectKind::Relocatable
+            && matches!(exe.kind(), ObjectKind::Executable | ObjectKind::Dynamic)
+            && file.format() == exe.format()
+            && file.architecture() == Architecture::Aarch64
+            && file.is_little_endian()
+            && file.is_64()
+            && file
+                .sections()
+                .any(|s| s.kind() == SectionKind::Text && s.size() > 0),
+        "review_relocatable",
+    )?;
+    let mut build = json!([hash(image), recipe, host, capture(image)?, null]);
+    attach(&mut build, origin, object.len() as u64, json!(hash(object)))?;
+    Ok(build)
+}
+
+pub(super) fn attach(build: &mut Value, origin: &Value, bytes: u64, digest: Value) -> Result<()> {
+    let id = binding(build, origin, bytes, &digest)?;
+    build[4] = json!([1, bytes, digest, id]);
+    Ok(())
+}
+
+pub(super) fn verify_object(build: &Value, origin: &Value) -> Result<()> {
+    let Some(proof) = build.get(4) else {
+        return Ok(());
+    };
+    let [version, bytes, digest, id] = proof.as_array().ok_or("review_object")?.as_slice() else {
+        return Err("review_object".into());
+    };
+    let n = bytes.as_u64().ok_or("review_object")?;
+    require(
+        *version == 1 && *id == binding(build, origin, n, digest)?,
+        "review_object_binding",
+    )
+}
 
 fn group(name: &[u8], kind: SectionKind) -> usize {
     match name {
@@ -125,6 +199,9 @@ pub(super) fn drift(
     }
     if a[1] != b[1] {
         fields.push("recipe");
+    }
+    if a[4][1] != b[4][1] || a[4][2] != b[4][2] {
+        fields.push("compiler_object");
     }
     if a[0] != b[0] {
         fields.push("executable");

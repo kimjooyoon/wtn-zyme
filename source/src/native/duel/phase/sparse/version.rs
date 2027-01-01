@@ -14,6 +14,11 @@ const PIN: [(&str, &str); 3] = [
 const REDUCE: &str = "wtn-zyme/src/book/phase/reduce.rs";
 const OLD_REDUCE: &str = "5ad6eac0b8cb340cabd897e8148d66d12fcaeca04974e1453e8c6a5027c06c81";
 const OLD_HOST: &str = "f0861cd48f7a3fee7d41ea08f105905fa78e84706ad79588cd3fe7927ce1f0c8";
+const PAIRS: &str = "wtn-zyme/ci/ledger-pairs.sh";
+const PAIRS_SOURCE: &[u8] = include_bytes!("../../../../../../ci/ledger-pairs.sh");
+const PAIRS_BLOB: &str = "56290ee6aee355fab91706622054d0fc7a00edf6";
+const ORIGINAL_BLOB: &str = "c095a3bbcf2dc7ccdfe675cbefe47b977191d619";
+const ORIGINAL_PAIRS: &str = "77bf5653730653c7e50bb269e113f3fe95b25ae86fff3b1656fc34f217faed43";
 const SPARSE: [(&str, &str); 6] = [
     (HOST, "692b61e1a9c8e3a625628a995f49388b1cf38670"),
     (PLAN, "8ffe259ec69d8306addef1c040a71871e58541fe"),
@@ -30,6 +35,7 @@ const SPARSE: [(&str, &str); 6] = [
 enum Edition {
     Ordered,
     Sparse,
+    OriginalRanges,
     Ranges,
 }
 
@@ -62,6 +68,8 @@ pub(in crate::native::duel) fn replay<T>(
     }
     let ext = [ranges::FILE, ranges::KERNEL, ranges::MODEL];
     let added = receipt["raw"]["phase"].get(19).is_some();
+    let script = files[PAIRS][2].as_str();
+    let original = matches!(script, Some(ORIGINAL_BLOB | ORIGINAL_PAIRS));
     let edition = if added {
         if !current
             || !ext.iter().all(|path| files.get(*path).is_some_and(present))
@@ -71,11 +79,17 @@ pub(in crate::native::duel) fn replay<T>(
         {
             return Err("phase_ranges_version".into());
         }
-        Edition::Ranges
+        if original {
+            Edition::OriginalRanges
+        } else if script == Some(PAIRS_BLOB) || files[PAIRS][2] == hash(PAIRS_SOURCE) {
+            Edition::Ranges
+        } else {
+            return Err("phase_pairs_version".into());
+        }
     } else if ext.iter().any(|path| files.get(*path).is_some()) {
         return Err("phase_ranges_missing".into());
     } else if current {
-        if !SPARSE.iter().all(|&(path, pin)| files[path][2] == pin) {
+        if !original || !SPARSE.iter().all(|&(path, pin)| files[path][2] == pin) {
             return Err("phase_sparse_tuple".into());
         }
         Edition::Sparse
@@ -95,7 +109,7 @@ pub(in crate::native::duel) fn replay<T>(
 
 pub(in crate::native::duel::phase) fn bind(header: &mut Value) {
     let edition = EDITION.get();
-    if edition != Edition::Ranges {
+    if matches!(edition, Edition::Ordered | Edition::Sparse) {
         header[1] = OLD_REDUCE.into();
     }
     if edition == Edition::Ordered {
@@ -110,11 +124,15 @@ pub(in crate::native::duel::phase) fn bind(header: &mut Value) {
             include_bytes!("../../../../../../src/book/phase/sparse.rs"),
             include_bytes!("../../../../../../bridge/Cargo.toml"),
             include_bytes!("../../../../../../bridge/sparse.toml"),
-            include_bytes!("../../../../../../ci/ledger-pairs.sh"),
-            super::PROOF.1,
         ] {
             rows.push(hash(part).into());
         }
+        rows.push(if edition == Edition::Ranges {
+            hash(PAIRS_SOURCE).into()
+        } else {
+            ORIGINAL_PAIRS.into()
+        });
+        rows.push(hash(super::PROOF.1).into());
     }
 }
 
@@ -127,6 +145,7 @@ fn archived_model_is_scoped_to_one_verified_source_tuple() {
         old["files"][path] = json!([1, 1, id]);
     }
     let mut current = old.clone();
+    current["files"][PAIRS] = json!([1, PAIRS_SOURCE.len(), PAIRS_BLOB]);
     let model = format!("wtn-zyme/{}", super::PROOF.0);
     for path in [
         HOST,
@@ -146,6 +165,26 @@ fn archived_model_is_scoped_to_one_verified_source_tuple() {
         super::super::sweep::ingest::decimal::fixture(&mut current["files"]);
     let now = header();
     assert_eq!(now.as_array().unwrap().len(), 10);
+    assert_eq!(now[8], hash(PAIRS_SOURCE));
+    for script in [ORIGINAL_BLOB, ORIGINAL_PAIRS] {
+        let mut v = current.clone();
+        v["files"][PAIRS][2] = script.into();
+        let mut prior = now.clone();
+        prior[8] = ORIGINAL_PAIRS.into();
+        assert_ne!(prior, now);
+        let mut archived = extended.clone();
+        let previous = EDITION.replace(Edition::OriginalRanges);
+        archived["raw"]["phase"][16] =
+            super::super::sweep::ingest::decimal::fixture(&mut v["files"]);
+        EDITION.set(previous);
+        assert!(replay(&v, &extended, || Ok(())).is_err());
+        assert!(replay(&current, &archived, || Ok(())).is_err());
+        assert_eq!(replay(&v, &archived, || Ok(header())).unwrap(), prior);
+        assert_eq!(header(), now);
+    }
+    let mut unknown = current.clone();
+    unknown["files"][PAIRS][2] = json!("c".repeat(40));
+    assert!(replay(&unknown, &extended, || Ok(())).is_err());
     let result: Result<()> = replay(&old, &receipt, || {
         let earlier = header();
         assert_eq!(earlier.as_array().unwrap().len(), 4);
@@ -162,6 +201,7 @@ fn archived_model_is_scoped_to_one_verified_source_tuple() {
     assert_eq!(result.unwrap_err().to_string(), "stop");
     assert_eq!(header(), now);
     let mut prior = json!({"files":{}});
+    prior["files"][PAIRS] = json!([76, 3253, ORIGINAL_BLOB]);
     for (path, pin) in SPARSE {
         prior["files"][path] = json!([1, 1, pin]);
     }
@@ -172,6 +212,7 @@ fn archived_model_is_scoped_to_one_verified_source_tuple() {
     assert!(replay(&prior, &extended, || Ok(())).is_err());
     assert!(replay(&current, &receipt, || Ok(())).is_err());
     for path in [
+        PAIRS,
         HOST,
         PLAN,
         RENDER,
