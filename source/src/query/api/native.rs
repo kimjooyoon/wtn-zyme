@@ -15,6 +15,7 @@ pub(super) fn append(entries: &mut Vec<Value>) {
             "verified_snapshot offline graph, independent ML-DSA-87 approval required for MCP",
             "host_only"
         ]),
+        json!(["native",[17,88],"pq_custody",wtn_zyme::checkpoint::custody_contract()]),
         json!(["native",[17,87],"mcp_release",crate::mcp_release::policy()]),
         json!([
             "native",

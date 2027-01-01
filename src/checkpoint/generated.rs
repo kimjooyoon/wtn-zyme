@@ -54,3 +54,61 @@ pub(super) fn observe(row: &[u64; 5]) -> Option<[u64; 1]> {
     let v27 = crate::calc(32, v22, v26)?;
     Some([v27])
 }
+
+#[rustfmt::skip]
+const _: () = assert!(matches!(super::QUORUM, [134, 10, 0, 35, 10, 1, 129, 35, 41, 10, 3, 10, 1, 35, 41, 10, 2, 10, 3, 35, 41, 192, 10, 2, 35, 41, 10, 3, 10, 5, 40, 41, 10, 0, 134, 40, 10, 4, 128, 40, 10, 2, 131, 35, 41, 10, 1, 10, 2, 192, 36, 130, 34, 131, 38, 129, 32, 35, 41, 41, 133, 10, 0, 35, 10, 4, 10, 2, 40, 41, 42, 41, 10, 0, 130, 40, 10, 0, 132, 35, 42, 10, 1, 131, 40, 10, 2, 131, 40, 41, 42, 41, 129, 45, 48]));
+
+#[inline]
+pub(super) fn quorum(row: &[u64; 6]) -> Option<[u64; 1]> {
+    let v0 = 6u64;
+    let v1 = row[0];
+    let v2 = crate::calc(35, v0, v1)?;
+    let v3 = row[1];
+    let v4 = 1u64;
+    let v5 = crate::calc(35, v3, v4)?;
+    let v6 = crate::calc(41, v2, v5)?;
+    let v7 = row[3];
+    let v8 = crate::calc(35, v7, v3)?;
+    let v9 = crate::calc(41, v6, v8)?;
+    let v10 = row[2];
+    let v11 = crate::calc(35, v10, v7)?;
+    let v12 = crate::calc(41, v9, v11)?;
+    let v13 = 64u64;
+    let v14 = crate::calc(35, v13, v10)?;
+    let v15 = crate::calc(41, v12, v14)?;
+    let v16 = row[5];
+    let v17 = crate::calc(40, v7, v16)?;
+    let v18 = crate::calc(41, v15, v17)?;
+    let v19 = crate::calc(40, v1, v0)?;
+    let v20 = row[4];
+    let v21 = 0u64;
+    let v22 = crate::calc(40, v20, v21)?;
+    let v23 = 3u64;
+    let v24 = crate::calc(35, v10, v23)?;
+    let v25 = crate::calc(41, v22, v24)?;
+    let v26 = crate::calc(36, v10, v13)?;
+    let v27 = 2u64;
+    let v28 = crate::calc(34, v26, v27)?;
+    let v29 = crate::calc(38, v28, v23)?;
+    let v30 = crate::calc(32, v29, v4)?;
+    let v31 = crate::calc(35, v3, v30)?;
+    let v32 = crate::calc(41, v25, v31)?;
+    let v33 = crate::calc(41, v19, v32)?;
+    let v34 = 5u64;
+    let v35 = crate::calc(35, v34, v1)?;
+    let v36 = crate::calc(40, v20, v10)?;
+    let v37 = crate::calc(41, v35, v36)?;
+    let v38 = crate::calc(42, v33, v37)?;
+    let v39 = crate::calc(41, v18, v38)?;
+    let v40 = crate::calc(40, v1, v27)?;
+    let v41 = 4u64;
+    let v42 = crate::calc(35, v1, v41)?;
+    let v43 = crate::calc(42, v40, v42)?;
+    let v44 = crate::calc(40, v3, v23)?;
+    let v45 = crate::calc(40, v10, v23)?;
+    let v46 = crate::calc(41, v44, v45)?;
+    let v47 = crate::calc(42, v43, v46)?;
+    let v48 = crate::calc(41, v39, v47)?;
+    let v49 = crate::calc(45, v48, v4)?;
+    Some([v49])
+}

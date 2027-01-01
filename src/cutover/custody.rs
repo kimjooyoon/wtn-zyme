@@ -3,6 +3,7 @@ use crate::{R, Value, checkpoint::observe, json, library::hash};
 use serde::{Serialize, Serializer, ser::SerializeStruct};
 use sha2::{Digest, Sha256};
 
+pub(crate) mod evidence;
 mod prompt;
 
 const ID: &str = "wtn.native.pq-custody.1";
@@ -198,6 +199,7 @@ pub(super) fn inspect(v: &Value) -> R<Value> {
             "suite":SUITE,"ttl_s":SECONDS,"requires":"pq-handover stage","trust":"external","checks":"report_only"})
         }
         Some(2) => prompt::contract(),
+        Some(3) => evidence::discovery(),
         None if v.as_object().is_some_and(|m| m.len() == 20)
             && v["id"] == ID
             && hash(v) == CONTRACT =>

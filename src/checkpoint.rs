@@ -1,3 +1,4 @@
+pub use crate::cutover::custody::evidence::{CustodyMessage, custody_contract, custody_messages};
 use crate::{R, Value, json, tranche::Step};
 
 pub mod folded;
@@ -48,6 +49,22 @@ pub(crate) const OBSERVE: &[u8] = &[
     10,2,10,0,43,10,4,43,129,35,41,129,45,
     10,0,1,212,254,255,255,255,255,255,255,35,130,45,32,48,
 ];
+
+#[rustfmt::skip]
+pub(crate) const QUORUM: &[u8] = &[
+    134,10,0,35,
+    10,1,129,35,41,10,3,10,1,35,41,10,2,10,3,35,41,192,10,2,35,41,
+    10,3,10,5,40,41,
+    10,0,134,40,
+      10,4,128,40,10,2,131,35,41,10,1,10,2,192,36,130,34,131,38,129,32,35,41,41,
+    133,10,0,35,10,4,10,2,40,41,42,41,
+    10,0,130,40,10,0,132,35,42,10,1,131,40,10,2,131,40,41,42,41,129,45,48,
+];
+
+#[inline]
+pub(crate) fn quorum(row: &[u64; 6]) -> R<u64> {
+    generated::quorum(row).map(|[x]| x).ok_or((7, 0))
+}
 
 pub fn ir() -> Value {
     json!({

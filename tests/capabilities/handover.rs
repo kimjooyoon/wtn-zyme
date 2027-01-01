@@ -1,10 +1,6 @@
 use super::checkpoint::original::window;
 use super::*;
-use sha2::{Digest, Sha256};
-
-fn digest(v: &Value) -> String {
-    hex::encode(Sha256::digest(serde_json::to_vec(v).unwrap()))
-}
+use crate::custody::fixture::{digest, plan};
 
 fn preview(input: &Value) -> Option<Value> {
     let row = Agent::preview_task(&json!("pq_handover"), &json!([input])).ok()?;
@@ -20,70 +16,6 @@ fn preview(input: &Value) -> Option<Value> {
         assert!(view.get(k).is_none());
     }
     Some(view.clone())
-}
-
-pub(super) fn plan() -> Value {
-    let roots: Vec<_> = (1..=16).map(|i| format!("{i:064x}")).collect();
-    let image = format!("{:064x}", 99);
-    let mut statement = json!([
-        "wtn.native.pq-handover.1",
-        "wtn-mainnet",
-        "1aa5504554746d840928f69ec71ee82fd7da2f4f4f79c593a1cfe35793113051",
-        "9cd3bc10cabe678879439dd90c8a12b79a03222360ce56c9f043ceab2b64b2e4",
-        "992cd0ed74b4a320d92f130d4d990ed7cd7094d71d6203f95571b5c630b93c83",
-        "82bb2230273381ef7c2c2a4406c0ce0a2d04f7e095a3585c9884cccfe1c835d9",
-        "wtn.native.ml-dsa-87.1",
-        [
-            "key_only",
-            1,
-            0,
-            10000000000000u64,
-            ["founder", "ecosystem_agent_rewards"],
-            [5000000000000u64, 5000000000000u64]
-        ],
-        [
-            "first_appointments",
-            [
-                "transfer", "credit", "receipt", "recovery", "release", "update"
-            ]
-        ]
-    ]);
-    statement.as_array_mut().unwrap().extend([
-        json!(image),
-        json!([
-            "retire_validators",
-            "original_policy",
-            "founder_consent",
-            "pool_consent",
-            "prepare",
-            "vote",
-            "transfer",
-            "credit",
-            "receipt",
-            "checkpoint",
-            "recovery",
-            "release",
-            "update",
-            "founder_possession",
-            "pool_possession",
-            "external_latest"
-        ]),
-        json!(roots),
-    ]);
-    let pins = json!([
-        roots[1],
-        roots[2],
-        roots[3],
-        roots[15],
-        image,
-        digest(&statement)
-    ]);
-    json!({"id":statement[0],"op":"plan","suite":statement[6],"candidate":pins,"height":1,"head":statement[4],
-        "statement":statement,"scope":"detached_handover_only","ledger_replayed":false,"approved":false,
-        "genesis_signatures":3,"issued_period":0,"issued":10_000_000_000_000u64,"mint":0,"balance_delta":0,
-        "chain_write":false,"local_write":false,"operator_model":"single","independent_control":null,
-        "external_pins_authenticated":null,"issuer_authorized":null,"current":null,"runtime":null,
-        "sign":false,"install":false,"activation":false,"authority":[],"ready":false,"retry":false})
 }
 
 fn report(op: &str) -> Value {

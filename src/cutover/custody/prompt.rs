@@ -3,7 +3,7 @@ use super::{
     decoded, hash, json,
 };
 
-const LIMIT: usize = 6144;
+pub(super) const LIMIT: usize = 6144;
 
 struct Scope<'a> {
     purpose: &'a str,
@@ -27,7 +27,7 @@ pub(super) fn contract() -> Value {
         "requires":"external plan and challenge pins","checks":"scope_bytes_only"})
 }
 
-fn purpose(index: usize) -> &'static str {
+pub(super) fn purpose(index: usize) -> &'static str {
     match index {
         4 | 5 => "transfer",
         6 => "checkpoint",

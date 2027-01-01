@@ -272,6 +272,7 @@
   "src/crash/replay.rs",
   "src/cutover.rs",
   "src/cutover/custody.rs",
+  "src/cutover/custody/evidence.rs",
   "src/cutover/custody/prompt.rs",
   "src/daemon.rs",
   "src/daemon/state.rs",

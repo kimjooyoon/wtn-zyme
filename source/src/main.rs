@@ -4,6 +4,7 @@ mod change;
 #[path = "../../ci/route/push.rs"]
 mod push;
 use wtn_zyme::span;
+mod custody;
 mod gate;
 mod git;
 mod inventory;
@@ -168,6 +169,7 @@ fn run() -> Result<bool> {
         let options = args.collect::<Vec<_>>();
         match options.as_slice() {
             [] => return mcp_release::managed(None),
+            [op, rest @ ..] if op == "88" => return custody::run(rest),
             [op] if op == "87" => {
                 println!("{}", mcp_release::policy());
                 return Ok(true);

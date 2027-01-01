@@ -1,49 +1,6 @@
 use super::*;
-use crate::handover::plan;
-
-fn pin(value: &Value) -> String {
-    hex::encode(Sha256::digest(serde_json::to_vec(value).unwrap()))
-}
-
 fn packet(start: u64) -> (Value, Value, Vec<String>) {
-    let p = plan();
-    let s = &p["statement"];
-    let (mut row, raw) = sample(start);
-    let raw = raw.replace(&row[0].to_string(), &p["candidate"].to_string());
-    row[0] = p["candidate"].clone();
-    row[1] = encode(&raw);
-    row[4]["candidate"] = p["candidate"].clone();
-    let binding = hex::encode(Sha256::digest(raw.as_bytes()));
-    row[4]["challenge_sha256"] = json!(binding);
-    let mut bytes = vec![];
-    let mut messages = vec![];
-    for (slot, purpose) in [
-        (4, "prepare"),
-        (5, "vote"),
-        (8, "receipt"),
-        (9, "checkpoint"),
-        (13, "transfer"),
-        (14, "transfer"),
-        (15, "checkpoint"),
-    ] {
-        let role = &s[10][slot];
-        let subject = pin(&json!([ID, role, binding]));
-        let scope = format!(
-            r#"{{"purpose":"{purpose}","height":2,"parent":"{HEAD}","subject_sha256":"{subject}"}}"#
-        );
-        let mut prefix = json!([ID, s[1], s[2], s[3], s[11][slot]]).to_string();
-        assert_eq!(prefix.pop(), Some(']'));
-        let raw = format!("{prefix},{scope}]");
-        messages.push(json!([role, encode(&raw)]));
-        bytes.push(raw);
-    }
-    let q = json!({"id":ID,"suite":s[6],"challenge":row[1],"messages":messages,
-        "sign":false,"retry":false,"authority":[]});
-    (
-        json!([row[0], row[1], row[2], row[3], s, format!("{q}\n"), row[4]]),
-        q,
-        bytes,
-    )
+    fixture::packet_for(fixture::plan(), start)
 }
 
 fn changed(mut v: Value, prompt: &Value) -> Value {

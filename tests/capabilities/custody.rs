@@ -2,54 +2,11 @@ use super::checkpoint::original::window;
 use super::*;
 use sha2::{Digest, Sha256};
 
-const HEAD: &str = "992cd0ed74b4a320d92f130d4d990ed7cd7094d71d6203f95571b5c630b93c83";
-const ID: &str = "wtn.native.pq-custody.1";
+#[path = "custody/fixture.rs"]
+pub(crate) mod fixture;
+use fixture::{HEAD, ID, encode, sample};
 #[path = "custody/prompt.rs"]
 mod prompt;
-fn encode(raw: &str) -> Value {
-    const CHARSET: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut data = String::new();
-    for c in raw.as_bytes().chunks(3) {
-        let mut q = [0u8; 4];
-        q[1..=c.len()].copy_from_slice(c);
-        let n = u32::from_be_bytes(q);
-        for i in 0..4 {
-            data.push(if i > c.len() {
-                '='
-            } else {
-                CHARSET[((n >> (18 - 6 * i)) & 63) as usize] as char
-            });
-        }
-    }
-    json!(data)
-}
-
-fn sample(start: u64) -> (Value, String) {
-    let pins: Vec<_> = (1..=6).map(|i| format!("{i:064x}")).collect();
-    let (events, root, nonce) = ("a".repeat(64), "b".repeat(64), "c".repeat(64));
-    let end = start + 90;
-    let opening = format!(
-        r#"{{"events":"{events}","checkpoint":"{root}","issued":{{"free":0,"earned":10000000000000}},"founder":{{"free":0,"earned":5000000000000}},"rewards":{{"free":0,"earned":5000000000000}}}}"#
-    );
-    let statement = format!(
-        r#"["{ID}","read_only",{},1,"{HEAD}",{opening},"{nonce}",{start},{end}]"#,
-        json!(pins)
-    );
-    let v = json!({"id":ID,"suite":"wtn.native.ml-dsa-87.1","scope":"pinned_opening_only","height":1,"head":HEAD,
-        "candidate":pins,"opening":serde_json::from_str::<Value>(&opening).unwrap(),
-        "genesis_signatures":3,"ledger_replayed":true,"archived":[3,1,1,1,3,3,1,1,1,3,4,1,1,1,1],
-        "live_roles":["prepare","vote","receipt","checkpoint","founder_possession","pool_possession","external_latest"],
-        "signature_counts":[3,3,1,3,1,1,3],"challenge_sha256":hex::encode(Sha256::digest(statement.as_bytes())),
-        "checked_at":start+1,"expires_at":end,"operator_model":"single","independent_control":null,
-        "current":null,"canonical_claims":null,"distributable":null,"recipient_net":null,"issuer_authorized":null,
-        "external_pins_authenticated":null,"balance_delta":0,"mint":0,"chain_write":false,"local_write":false,
-        "activation":false,"authority":[],"approved":false,"ready":false,"sign":false,"retry":false});
-    (
-        json!([pins, encode(&statement), start + 2, 2, v]),
-        statement,
-    )
-}
-
 fn preview(input: &Value) -> Option<Value> {
     let row = Agent::preview_task(&json!("pq_custody"), &json!([input])).ok()?;
     assert_eq!(row[0]["authority"], "none");
@@ -97,16 +54,25 @@ fn lookup_then_bounded_read() {
         "checked_by",
         "proof/ledger/custody.smt2",
         "checkpoint.custody",
+        "checked_by",
+        "proof/ledger/custody_quorum.smt2",
+        "checkpoint.custody",
+        "checked_by",
+        "source/src/custody.rs",
+        "checkpoint.custody",
         "excludes",
         "retry_uncertain_write"
     ]);
-    assert_eq!(all(&mut agent, edges), [json!([1, 4])]);
-    for input in [json!(0), json!(1), sample(100).0] {
+    assert_eq!(all(&mut agent, edges), [json!([1, 6])]);
+    for input in [json!(0), json!(1), json!(3), sample(100).0] {
         let expected = preview(&input).unwrap();
         let row=agent.tool(&json!({"call":"task","args":["run","pq_custody",[input]],"tokens":512,"remaining":2048}));
         assert_eq!(row["data"][0]["preview"], expected, "{row}");
         assert!(row.get("next").is_none());
     }
+    let contract = preview(&json!(3)).unwrap();
+    assert_eq!(contract["source"], json!([17, 88]));
+    assert_eq!(contract["suite"], "wtn.native.ml-dsa-87.1");
     let mut missing = sample(100).0;
     missing[4] = Value::Null;
     assert_eq!(preview(&missing).unwrap()["next"], "fresh_read");
