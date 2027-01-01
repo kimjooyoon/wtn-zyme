@@ -9,6 +9,8 @@ mod discovery;
 mod evidence_pair;
 #[cfg(test)]
 mod floor;
+#[cfg(test)]
+mod folded;
 use std::fmt::Write;
 use wasmparser::{BlockType, Operator::*, Parser, Payload, ValType, Validator};
 

@@ -42,6 +42,7 @@ fn locked_floor_compares_original_kernel_and_lowered_decisions() {
                             counts[expected as usize] += 1;
                             assert_eq!(kernel.apply(&row).unwrap(), [expected], "{row:?}");
                             assert_eq!(floor::compare(&row), Ok(expected), "{row:?}");
+                            assert_eq!(wtn_zyme::checkpoint::folded::compare(&row), expected);
                         }
                     }
                 }
@@ -55,6 +56,7 @@ fn locked_floor_compares_original_kernel_and_lowered_decisions() {
             row[field] = n;
             assert_eq!(reference::status(row), 0);
             assert_eq!(floor::compare(&row), Ok(0));
+            assert_eq!(wtn_zyme::checkpoint::folded::compare(&row), 0);
             assert_eq!(kernel.apply(&row).unwrap(), [0]);
         }
     }

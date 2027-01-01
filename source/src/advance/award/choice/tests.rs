@@ -81,19 +81,25 @@ fn checkpoint_decisions_require_all_rules_and_have_no_authority() -> Result<()> 
         )
     };
     let v = choose(record(2))?;
-    assert_eq!(v["candidate"], "checkpoint+floor::generated");
+    assert_eq!(v["candidate"], "checkpoint::folded");
+    assert_eq!(v["arms"], json!(["wtn", "lowered", "folded"]));
     assert_eq!(v["authority"], json!([]));
     let p = page(v.clone(), None)?;
     assert_eq!(p["next"][2], "floor");
     assert_eq!(p["dispatch"], false);
     assert_eq!(page(v.clone(), p["next"][3].as_str())?, v);
     for index in 0..checkpoint::NAMES.len() {
-        let mut bad = record(2);
-        bad.floor[index].series[1][PAIRS - 1] = u64::MAX;
-        let held = choose(bad)?;
-        assert!(held["candidate"].is_null());
-        assert_eq!(held["rows"][index][4], false);
-        assert_eq!(page(held, None)?["hold"][0], checkpoint::NAMES[index]);
+        for arm in 0..checkpoint::WIDTH {
+            let mut bad = record(2);
+            bad.floor[index].series[arm][PAIRS - 1] = u64::MAX;
+            let held = choose(bad)?;
+            assert!(held["candidate"].is_null());
+            assert_eq!(held["rows"][index][4], false);
+            assert_eq!(page(held, None)?["hold"][0], checkpoint::NAMES[index]);
+        }
+        let mut worse = record(2);
+        worse.floor[index].first[2] = 2001;
+        assert!(choose(worse)?["candidate"].is_null());
     }
     Ok(())
 }
@@ -181,8 +187,8 @@ fn record(run: u64) -> Record {
             prove: 0,
         },
         floor: std::array::from_fn(|_| Case {
-            series: [1_025_000, 1000].map(|n| [n + run; PAIRS]),
-            first: [3000, 1000],
+            series: [1_025_000, 5000, 1000].map(|n| [n + run; PAIRS]),
+            first: [3000, 2000, 1000],
             prove: 0,
         }),
         cases: std::array::from_fn(|_| Case {

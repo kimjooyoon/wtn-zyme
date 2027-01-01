@@ -20,10 +20,12 @@ const POLICY: &[(&str, &[u8])] = &[
     pinned!("tests/original/floor.rs"),
     pinned!("tests/original/floor_rule.rs"),
     ("source/src/advance/image.rs", include_bytes!("../image.rs")),
-    (
-        "source/src/advance/report.rs",
-        include_bytes!("../report.rs"),
-    ),
+    pinned!("source/src/advance/report.rs"),
+    pinned!("src/equivalence.rs"),
+    pinned!("src/equivalence/folded.rs"),
+    pinned!("src/equivalence/checkpoint.rs"),
+    pinned!("src/equivalence/floor.rs"),
+    pinned!("src/checkpoint/folded.rs"),
     pinned!("src/checkpoint.rs"),
     pinned!("src/checkpoint/generated.rs"),
     pinned!("proof/ledger/checkpoint.smt2"),
@@ -31,10 +33,7 @@ const POLICY: &[(&str, &[u8])] = &[
         "tests/original/checkpoint.rs",
         include_bytes!("../../../../tests/original/checkpoint.rs"),
     ),
-    (
-        "source/src/advance/award/checkpoint.rs",
-        include_bytes!("checkpoint.rs"),
-    ),
+    pinned!("source/src/advance/award/checkpoint.rs"),
     ("source/src/advance.rs", include_bytes!("../../advance.rs")),
     (
         "src/award/index.rs",
@@ -144,7 +143,7 @@ struct Record {
     image: u64,
     cases: [Case; 4],
     order: Case<3>,
-    floor: [Case<2>; checkpoint::NAMES.len()],
+    floor: [Case<{ checkpoint::WIDTH }>; checkpoint::NAMES.len()],
 }
 
 fn collect(proof: &Proof, files: &Bytes) -> Result<Record> {
@@ -186,7 +185,7 @@ fn collect(proof: &Proof, files: &Bytes) -> Result<Record> {
         receipt["checkpoint"] == verify_checkpoint(gates)?,
         "checkpoint_receipt",
     )?;
-    let read = |i: usize| -> Result<Case<2>> {
+    let read = |i: usize| -> Result<Case<{ checkpoint::WIDTH }>> {
         let row = &gates["cases"][i];
         Ok(Case {
             series: serde_json::from_value(row["samples_ns"].clone())?,
@@ -304,8 +303,8 @@ fn report(records: [Record; 2], graph: &str, platform: &Value, mode: &str) -> Re
         (
             "wtn-zyme#checkpoint.program",
             checkpoint::ARMS.as_slice(),
-            "first_min_vs_lowered_first_ns",
-            "checkpoint+floor::generated",
+            "first_min_vs_folded_first_ns",
+            "checkpoint::folded",
             "prepared_counters_window_locked_compare",
         )
     } else if mode == "order" {

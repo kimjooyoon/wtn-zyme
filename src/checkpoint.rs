@@ -1,5 +1,6 @@
 use crate::{R, Value, json, tranche::Step};
 
+pub mod folded;
 mod generated;
 
 pub(crate) const STEPS: &[Step] = &[

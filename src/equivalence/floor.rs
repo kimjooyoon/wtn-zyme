@@ -6,6 +6,7 @@ use crate::{
 
 fn model() -> String {
     let mut q = query(COMPARE, 10);
+    q.text.push_str(&super::folded::compare().1);
     q.text.push_str(
         r#"(define-fun bit ((x (_ BitVec 64))) Bool (or (= x zero) (= x one)))
 (define-fun two () (_ BitVec 64) (_ bv2 64))
@@ -21,7 +22,7 @@ fn model() -> String {
     (ite (= p0 one) (ite (= p2 one) (_ bv6 64) (_ bv3 64))
     (ite (and linked successor) (_ bv7 64) (_ bv4 64)))))))
 (push)
-(assert (or fault (distinct expected output)))
+(assert (or fault (distinct output folded) (distinct expected output)))
 (check-sat)
 (pop)
 (define-fun readMatch () Bool (= output (_ bv6 64)))

@@ -172,13 +172,13 @@ pub(super) fn fixture(origin: &Value) -> Value {
         ),
         checkpoint::report(json!([
             checkpoint::counters()
-                .record([12, 7], [0; 2], [[11; PAIRS], [6; PAIRS]])
+                .record([12, 7, 5], [0; 3], [[11; PAIRS], [6; PAIRS], [4; PAIRS]])
                 .unwrap(),
             checkpoint::timing()
-                .record([13, 8], [0; 2], [[12; PAIRS], [7; PAIRS]])
+                .record([13, 8, 6], [0; 3], [[12; PAIRS], [7; PAIRS], [5; PAIRS]])
                 .unwrap(),
             checkpoint::locked()
-                .record([14, 9], [0; 2], [[13; PAIRS], [8; PAIRS]])
+                .record([14, 9, 7], [0; 3], [[13; PAIRS], [8; PAIRS], [6; PAIRS]])
                 .unwrap()
         ]))
         .unwrap(),
@@ -229,6 +229,14 @@ fn the_verdict_is_recomputed_from_original_inputs_and_raw_samples() {
         ("/discovery/program_sha256", Value::Null),
         ("/discovery/index_sha256", Value::Null),
         ("/checkpoint/wtn/2", Value::Null),
+        ("/checkpoint/v", json!(2)),
+        ("/checkpoint/arms/2", json!("lowered")),
+        ("/checkpoint/folded_sha256", Value::Null),
+        ("/checkpoint/generator_sha256", Value::Null),
+        ("/checkpoint/cases/2/samples_ns/2/30", json!(0)),
+        ("/checkpoint/cases/1/peak_increment_B/2", json!(1)),
+        ("/checkpoint/cases/0/first_ns/2", json!(0)),
+        ("/checkpoint/cases/2/folded_p95_1000x", json!(true)),
         ("/checkpoint/cases/0/counts/0", json!(0)),
         ("/checkpoint/cases/0/samples_ns/1/2", json!(0)),
         (

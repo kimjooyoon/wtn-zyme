@@ -11,7 +11,7 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         2233,
         cost,
         Contract,
-        "wtn-zyme-source 12 11 floor [sha256] WTN checkpoint time heap compiler_object image_parts executable drift",
+        "wtn-zyme-source 12 11 floor [sha256] WTN checkpoint time heap compiler_object image_parts executable drift wtn lowered folded",
     )?;
     let [floor_ir, floor, trace] = crate::floor::STEPS else {
         return Err((31, 0));
@@ -22,6 +22,35 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
     g.link(trace.key, Uses, floor_ir.key)?;
     g.link(floor_ir.key, Uses, "compile")?;
     g.link(floor.key, MeasuredBy, cost)?;
+    let candidate = "checkpoint_folded";
+    g.add(
+        2292,
+        candidate,
+        Rule,
+        "checkpoint::folded 64 bit relative clock successor status lookup generated from plan SMT equivalence only no authority",
+    )?;
+    g.link(cost, Uses, candidate)?;
+    for (id, path) in [
+        (2293, "src/equivalence/folded.rs"),
+        (2294, "src/checkpoint/folded.rs"),
+    ] {
+        g.add(id, path, Check, "folded conditional projection")?;
+        g.link(candidate, CheckedBy, path)?;
+        g.link(cost, CheckedBy, path)?;
+        for step in crate::checkpoint::STEPS.iter().chain(crate::floor::STEPS) {
+            g.link(step.key, CheckedBy, path)?;
+        }
+    }
+    for path in [
+        "proof/ledger/checkpoint.smt2",
+        "proof/ledger/floor.smt2",
+        "tests/capabilities/floor.rs",
+        "tests/capabilities/checkpoint.rs",
+        "source/src/advance/award/choice.rs",
+        "bridge/examples/review-cost.rs",
+    ] {
+        g.link(candidate, CheckedBy, path)?;
+    }
     let times = "ledger_ci_costs";
     g.add(
         2287,

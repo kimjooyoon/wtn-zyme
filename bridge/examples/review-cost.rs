@@ -202,13 +202,14 @@ fn measure_checkpoint<const N: usize>(t: checkpoint::Trial<N>) -> Value
 where
     [u64; N]: checkpoint::Rule,
 {
+    use checkpoint::WIDTH;
     let mut out = vec![0; ROWS];
-    let mut series = [[0; PAIRS]; 2];
-    let mut first = [0; 2];
-    let mut peaks = [0; 2];
+    let mut series = [[0; PAIRS]; WIDTH];
+    let mut first = [0; WIDTH];
+    let mut peaks = [0; WIDTH];
     for i in 0..=PAIRS {
-        for k in 0..2 {
-            let arm = (i + k) % 2;
+        for k in 0..WIDTH {
+            let arm = (i + k) % WIDTH;
             out.fill(u64::MAX);
             let base = meter::reset();
             let start = Instant::now();

@@ -55,16 +55,18 @@ pub(super) fn circuit(code: &[u8], arity: usize) -> String {
 
 fn model() -> String {
     let mut t = circuit(ADVANCE, 4);
+    t.push_str(&super::folded::advance().1);
     t.push_str(
         r#"(define-fun next () Bool
     (and (distinct p0 zero) (distinct p0 top) (distinct p1 top)
          (= (bvadd p0 one) p2) (= (bvadd p1 one) p3)))
-(assert (or fault (distinct output (ite next one zero))))
+(assert (or fault (distinct output folded) (distinct output (ite next one zero))))
 (check-sat)
 (reset)
 "#,
     );
     t.push_str(&circuit(OBSERVE, 5));
+    t.push_str(&super::folded::observe().1);
     t.push_str(
         r#"(define-fun two () (_ BitVec 64) (_ bv2 64))
 (define-fun deadline () (_ BitVec 64) (bvadd p0 (_ bv300 64)))
@@ -74,7 +76,7 @@ fn model() -> String {
          (bvule p2 deadline) (bvult p4 (bvsub p2 p0))))
 (define-fun status () (_ BitVec 64) (ite overflow two (ite ok one zero)))
 (push)
-(assert (or fault (distinct output status)
+(assert (or fault (distinct output folded) (distinct output status)
             (and (= output one) (or (bvuge p4 (_ bv300 64)) (bvuge p3 p2)))))
 (check-sat)
 (pop)

@@ -8,6 +8,31 @@ use wtn_zyme::{Agent, checkpoint, compile};
 const M: u64 = u64::MAX;
 
 #[test]
+fn compiler_candidates_bind_to_proofs_and_costs() {
+    let mut agent = super::fresh();
+    for (name, path) in [
+        ("checkpoint.advance", "proof/ledger/checkpoint.smt2"),
+        ("checkpoint.observe", "src/equivalence/folded.rs"),
+        ("checkpoint.floor", "src/checkpoint/folded.rs"),
+        ("checkpoint.floor", "proof/ledger/floor.smt2"),
+    ] {
+        let query = json!([
+            "guard",
+            name,
+            "measured_by",
+            "checkpoint_costs",
+            "checkpoint_costs",
+            "uses",
+            "checkpoint_folded",
+            "checkpoint_folded",
+            "checked_by",
+            path
+        ]);
+        assert_eq!(super::all(&mut agent, query), [json!([1, 3])]);
+    }
+}
+
+#[test]
 fn queue_costs_lead_to_verified_review_inputs() {
     let mut agent = super::fresh();
     for contract in [
@@ -85,6 +110,7 @@ fn checkpoint_source_and_both_executors_are_bound() {
                     let x = u64::from(original::successor(pair));
                     assert_eq!(a.apply(&pair).unwrap(), [x]);
                     assert_eq!(checkpoint::advance(&pair).unwrap(), x);
+                    assert_eq!(checkpoint::folded::advance(&pair), x);
                     for t in words {
                         let row = [h, v, i, j, t];
                         let y = match original::window(row) {
@@ -96,6 +122,7 @@ fn checkpoint_source_and_both_executors_are_bound() {
                         counts[y as usize] += 1;
                         assert_eq!(b.apply(&row).unwrap(), [y], "{row:?}");
                         assert_eq!(checkpoint::observe(&row).unwrap(), y);
+                        assert_eq!(checkpoint::folded::observe(&row), y, "{row:?}");
                     }
                 }
             }

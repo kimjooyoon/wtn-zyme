@@ -9,9 +9,10 @@ mod floor_reference;
 mod original;
 
 pub const NAMES: [&str; 3] = ["pq_advance", "pq_window", "pq_floor"];
-pub const ARMS: [&str; 2] = ["wtn", "lowered"];
-pub type Times = [[u64; PAIRS]; 2];
-pub type Peaks = [u64; 2];
+pub const ARMS: [&str; 3] = ["wtn", "lowered", "folded"];
+pub const WIDTH: usize = ARMS.len();
+pub type Times = [[u64; PAIRS]; WIDTH];
+pub type Peaks = [u64; WIDTH];
 pub const FEATURES: [&str; 3] = [
     "wtn-zyme#checkpoint.advance",
     "wtn-zyme#checkpoint.observe",
@@ -21,6 +22,7 @@ pub const FEATURES: [&str; 3] = [
 pub trait Rule {
     fn native(&self) -> u64;
     fn compiled(&self) -> Option<u64>;
+    fn folded(&self) -> u64;
 }
 
 impl Rule for [u64; 4] {
@@ -29,6 +31,9 @@ impl Rule for [u64; 4] {
     }
     fn compiled(&self) -> Option<u64> {
         checkpoint::advance(self).ok()
+    }
+    fn folded(&self) -> u64 {
+        checkpoint::folded::advance(self)
     }
 }
 
@@ -44,6 +49,9 @@ impl Rule for [u64; 5] {
     fn compiled(&self) -> Option<u64> {
         checkpoint::observe(self).ok()
     }
+    fn folded(&self) -> u64 {
+        checkpoint::folded::observe(self)
+    }
 }
 
 impl Rule for [u64; 10] {
@@ -52,6 +60,9 @@ impl Rule for [u64; 10] {
     }
     fn compiled(&self) -> Option<u64> {
         wtn_zyme::floor::compare(self).ok()
+    }
+    fn folded(&self) -> u64 {
+        checkpoint::folded::compare(self)
     }
 }
 
@@ -154,11 +165,16 @@ where
                     *out = row.compiled()?;
                 }
             }
+            2 => {
+                for (row, out) in self.input.iter().zip(output) {
+                    *out = row.folded();
+                }
+            }
             _ => return None,
         }
         Some(())
     }
-    pub fn record(&self, first: [u64; 2], peak: Peaks, samples: Times) -> Option<Value> {
+    pub fn record(&self, first: [u64; WIDTH], peak: Peaks, samples: Times) -> Option<Value> {
         let spec = if N == 10 {
             wtn_zyme::floor::ir()
         } else {
@@ -168,7 +184,7 @@ where
         let plan = compile(&bytes).ok()?;
         let mut kernel = plan.kernel().ok()?;
         let mut got = vec![u64::MAX; ROWS];
-        for arm in [0, 1] {
+        for arm in 0..WIDTH {
             got.fill(u64::MAX);
             self.execute(arm, &mut got)?;
             if got != self.expected {
@@ -178,7 +194,7 @@ where
         got.fill(u64::MAX);
         kernel.batch(self.input.as_flattened(), &mut got).ok()?;
         if got != self.expected
-            || peak != [0, 0]
+            || peak != [0; WIDTH]
             || first.contains(&0)
             || samples.iter().any(|s| s.contains(&0))
         {
@@ -204,7 +220,8 @@ where
             "input_sha256":digest(&serde_json::to_vec(self.input.as_flattened()).ok()?),
             "output_sha256":digest(&serde_json::to_vec(&got).ok()?),
             "first_ns":first,"peak_increment_B":peak,"samples_ns":samples,"ns":stats,
-            "p95_1000x":stats[1][1]<=stats[0][1]/1000}),
+            "p95_1000x":stats[1][1]<=stats[0][1]/1000,
+            "folded_p95_1000x":stats[2][1]<=stats[0][1]/1000}),
         )
     }
 }
@@ -220,7 +237,7 @@ pub fn report(cases: Value) -> Option<Value> {
         return None;
     }
     Some(
-        json!({"v":2,"feature":FEATURES,"wtn":spec["wtn"],"arms":ARMS,"rows":ROWS,"pairs":PAIRS,
+        json!({"v":3,"feature":FEATURES,"wtn":spec["wtn"],"arms":ARMS,"rows":ROWS,"pairs":PAIRS,
         "scope":"prepared_counters_window_locked_compare","cases":cases,
         "floor":{"wtn":floor["wtn"],"program_sha256":digest(&serde_json::to_vec(&floor).ok()?),
           "adapter_sha256":digest(include_bytes!("../../../../tests/original/floor.rs")),
@@ -228,6 +245,8 @@ pub fn report(cases: Value) -> Option<Value> {
           "model_sha256":digest(include_bytes!("../../../../proof/ledger/floor.smt2"))},
         "program_sha256":digest(&serde_json::to_vec(&spec).ok()?),
         "source_sha256":digest(include_bytes!("checkpoint.rs")),
+        "folded_sha256":digest(include_bytes!("../../../../src/checkpoint/folded.rs")),
+        "generator_sha256":digest(include_bytes!("../../../../src/equivalence/folded.rs")),
         "lowering_sha256":digest(include_bytes!("../../../../src/checkpoint/generated.rs")),
         "model_sha256":digest(include_bytes!("../../../../proof/ledger/checkpoint.smt2")),
         "memory_1000x":null,"rss":null,"dispatch":false,"authority":[],"promote":false,"retry":false}),
