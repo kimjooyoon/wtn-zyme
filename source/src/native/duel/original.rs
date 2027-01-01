@@ -114,6 +114,7 @@ fn scope(base: &Path) -> Result<(Value, Value)> {
         hash(include_bytes!("../../../../ci/review.sh")),
         hash(include_bytes!("../../../../bridge/sparse.toml")),
         hash(include_bytes!("../../advance/image.rs")),
+        hash(include_bytes!("../../advance/image/inputs.rs")),
         hash(include_bytes!("original.rs")),
         hash(include_bytes!("../../../../ci/route/push.rs")),
         hash(include_bytes!("../../../../src/actions/span.rs")),
@@ -221,7 +222,12 @@ pub(in crate::native) fn entry(mode: &str, base: &str, target: &str) -> Result<V
             "review_host",
         )?;
         let image = read(&target.join("release/examples/review-cost"), LIMIT)?;
-        let object = read(&base.join("review.o"), crate::advance::image::OBJECT_LIMIT)?;
+        let root = base.join("wtn-zyme");
+        let trace = crate::advance::image::inputs::capture(&root)?;
+        let object = read(
+            &root.join("bridge/review.o"),
+            crate::advance::image::OBJECT_LIMIT,
+        )?;
         let origin = json!([
             env::var("GITHUB_SHA")?,
             env::var("GITHUB_RUN_ID")?.parse::<u64>()?,
@@ -233,6 +239,7 @@ pub(in crate::native) fn entry(mode: &str, base: &str, target: &str) -> Result<V
             &identity[3],
             &parts,
             &origin,
+            &trace,
         );
     }
     check(mode == "1", "original_args")?;

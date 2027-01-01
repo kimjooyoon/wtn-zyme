@@ -70,7 +70,17 @@ fn local_arm_binary_has_text_and_no_unaccounted_bytes() -> Result<()> {
     assert!(capture(b"").is_err());
     assert!(capture(&[0xff; 128]).is_err());
     let raw = std::fs::read(std::env::current_exe()?)?;
-    assert!(capture_build(&raw, &raw, &Value::Null, &Value::Null, &Value::Null).is_err());
+    assert!(
+        capture_build(
+            &raw,
+            &raw,
+            &Value::Null,
+            &Value::Null,
+            &Value::Null,
+            &Value::Null
+        )
+        .is_err()
+    );
     let v = capture(&raw)?;
     assert_eq!(
         v[1],

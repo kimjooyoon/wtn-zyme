@@ -9,9 +9,11 @@ if [ -f "$target/evidence/bridge-build.json" ]; then export CARGO_BUILD_BUILD_DI
 stage=$1
 set -- --quiet --release --locked --manifest-path "$root/bridge/Cargo.toml" --target-dir "$target" --example review-cost --config "$root/bridge/sparse.toml" --features sparse-phases
 if [ "${GITHUB_ACTIONS:-}" = true ]; then
-    object="$stage/review.o"
-    test ! -e "$object" && test ! -L "$object" || exit 1
-    cargo rustc "$@" -- "--emit=obj=$object"
+    test -d "$root/bridge" && test ! -L "$root/bridge" || exit 1
+    for f in review.o review.bc review.d; do
+        test ! -e "$root/bridge/$f" && test ! -L "$root/bridge/$f" || exit 1
+    done
+    cargo rustc "$@" -- --emit=obj=review.o,llvm-bc=review.bc,dep-info=review.d
 else
     cargo build "$@"
 fi

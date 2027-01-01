@@ -285,8 +285,7 @@ fn inspect(raw: &[u8], origin: &Value) -> Result<Value> {
         .collect::<Result<Vec<_>>>()?
         .into_iter()
         .unzip();
-    Ok(
-        json!({"feature":v["feature"],"wtn":v["wtn"],"sha256":hash(raw),"build":build,
+    let mut summary = json!({"feature":v["feature"],"wtn":v["wtn"],"sha256":hash(raw),"build":build,
         "discovery":validate_discovery(&v["discovery"])?,
         "checkpoint":verify_checkpoint(&v["checkpoint"])?,
         "image_B":image,"ci_image_limit_B":IMAGE_LIMIT,
@@ -294,8 +293,11 @@ fn inspect(raw: &[u8], origin: &Value) -> Result<Value> {
         "fields":["case","p95_ns","peak_increment_B","p95_1000x_kernel_batch"],"rows":rows,
         "projector":{"feature":v["projector"][0],"columns":["case","p50_p95_max_ns","prove_ns","first_ns","decision"],
             "peak_increment_B":0,"prove_peak_B":0,"rows":projected},
-        "memory_1000x":null,"authority":[],"retry":false,"promote":false}),
-    )
+        "memory_1000x":null,"authority":[],"retry":false,"promote":false});
+    if v["build"][4][0] == 2 {
+        summary["compiler"] = v["build"][4].clone();
+    }
+    Ok(summary)
 }
 
 fn bind(summary: &Value, pins: Option<[String; 2]>) -> Result<()> {
@@ -310,12 +312,17 @@ pub(super) fn verify(
     run: &Run,
     files: &Bytes,
     present: bool,
+    traced: bool,
     pins: Option<[String; 2]>,
 ) -> Result<Option<Value>> {
     match (files.get(archive::AWARD), present) {
-        (None, false) => Ok(None),
+        (None, false) if !traced => Ok(None),
         (Some(raw), true) => {
             let summary = inspect(raw, &json!([run.sha, run.id, run.attempt]))?;
+            require(
+                (summary["compiler"][0] == 2) == traced,
+                "review_trace_scope",
+            )?;
             bind(&summary, pins)?;
             Ok(Some(summary))
         }

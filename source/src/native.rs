@@ -336,6 +336,10 @@ pub(super) fn entry(args: &[String]) -> Result<bool> {
                 history::resume::ARM
             })?
         }
+        [op, mode, root] if op == "85" && mode == "3" => {
+            let trace = crate::advance::image::inputs::capture(Path::new(root))?;
+            json!({"v":2,"direct_and_llvm":trace,"authority":[],"dispatch":false,"promote":false,"retry":false})
+        }
         [op, mode, dir, target] if op == "85" => duel::original::entry(mode, dir, target)?,
         [op, rest @ ..] if op == "84" => return duel::columns::optimize::emit(&bin, rest),
         [op, file, args @ ..] if op == "83" => duel::columns::delta::read(file, args)?,

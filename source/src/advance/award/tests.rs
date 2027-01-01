@@ -1,6 +1,37 @@
 use super::*;
 
 #[test]
+fn graph_requires_its_exact_compiler_receipt_generation() -> Result<()> {
+    let run = Run {
+        lane: 0,
+        sha: "a".repeat(40),
+        id: 91,
+        attempt: 1,
+        repo: 9,
+        state: "success".into(),
+    };
+    let origin = run.source();
+    let mut v = fixture(&origin);
+    with_parts(&mut v["build"]);
+    let pins = [hash(&serde_json::to_vec(&v["build"][2])?), "b".repeat(64)];
+    let replay = |raw: &Value, traced| -> Result<Value> {
+        let mut files = Bytes::new();
+        files.insert(archive::AWARD.into(), serde_json::to_vec(raw)?);
+        Ok(verify(&run, &files, true, traced, Some(pins.clone()))?.unwrap())
+    };
+    assert!(replay(&v, true).is_err());
+    with_object(&mut v["build"], &origin, "c");
+    assert!(replay(&v, false).is_err());
+    assert_eq!(replay(&v, true)?["compiler"], v["build"][4]);
+    let seal = super::super::image::binding(&v["build"], &origin, 1024, &v["build"][4][2])?;
+    v["build"][4] = json!([1, 1024, "c".repeat(64), seal]);
+    assert!(replay(&v, true).is_err());
+    assert!(replay(&v, false)?["compiler"].is_null());
+    assert!(verify(&run, &Bytes::new(), false, true, None).is_err());
+    Ok(())
+}
+
+#[test]
 fn checkpoint_series_share_one_bounded_receipt_across_readers() {
     let mut sample = fixture(&json!(["f".repeat(40), u64::MAX, u32::MAX]));
     with_parts(&mut sample["build"]);
@@ -14,7 +45,9 @@ fn checkpoint_series_share_one_bounded_receipt_across_readers() {
 
 pub(super) fn with_object(build: &mut Value, origin: &Value, digit: &str) {
     build.as_array_mut().unwrap().push(Value::Null);
-    super::super::image::attach(build, origin, 1024, json!(digit.repeat(64))).unwrap();
+    let inputs = super::super::image::inputs::input_id().unwrap();
+    let trace = json!([inputs, [4096, "0".repeat(64)]]);
+    super::super::image::attach(build, origin, 1024, json!(digit.repeat(64)), &trace).unwrap();
 }
 
 #[test]
@@ -33,7 +66,11 @@ fn object_is_bound_to_image_profile_host_and_original_run() -> Result<()> {
         ("/build/1", json!("f".repeat(64))),
         ("/build/2/0", json!("f".repeat(64))),
         ("/build/3/3", json!("f".repeat(64))),
-        ("/build/4/0", json!(2)),
+        ("/build/4/0", json!(1)),
+        ("/build/4/4/0/0", json!(0)),
+        ("/build/4/4/0/1", json!("1".repeat(64))),
+        ("/build/4/4/1/0", json!(4097)),
+        ("/build/4/4/1/1", json!("2".repeat(64))),
         ("/build/4/1", json!(0)),
         ("/build/4/1", json!(1025)),
         ("/build/4/1", json!(u64::MAX)),

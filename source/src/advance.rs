@@ -145,6 +145,10 @@ fn replay_files(run: &Run, artifact: Value, files: &Bytes, repo: &Bytes) -> Resu
         run,
         files,
         graph.data.files.contains("wtn-zyme/src/award.rs"),
+        graph
+            .data
+            .files
+            .contains("wtn-zyme/source/src/advance/image/inputs.rs"),
         graph.paired.host_recipe(),
     )? {
         controls["award"] = summary;

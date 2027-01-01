@@ -1,34 +1,7 @@
 use super::*;
 
-#[test]
-fn same_image_cannot_hide_object_drift_or_a_missing_run() -> Result<()> {
-    for mode in ["floor", "pair", "order"] {
-        for digest in ["d", "e"] {
-            let mut rs = [record(1), record(2)];
-            assert!(current(&rs).is_err());
-            for (i, r) in rs.iter_mut().enumerate() {
-                super::super::tests::with_parts(&mut r.build);
-                super::super::tests::with_object(
-                    &mut r.build,
-                    &r.origin[0],
-                    if i == 0 { "d" } else { digest },
-                );
-            }
-            current(&rs)?;
-            assert_ne!(rs[0].build[4][3], rs[1].build[4][3]);
-            let out = report(rs, &"b".repeat(64), &json!("arm64_linux"), mode)?;
-            assert_eq!(out["compiler_object_match"], digest == "d");
-            assert_eq!(out["candidate"].is_string(), digest == "d");
-            if digest == "e" {
-                assert_eq!(
-                    page(out, None)?["hold"],
-                    json!(["build", ["compiler_object"]])
-                );
-            }
-        }
-    }
-    Ok(())
-}
+mod stages;
+
 #[test]
 fn section_deltas_only_explain_a_hold() -> Result<()> {
     for mode in ["floor", "order", "pair"] {

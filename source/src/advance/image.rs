@@ -1,6 +1,7 @@
 use super::{Result, Value, hash, json, require};
 use object::{Architecture, BinaryFormat, Object, ObjectSection, SectionKind};
 use sha2::{Digest, Sha256};
+pub(crate) mod inputs;
 
 const GROUPS: [&str; 10] = [
     "text", "rodata", "data", "reloc", "unwind", "link", "build_id", "comment", "other", "outside",
@@ -8,7 +9,7 @@ const GROUPS: [&str; 10] = [
 const N: usize = GROUPS.len();
 pub(crate) const OBJECT_LIMIT: u64 = 8 << 20;
 
-fn binding(build: &Value, origin: &Value, bytes: u64, digest: &Value) -> Result<String> {
+pub(super) fn binding(build: &Value, origin: &Value, bytes: u64, digest: &Value) -> Result<String> {
     let [sha, run, attempt] = origin.as_array().ok_or("review_run")?.as_slice() else {
         return Err("review_run".into());
     };
@@ -40,6 +41,7 @@ pub(crate) fn capture_build(
     recipe: &Value,
     host: &Value,
     origin: &Value,
+    trace: &Value,
 ) -> Result<Value> {
     use object::ObjectKind;
     let file = object::File::parse(object)?;
@@ -57,28 +59,57 @@ pub(crate) fn capture_build(
         "review_relocatable",
     )?;
     let mut build = json!([hash(image), recipe, host, capture(image)?, null]);
-    attach(&mut build, origin, object.len() as u64, json!(hash(object)))?;
+    attach(
+        &mut build,
+        origin,
+        object.len() as u64,
+        json!(hash(object)),
+        trace,
+    )?;
     Ok(build)
 }
 
-pub(super) fn attach(build: &mut Value, origin: &Value, bytes: u64, digest: Value) -> Result<()> {
+pub(super) fn attach(
+    build: &mut Value,
+    origin: &Value,
+    bytes: u64,
+    digest: Value,
+    trace: &Value,
+) -> Result<()> {
+    inputs::verify(trace)?;
     let id = binding(build, origin, bytes, &digest)?;
-    build[4] = json!([1, bytes, digest, id]);
+    build[4] = json!([2, bytes, digest, traced(&id, trace)?, trace]);
     Ok(())
+}
+
+fn traced(id: &str, trace: &Value) -> Result<String> {
+    Ok(hash(&serde_json::to_vec(&(
+        "wtn-zyme/review-object/2",
+        id,
+        trace,
+    ))?))
 }
 
 pub(super) fn verify_object(build: &Value, origin: &Value) -> Result<()> {
     let Some(proof) = build.get(4) else {
         return Ok(());
     };
-    let [version, bytes, digest, id] = proof.as_array().ok_or("review_object")?.as_slice() else {
+    let [version, bytes, digest, id, extra @ ..] =
+        proof.as_array().ok_or("review_object")?.as_slice()
+    else {
         return Err("review_object".into());
     };
     let n = bytes.as_u64().ok_or("review_object")?;
-    require(
-        *version == 1 && *id == binding(build, origin, n, digest)?,
-        "review_object_binding",
-    )
+    let raw = binding(build, origin, n, digest)?;
+    let expected = match (version.as_u64(), extra) {
+        (Some(1), []) => raw,
+        (Some(2), [trace]) => {
+            inputs::verify(trace)?;
+            traced(&raw, trace)?
+        }
+        _ => return Err("review_object_version".into()),
+    };
+    require(*id == expected, "review_object_binding")
 }
 
 fn group(name: &[u8], kind: SectionKind) -> usize {
@@ -199,6 +230,12 @@ pub(super) fn drift(
     }
     if a[1] != b[1] {
         fields.push("recipe");
+    }
+    if a[4][4][0] != b[4][4][0] {
+        fields.push("compiler_inputs");
+    }
+    if a[4][4][1] != b[4][4][1] {
+        fields.push("llvm_bitcode");
     }
     if a[4][1] != b[4][1] || a[4][2] != b[4][2] {
         fields.push("compiler_object");

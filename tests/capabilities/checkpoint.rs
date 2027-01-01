@@ -53,6 +53,23 @@ fn queue_costs_lead_to_verified_review_inputs() {
             "bridge/sparse.toml"
         ]);
         assert_eq!(super::all(&mut agent, path), [json!([1, 3])]);
+        for file in [
+            "ci/review.sh",
+            "source/src/advance/image/inputs.rs",
+            "source/src/advance/image/inputs/tests.rs",
+            "source/src/advance/award/choice/tests/stages.rs",
+        ] {
+            let guard = json!([
+                "guard",
+                contract,
+                "requires",
+                "compiler_inputs",
+                "compiler_inputs",
+                "checked_by",
+                file
+            ]);
+            assert_eq!(super::all(&mut agent, guard), [json!([1, 2])]);
+        }
     }
 }
 

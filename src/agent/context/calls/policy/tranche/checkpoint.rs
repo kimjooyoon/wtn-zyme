@@ -209,5 +209,35 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
     ] {
         g.link(cost, CheckedBy, path)?;
     }
+    let trace = "compiler_inputs";
+    g.add(
+        2295, trace, Rule,
+        "wtn-zyme-source 13 85 3 staged_root direct dependencies LLVM bitcode object executable review-cost v2 no authority",
+    )?;
+    for key in [
+        cost,
+        "review_projection_costs",
+        "discovery_projection_costs",
+    ] {
+        g.link(key, Requires, trace)?;
+    }
+    for (id, path) in [
+        (2296, "source/src/advance/image/inputs.rs"),
+        (2297, "source/src/advance/image/inputs/tests.rs"),
+        (2298, "source/src/advance/award/choice/tests/stages.rs"),
+    ] {
+        g.add(id, path, Check, "single invocation input and LLVM binding")?;
+        g.link(trace, CheckedBy, path)?;
+    }
+    for path in [
+        "ci/review.sh",
+        "source/src/advance/image.rs",
+        "source/src/advance/award/choice.rs",
+        "source/src/advance/award/tests.rs",
+        "source/src/native/duel/original.rs",
+        "source/src/native.rs",
+    ] {
+        g.link(trace, CheckedBy, path)?;
+    }
     Ok(())
 }

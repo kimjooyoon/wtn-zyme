@@ -12,103 +12,32 @@ macro_rules! pinned {
     };
 }
 const POLICY: &[(&str, &[u8])] = &[
+    pinned!("bridge/Cargo.lock"),
+    pinned!("bridge/Cargo.toml"),
     pinned!("bridge/sparse.toml"),
     pinned!("ci/ledger-pairs.sh"),
-    pinned!("src/floor.rs"),
-    pinned!("src/floor/generated.rs"),
-    pinned!("proof/ledger/floor.smt2"),
-    pinned!("tests/original/floor.rs"),
-    pinned!("tests/original/floor_rule.rs"),
-    ("source/src/advance/image.rs", include_bytes!("../image.rs")),
-    pinned!("source/src/advance/report.rs"),
+    pinned!("ci/review.sh"),
+    pinned!("source/src/advance.rs"),
+    pinned!("source/src/advance/award.rs"),
+    pinned!("source/src/advance/award/choice.rs"),
+    pinned!("source/src/advance/image.rs"),
+    pinned!("source/src/advance/image/inputs.rs"),
+    pinned!("source/src/advance/remote.rs"),
+    pinned!("source/src/advance/repeat.rs"),
+    pinned!("source/src/native.rs"),
+    pinned!("source/src/native/duel/choice.rs"),
+    pinned!("source/src/native/duel/columns/samples.rs"),
+    pinned!("source/src/native/duel/original.rs"),
+    pinned!("source/src/plan.rs"),
+    pinned!("src/award.rs"),
+    pinned!("src/checkpoint.rs"),
     pinned!("src/equivalence.rs"),
-    pinned!("src/equivalence/folded.rs"),
     pinned!("src/equivalence/checkpoint.rs"),
     pinned!("src/equivalence/floor.rs"),
-    pinned!("src/checkpoint/folded.rs"),
-    pinned!("src/checkpoint.rs"),
-    pinned!("src/checkpoint/generated.rs"),
-    pinned!("proof/ledger/checkpoint.smt2"),
-    (
-        "tests/original/checkpoint.rs",
-        include_bytes!("../../../../tests/original/checkpoint.rs"),
-    ),
-    pinned!("source/src/advance/award/checkpoint.rs"),
-    ("source/src/advance.rs", include_bytes!("../../advance.rs")),
-    (
-        "src/award/index.rs",
-        include_bytes!("../../../../src/award/index.rs"),
-    ),
-    (
-        "proof/ledger/discovery_order.smt2",
-        include_bytes!("../../../../proof/ledger/discovery_order.smt2"),
-    ),
-    (
-        "source/src/advance/award/order.rs",
-        include_bytes!("order.rs"),
-    ),
-    (
-        "src/award/project.rs",
-        include_bytes!("../../../../src/award/project.rs"),
-    ),
-    (
-        "source/src/advance/award/discovery.rs",
-        include_bytes!("discovery.rs"),
-    ),
-    (
-        "tests/original/discovery.rs",
-        include_bytes!("../../../../tests/original/discovery.rs"),
-    ),
-    (
-        "tests/original/discovery_policy.rs",
-        include_bytes!("../../../../tests/original/discovery_policy.rs"),
-    ),
-    (
-        "proof/ledger/discovery.smt2",
-        include_bytes!("../../../../proof/ledger/discovery.smt2"),
-    ),
-    ("src/award.rs", include_bytes!("../../../../src/award.rs")),
-    ("src/lib.rs", include_bytes!("../../../../src/lib.rs")),
-    ("src/kernel.rs", include_bytes!("../../../../src/kernel.rs")),
-    (
-        "src/kernel/arm.rs",
-        include_bytes!("../../../../src/kernel/arm.rs"),
-    ),
-    ("ci/review.sh", include_bytes!("../../../../ci/review.sh")),
-    (
-        "bridge/examples/review-cost.rs",
-        include_bytes!("../../../../bridge/examples/review-cost.rs"),
-    ),
-    (
-        "source/src/advance/award/series.rs",
-        include_bytes!("series.rs"),
-    ),
-    (
-        "source/src/native/duel/original.rs",
-        include_bytes!("../../native/duel/original.rs"),
-    ),
-    (
-        "source/src/native/duel/columns/samples.rs",
-        include_bytes!("../../native/duel/columns/samples.rs"),
-    ),
-    (
-        "source/src/advance/award/choice.rs",
-        include_bytes!("choice.rs"),
-    ),
-    ("source/src/advance/award.rs", include_bytes!("../award.rs")),
-    (
-        "source/src/advance/repeat.rs",
-        include_bytes!("../repeat.rs"),
-    ),
-    (
-        "source/src/advance/remote.rs",
-        include_bytes!("../remote.rs"),
-    ),
-    ("source/src/plan.rs", include_bytes!("../../plan.rs")),
-    (
-        "source/src/native/duel/choice.rs",
-        include_bytes!("../../native/duel/choice.rs"),
-    ),
+    pinned!("src/floor.rs"),
+    pinned!("src/kernel.rs"),
+    pinned!("src/kernel/arm.rs"),
+    pinned!("src/lib.rs"),
 ];
 
 struct Case<const N: usize = 4> {
@@ -328,7 +257,7 @@ fn report(records: [Record; 2], graph: &str, platform: &Value, mode: &str) -> Re
         "v":3,"feature":feature,"graph":graph,"platform":platform,
         "image_B":sizes,"ci_image_limit_B":IMAGE_LIMIT,
         "build_fields":["executable","recipe","host"],"builds":builds,"drift":drift,
-        "origins":records.map(|s|s.origin),"arms":arms,"n":ROWS,"pairs_per_run":PAIRS,
+        "origins":records.each_ref().map(|s| &s.origin),"arms":arms,"n":ROWS,"pairs_per_run":PAIRS,
         "limit_bp":MAX_SPREAD_BP,"fields":["case","min_max_ns",first,"hold","speed_1000x"],
         "rows":outcomes,"candidate":eligible.then_some(candidate),
         "scope":scope,"peak_increment_B":0,"rss":null,"memory_1000x":null,
@@ -339,6 +268,10 @@ fn report(records: [Record; 2], graph: &str, platform: &Value, mode: &str) -> Re
     }
     if observed {
         summary["compiler_object_match"] = json!(!drift.contains(&"compiler_object"));
+        if a[4][0] == 2 && b[4][0] == 2 {
+            summary["compiler_inputs"] = a[4][4][0].clone();
+            summary["llvm_bitcode_match"] = json!(!drift.contains(&"llvm_bitcode"));
+        }
     }
     require(serde_json::to_vec(&summary)?.len() <= 3072, "review_budget")?;
     Ok(summary)
@@ -378,7 +311,7 @@ pub(super) fn select(args: &[String], mode: &str) -> Result<bool> {
         _ => return Err("review_pin".into()),
     };
     let (g, records) = repeat::online(collect)?;
-    remote::verify_sources(&g, POLICY)?;
+    remote::verify_sources(&g, &[POLICY, super::super::image::inputs::DIRECT].concat())?;
     current(&records)?;
     let origin = g.ledger.as_ref().ok_or("review_ledger")?;
     let graph = &g.review.as_ref().ok_or("review_origin")?.source;
@@ -389,8 +322,8 @@ pub(super) fn select(args: &[String], mode: &str) -> Result<bool> {
 
 fn current(records: &[Record; 2]) -> Result<()> {
     require(
-        records.iter().all(|r| r.build.get(4).is_some()),
-        "review_object_missing",
+        records.iter().all(|r| r.build[4][0] == 2),
+        "review_trace_missing",
     )
 }
 
