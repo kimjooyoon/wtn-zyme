@@ -28,10 +28,10 @@ pub(crate) const STEPS: &[Step] = &[
         key: "checkpoint.custody",
         name: "pq_custody",
         fields: &[
-            "0 profile | 1 inputs | 2 prompt | 3 signed evidence | 4 appointments + custody | 5 archive binding | profile | opening receipt | [pins,retained_challenge_base64,now_s,elapsed_s,reply|null] | [pins,retained,now_s,elapsed_s,statement,prompt_lf,reply?]",
+            "0 profile|1 inputs|2 prompt|3 proof|4 appointments|5 archive|profile|opening|[pins,retained_b64,now_s,elapsed_s,(reply|null)|(statement,prompt_lf,reply?)]",
         ],
         tags: "pq_custody pq-custody WTN founder rewards opening challenge receipt retained ML-DSA-87 signer prompt role bytes signatures quorum appointments offline verify 17 88 opening_archive conservation",
-        out: "opening, optional exact role requests and clock only, no authorization or retry",
+        out: "offline preview, no authority or retry",
         after: Some(2251),
     },
 ];

@@ -42,6 +42,12 @@ fn lookup_then_bounded_read() {
             "checkpoint.custody"
         );
     }
+    let page = agent.tool(&json!({
+        "call":"find","args":["show","wtn-zyme#checkpoint.custody"],
+        "tokens":512,"remaining":2048
+    }));
+    assert_eq!(page["data"][1]["args"][1], "pq_custody", "{page}");
+    assert!(page["next"].is_null(), "{page}");
     let edges = json!([
         "guard",
         "checkpoint.handover",
