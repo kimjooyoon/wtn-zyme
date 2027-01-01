@@ -4,6 +4,8 @@ use wtn_zyme::Agent;
 mod bundle;
 #[path = "capabilities/checkpoint.rs"]
 mod checkpoint;
+#[path = "capabilities/cutover.rs"]
+mod cutover;
 
 fn fresh() -> Agent {
     Agent::open(None).unwrap()

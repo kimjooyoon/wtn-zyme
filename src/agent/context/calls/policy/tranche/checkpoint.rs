@@ -2,6 +2,10 @@ use super::*;
 
 pub(super) fn attach(g: &mut Graph) -> R<()> {
     let program = "checkpoint.program";
+    let review = crate::cutover::STEPS[0].key;
+    g.link("wtn", Offers, review)?;
+    g.link(program, Offers, review)?;
+    g.link(review, Excludes, "retry_uncertain_write")?;
     let cost = "checkpoint_costs";
     g.add(
         2233,
@@ -43,6 +47,14 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         }
     }
     g.link(program, Uses, "compile")?;
+    for path in [
+        "src/tranche.rs",
+        "src/lib.rs",
+        "src/agent/context/calls/policy/tranche/checkpoint.rs",
+        "tests/capabilities.rs",
+    ] {
+        g.link(review, CheckedBy, path)?;
+    }
     for s in crate::checkpoint::STEPS {
         g.link("wtn", Offers, s.key)?;
         if s.key != program {
