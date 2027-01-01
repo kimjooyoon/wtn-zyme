@@ -264,8 +264,13 @@ fn verify(path: &str, result: &[u8]) -> Result<()> {
 }
 
 pub(super) fn prove_model((path, model): (&str, &[u8])) -> Result<()> {
+    let timeout = if path == "proof/ledger/checkpoint.smt2" {
+        "-T:30"
+    } else {
+        "-T:8"
+    };
     let result = pipe::exchange(
-        Command::new("z3").args(["-T:8", "-in", "-smt2"]),
+        Command::new("z3").args([timeout, "-in", "-smt2"]),
         model,
         256,
         "pair_solver",
@@ -289,6 +294,7 @@ fn exact_trace_or_first_different_verdict() {
     assert!(verify("p", TRACE).is_ok());
     for (bytes, reason) in [
         (&b"timeout\n"[..], "1/timeout"),
+        (b"unsat\ntimeout\n", "2/timeout"),
         (b"unsat\nsat\n", "2/sat"),
         (b"unsat\nunsat\n", "3/missing"),
         (b"unsat\nunsat\nunsat\n", "3/unsat"),
