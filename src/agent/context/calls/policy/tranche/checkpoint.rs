@@ -29,12 +29,15 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         (2264, "src/cutover/custody.rs"),
         (2265, "tests/capabilities/custody.rs"),
         (2266, "proof/ledger/custody.smt2"),
+        (2267, "src/cutover/custody/prompt.rs"),
+        (2268, "tests/capabilities/custody/prompt.rs"),
     ] {
         g.add(id, path, Check, "pinned opening report, no authority")?;
         g.link(custody, CheckedBy, path)?;
     }
     g.link("wtn", Offers, custody)?;
     g.link(handover, Offers, custody)?;
+    g.link(custody, CheckedBy, "tests/capabilities/handover.rs")?;
     g.link(custody, Uses, "checkpoint.observe")?;
     g.link(custody, Excludes, "retry_uncertain_write")?;
     let cost = "checkpoint_costs";

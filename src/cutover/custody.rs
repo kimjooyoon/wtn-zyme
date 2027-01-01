@@ -3,6 +3,8 @@ use crate::{R, Value, checkpoint::observe, json, library::hash};
 use serde::{Serialize, Serializer, ser::SerializeStruct};
 use sha2::{Digest, Sha256};
 
+mod prompt;
+
 const ID: &str = "wtn.native.pq-custody.1";
 const REVISION: &str = "1329bb92ba744a59e08447e7ff699f79d5cdf42d";
 const CONTRACT: &str = "f0bf4d2f95f1a578155a49b3f2fa9047bd7ee67a0ab656a284ecdb0aa37c0e16";
@@ -41,8 +43,8 @@ impl Serialize for Opening<'_> {
     }
 }
 
-fn decoded(text: &str) -> R<Vec<u8>> {
-    if !(1024..=1280).contains(&text.len()) || !text.len().is_multiple_of(4) {
+fn decoded(text: &str, lengths: std::ops::RangeInclusive<usize>) -> R<Vec<u8>> {
+    if !lengths.contains(&text.len()) || !text.len().is_multiple_of(4) {
         return Err(BAD);
     }
     let core = text.trim_end_matches('=');
@@ -78,14 +80,27 @@ fn field<'a>(v: &'a Value, key: &str) -> R<&'a str> {
     v[key].as_str().filter(|x| hexword(x)).ok_or(BAD)
 }
 
-fn review(pins: &Value, challenge: &Value, now: u64, elapsed: u64, report: &Value) -> R<Value> {
+struct Request<'a> {
+    opening: Opening<'a>,
+    opened: u64,
+    expires: u64,
+    digest: String,
+}
+
+fn review(input: &[Value]) -> R<Value> {
+    let [pins, challenge, now, elapsed, rest @ ..] = input else {
+        return Err(BAD);
+    };
+    let (now, elapsed) = (now.as_u64().ok_or(BAD)?, elapsed.as_u64().ok_or(BAD)?);
     if !distinct(pins, 6) {
         return Err(BAD);
     }
-    if report.is_null() {
-        return Ok(json!({"result":"unknown","reason":"missing_receipt","next":"fresh_read"}));
+    let missing = || json!({"result":"unknown","reason":"missing_receipt","next":"fresh_read"});
+    if matches!(rest,[report] if report.is_null()) {
+        return Ok(missing());
     }
-    let raw = decoded(challenge.as_str().ok_or(BAD)?)?;
+    let challenge = challenge.as_str().ok_or(BAD)?;
+    let raw = decoded(challenge, 1024..=1280)?;
     let q: Value = serde_json::from_slice(&raw).map_err(|_| BAD)?;
     let opened = q[7].as_u64().ok_or(BAD)?;
     let expires = opened.checked_add(SECONDS).ok_or(BAD)?;
@@ -106,6 +121,40 @@ fn review(pins: &Value, challenge: &Value, now: u64, elapsed: u64, report: &Valu
     if raw != expected {
         return Err(BAD);
     }
+    let req = Request {
+        opening,
+        opened,
+        expires,
+        digest: hex::encode(Sha256::digest(&raw)),
+    };
+    match rest {
+        [report] => receipt(pins, now, elapsed, report, req),
+        [statement, wire, tail @ ..] if tail.len() <= 1 => {
+            prompt::check(pins, statement, challenge, &req.digest, wire)?;
+            let mut view = match tail {
+                [] => {
+                    let within = observe(&[opened, opened, expires, now, elapsed])? == 1;
+                    json!({"basis":"request_bytes_only","within_window":within,
+                        "next":if within {"independent_policy_review"} else {"fresh_read"}})
+                }
+                [report] if report.is_null() => missing(),
+                [report] => receipt(pins, now, elapsed, report, req)?,
+                _ => return Err(BAD),
+            };
+            view["matched_requests"] = json!(LIVE.len());
+            Ok(view)
+        }
+        _ => Err(BAD),
+    }
+}
+
+fn receipt(pins: &Value, now: u64, elapsed: u64, report: &Value, req: Request<'_>) -> R<Value> {
+    let Request {
+        opening,
+        opened,
+        expires,
+        digest,
+    } = req;
     let checked = report["checked_at"].as_u64().ok_or(BAD)?;
     if observe(&[opened, opened, expires, checked, 0])? != 1 {
         return Err(BAD);
@@ -120,7 +169,7 @@ fn review(pins: &Value, challenge: &Value, now: u64, elapsed: u64, report: &Valu
     let expected = json!({"id":ID,"suite":SUITE,"scope":"pinned_opening_only","height":1,"head":HEAD,
        "candidate":pins,"opening":opening,"ledger_replayed":true,"genesis_signatures":3,
        "archived":archive,"live_roles":LIVE,"signature_counts":live,
-       "challenge_sha256":hex::encode(Sha256::digest(&raw)),"checked_at":checked,"expires_at":expires,
+       "challenge_sha256":digest,"checked_at":checked,"expires_at":expires,
        "operator_model":"single","independent_control":null,"current":null,"canonical_claims":null,
        "distributable":null,"recipient_net":null,"issuer_authorized":null,"external_pins_authenticated":null,
        "balance_delta":0,"mint":0,"chain_write":false,"local_write":false,"activation":false,"authority":[],
@@ -148,24 +197,14 @@ pub(super) fn inspect(v: &Value) -> R<Value> {
             json!({"input":["independent_pins[6]","retained_prompt.challenge","now_s","elapsed_s","reply|null"],
             "suite":SUITE,"ttl_s":SECONDS,"requires":"pq-handover stage","trust":"external","checks":"report_only"})
         }
+        Some(2) => prompt::contract(),
         None if v.as_object().is_some_and(|m| m.len() == 20)
             && v["id"] == ID
             && hash(v) == CONTRACT =>
         {
             json!({"argv":v["argv"],"hold_exit":2,"next":"external_pin_review","use_candidate_as_pin":false})
         }
-        None => {
-            let [pins, q, now, age, row] = v.as_array().ok_or(BAD)?.as_slice() else {
-                return Err(BAD);
-            };
-            review(
-                pins,
-                q,
-                now.as_u64().ok_or(BAD)?,
-                age.as_u64().ok_or(BAD)?,
-                row,
-            )?
-        }
+        None => review(v.as_array().ok_or(BAD)?)?,
         _ => return Err(BAD),
     };
     out["verified"] = json!(false);

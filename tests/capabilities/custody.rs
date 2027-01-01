@@ -4,6 +4,8 @@ use sha2::{Digest, Sha256};
 
 const HEAD: &str = "992cd0ed74b4a320d92f130d4d990ed7cd7094d71d6203f95571b5c630b93c83";
 const ID: &str = "wtn.native.pq-custody.1";
+#[path = "custody/prompt.rs"]
+mod prompt;
 fn encode(raw: &str) -> Value {
     const CHARSET: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut data = String::new();

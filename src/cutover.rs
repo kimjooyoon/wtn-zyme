@@ -28,10 +28,10 @@ pub(crate) const STEPS: &[Step] = &[
         key: "checkpoint.custody",
         name: "pq_custody",
         fields: &[
-            "0 profile | 1 inputs | profile | [pins,retained_challenge_base64,now_s,elapsed_s,reply|null]",
+            "0 profile | 1 inputs | 2 prompt | profile | [pins,retained_challenge_base64,now_s,elapsed_s,reply|null] | [pins,retained,now_s,elapsed_s,statement,prompt_lf,reply?]",
         ],
-        tags: "pq_custody pq-custody WTN founder rewards opening challenge receipt retained ML-DSA-87",
-        out: "reported opening and clock only, no authorization or retry",
+        tags: "pq_custody pq-custody WTN founder rewards opening challenge receipt retained ML-DSA-87 signer prompt role bytes",
+        out: "opening, optional exact role requests and clock only, no authorization or retry",
         after: Some(2251),
     },
 ];
@@ -188,9 +188,7 @@ fn base(mode: &str, pins: &Value) -> Value {
         "sign":false,"install":false,"activation":false,"authority":[],"ready":false,"retry":false})
 }
 
-fn plan(v: &Value) -> R<Value> {
-    let pins = &v["candidate"];
-    let s = &v["statement"];
+fn statement(pins: &Value, s: &Value) -> R<()> {
     let roots = &s[11];
     if !distinct(pins, 6)
         || !distinct(roots, 16)
@@ -207,6 +205,13 @@ fn plan(v: &Value) -> R<Value> {
     if header != PREFIX || hash(s) != pins[5] {
         return Err(BAD);
     }
+    Ok(())
+}
+
+fn plan(v: &Value) -> R<Value> {
+    let pins = &v["candidate"];
+    let s = &v["statement"];
+    statement(pins, s)?;
     let mut expected = base("plan", pins);
     expected["statement"] = s.clone();
     if v != &expected {

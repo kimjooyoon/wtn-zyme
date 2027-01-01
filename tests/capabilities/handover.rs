@@ -22,7 +22,7 @@ fn preview(input: &Value) -> Option<Value> {
     Some(view.clone())
 }
 
-fn plan() -> Value {
+pub(super) fn plan() -> Value {
     let roots: Vec<_> = (1..=16).map(|i| format!("{i:064x}")).collect();
     let image = format!("{:064x}", 99);
     let mut statement = json!([
