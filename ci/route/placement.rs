@@ -2,9 +2,18 @@ use super::{LINUX, clock::utc, lane};
 use serde_json::{Value, json};
 
 pub(super) fn recent<'a>(runs: &'a Value, pin: &str, own: u64, now: u64) -> Option<&'a Value> {
-    let run = runs["workflow_runs"].as_array()?.iter().find(|r| {
-        r["event"] == "push" && r["head_branch"] == "main" && r["path"] == ".github/workflows/0.yml"
-    })?;
+    let run = latest(runs, "main", ".github/workflows/0.yml")?;
+    fresh(run, pin, own, now)
+}
+
+fn latest<'a>(runs: &'a Value, branch: &str, path: &str) -> Option<&'a Value> {
+    runs["workflow_runs"]
+        .as_array()?
+        .iter()
+        .find(|r| r["event"] == "push" && r["head_branch"] == branch && r["path"] == path)
+}
+
+fn fresh<'a>(run: &'a Value, pin: &str, own: u64, now: u64) -> Option<&'a Value> {
     let id = run["id"].as_u64()?;
     let at = utc(run["created_at"].as_str()?)?;
     (id > 0
@@ -15,6 +24,42 @@ pub(super) fn recent<'a>(runs: &'a Value, pin: &str, own: u64, now: u64) -> Opti
         && run["conclusion"] == "success"
         && now.checked_sub(at)? < lane::limit("window_s"))
     .then_some(run)
+}
+
+pub(super) fn paired(runs: &Value, own: u64, now: u64, id: u64, jobs: &Value) -> Option<Value> {
+    let current = latest(runs, "native/arm64", ".github/workflows/1.yml")?;
+    let pin = current["head_sha"].as_str()?;
+    let created = utc(current["created_at"].as_str()?)?;
+    let run = fresh(
+        latest(runs, lane::PAIRED, ".github/workflows/2.yml")?,
+        pin,
+        own,
+        now,
+    )?;
+    if current["id"] != own
+        || run["id"] != id
+        || created > now
+        || utc(run["updated_at"].as_str()?)? > created
+    {
+        return None;
+    }
+    let note = matched(run, pin, own, now, jobs)?;
+    let z = jobs["jobs"]
+        .as_array()?
+        .iter()
+        .find(|j| j["name"] == "z0")?;
+    let steps = z["steps"].as_array()?;
+    for name in ["queue.graph", "replay"] {
+        let mut matches = steps.iter().filter(|s| s["name"] == name);
+        let step = matches.next()?;
+        if matches.next().is_some()
+            || step["status"] != "completed"
+            || step["conclusion"] != "success"
+        {
+            return None;
+        }
+    }
+    Some(note)
 }
 
 pub(super) fn matched(run: &Value, pin: &str, own: u64, now: u64, jobs: &Value) -> Option<Value> {
@@ -73,6 +118,69 @@ mod tests {
             json!({"workflow_runs":[main,check]}),
             json!({"total_count":1,"jobs":[job]}),
         )
+    }
+
+    fn pair() -> (Value, Value) {
+        let (history, mut jobs) = sources();
+        let mut checked = history["workflow_runs"][0].clone();
+        checked["head_branch"] = json!("native/check");
+        checked["path"] = json!(".github/workflows/2.yml");
+        let current = json!({"event":"push","id":20,"path":".github/workflows/1.yml",
+            "head_sha":checked["head_sha"],"head_branch":"native/arm64",
+            "created_at":"2024-01-01T00:09:30Z"});
+        jobs["jobs"][0]["steps"] = json!([
+            {"name":"queue.graph","status":"completed","conclusion":"success"},
+            {"name":"replay","status":"completed","conclusion":"success"}
+        ]);
+        (json!({"workflow_runs":[current,checked]}), jobs)
+    }
+
+    #[test]
+    fn same_commit_uses_only_the_placement_of_a_completed_check() {
+        let (history, jobs) = pair();
+        let mut calls = vec![];
+        let decision = crate::decide(
+            "native/arm64",
+            (20, 1),
+            || NOW,
+            &history,
+            |id| {
+                calls.push(id);
+                Some(jobs.clone())
+            },
+        );
+        assert_eq!(calls, [14]);
+        assert_eq!(decision, (None, LINUX.into(), "paired_check.14".into()));
+        let note = paired(&history, 20, NOW, 14, &jobs).unwrap();
+        assert_eq!(note[1], json!([55, 10, 0, 5, 596, LINUX, false, false]));
+        assert!(paired(&history, 21, NOW, 14, &jobs).is_none());
+        assert!(paired(&history, 20, NOW, 15, &jobs).is_none());
+        assert!(paired(&history, 20, NOW + 3600, 14, &jobs).is_none());
+        for (row, key, bad) in [
+            (0, "head_sha", json!("b".repeat(40))),
+            (0, "event", json!("workflow_dispatch")),
+            (0, "created_at", json!("2024-01-01T00:08:59Z")),
+            (0, "created_at", json!("2024-01-01T00:10:01Z")),
+            (1, "event", json!("pull_request")),
+            (1, "path", json!(".github/workflows/0.yml")),
+            (1, "status", json!("in_progress")),
+            (1, "conclusion", json!("cancelled")),
+            (1, "run_attempt", json!(2)),
+        ] {
+            let mut edited = history.clone();
+            edited["workflow_runs"][row][key] = bad;
+            assert!(paired(&edited, 20, NOW, 14, &jobs).is_none());
+        }
+        for (row, key, bad) in [
+            (0, "name", "replay"),
+            (0, "status", "in_progress"),
+            (1, "conclusion", "skipped"),
+            (0, "conclusion", "failure"),
+        ] {
+            let mut edited = jobs.clone();
+            edited["jobs"][0]["steps"][row][key] = json!(bad);
+            assert!(paired(&history, 20, NOW, 14, &edited).is_none());
+        }
     }
 
     #[test]

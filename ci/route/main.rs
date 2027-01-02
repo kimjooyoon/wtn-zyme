@@ -101,6 +101,12 @@ fn decide(
         let Some(payload) = get(id) else {
             return (pin, LINUX.into(), "jobs_unavailable".into());
         };
+        if branch == "native/arm64"
+            && let Some(note) = placement::paired(history, own, now(), id, &payload)
+        {
+            println!("{note}");
+            return (None, LINUX.into(), format!("paired_check.{id}"));
+        }
         let Some((reason, observed)) = jobs::observe(&payload, now()) else {
             return (pin, LINUX.into(), "jobs_invalid".into());
         };
