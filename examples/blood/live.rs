@@ -1,6 +1,8 @@
 use super::{KERNEL, Path, PathBuf, Result, Value, digest, edits, env, fs, json};
 use wtn_zyme::blood_live::{Capture, capture};
 
+mod pair;
+pub(super) use pair::units::run as units;
 mod runner;
 #[cfg(test)]
 mod tests;
@@ -30,6 +32,8 @@ fn valid(id: &str, args: &[String]) -> bool {
         ("rewardread", _) => false,
         (_, [s]) if s.is_empty() => true,
         ("rewardresume" | "rewardflow", [s]) => number(s, 14),
+        ("choice", [s]) => s.len() == 1 && number(s, 8),
+        ("approval", [s]) => s.len() == 1 && number(s, 1),
         (k, [s]) => {
             s.len() <= 2
                 && (s.len() == 1 || !s.starts_with('0'))
@@ -67,6 +71,9 @@ fn references(text: &str) -> Vec<&str> {
 }
 
 fn names(item: Capture, spec: &Value, live: &str) -> Result<Value> {
+    if pair::applies(item.scope) {
+        return pair::names(item, spec, live);
+    }
     let kernel = &spec["kernel"];
     let mut all = Vec::new();
     for unit in item.units {
@@ -201,7 +208,8 @@ pub(super) fn run(key: &str, argv: &[String]) -> Result<Value> {
         [mode, dir] if mode == "emit" && !dir.is_empty() && !Path::new(dir).try_exists()? => {
             (true, &[][..], Some(Path::new(dir)))
         }
-        [] => (false, &[][..], None),
+        [] => (pair::applies(key), &[][..], None),
+        [level, ..] if level.is_empty() && pair::applies(key) => return Err("capture_input".into()),
         [level, rest @ ..] if matches!(level.as_str(), "" | "0" | "1") && valid(key, rest) => {
             (level == "1", rest, None)
         }
@@ -212,7 +220,11 @@ pub(super) fn run(key: &str, argv: &[String]) -> Result<Value> {
         return Err("capture_stage".into());
     }
     let spec = load(item.spec)?;
-    let mut report = runner::run(item, &spec, &stage, trace, args)?;
+    let mut report = if pair::applies(key) {
+        pair::run(item, &spec, &stage, trace, args)?
+    } else {
+        runner::run(item, &spec, &stage, trace, args)?
+    };
     if trace {
         bind(item, &stage, &spec, &mut report, out)?;
     }

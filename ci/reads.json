@@ -34,6 +34,8 @@
   "proof/Machine.lean",
   "proof/Validation.lean",
   "proof/Wire.lean",
+  "proof/induction/approval/ApprovalRefusals.lean",
+  "proof/induction/choice/ChoiceRefusals.lean",
   "proof/induction/choice/observed.json",
   "proof/induction/choice/probe.json",
   "proof/induction/choice/scope.json",

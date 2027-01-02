@@ -252,10 +252,42 @@ fn product_captures_are_discoverable_without_execution() {
     for k in [
         json!("../rewardread"),
         json!("LiveRead"),
-        json!(7),
+        json!(wtn_zyme::blood_live::CAPTURES.len() + 1),
         json!(""),
         json!(null),
     ] {
         assert!(Agent::preview_task(&json!("blood_lean"), &json!([["live", k]])).is_err());
+    }
+}
+
+#[test]
+fn refusal_lookup_returns_the_excluded_claim_with_its_product_theorem() {
+    let mut a = fresh();
+    for (scope, n, last) in [("approval", 9, "globalOnce"), ("choice", 5, "wrongPoll")] {
+        let item = wtn_zyme::blood_live::capture(scope).unwrap();
+        let plan = read(&mut a, json!(["live", scope]));
+        let page = json!(["reject", scope, 0]);
+        assert_eq!(plan["reject"], page);
+        let rows = collect(&mut a, page);
+        assert_eq!(rows.len(), n);
+        assert_eq!(rows[n - 1][0], last);
+        let controls = std::fs::read_to_string(item.audit).unwrap();
+        let expected: Value = serde_json::from_slice(&std::fs::read(item.spec).unwrap()).unwrap();
+        for (i, r) in rows.iter().enumerate() {
+            assert_eq!(expected["kernel"]["reject"][i], r[0]);
+            assert!(controls.contains(&format!(
+                "theorem {} : ¬ ({}) := by ",
+                r[0].as_str().unwrap(),
+                r[1].as_str().unwrap()
+            )));
+        }
+        assert_eq!(rows, collect(&mut a, json!(["reject", item.audit, 0])));
+    }
+    for bad in [
+        json!(["reject", "rewardflow", 0]),
+        json!(["reject", "choice", 6]),
+        json!(["reject", "approval", -1]),
+    ] {
+        assert!(Agent::preview_task(&json!("blood_lean"), &json!([bad])).is_err());
     }
 }

@@ -6,7 +6,7 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         2420,
         key,
         Tool,
-        "witness capture live reward execution evidence catalog",
+        "witness capture live reward choice approval refusal execution evidence catalog",
     )?;
     g.link("proof.blood", Offers, key)?;
     g.link(key, Uses, "proof.blood")?;
@@ -18,6 +18,11 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         (2424, "examples/blood/live/runner.rs"),
         (2425, "examples/blood/live/tests.rs"),
         (2426, "src/agent/context/calls/policy/tranche/live.rs"),
+        (2427, "examples/blood/live/pair.rs"),
+        (2428, "examples/blood/live/pair/inputs.rs"),
+        (2429, "examples/blood/live/pair/proof.rs"),
+        (2470, "examples/blood/live/pair/units.rs"),
+        (2471, "ci/proof-build.sh"),
     ] {
         g.add(id, path, Check, "product witness runtime binding")?;
         g.link(key, CheckedBy, path)?;
@@ -48,6 +53,11 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         }
         g.link(c.source, CheckedBy, c.spec)?;
         g.link(c.source, CheckedBy, c.script)?;
+        g.link(c.source, CheckedBy, c.audit)?;
+        if matches!(c.scope, "choice" | "approval") {
+            g.link(c.script, CheckedBy, "examples/blood/live/pair.rs")?;
+            g.link(c.runner, CheckedBy, "ci/proof-build.sh")?;
+        }
         if let Some(dep) = c.requires {
             g.link(
                 c.source,

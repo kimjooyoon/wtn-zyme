@@ -280,6 +280,7 @@ fn dispatch() -> Result<Value> {
     let args = env::args().skip(1).collect::<Vec<_>>();
     match args.as_slice() {
         [op, group, argv @ ..] if op == "witness" => live::run(group, argv),
+        [op, group, dir, pool] if op == "units" => live::units(group, dir, pool),
         [op, mode] if op == "receipt" => ordered::receipts::run(
             &env::current_dir()?.join(env::var("ZYME_BLOOD_STAGE")?),
             mode,

@@ -70,6 +70,27 @@ pub const CAPTURES: &[Capture] = &[
         ["Membership"],
         Some("rewardread")
     ),
+    capture!(
+        "choice",
+        "LiveChoice",
+        "ChoiceRefusals",
+        [
+            "Circuit",
+            "Metric",
+            "Masks",
+            "Policy",
+            "Support",
+            "Counterexample"
+        ],
+        None
+    ),
+    capture!(
+        "approval",
+        "LiveApproval",
+        "ApprovalRefusals",
+        ["Opening", "Authorize", "Dispatch", "Link"],
+        None
+    ),
 ];
 
 pub fn capture(key: &str) -> Option<Capture> {
@@ -88,9 +109,35 @@ pub fn capture(key: &str) -> Option<Capture> {
 
 pub(super) fn query(key: &str) -> R<Value> {
     let item = capture(key).ok_or((36, 0))?;
-    Ok(
-        json!({"status":"index_only","scope":item.scope,"source":item.source,"requires":item.requires,
+    let mut row = json!({"status":"index_only","scope":item.scope,"source":item.source,"requires":item.requires,
         "match":["sh",item.script,1],"emit":["sh","ci/blood/check.sh","capture",item.scope,"NEW_DIR"],
-        "next":["edits"],"current":null,"authority":[]}),
-    )
+        "next":["edits"],"current":null,"authority":[]});
+    if refusals(item.scope).is_some() {
+        row["reject"] = json!(["reject", item.scope, 0]);
+    }
+    Ok(row)
+}
+
+pub fn refusals(scope: &str) -> Option<&'static str> {
+    match scope {
+        "choice" => Some(include_str!(
+            "../../proof/induction/choice/ChoiceRefusals.lean"
+        )),
+        "approval" => Some(include_str!(
+            "../../proof/induction/approval/ApprovalRefusals.lean"
+        )),
+        _ => None,
+    }
+}
+
+pub fn excluded(source: &str) -> R<Vec<(&str, &str)>> {
+    source
+        .lines()
+        .filter_map(|line| line.strip_prefix("theorem "))
+        .map(|line| {
+            let (label, body) = line.split_once(" : ¬ (").ok_or((36, 0))?;
+            let (claim, _) = body.rsplit_once(") := by ").ok_or((36, 0))?;
+            Ok((label, claim))
+        })
+        .collect()
 }

@@ -9,16 +9,33 @@ fn runtime_witnesses_require_an_exact_source_and_declared_checks() {
         let text = fs::read_to_string(item.source).unwrap();
         let spec = load(item.spec).unwrap();
         let counts = names(item, &spec, &text).unwrap();
-        assert_eq!(
-            counts["live"],
-            spec["kernel"]["live"]["theorems"].as_array().unwrap().len()
-        );
+        let mut bad = spec.clone();
+        let field = if pair::applies(item.scope) {
+            let (frozen, generated, refused) = match item.scope {
+                "choice" => (46, 32, 5),
+                "approval" => (34, 29, 9),
+                _ => unreachable!(),
+            };
+            assert_eq!(
+                counts,
+                json!({"static":frozen,"live":generated,"rejected":refused})
+            );
+            bad["kernel"]["reject"].as_array_mut().unwrap().pop();
+            assert!(names(item, &bad, &text).is_err());
+            "static"
+        } else {
+            assert_eq!(
+                counts["live"],
+                spec["kernel"]["live"]["theorems"].as_array().unwrap().len()
+            );
+            "theorems"
+        };
         matches_source(item, &text).unwrap();
         assert!(matches_source(item, &format!("{text}\n")).is_err());
         assert!(names(item, &spec, &text.replacen("theorem ", "example ", 1)).is_err());
         assert!(names(item, &spec, &text.replacen("\x60\x60", "", 1)).is_err());
         let mut bad = spec.clone();
-        bad["kernel"]["theorems"][item.units[0]] = json!([]);
+        bad["kernel"][field][item.units[0]] = json!([]);
         assert!(names(item, &bad, &text).is_err());
         if let Some(dep) = item.requires {
             let other = scope(dep).unwrap();
@@ -64,6 +81,8 @@ fn witness_inputs_are_bounded_before_build() {
         ("targethistory", 47),
         ("targetascii", 58),
         ("rewardrevision", 4),
+        ("choice", 8),
+        ("approval", 1),
     ] {
         assert!(valid(key, &[n.to_string()]));
         assert!(!valid(key, &[(n + 1).to_string()]));
