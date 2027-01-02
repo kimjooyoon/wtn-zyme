@@ -108,10 +108,21 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         (2352, "proof/induction/price/run.sh"),
         (2353, "proof/induction/price/runner.rs"),
         (2354, "proof/induction/bytes/runner.rs"),
+        (2355, "examples/blood/edits.rs"),
+        (2356, "proof/ledger/Instances.lean"),
+        (2357, "examples/evidence/ledger.rs"),
+        (2358, "proof/ledger/Check.lean"),
     ] {
-        g.add(id, path, Check, "local theorem replay")?;
+        g.add(
+            id,
+            path,
+            Check,
+            "project proof inputs and BloodLean receipts",
+        )?;
         g.link(blood, CheckedBy, path)?;
     }
+    g.link("exact_ledger", CheckedBy, "proof/ledger/Instances.lean")?;
+    g.link("exact_ledger", CheckedBy, "examples/evidence/ledger.rs")?;
     let cost = "checkpoint_costs";
     g.add(
         2233,

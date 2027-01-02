@@ -10,6 +10,7 @@ use std::{
 };
 
 mod catalog;
+mod edits;
 mod evidence;
 mod ordered;
 mod price;
@@ -132,7 +133,17 @@ struct Build<'a> {
     done: BTreeSet<String>,
 }
 
-impl Build<'_> {
+impl<'a> Build<'a> {
+    fn new(base: &'a Path, graph: &'a Catalog) -> Result<Self> {
+        fs::create_dir(base.join("objects"))?;
+        fs::create_dir(base.join("imports"))?;
+        Ok(Self {
+            base,
+            graph,
+            done: BTreeSet::new(),
+        })
+    }
+
     fn compile(&mut self, key: &str) -> Result<()> {
         if self.done.contains(key) {
             return Ok(());
@@ -214,14 +225,8 @@ impl Build<'_> {
 }
 
 fn check(base: &Path, scope: &str, out: &Path) -> Result<Value> {
-    fs::create_dir(base.join("objects"))?;
-    fs::create_dir(base.join("imports"))?;
     let graph = Catalog::load(Some(base))?;
-    let mut build = Build {
-        base,
-        graph: &graph,
-        done: BTreeSet::new(),
-    };
+    let mut build = Build::new(base, &graph)?;
     let groups = if scope == "all" {
         graph.groups.keys().map(String::as_str).collect()
     } else {
@@ -280,9 +285,15 @@ fn dispatch() -> Result<Value> {
         ),
         [op] if op == "price" => price::generate(&PathBuf::from(env::var("ZYME_BLOOD_STAGE")?)),
         [] => Ok(Catalog::pinned().graph()),
+        [op] if op == "edits" => edits::run_edits(None),
+        [op, out] if op == "edits" => edits::run_edits(Some(Path::new(out))),
         [op, args @ ..] if op == "query" => {
             let query = match args {
                 [] => json!([]),
+                [m] if m == "edits" => json!([m]),
+                [m, paths @ .., n] if m == "impact" && paths.len() > 1 => {
+                    json!([m, paths, n.parse::<usize>()?])
+                }
                 [m, k] if m == "show" => json!([m, k]),
                 [m, n] => json!([m, n.parse::<usize>()?]),
                 [m, k, n] => json!([m, k, n.parse::<usize>()?]),

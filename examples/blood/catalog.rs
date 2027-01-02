@@ -2,6 +2,7 @@ use super::*;
 use std::collections::{BTreeMap, BTreeSet};
 
 pub type Map = BTreeMap<String, Vec<String>>;
+#[derive(Clone, PartialEq, Eq)]
 pub struct Catalog {
     pub imports: Map,
     pub groups: Map,
@@ -166,6 +167,7 @@ impl Catalog {
             "files":self.imports.len()-1,"generated":["bytes/LivePrice.lean"],"groups":sizes,
             "peers":["wtn","deals"],"find":["find","path_or_module","offset"],
             "query":["query"],"status":"index_only","current":null,
+            "edits":["sh","ci/blood/check.sh","edits","[NEW_DIR]"],
             "verify":["sh","ci/blood/check.sh","group|all"],"authority":[]})
     }
 

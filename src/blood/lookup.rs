@@ -6,6 +6,14 @@ type Module = (&'static str, usize, &'static str, &'static [u16]);
 
 include!("table.rs");
 
+pub fn blood_sources() -> impl Iterator<Item = (&'static str, &'static str)> {
+    MODULES.iter().map(|m| (m.0, m.2))
+}
+
+pub fn blood_scopes() -> impl Iterator<Item = (&'static str, usize, &'static str)> {
+    GROUPS.iter().copied()
+}
+
 pub fn blood_modules() -> impl Iterator<
     Item = (
         &'static str,
@@ -76,9 +84,8 @@ fn parents(i: usize) -> impl Iterator<Item = usize> {
         .filter_map(move |(id, m)| m.3.contains(&(i as u16)).then_some(id))
 }
 
-fn affected(id: usize) -> BTreeSet<usize> {
+fn affected(mut stack: Vec<usize>) -> BTreeSet<usize> {
     let mut seen = [false; MODULES.len()];
-    let mut stack = vec![id];
     let mut groups = BTreeSet::new();
     while let Some(i) = stack.pop() {
         if !seen[i] {
@@ -99,7 +106,13 @@ pub(super) fn query(args: &[Value]) -> R<Value> {
             json!({"status":"index_only","modules":MODULES.len(),"groups":GROUPS.len(),
             "roots":GROUPS.iter().map(|g|g.1).sum::<usize>(),
             "ops":[["find","part",0],["show","path"],["edges","path",0],
-            ["impact","path",0],["groups",0],["members","scope",0]]}),
+            ["impact","path|paths",0],["groups",0],["members","scope",0],["edits"]]}),
+        ),
+        [op] if op == "edits" => Ok(
+            json!({"status":"index_only","domain":["proof/**/*.lean","verification/**/*.lean"],
+            "plan":["sh","ci/blood/check.sh","edits"],"run":["sh","ci/blood/check.sh","edits","NEW_DIR"],
+            "full":["sh","ci/blood/check.sh","all","NEW_DIR"],
+            "current":null}),
         ),
         [op, offset] if op == "groups" => page(
             &["scope", "modules", "roots"],
@@ -147,8 +160,13 @@ pub(super) fn query(args: &[Value]) -> R<Value> {
             )
         }
         [op, path, offset] if op == "impact" => {
-            let groups = affected(module(key(path)?)?);
-            page(&["recheck_scope"], offset, groups.into_iter(), |j| {
+            let inputs = match path.as_array() {
+                Some(v) if (1..=64).contains(&v.len()) => v.as_slice(),
+                Some(_) => return Err((27, 0)),
+                None => std::slice::from_ref(path),
+            };
+            let groups = affected(inputs.iter().map(|v| module(key(v)?)).collect::<R<_>>()?);
+            page(&["affected_scope"], offset, groups.into_iter(), |j| {
                 json!([GROUPS[j].0])
             })
         }

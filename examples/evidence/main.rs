@@ -93,6 +93,7 @@ fn main() {
     let z = env::var("ZYME").unwrap_or_else(|_| "target/release/wtn-zyme".into());
     let mut c = Channel::new(Command::new(&z).arg("0"));
     let result = match args[0].as_str() {
+        "6" if args.len() == 3 && args[1] == "source" => ledger::emit(&mut c, &args[2]),
         "6" => ledger::run(&mut c, &args[1]),
         "7" => guards::check(&mut c),
         "8" if args.get(1).is_some_and(|x| x == "plan") => disk::plans(&mut c),

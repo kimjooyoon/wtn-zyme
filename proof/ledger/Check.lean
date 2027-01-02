@@ -64,7 +64,7 @@ run_cmd do
       ``CommitView.checked_writes, ``CommitView.checked_commit,
       ``CommitView.cycle_members, ``CommitView.cycle_permit, ``CommitView.unbound,
       ``CommitView.program_view, ``CommitView.program_exact, ``CommitView.program_reject,
-      ``CommitView.program_stale,
+      ``CommitView.program_stale, ``CommitView.attempts_extend, ``CommitView.program_after_writes,
       ``CommitView.interval_exact, ``CommitView.bits_exact, ``CommitView.bits_add,
       ``CommitView.write_fits, ``CommitView.write_fold, ``CommitView.read_fold,
       ``CommitView.initial_fits, ``CommitView.scope_exact, ``CommitView.scope_refusal,

@@ -21,7 +21,7 @@ pub(super) fn fingerprint(index: &Value) -> Result<Value> {
     Ok(json!([keys.len(), names.len(), sha]))
 }
 
-fn baseline() -> Result<BTreeMap<String, Value>> {
+pub(super) fn baseline() -> Result<BTreeMap<String, Value>> {
     let mut set = BTreeMap::new();
     for row in fs::read_to_string("ci/blood/coverage")?.lines() {
         let (id, value) = row.split_once(' ').ok_or("row")?;

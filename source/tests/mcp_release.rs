@@ -98,6 +98,15 @@ fn catalog() -> Vec<Value> {
         json!(["edges", "bytes/LivePrice.lean", 0]),
         json!(["impact", "proof/induction/price/PriceEvidence.lean", 0]),
         json!(["members", "deals", 0]),
+        json!(["edits"]),
+        json!([
+            "impact",
+            [
+                "proof/ledger/Instances.lean",
+                "proof/ledger/CommitView.lean"
+            ],
+            0
+        ]),
     ] {
         rows.push(json!({"id":rows.len()+4,"method":"tools/call","params":{"name":"zyme",
           "arguments":{"call":"task","args":["run","blood_lean",[query]],"tokens":512,"remaining":2048}}}));
@@ -107,7 +116,7 @@ fn catalog() -> Vec<Value> {
 
 fn readback(rows: &[Value]) {
     let end = 4 * LOOKUPS.len();
-    assert_eq!(rows.len(), end + 22);
+    assert_eq!(rows.len(), end + 24);
     for (i, row) in rows.iter().enumerate() {
         assert_eq!(row["id"], i + 4);
         assert_eq!(row["result"]["isError"], false);
@@ -134,6 +143,8 @@ fn readback(rows: &[Value]) {
                     19 => assert_eq!(p["rows"][0][0], "imports"),
                     20 => assert!(p["rows"].as_array().unwrap().contains(&json!(["bytes"]))),
                     21 => assert_eq!(p["rows"][0][1], "deals"),
+                    22 => assert_eq!(p["plan"], json!(["sh", "ci/blood/check.sh", "edits"])),
+                    23 => assert_eq!(p["rows"], json!([["ledger"]])),
                     _ => unreachable!(),
                 }
                 continue;

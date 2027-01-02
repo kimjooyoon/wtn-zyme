@@ -223,6 +223,8 @@
         "CommitView.program_exact",
         "CommitView.program_reject",
         "CommitView.program_stale",
+        "CommitView.attempts_extend",
+        "CommitView.program_after_writes",
         "CommitView.interval_exact",
         "CommitView.bits_exact",
         "CommitView.bits_add",
@@ -348,6 +350,11 @@
       "variant":7
     },
     "instances":{
+      "emit":["evidence","6","source","NEW_FILE"],
+      "engine":"blood-lean",
+      "group":"ledger",
+      "input":"proof/ledger/Instances.lean",
+      "match":"byte_exact",
       "proof":"certify",
       "reduction":"decide +kernel",
       "rejected":"one_mutation_per_column",

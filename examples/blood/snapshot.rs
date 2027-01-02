@@ -2,28 +2,22 @@ use super::*;
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
-pub(super) fn render(graph: &Catalog, rows: &[Value], out: &Path) -> Result<String> {
-    if graph.groups.len() != rows.len() || graph.imports.len() > u16::MAX as usize {
+pub(super) type Sources = BTreeMap<String, String>;
+pub(super) type Scopes = BTreeMap<String, (usize, String)>;
+
+fn render(graph: &Catalog, rows: &[Value], out: &Path) -> Result<String> {
+    if graph.groups.len() != rows.len() {
         return Err("catalog_size".into());
     }
-    let paths: Vec<_> = graph.imports.keys().collect();
     let mut sources = BTreeMap::new();
-    let mut owners = BTreeMap::new();
-    let mut table = format!("pub(super) const KERNEL: &str = {KERNEL:?};\n");
-    table.push_str("#[rustfmt::skip]\npub(super) static GROUPS: &[Group] = &[\n");
-    for (i, ((scope, group), row)) in graph.groups.iter().zip(rows).enumerate() {
+    let mut scopes = BTreeMap::new();
+    for ((scope, group), row) in graph.groups.iter().zip(rows) {
         let pin = row[4].as_str().ok_or("pin")?;
         let index = evidence::index(&out.join(scope), pin)?;
         if row[0] != *scope || index["scope"] != *scope {
             return Err("catalog_scope".into());
         }
-        let count = roots(&index)?.len();
-        writeln!(table, "    ({scope:?}, {count}, {pin:?}),")?;
-        for path in group {
-            if owners.insert(path, i).is_some() {
-                return Err("duplicate_path".into());
-            }
-        }
+        scopes.insert(scope.to_owned(), (roots(&index)?.len(), pin.to_owned()));
         let keys = graph.order(group)?;
         let closure = index["sources"].as_array().ok_or("source_set")?;
         if keys.len() != closure.len() {
@@ -37,6 +31,29 @@ pub(super) fn render(graph: &Catalog, rows: &[Value], out: &Path) -> Result<Stri
                     .is_some_and(|v| v != sha)
             {
                 return Err("source_mismatch".into());
+            }
+        }
+    }
+    table(graph, &sources, &scopes)
+}
+
+pub(super) fn table(graph: &Catalog, sources: &Sources, scopes: &Scopes) -> Result<String> {
+    if scopes.len() != graph.groups.len()
+        || sources.len() != graph.imports.len()
+        || graph.imports.len() > u16::MAX as usize
+    {
+        return Err("catalog_size".into());
+    }
+    let paths: Vec<_> = graph.imports.keys().collect();
+    let mut owners = BTreeMap::new();
+    let mut table = format!("pub(super) const KERNEL: &str = {KERNEL:?};\n");
+    table.push_str("#[rustfmt::skip]\npub(super) static GROUPS: &[Group] = &[\n");
+    for (i, (scope, group)) in graph.groups.iter().enumerate() {
+        let (count, pin) = scopes.get(scope).ok_or("missing_scope")?;
+        writeln!(table, "    ({scope:?}, {count}, {pin:?}),")?;
+        for path in group {
+            if owners.insert(path, i).is_some() {
+                return Err("duplicate_path".into());
             }
         }
     }

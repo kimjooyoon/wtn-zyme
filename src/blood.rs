@@ -1,13 +1,13 @@
 use crate::{R, Value, json, tranche::Step};
 mod lookup;
-pub use lookup::blood_modules;
+pub use lookup::{blood_modules, blood_scopes, blood_sources};
 
 pub(crate) const STEPS: &[Step] = &[Step {
     id: 2320,
     key: "proof.blood",
     name: "blood_lean",
     fields: &["0 graph|1 neighbors|2 verify|3 replay|4 trust|5 roots|6 setup|[] query"],
-    tags: "blood_lean blood-lean bloodlean impact proof kernel theorem replay lean4export module dependency",
+    tags: "blood_lean blood-lean bloodlean impact edits proof kernel theorem replay lean4export module dependency",
     out: "index_only or local command plan",
     after: None,
 }];

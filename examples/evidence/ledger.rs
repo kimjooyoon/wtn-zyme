@@ -5,7 +5,7 @@ use std::{collections::BTreeSet, fs::File, io::Write, path::Path, process::Comma
 type Event = [u64; 4];
 const CAP: u64 = 1_000_000_000;
 const MAX: u64 = u64::MAX;
-const TOOL: &str = "+leanprover/lean4:v4.34.1";
+const INSTANCES: &str = "proof/ledger/Instances.lean";
 
 fn examples(mut send: impl FnMut(Vec<Event>)) {
     send(vec![[0, 0, 0, 0]]);
@@ -230,17 +230,35 @@ fn certify(f: &mut File, i: usize, events: &[Event], result: &Value) {
     }
 }
 
+pub(super) fn emit(c: &mut Channel, path: &str) -> Value {
+    let mut f = File::create_new(path).unwrap();
+    writeln!(f, "import Frame\nopen Book").unwrap();
+    let (mut i, mut count) = (0, 0);
+    examples(|events| {
+        let got = c.call(&json!([38, events]));
+        assert_eq!(got[0], 38);
+        assert_eq!(got[1].as_array().unwrap().len(), events.len());
+        certify(&mut f, i, &events, &got[1]);
+        i += 1;
+        count += events.len();
+    });
+    assert_eq!((i, count), (47, 486));
+    json!({"v":1,"status":"source","frames":i,"events":count,"authority":[]})
+}
+
 pub(super) fn run(c: &mut Channel, dir: &str) -> Value {
-    let mut lean = Channel::new(Command::new("lean").args([
-        TOOL,
-        "-DwarningAsError=true",
-        "-R",
-        "proof/ledger",
-        "--run",
-        "proof/ledger/Check.lean",
-    ]));
+    let driver = Path::new(dir).join("Reference.lean");
+    File::create_new(&driver)
+        .unwrap()
+        .write_all(b"import Check\n")
+        .unwrap();
+    let mut lean = Channel::new(
+        Command::new("lean")
+            .args(["-DwarningAsError=true", "-R", dir, "--run"])
+            .arg(driver),
+    );
     let path = Path::new(dir).join("Instances.lean");
-    let mut f = File::create(&path).unwrap();
+    let mut f = File::create_new(&path).unwrap();
     writeln!(f, "import Frame\nopen Book").unwrap();
     let (mut frames, mut count, mut ok, mut kernel_frames, mut kernel_events) = (0, 0, 0, 0, 0);
     let mut coverage = [[false; 2]; 8];
@@ -292,12 +310,8 @@ pub(super) fn run(c: &mut Channel, dir: &str) -> Value {
         (56, 182431, 47, 486)
     );
     assert!(
-        Command::new("lean")
-            .args([TOOL, "-DwarningAsError=true", "-R", dir])
-            .arg(path)
-            .status()
-            .unwrap()
-            .success()
+        std::fs::read(path).unwrap() == std::fs::read(INSTANCES).unwrap(),
+        "ledger_source"
     );
     json!({"frames":frames,"events":count,"ok":ok,"failed":count-ok,"kernel_frames":kernel_frames,"kernel_events":kernel_events,"rejected":11,"compact":[6,7]})
 }

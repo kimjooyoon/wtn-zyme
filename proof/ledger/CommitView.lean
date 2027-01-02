@@ -323,4 +323,40 @@ theorem program_stale (pass : (append a s rev es).2 = true) (other : Authority)
   rw [program_view w n pos fit cap]
   exact stale pass other _
 
+abbrev Attempt := Authority × List Event × List Event
+
+def attempts (s : Store) : List Attempt → Store
+  | [] => s
+  | (writer, version, rows) :: rest => attempts (append writer s version rows).1 rest
+
+theorem attempts_extend (xs : List Attempt) (s : Store) :
+    s.log.length ≤ (attempts s xs).log.length := by
+  induction xs generalizing s with
+  | nil => exact Nat.le_refl _
+  | cons item rest ih =>
+    obtain ⟨writer, version, rows⟩ := item
+    rw [attempts]
+    apply Nat.le_trans _ (ih _)
+    unfold Matched.append
+    split <;> simp
+
+theorem program_after_writes (pass : (append a s rev es).2 = true)
+    (xs : List Attempt) (other : Authority) (bound : Bool) (w : Writes) (n : Nat) :
+    let t := attempts (append a s rev es).1 xs
+    program bound permit other t rev w n claims cycle total = (t,none) := by
+  have grew : rev.length < (append a s rev es).1.log.length := by
+    unfold Matched.append at pass ⊢
+    split
+    · next h =>
+      obtain ⟨r, ne, _⟩ := h.2
+      simp [r, List.length_pos_iff, ne]
+    · split at pass <;> simp_all
+  let t := attempts (append a s rev es).1 xs
+  have older : rev.length < t.log.length := Nat.lt_of_lt_of_le grew (attempts_extend xs _)
+  have bad : ¬ admit other t rev (w.emit n) :=
+    fun h => (Nat.ne_of_lt older) (congrArg List.length h.1)
+  have stop : append other t rev (w.emit n) = (t,false) := by simp [Matched.append,bad]
+  change program bound permit other t rev w n claims cycle total = (t,none)
+  simp [program, stop]
+
 end Book.CommitView

@@ -325,7 +325,7 @@ pub mod author;
 mod award;
 pub use award::{Discovery, discovery_ir, review_ir};
 mod blood;
-pub use blood::blood_modules;
+pub use blood::{blood_modules, blood_scopes, blood_sources};
 mod casplan;
 pub mod checkpoint;
 pub mod checks;

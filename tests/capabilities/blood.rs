@@ -71,6 +71,41 @@ fn collect(a: &mut Agent, mut args: Value) -> Vec<Value> {
 }
 
 #[test]
+fn edited_sources_have_one_sorted_scope_set_and_an_explicit_local_plan() {
+    use std::collections::BTreeSet;
+    let mut a = fresh();
+    let discovery = read(&mut a, json!([]));
+    assert!(
+        discovery["ops"]
+            .as_array()
+            .unwrap()
+            .contains(&json!(["edits"]))
+    );
+    let plan = read(&mut a, json!(["edits"]));
+    assert_eq!(plan["plan"], json!(["sh", "ci/blood/check.sh", "edits"]));
+    assert_eq!(
+        plan["run"],
+        json!(["sh", "ci/blood/check.sh", "edits", "NEW_DIR"])
+    );
+    let p = "proof/ledger/Book.lean";
+    let q = "proof/ledger/CommitView.lean";
+    let r = "wtn/Chain.lean";
+    let mut expected = BTreeSet::new();
+    for path in [p, q, r] {
+        for row in collect(&mut a, json!(["impact", path, 0])) {
+            expected.insert(row[0].as_str().unwrap().to_owned());
+        }
+    }
+    for batch in [vec![p, q, r], vec![q, p, q, r, p], vec![r, q, p]] {
+        let rows = collect(&mut a, json!(["impact", batch, 0]));
+        assert_eq!(
+            rows,
+            expected.iter().map(|s| json!([s])).collect::<Vec<_>>()
+        );
+    }
+}
+
+#[test]
 fn bounded_proof_queries_preserve_every_module_and_edge_in_both_directions() {
     use std::collections::{BTreeMap, BTreeSet};
     let mut a = fresh();
@@ -142,6 +177,11 @@ fn no_implicit_module_selection_or_offset_coercion() {
         json!(["show", "wtn/../wtn/Chain.lean"]),
         json!(["edges", "Chain", 0]),
         json!(["impact", "", 0]),
+        json!(["impact", [], 0]),
+        json!(["impact", ["wtn/Chain.lean", "missing"], 0]),
+        json!(["impact", [null], 0]),
+        json!(["impact", vec!["wtn/Chain.lean"; 65], 0]),
+        json!(["edits", "run"]),
         json!(["groups", 99999]),
         json!(["members", "WTN", 0]),
         json!(["find", "path", false]),
