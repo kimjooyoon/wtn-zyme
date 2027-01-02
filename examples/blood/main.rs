@@ -14,6 +14,7 @@ mod evidence;
 mod ordered;
 mod price;
 mod selection;
+mod snapshot;
 #[cfg(test)]
 mod tests;
 use catalog::{Catalog, name, source};
@@ -246,9 +247,15 @@ fn check(base: &Path, scope: &str, out: &Path) -> Result<Value> {
     {
         return Err("incomplete".into());
     }
+    let table = if scope == "all" {
+        Some(snapshot::check(&graph, &rows, out)?)
+    } else {
+        snapshot::scoped(&graph, scope, &rows[0])?;
+        None
+    };
     Ok(
         json!({"v":1,"status":"verified","engine":"blood-lean","kernel":KERNEL,
-        "compiled":build.done.len(),"columns":["scope","modules","roots","declarations","sha256"],
+        "table":table,"compiled":build.done.len(),"columns":["scope","modules","roots","declarations","sha256"],
         "rows":rows,"authority":[]}),
     )
 }
@@ -275,11 +282,23 @@ fn dispatch() -> Result<Value> {
             rest,
         ),
         [op] if op == "price" => price::generate(&PathBuf::from(env::var("ZYME_BLOOD_STAGE")?)),
-        [] => Ok(Catalog::load(None)?.graph()),
+        [] => Ok(Catalog::pinned().graph()),
+        [op, args @ ..] if op == "query" => {
+            let query = match args {
+                [] => json!([]),
+                [m, k] if m == "show" => json!([m, k]),
+                [m, n] => json!([m, n.parse::<usize>()?]),
+                [m, k, n] => json!([m, k, n.parse::<usize>()?]),
+                _ => return Err("input".into()),
+            };
+            let row = wtn_zyme::Agent::preview_task(&json!("blood_lean"), &json!([query]))
+                .map_err(|_| "query")?;
+            Ok(row[0]["preview"].clone())
+        }
         [op, path, pin, term, offset] if op == "roots" => {
             evidence::search(Path::new(path), pin, term, offset.parse()?)
         }
-        [op, term, offset] if op == "find" => Catalog::load(None)?.find(term, offset.parse()?),
+        [op, term, offset] if op == "find" => Catalog::pinned().find(term, offset.parse()?),
         [op, scope, out] if op == "verify" => check(
             &env::current_dir()?.join(env::var("ZYME_BLOOD_STAGE")?),
             scope,

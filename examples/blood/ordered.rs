@@ -235,7 +235,7 @@ pub(super) fn run(base: &Path, mode: &str, rest: &[String]) -> Result<Value> {
     }
     let retained = match (mode, rest) {
         ("one" | "suite", []) => None,
-        ("one", [path]) => Some(Path::new(path)),
+        ("one" | "suite", [path]) => Some(Path::new(path)),
         _ => return Err("input".into()),
     };
     let data = if mode == "one" {

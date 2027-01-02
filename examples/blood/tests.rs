@@ -37,6 +37,26 @@ fn no_fallback_or_root_substitution() {
 #[test]
 fn unique_module_resolution_reverse_edges_and_pagination() {
     let graph = Catalog::load(None).unwrap();
+    let pinned = Catalog::pinned();
+    assert_eq!(pinned.groups["wtn"], ["wtn/Chain.lean"]);
+    assert!(!pinned.groups["deals"].is_empty());
+    for (key, deps) in &graph.imports {
+        assert_eq!(pinned.imports.get(key), Some(deps), "{key}");
+        if key != "bytes/LivePrice.lean" {
+            let plan = wtn_zyme::Agent::preview_task(&json!("blood_lean"), &json!([["show", key]]))
+                .unwrap();
+            assert_eq!(
+                plan[0]["preview"]["sha256"],
+                digest(Path::new(key)).unwrap(),
+                "{key}"
+            );
+        }
+    }
+    for key in pinned.imports.keys() {
+        assert!(
+            graph.imports.contains_key(key) || key.starts_with("wtn/") || key.starts_with("deals/")
+        );
+    }
     for g in graph.groups.values() {
         let order = graph.order(g).unwrap();
         assert_eq!(
@@ -64,4 +84,20 @@ fn unique_module_resolution_reverse_edges_and_pagination() {
         graph.imports["bytes/LivePrice.lean"],
         ["proof/induction/price/PriceEvidence.lean"]
     );
+}
+
+#[test]
+fn pinned_group_never_accepts_changed_or_transplanted_receipts() {
+    let graph = Catalog::pinned();
+    for (scope, group) in &graph.groups {
+        let row = wtn_zyme::Agent::preview_task(&json!("blood_lean"), &json!([["show", group[0]]]))
+            .unwrap();
+        let digest = &row[0]["preview"]["index_sha256"];
+        let mut summary = json!([scope, group.len(), 0, 0, digest]);
+        snapshot::scoped(&graph, scope, &summary).unwrap();
+        let other = if scope == "wtn" { "deals" } else { "wtn" };
+        assert!(snapshot::scoped(&graph, other, &summary).is_err());
+        summary[4] = json!("0".repeat(64));
+        assert!(snapshot::scoped(&graph, scope, &summary).is_err());
+    }
 }

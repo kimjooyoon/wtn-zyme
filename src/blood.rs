@@ -1,12 +1,14 @@
 use crate::{R, Value, json, tranche::Step};
+mod lookup;
+pub use lookup::blood_modules;
 
 pub(crate) const STEPS: &[Step] = &[Step {
     id: 2320,
     key: "proof.blood",
     name: "blood_lean",
-    fields: &["0 graph|1 neighbors|2 verify|3 replay|4 trust|5 roots|6 setup"],
-    tags: "blood_lean blood-lean bloodlean proof kernel theorem replay lean4export module dependency",
-    out: "local command plan only",
+    fields: &["0 graph|1 neighbors|2 verify|3 replay|4 trust|5 roots|6 setup|[] query"],
+    tags: "blood_lean blood-lean bloodlean impact proof kernel theorem replay lean4export module dependency",
+    out: "index_only or local command plan",
     after: None,
 }];
 
@@ -14,6 +16,9 @@ pub(crate) fn run(op: &str, args: &[&Value]) -> R<Value> {
     let ("blood_lean", [arg]) = (op, args) else {
         return Err((27, 0));
     };
+    if let Some(args) = arg.as_array() {
+        return lookup::query(args);
+    }
     let view = match arg.as_u64() {
         Some(0) => {
             json!({"argv":["cargo","run","--offline","--locked","--quiet","--example","blood"],

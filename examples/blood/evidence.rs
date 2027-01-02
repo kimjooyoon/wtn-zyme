@@ -81,12 +81,19 @@ pub(super) fn search(path: &Path, pin: &str, term: &str, offset: usize) -> Resul
         .iter()
         .filter(|a| a[1].as_str().is_some_and(|s| s.contains(term)))
         .collect();
-    let page: Vec<_> = rows.get(offset..).ok_or("offset")?.iter().take(4).collect();
-    let end = offset + page.len();
-    Ok(
-        json!({"v":1,"scope":index["scope"],"columns":["module","theorem"],"rows":page,
-        "total":rows.len(),"next":(end<rows.len()).then_some(end),"status":"index_only","authority":[]}),
-    )
+    let mut page: Vec<_> = rows.get(offset..).ok_or("offset")?.iter().take(4).collect();
+    loop {
+        let end = offset + page.len();
+        let view = json!({"v":1,"scope":index["scope"],"columns":["module","theorem"],"rows":page,
+            "total":rows.len(),"next":(end<rows.len()).then_some(end),"status":"index_only","authority":[]});
+        if view.to_string().len() < 512 {
+            return Ok(view);
+        }
+        if page.len() <= 1 {
+            return Err("root_size".into());
+        }
+        page.pop();
+    }
 }
 
 pub(super) fn controls(base: &Path, packet: &Path, report: &Value) -> Result<()> {

@@ -37,3 +37,123 @@ fn kernel_discovery_requires_no_source_or_proof_payload() {
     ]);
     assert_eq!(all(&mut a, g), [json!([1, 4])]);
 }
+
+fn read(a: &mut Agent, arg: Value) -> Value {
+    let page = a.tool(
+        &json!({"call":"task","args":["run","blood_lean",[arg]],"tokens":512,"remaining":2048}),
+    );
+    assert!(
+        page.get("next").is_none() && page.to_string().len() <= 512,
+        "{page}"
+    );
+    let item = &page["data"][0];
+    assert_eq!(item["dispatch"], false, "{page}");
+    assert_eq!(item["authority"], "none");
+    assert_eq!(item["preview"]["status"], "index_only");
+    item["preview"].clone()
+}
+
+fn collect(a: &mut Agent, mut args: Value) -> Vec<Value> {
+    let mut rows = vec![];
+    let end = args.as_array().unwrap().len() - 1;
+    loop {
+        args[end] = json!(rows.len());
+        let page = read(a, args.clone());
+        let incoming = page["rows"].as_array().unwrap();
+        rows.extend(incoming.iter().cloned());
+        if page["next"].is_null() {
+            assert_eq!(page["total"], rows.len());
+            return rows;
+        }
+        assert!(!incoming.is_empty());
+        assert_eq!(page["next"], rows.len());
+    }
+}
+
+#[test]
+fn bounded_proof_queries_preserve_every_module_and_edge_in_both_directions() {
+    use std::collections::{BTreeMap, BTreeSet};
+    let mut a = fresh();
+    let counts = read(&mut a, json!([]));
+    let groups = collect(&mut a, json!(["groups", 0]));
+    assert_eq!(counts["groups"], groups.len());
+    let mut paths = BTreeMap::new();
+    let mut roots = 0;
+    for group in groups {
+        let members = collect(&mut a, json!(["members", group[0], 0]));
+        roots += group[2].as_u64().unwrap();
+        assert_eq!(group[1], members.len());
+        for row in members {
+            assert_eq!(row[1], group[0]);
+            let link = read(&mut a, json!(["show", row[0]]));
+            assert_eq!(link["source"], row[0]);
+            assert_eq!(link["scope"], group[0]);
+            assert_eq!(link["roots"], group[2]);
+            assert_eq!(link["index_sha256"].as_str().unwrap().len(), 64);
+            assert!(link["current"].is_null());
+            assert!(
+                paths
+                    .insert(row[0].as_str().unwrap().to_owned(), group[0].clone())
+                    .is_none()
+            );
+        }
+    }
+    assert_eq!(counts["modules"], paths.len());
+    assert_eq!(counts["roots"], roots);
+    assert_eq!(
+        collect(&mut a, json!(["find", ".LEAN", 0])),
+        paths
+            .iter()
+            .map(|(key, scope)| json!([key, scope]))
+            .collect::<Vec<_>>()
+    );
+    let mut edges = BTreeSet::new();
+    let mut reverse = BTreeSet::new();
+    for (path, scope) in &paths {
+        let effects = collect(&mut a, json!(["impact", path, 0]));
+        assert!(effects.contains(&json!([scope])));
+        for pair in collect(&mut a, json!(["edges", path, 0])) {
+            let other = pair[1].as_str().unwrap();
+            assert!(paths.contains_key(other));
+            if pair[0] == "imports" {
+                assert!(edges.insert((path.clone(), other.to_owned())));
+            } else {
+                assert_eq!(pair[0], "used_by");
+                assert!(effects.contains(&json!([paths[other]])));
+                assert!(reverse.insert((other.to_owned(), path.clone())));
+            }
+        }
+    }
+    assert_eq!(edges, reverse);
+    let impact = collect(
+        &mut a,
+        json!(["impact", "proof/induction/price/PriceEvidence.lean", 0]),
+    );
+    assert!(impact.contains(&json!(["bytes"])));
+    assert!(!impact.contains(&json!(["wtn"])));
+    assert!(collect(&mut a, json!(["find", "Budget.lean", 0])).len() > 1);
+    assert!(collect(&mut a, json!(["find", "does_not_exist", 0])).is_empty());
+}
+
+#[test]
+fn no_implicit_module_selection_or_offset_coercion() {
+    for q in [
+        json!(["show", "Budget.lean"]),
+        json!(["show", "wtn/../wtn/Chain.lean"]),
+        json!(["edges", "Chain", 0]),
+        json!(["impact", "", 0]),
+        json!(["groups", 99999]),
+        json!(["members", "WTN", 0]),
+        json!(["find", "path", false]),
+        json!(["find", "", 0]),
+        json!(["find", "x", -1]),
+        json!(["show", "wtn/Chain.lean", 0]),
+        json!(["verify", "all", 0]),
+        json!(["find", "x".repeat(129), 0]),
+    ] {
+        assert!(
+            Agent::preview_task(&json!("blood_lean"), &json!([q])).is_err(),
+            "{q}"
+        );
+    }
+}

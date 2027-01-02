@@ -20,7 +20,8 @@ if [ "${GITHUB_ACTIONS:-}" = true ]; then
     mkdir -p target/evidence
     (
         unset GH_TOKEN GITHUB_TOKEN
-        BLOOD_FETCH=1 sh ci/blood/check.sh ordered suite </dev/null
+        BLOOD_FETCH=1 sh ci/blood/check.sh portfolio "$out/blood" </dev/null
     ) >"$out/ordered"
+    mv "$out/blood/verified.json" target/evidence/blood.json
     mv "$out/ordered" target/evidence/floor-trace.json
 fi

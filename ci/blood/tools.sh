@@ -25,7 +25,9 @@ unpack() (
     commit=$3
     checkout=$4
     tree=$5
-    if test "${BLOOD_FETCH:-0}" = 1; then
+    if test "$1" = reference && test -d "$stage/wtn.git"; then
+        checkout=$stage/wtn.git
+    elif test "${BLOOD_FETCH:-0}" = 1; then
         checkout=$stage/$1.git
         git init -q --bare "$checkout"
         git -C "$checkout" fetch -q --depth 1 "https://github.com/$repo.git" "$commit"
@@ -79,6 +81,10 @@ cp ci/blood/Roots.lean "$stage/export"
 case "$scope" in
     all|wtn) unpack wtn kimjooyoon/wtn "$wtn" "${WTN_ROOT:-../wtn}" :spec/lean ;;
 esac
+if test "${3:-}" = portfolio; then
+    unpack reference kimjooyoon/wtn "$wtn" "${WTN_ROOT:-../wtn}" :src/bin/wtn-asset/pq
+    printf '%s\n' "$wtn" >"$stage/wtn-revision"
+fi
 case "$scope" in
     all|deals) unpack deals kimjooyoon/deals 9434e4ba4c52dd5166d0d13d4a7440be95879c92 "${DEALS_ROOT:-../deals}" :spec/lean ;;
 esac

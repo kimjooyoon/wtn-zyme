@@ -153,6 +153,8 @@
   "src/award/index/schedule.rs",
   "src/award/project.rs",
   "src/blood.rs",
+  "src/blood/lookup.rs",
+  "src/blood/table.rs",
   "src/book.rs",
   "src/book/balances.rs",
   "src/book/cycle.rs",

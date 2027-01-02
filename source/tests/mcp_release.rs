@@ -91,12 +91,23 @@ fn catalog() -> Vec<Value> {
         rows.push(json!({"id":rows.len()+4,"method":"tools/call","params":{"name":"zyme",
           "arguments":{"call":"task","args":["run","pq_succession",[[pin,next]]],"tokens":512,"remaining":2048}}}));
     }
+    for query in [
+        json!([]),
+        json!(["find", "Chain.lean", 0]),
+        json!(["show", "wtn/Chain.lean"]),
+        json!(["edges", "bytes/LivePrice.lean", 0]),
+        json!(["impact", "proof/induction/price/PriceEvidence.lean", 0]),
+        json!(["members", "deals", 0]),
+    ] {
+        rows.push(json!({"id":rows.len()+4,"method":"tools/call","params":{"name":"zyme",
+          "arguments":{"call":"task","args":["run","blood_lean",[query]],"tokens":512,"remaining":2048}}}));
+    }
     rows
 }
 
 fn readback(rows: &[Value]) {
     let end = 4 * LOOKUPS.len();
-    assert_eq!(rows.len(), end + 16);
+    assert_eq!(rows.len(), end + 22);
     for (i, row) in rows.iter().enumerate() {
         assert_eq!(row["id"], i + 4);
         assert_eq!(row["result"]["isError"], false);
@@ -109,6 +120,24 @@ fn readback(rows: &[Value]) {
             let p = &data[0]["preview"];
             assert_eq!(data[0]["dispatch"], false);
             assert_eq!(data[0]["authority"], "none");
+            if i >= end + 16 {
+                assert_eq!(p["status"], "index_only");
+                match i - end {
+                    16 => assert!(p["modules"].as_u64().unwrap() > 250),
+                    17 => assert!(
+                        p["rows"]
+                            .as_array()
+                            .unwrap()
+                            .contains(&json!(["wtn/Chain.lean", "wtn"]))
+                    ),
+                    18 => assert_eq!(p["scope"], "wtn"),
+                    19 => assert_eq!(p["rows"][0][0], "imports"),
+                    20 => assert!(p["rows"].as_array().unwrap().contains(&json!(["bytes"]))),
+                    21 => assert_eq!(p["rows"][0][1], "deals"),
+                    _ => unreachable!(),
+                }
+                continue;
+            }
             if (9..=13).contains(&(i - end)) {
                 let key = ["kernel", "append", "packet", "pin", "fallback"][i - end - 9];
                 assert!(p.get(key).is_some());

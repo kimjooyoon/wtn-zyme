@@ -82,6 +82,16 @@ pub fn source(base: &Path, key: &str) -> PathBuf {
 }
 
 impl Catalog {
+    pub fn pinned() -> Self {
+        let mut imports = Map::new();
+        let mut groups = Map::new();
+        for (key, scope, deps) in wtn_zyme::blood_modules() {
+            imports.insert(key.into(), deps.map(String::from).collect());
+            groups.entry(scope.into()).or_default().push(key.into());
+        }
+        Self { imports, groups }
+    }
+
     pub fn load(base: Option<&Path>) -> Result<Self> {
         let mut paths = BTreeSet::new();
         for dir in ["proof", "verification"] {
@@ -155,6 +165,7 @@ impl Catalog {
         json!({"v":1,"engine":"blood-lean","kernel":KERNEL,"frontend":"lean:4.34.1",
             "files":self.imports.len()-1,"generated":["bytes/LivePrice.lean"],"groups":sizes,
             "peers":["wtn","deals"],"find":["find","path_or_module","offset"],
+            "query":["query"],"status":"index_only","current":null,
             "verify":["sh","ci/blood/check.sh","group|all"],"authority":[]})
     }
 
