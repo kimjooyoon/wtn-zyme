@@ -104,6 +104,10 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         (2348, "examples/blood/snapshot.rs"),
         (2349, "src/blood/lookup.rs"),
         (2350, "src/blood/table.rs"),
+        (2351, "src/agent/packed/tables.rs"),
+        (2352, "proof/induction/price/run.sh"),
+        (2353, "proof/induction/price/runner.rs"),
+        (2354, "proof/induction/bytes/runner.rs"),
     ] {
         g.add(id, path, Check, "local theorem replay")?;
         g.link(blood, CheckedBy, path)?;

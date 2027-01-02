@@ -140,6 +140,7 @@
   "src/agent/context/tasks/ops/reuse/index.rs",
   "src/agent/context/tasks/ops/reuse/probe.rs",
   "src/agent/packed.rs",
+  "src/agent/packed/tables.rs",
   "src/agent/store.rs",
   "src/agent/work.rs",
   "src/author.rs",

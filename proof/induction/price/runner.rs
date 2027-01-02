@@ -19,7 +19,7 @@ macro_rules! specialize {
         }
     };
 }
-include!(env!("PRICE_TABLES"));
+include!("../../../src/agent/packed/tables.rs");
 
 struct Channel {
     child: Child,
@@ -77,11 +77,9 @@ impl Channel {
             u32::from_be_bytes(r[4..8].try_into().unwrap()) as usize,
             r.len() - 8
         );
-        assert_eq!(r.len() % 8, 0);
-        Ok(r[8..]
-            .chunks_exact(8)
-            .map(|v| u64::from_le_bytes(v.try_into().unwrap()))
-            .collect())
+        let (words, tail) = r[8..].as_chunks::<8>();
+        assert!(tail.is_empty());
+        Ok(words.iter().copied().map(u64::from_le_bytes).collect())
     }
 
     fn tool(&mut self, mut q: Value) -> Value {

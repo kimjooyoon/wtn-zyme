@@ -16,24 +16,11 @@ build proof Machine Validation Wire Closure Encoding
 build proof/induction/snapshot Slot Quote Spend Bridge SnapshotCheck
 build proof/induction/price Native PriceStep PriceLink GroupPrice PriceBatch PriceEvidence
 build "$here" Octets GroupCodec Segments Output Envelope Exchange Faults
-if test -z "${ZYME:-}"; then
-    cargo build --quiet --locked --target-dir "$out/rust" --bin wtn-zyme
-    ZYME="$out/rust/debug/wtn-zyme"
-else
-    cargo build --quiet --locked --target-dir "$out/rust" --lib
-fi
-export ZYME
-deps="$out/rust/debug/deps"
-set -- "$deps"/libserde_json-*.rlib "$deps"/librmp_serde-*.rlib
-test "$#" -eq 2
-sed -n '/^specialize!($/,/^);$/p' src/agent/packed.rs > "$out/tables.rs"
-PRICE_TABLES="$out/tables.rs" rustc --edition 2024 -Dwarnings -L "dependency=$deps" \
-    --extern "serde_json=$1" --extern "rmp_serde=$2" proof/induction/price/runner.rs -o "$out/price"
-PRICE_CASES="$out/LivePrice.lean" "$out/price" > "$out/price.json"
+. proof/induction/price/run.sh
+generate_price "$out" > "$out/price.json"
 build "$out" LivePrice
 build "$here" ByteProof
-rustc --edition 2024 -Dwarnings -L "dependency=$deps" \
-    --extern "serde_json=$1" --extern "rmp_serde=$2" "$here/runner.rs" -o "$out/bytes"
-BYTE_CASES="$out/LiveBytes.lean" "$out/bytes" > "$out/bytes.json"
+cargo rustc --quiet --locked --offline --target-dir "$out/rust" --example zyme-bytes -- -Dwarnings
+ZYME="$ZYME" BYTE_CASES="$out/LiveBytes.lean" "$out/rust/debug/examples/zyme-bytes" > "$out/bytes.json"
 lean "$toolchain" -DwarningAsError=true -R "$out" "$out/LiveBytes.lean" >&2
 cat "$out/bytes.json"

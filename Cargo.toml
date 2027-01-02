@@ -20,3 +20,11 @@ overflow-checks = true
 [[example]]
 name = "zyme-decoder"
 path = "proof/induction/repack/decoder.rs"
+
+[[example]]
+name = "zyme-price"
+path = "proof/induction/price/runner.rs"
+
+[[example]]
+name = "zyme-bytes"
+path = "proof/induction/bytes/runner.rs"

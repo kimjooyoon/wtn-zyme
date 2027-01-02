@@ -36,11 +36,6 @@ mkdir -- "$out"
 case "$scope" in
     all|bytes)
         mkdir "$stage/bytes"
-        sed -n '/^specialize!($/,/^);$/p' src/agent/packed.rs > "$stage/tables.rs"
-        target=${CARGO_TARGET_DIR:-$PWD/target}
-        case "$target" in /*) ;; *) target="$PWD/$target" ;; esac
-        CARGO_BUILD_BUILD_DIR="$target" cargo build --locked --offline --target-dir "$target" \
-            --bin wtn-zyme --message-format=json-render-diagnostics > "$stage/build"
         cargo run --offline --quiet --locked --example blood -- price >&2 ;;
 esac
 if test "$1" = portfolio; then
