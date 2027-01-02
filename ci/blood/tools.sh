@@ -38,9 +38,25 @@ unpack() (
     tar -xf "$stage/$1.tar" -C "$dest"
 )
 credit() {
-    unpack credit kimjooyoon/wtn "$wtn" "${WTN_ROOT:-../wtn}" :src/bin/wtn-credit
+    if test "$scope" = receipt; then
+        unpack credit kimjooyoon/wtn "$wtn" "${WTN_ROOT:-../wtn}" :src/bin/wtn-credit
+        return
+    fi
+    unpack native kimjooyoon/wtn "$wtn" "${WTN_ROOT:-../wtn}" ""
+    cp -R "$stage/native/src/bin/wtn-credit" "$stage/credit"
+    manifest=$stage/native/Cargo.toml
+    if test "${BLOOD_FETCH:-0}" = 1; then
+        cargo fetch --quiet --locked --target "$(sh ci/arm.sh target)" --manifest-path "$manifest"
+    fi
+    cargo build --quiet --locked --offline --release --manifest-path "$manifest" \
+        --target-dir "$stage/native-target" --bin wtn-credit
+    mkdir "$stage/isolated"
+    (
+        cd "$stage/isolated"
+        env -i HOME="$PWD" TMPDIR="$PWD" "$stage/native-target/release/wtn-credit" discovery history </dev/null
+    ) >"$stage/wtn-history"
 }
-if test "$scope" = receipt; then
+if test "$scope" = receipt || test "$scope" = history; then
     credit
     printf '%s\n' "$wtn" >"$stage/wtn-revision"
     exit

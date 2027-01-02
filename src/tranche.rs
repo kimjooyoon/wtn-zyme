@@ -63,6 +63,7 @@ pub(crate) const FAMILIES: &[Family] = &[
     family!(2320, blood, Some("ci/blood/Roots.lean")),
     family!(2370, origins, Some("proof/floortrace/Origins.lean")),
     family!(2400, readback, Some("proof/readback/Status.lean")),
+    family!(2500, credit, Some("proof/credit/Frozen.lean")),
 ];
 
 fn steps() -> impl Iterator<Item = &'static Step> {

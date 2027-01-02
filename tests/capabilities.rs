@@ -6,6 +6,8 @@ mod blood;
 mod bundle;
 #[path = "capabilities/checkpoint.rs"]
 mod checkpoint;
+#[path = "capabilities/credit.rs"]
+mod credit;
 #[path = "capabilities/custody.rs"]
 mod custody;
 #[path = "capabilities/cutover.rs"]

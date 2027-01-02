@@ -3,8 +3,10 @@ use wtn_zyme::readback::{Op, REFERENCE, Reply, Session, parse, render};
 #[path = "../../tests/original/readback.rs"]
 mod host;
 use host::{Engine as Access, Masks, Memo, Original, Scan};
+#[path = "credit.rs"]
+mod credit;
 
-const NAMES: [&str; 3] = ["wtn", "memo", "masks"];
+const NAMES: [&str; 4] = ["wtn", "memo", "masks", "window"];
 const SAMPLES: usize = 32;
 const EMPTY: Reply = Reply {
     code: 0,
@@ -109,6 +111,7 @@ fn batch(arm: usize, ops: &[Op], out: &mut [Reply]) {
             0 => execute::<Scan>(black_box(ops), buf),
             1 => execute::<Memo>(black_box(ops), buf),
             2 => execute::<Masks>(black_box(ops), buf),
+            3 => Original::<Scan>::new().batch(black_box(ops), buf),
             _ => unreachable!(),
         }
         black_box(buf);
@@ -129,7 +132,7 @@ fn equivalent(ops: &[Op]) -> Result<Vec<Reply>> {
     Ok(want)
 }
 
-fn measure(ops: &[Op], want: &[Reply]) -> Result<[Series; 3]> {
+fn measure(ops: &[Op], want: &[Reply]) -> Result<[Series; NAMES.len()]> {
     let mut out = vec![EMPTY; ops.len() * SAMPLES];
     sample_series(|arm| {
         out.fill(EMPTY);
@@ -160,7 +163,7 @@ fn case(name: &str, raw: &Value, pin: Option<&Value>) -> Result<Value> {
         let output = sha(&serde_json::to_vec(&answer)?);
         return Ok(
             json!({"engine":NAMES[arm],"catalog":index,"input":input,"output":output,"last":answer["last"],
-            "holds":[rows[1]["hold"],rows[2]["hold"]],"p95_1000x":rows[arm]["p95_1000x"],"memory_1000x":null,
+            "holds":[rows[1]["hold"],rows[2]["hold"],rows[3]["hold"]],"p95_1000x":rows[arm]["p95_1000x"],"memory_1000x":null,
             "sim":true,"retry":false,"dispatch":false,"promote":false,"authority":[]}),
         );
     }
@@ -241,14 +244,18 @@ fn workloads() -> [(&'static str, Value); 6] {
 
 pub(super) fn suite(base: &Path, fresh: Option<&Path>) -> Result<Value> {
     let proof = evidence_for(base, fresh)?;
+    let history = match fresh {
+        Some(path) => credit::check(base, Some(&path.with_file_name("credit")))?,
+        None => Value::Null,
+    };
     let cases = workloads()
         .into_iter()
         .map(|(k, v)| case(k, &v, None))
         .collect::<Result<Vec<_>>>()?;
     Ok(
         json!({"v":1,"scope":"synthetic_approved_history_including_setup","proof":proof,
-        "input_proof":if fresh.is_some(){"portfolio"}else{"catalog"},
-        "inline_B":[size_of::<Original<Scan>>(),size_of::<Original<Memo>>(),size_of::<Original<Masks>>()],
+        "input_proof":if fresh.is_some(){"portfolio"}else{"catalog"},"history":history,
+        "inline_B":[size_of::<Original<Scan>>(),size_of::<Original<Memo>>(),size_of::<Original<Masks>>(),size_of::<Original<Scan>>()],
         "pairs":PAIRS,"blocks":BLOCKS,"replays_per_sample":SAMPLES,"limit_bp":300,"cases":cases,
         "platform":[env::consts::OS,env::consts::ARCH],"image":digest(&env::current_exe()?)?,
         "rss":null,"memory_1000x":null,"current":null,"retry":false,
@@ -257,6 +264,9 @@ pub(super) fn suite(base: &Path, fresh: Option<&Path>) -> Result<Value> {
 }
 
 pub(crate) fn run(base: &Path, mode: &str) -> Result<Value> {
+    if mode == "history" {
+        return credit::check(base, None);
+    }
     if cfg!(debug_assertions) {
         return Err("receipt_release".into());
     }

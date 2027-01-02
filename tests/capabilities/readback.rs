@@ -14,15 +14,49 @@ fn compare(ops: &[Op]) -> String {
     let mut reference = Original::<Scan>::new();
     let mut memo = Original::<Memo>::new();
     let mut indexed = Original::<Masks>::new();
+    let batched = Session::default().batch(ops).unwrap();
+    let mut host = batched.clone();
+    for r in &mut host {
+        r.code = 0;
+    }
+    Original::<Scan>::new().batch(ops, &mut host);
     let mut codes = String::new();
     for (i, &op) in ops.iter().enumerate() {
         let expect = reference.step(op);
-        for reply in [session.step(op), memo.step(op), indexed.step(op)] {
+        for reply in [
+            session.step(op),
+            memo.step(op),
+            indexed.step(op),
+            batched[i],
+            host[i],
+        ] {
             assert_eq!(reply, expect, "{i} {ops:?}");
         }
         codes.push(char::from(expect.code));
     }
     codes
+}
+
+#[test]
+fn windows_end_at_each_revision_append_mark_and_slot_change() {
+    #[rustfmt::skip]
+    let script = json!([
+        [0,1,0], [6,0,1], [7,0], [7,0], [7,1], [7,1],
+        [2,2,1], [7,0], [7,0], [6,0,1], [7,0], [7,0],
+        [4,1], [8,0,1,0,1], [8,2,2,1,1], [7,0], [7,0],
+        [5,2], [3,3,1,2,3], [6,0,1], [7,0], [7,0],
+        [8,3,3,1,2,3], [8,3,3,1,2,1], [8,2,4,1,3]
+    ]);
+    let ops = parse(&script).unwrap();
+    assert_eq!(compare(&ops), "+@nn??+??@oovee??v+@rrec?");
+    let widths = wtn_zyme::readback::windows(&ops)
+        .map(<[Op]>::len)
+        .collect::<Vec<_>>();
+    assert_eq!(widths, [1, 1, 2, 2, 1, 2, 1, 2, 1, 2, 2, 1, 1, 1, 2, 3]);
+    let mut session = Session::default();
+    assert!(session.batch(&[Fix(1, 0); 257]).is_err());
+    assert!(session.batch(&[]).is_err());
+    assert_eq!(session.step(Fix(1, 0)).code, b'+');
 }
 
 #[test]

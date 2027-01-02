@@ -4,6 +4,7 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
     let program = crate::readback::STEPS[0].key;
     let log = crate::readback::STEPS[1].key;
     let cost = "reward.receipt_cost";
+    let history = crate::credit::STEPS[0].key;
     g.add(
         2402,
         cost,
@@ -17,6 +18,27 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
     g.link(log, Uses, program)?;
     g.link(log, Uses, "reward.review_revision")?;
     g.link(log, MeasuredBy, cost)?;
+    g.link("wtn", Offers, history)?;
+    g.link(history, Uses, log)?;
+    g.link(history, Uses, "reward.discovery_order")?;
+    g.link(history, Excludes, "retry_uncertain_write")?;
+    g.link(program, Offers, history)?;
+    g.add(
+        2501,
+        "examples/blood/credit.rs",
+        Check,
+        "WTN isolated award history and frozen record",
+    )?;
+    for path in [
+        "examples/blood/credit.rs",
+        "ci/blood/check.sh",
+        "ci/blood/tools.sh",
+        "src/award.rs",
+        "src/readback.rs",
+        "source/src/relations/projection.rs",
+    ] {
+        g.link(history, CheckedBy, path)?;
+    }
     g.link(program, Offers, log)?;
     for (id, path) in [
         (2403, "src/readback/log.rs"),

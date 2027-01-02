@@ -78,6 +78,33 @@ fn collect(a: &mut Agent, mut args: Value) -> Vec<Value> {
 }
 
 #[test]
+fn prior_coverage_is_discoverable_without_starting_a_checker() {
+    let mut a = fresh();
+    let menu = read(&mut a, json!([]));
+    assert!(
+        menu["ops"]
+            .as_array()
+            .unwrap()
+            .contains(&json!(["coverage", "scope"]))
+    );
+    for (scope, roots, pin) in wtn_zyme::blood_scopes() {
+        let plan = read(&mut a, json!(["coverage", scope]));
+        assert_eq!(plan["index_sha256"], pin);
+        assert_eq!(plan["roots"], roots);
+        assert_eq!(plan["argv"][9], scope);
+        assert_eq!(plan["replay"], false);
+        assert!(plan["current"].is_null());
+    }
+    for bad in [
+        json!(["coverage", "not_a_group"]),
+        json!(["coverage", "../pattern"]),
+        json!(["coverage", "pattern", 1]),
+    ] {
+        assert!(Agent::preview_task(&json!("blood_lean"), &json!([bad])).is_err());
+    }
+}
+
+#[test]
 fn edited_sources_have_one_sorted_scope_set_and_an_explicit_local_plan() {
     use std::collections::BTreeSet;
     let mut a = fresh();

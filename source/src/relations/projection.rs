@@ -4,7 +4,7 @@ use std::sync::OnceLock;
 
 pub(crate) const EDGE: &str = "projection_name";
 
-pub(crate) fn gates() -> [Value; 14] {
+pub(crate) fn gates() -> [Value; 15] {
     [
         gate(
             "checkpoint.program",
@@ -56,6 +56,11 @@ pub(crate) fn gates() -> [Value; 14] {
             "receipt_log",
             "synthetic_history_no_settlement",
         ),
+        gate(
+            "reward.credit_history",
+            "credit_history",
+            "synthetic_frozen_amounts",
+        ),
     ]
 }
 
@@ -69,8 +74,8 @@ fn gate(key: &str, op: &str, scope: &str) -> Value {
     ])
 }
 
-fn fixtures() -> Option<&'static [Value; 25]> {
-    static SET: OnceLock<Option<[Value; 25]>> = OnceLock::new();
+fn fixtures() -> Option<&'static [Value; 26]> {
+    static SET: OnceLock<Option<[Value; 26]>> = OnceLock::new();
     SET.get_or_init(|| {
         let args = json!([1]);
         let ir = Agent::preview_task(&json!("review_ir"), &args).ok()?;
@@ -122,6 +127,11 @@ fn fixtures() -> Option<&'static [Value; 25]> {
               "pointer":"/transition/floor/handover","sha256":"54067122ca9e741d7d72c947c81b2650a26218fce662eae0fac9d6e13d7671f6","hold_exit":2,
               "verified":false,"current":null,"ready":false,"activation":false,"sign":false,"retry":false,"write":false,"authority":[]}}]]),
             json!([null,"wtn-zyme#checkpoint.cutover","pq_cutover",[0],cutover]),
+            json!([null,"wtn-zyme#reward.credit_history","credit_history",
+                [[1,100,200,2,285],[],[1,2,2,3,1,1,31],[[0,1,0],[2,2,1],[6,0,1],[7,0]]],
+                [{"authority":"none","dispatch":false,"preview":{"first":"would_record","repeat":"prior",
+                 "gross_fee_net":[100,5,95],"view":[1,1,"same"],"fix":[1,1,2,"open"],
+                 "synthetic":true,"balance_delta":0,"native_credit":null,"holder_control":null,"current":null,"retry":false}}]]),
             json!([null,"wtn-zyme#reward.receipt_program","receipt_ir",[2],
                 [{"authority":"none","dispatch":false,"preview":{
                     "codes":"x refused = duplicate + appended v revision @ marked ? unknown n none o open r resolved e exact c id conflict",

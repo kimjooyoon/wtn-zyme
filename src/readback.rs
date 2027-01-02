@@ -8,7 +8,7 @@ pub(crate) const STEPS: &[Step] = &[
         id: 2400,
         key: "reward.receipt_program",
         name: "receipt_ir",
-        fields: &["1 ops 2 replies 3 select 4 observe"],
+        fields: &["1 ops 2 replies 3 select 4 observe 5 credit"],
         tags: "receipt_ir wtn-credit annotation readback dispute fix resolution synthetic program",
         out: "one record, simulation only, no signing or settlement",
         after: None,
@@ -123,6 +123,14 @@ pub struct Reply {
     pub fix: Option<u64>,
 }
 
+pub fn windows(ops: &[Op]) -> impl Iterator<Item = &[Op]> {
+    ops.chunk_by(|left, right| match (left, right) {
+        (Op::Observe(_), Op::Observe(_)) => true,
+        (Op::Read(a), Op::Read(b)) => a == b,
+        _ => false,
+    })
+}
+
 pub struct Session {
     log: Log,
     revision: u64,
@@ -140,6 +148,21 @@ impl Default for Session {
 }
 
 impl Session {
+    pub fn batch(&mut self, ops: &[Op]) -> R<Vec<Reply>> {
+        if !(1..=LIMIT).contains(&ops.len()) {
+            return Err((4, ops.len()));
+        }
+        let mut replies = Vec::with_capacity(ops.len());
+        for window in windows(ops) {
+            if let Op::Read(_) = window[0] {
+                replies.resize(replies.len() + window.len(), self.step(window[0]));
+            } else {
+                replies.extend(window.iter().map(|&op| self.step(op)));
+            }
+        }
+        Ok(replies)
+    }
+
     pub fn step(&mut self, op: Op) -> Reply {
         let mut fix = None;
         let code = match op {
@@ -218,14 +241,16 @@ pub(crate) fn run(op: &str, args: &[&Value]) -> R<Value> {
                 "codes":"e exact c id conflict ? unseen","scope":"supplied prefix only","review":">0 at append",
                 "example":[[0,9,0],[8,0,9,0,1]],"retry":false,"authority":[]}),
             ),
+            Some(5) => Ok(
+                json!({"task":"credit_history","argv":["sh","ci/blood/check.sh","history"],
+                "example":[[1,100,200,2,285],[],[1,2,2,3,1,1,31],[[0,1,0],[2,2,1],[6,0,1],[7,0]]],
+                "scope":"synthetic","proof":"proof/credit/Frozen.lean","retry":false,"authority":[]}),
+            ),
             _ => Err((27, 0)),
         },
         ("receipt_log", [v]) => {
             let mut session = Session::default();
-            let replies = parse(v)?
-                .into_iter()
-                .map(|op| session.step(op))
-                .collect::<Vec<_>>();
+            let replies = session.batch(&parse(v)?)?;
             render(&replies)
         }
         _ => Err((27, 0)),

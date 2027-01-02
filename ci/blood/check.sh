@@ -10,6 +10,8 @@ case "$#:${1:-}" in
     3:replay) scope=replay ;;
     1:replay|2:replay) exit 2 ;;
     1:receipt) scope=receipt; mode=one ;;
+    1:history) scope=history ;;
+    2:history) exit 2 ;;
     2:receipt) test "$2" = suite; scope=receipt; mode=suite ;;
     1:ordered) scope=ordered; mode=one ;;
     2:ordered) test "$2" = suite; scope=ordered; mode=suite ;;
@@ -30,6 +32,10 @@ if test "$scope" = edits; then
     exit
 fi
 sh ci/blood/tools.sh "$stage" "$scope" "$1" >&2
+if test "$scope" = history; then
+    cargo run --offline --quiet --locked --example blood -- receipt history
+    exit
+fi
 if test "$scope" = ordered || test "$scope" = ordered-replay || test "$scope" = receipt; then
     if test "$(uname -s)" = Darwin; then
         export CARGO_PROFILE_RELEASE_STRIP=${CARGO_PROFILE_RELEASE_STRIP:-none}

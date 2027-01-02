@@ -290,10 +290,11 @@ pub(crate) const PAIR: &[u8] = &[
     41,10,2,129,35,41,10,4,129,35,41,10,12,129,35,41,130,45,45,32,48,
 ];
 
-mod index;
+pub(crate) mod index;
 pub use index::Discovery;
+pub(crate) const DECISIONS: [&str; 4] = ["hold", "prior", "limit", "would_record"];
 
-fn read(row: &Value, out: &mut [u64], at: usize) -> R<()> {
+pub(crate) fn read(row: &Value, out: &mut [u64], at: usize) -> R<()> {
     let fields = row
         .as_array()
         .filter(|v| v.len() == out.len())
@@ -346,8 +347,6 @@ fn discovery(ids: &Value, flags: &Value, budget: &Value, history: &Value) -> R<V
     let mut prior = [[0; 4]; 64];
     let n = index::history(history, &mut prior, 3)?;
     let [code, gross, fee, net] = Discovery::prepare(&prior[..n])?.check(input)?;
-    let name = ["hold", "prior", "limit", "would_record"]
-        .get(code as usize)
-        .ok_or((31, 0))?;
+    let name = DECISIONS.get(code as usize).ok_or((31, 0))?;
     Ok(json!({"decision":name,"gross":gross,"fee":fee,"net":net,"scope":"synthetic","retry":false}))
 }

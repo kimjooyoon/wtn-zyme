@@ -294,7 +294,7 @@ fn indexed(
     Some((codes, amounts))
 }
 
-pub(super) fn history(rows: &Value, prior: &mut [[u64; 4]; N], at: usize) -> R<usize> {
+pub(crate) fn history(rows: &Value, prior: &mut [[u64; 4]; N], at: usize) -> R<usize> {
     let rows = rows.as_array().ok_or((27, at))?;
     if rows.len() > N {
         return Err((4, rows.len()));

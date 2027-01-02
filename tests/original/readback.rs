@@ -34,6 +34,21 @@ struct Frozen {
 }
 
 impl Record {
+    fn status(
+        &self,
+        source: &review::Current,
+        mark: Option<&Checkpoint>,
+    ) -> Option<(u64, u64, usize, u8)> {
+        let (id, r, n, state) = self.projection(source, mark)?;
+        let code = match state {
+            "none" => b'n',
+            "open" => b'o',
+            "resolved" => b'r',
+            _ => unreachable!(),
+        };
+        Some((id, r, n, code))
+    }
+
     #[rustfmt::skip]
     fn guarded(&self,source:&review::Current,checkpoint:Option<&Checkpoint>)->Option<(u64,u64,usize)>{
         let mark = checkpoint?;
@@ -160,13 +175,7 @@ impl<E: Engine> Original<E> {
             let (id, r, n) = self.record.guarded(&self.source, mark)?;
             (id, r, n, code)
         } else {
-            let (id, r, n, state) = self.record.projection(&self.source, mark)?;
-            let code = match state {
-                "none" => b'n',
-                "open" => b'o',
-                "resolved" => b'r',
-                _ => unreachable!(),
-            };
+            let (id, r, n, code) = self.record.status(&self.source, mark)?;
             self.extra.retain(k, code);
             (id, r, n, code)
         };
@@ -188,7 +197,10 @@ impl<E: Engine> Original<E> {
         if let Some(code) = self.extra.observed(probe) {
             return code;
         }
-        let links = &self.record.links;
+        Self::lookup(&self.record.links, probe)
+    }
+
+    fn lookup(links: &Links, probe: Probe) -> u8 {
         let Some(&(parent, note, revision)) = links.get(&probe.id) else {
             return b'?';
         };
@@ -270,6 +282,66 @@ impl<E: Engine> Original<E> {
             revision,
             links: self.record.links.len() as u8,
             fix: None,
+        }
+    }
+}
+
+impl Original<Scan> {
+    fn window(&self, ops: &[Op], out: &mut [Reply]) -> Option<()> {
+        let guard = self.source.read(SLOT, &self.handle)?;
+        let view = guard.view();
+        let (_, revision) = view.binding();
+        if !self.record.original.view.same_book(&view)
+            || revision < self.record.original.view.binding().1
+        {
+            return None;
+        }
+        match ops[0] {
+            Op::Observe(_) => {
+                for (&op, r) in ops.iter().zip(out) {
+                    let Op::Observe(probe) = op else { return None };
+                    *r = Reply {
+                        code: if probe.valid() {
+                            Self::lookup(&self.record.links, probe)
+                        } else {
+                            b'x'
+                        },
+                        revision,
+                        links: self.record.links.len() as u8,
+                        fix: None,
+                    };
+                }
+            }
+            Op::Read(k) => {
+                let mark = self.marks.get(k as usize)?.as_ref();
+                let (id, seen, n, code) = self.record.status(&self.source, mark)?;
+                if seen != revision {
+                    return None;
+                }
+                out.fill(Reply {
+                    code,
+                    revision,
+                    links: n as u8,
+                    fix: Some(id),
+                });
+            }
+            _ => return None,
+        }
+        drop(guard);
+        Some(())
+    }
+
+    pub fn batch(&mut self, ops: &[Op], mut out: &mut [Reply]) {
+        assert_eq!(ops.len(), out.len());
+        for segment in wtn_zyme::readback::windows(ops) {
+            let (dst, rest) = out.split_at_mut(segment.len());
+            out = rest;
+            if segment.len() > 1 && self.window(segment, dst).is_some() {
+                continue;
+            }
+            for (&op, r) in segment.iter().zip(dst) {
+                *r = self.step(op);
+            }
         }
     }
 }

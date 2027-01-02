@@ -280,6 +280,7 @@
   "src/crash.rs",
   "src/crash/log.rs",
   "src/crash/replay.rs",
+  "src/credit.rs",
   "src/cutover.rs",
   "src/cutover/custody.rs",
   "src/cutover/custody/evidence.rs",

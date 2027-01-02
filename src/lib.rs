@@ -332,6 +332,7 @@ pub mod checks;
 mod coalesce;
 mod covplan;
 mod crash;
+pub mod credit;
 mod cutover;
 mod dindex;
 mod equivalence;

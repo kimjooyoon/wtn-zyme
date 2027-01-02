@@ -135,6 +135,19 @@ fn portfolio(report: &Value, scopes: &[&str]) -> Result<()> {
     Ok(())
 }
 
+pub(super) fn coverage(key: &str) -> Result<Value> {
+    let report = load("target/evidence/blood.json")?;
+    let (scope, roots, pin) = wtn_zyme::blood_scopes()
+        .find(|(k, _, _)| *k == key)
+        .ok_or("unknown_scope")?;
+    portfolio(&report, &[scope])?;
+    edits::unchanged(&[scope])?;
+    Ok(
+        json!({"v":1,"scope":scope,"roots":roots,"index_sha256":pin,"table":report["table"],
+        "engine":"blood-lean","binding":"portfolio","matched":true,"authority":[]}),
+    )
+}
+
 fn matches_source(item: Capture, live: &str) -> Result<()> {
     if fs::read(item.source)? != live.as_bytes() {
         return Err(format!("capture_changed:{}", item.scope).into());

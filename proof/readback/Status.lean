@@ -249,4 +249,16 @@ theorem wrong_review (h : History) (k : Nat) (w : Expected) (e : Entry Nat)
 
 end Receipt
 
+theorem repeated_read (mark now : Stamp) (fix n : Nat) (xs : List Event) :
+    List.replicate n (read mark now (reference fix xs)) =
+    (List.replicate n fix).map (fun f => read mark now (fast f xs)) := by
+  simp [status_exact]
+
+open Receipt in
+theorem observed_window (h : History) (s : Slots) (rep : Represents h s)
+    (queries : List (Nat × Expected)) :
+    queries.map (fun p => observe h p.1 p.2) =
+    queries.map (fun p => indexed s p.1 p.2) := by
+  simp only [indexed_exact h s rep]
+
 end Readback
