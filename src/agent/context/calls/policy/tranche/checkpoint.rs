@@ -74,6 +74,37 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
     g.link(rekey, Uses, "checkpoint.observe")?;
     g.link(rekey, CheckedBy, cases)?;
     g.link(rekey, Excludes, "retry_uncertain_write")?;
+    let succession = crate::cutover::STEPS[4].key;
+    g.link("wtn", Offers, succession)?;
+    g.link(review, Offers, succession)?;
+    g.link(succession, Uses, "checkpoint.floor")?;
+    g.link(succession, Uses, "checkpoint.observe")?;
+    g.link(succession, Excludes, "retry_uncertain_write")?;
+    for (id, path) in [
+        (2308, "src/cutover/succession.rs"),
+        (2309, "tests/capabilities/succession.rs"),
+        (2310, "proof/succession/Read.lean"),
+    ] {
+        g.add(id, path, Check, "pinned read prefix only")?;
+        g.link(succession, CheckedBy, path)?;
+    }
+    let blood = crate::blood::STEPS[0].key;
+    g.link(succession, Uses, blood)?;
+    g.link(program, Offers, blood)?;
+    for (id, path) in [
+        (2333, "examples/blood/main.rs"),
+        (2334, "examples/blood/catalog.rs"),
+        (2335, "ci/blood/guard.sh"),
+        (2336, "ci/blood/check.sh"),
+        (2337, "ci/blood/tools.sh"),
+        (2338, "examples/blood/tests.rs"),
+        (2339, "examples/blood/price.rs"),
+        (2340, "examples/blood/evidence.rs"),
+        (2341, "ci/blood/coverage"),
+    ] {
+        g.add(id, path, Check, "local theorem replay")?;
+        g.link(blood, CheckedBy, path)?;
+    }
     let cost = "checkpoint_costs";
     g.add(
         2233,

@@ -60,6 +60,7 @@ pub(crate) const FAMILIES: &[Family] = &[
     family!(2220, checkpoint, Some("proof/ledger/checkpoint.smt2")),
     family!(2250, cutover, None),
     family!(2270, floor, Some("proof/ledger/floor.smt2")),
+    family!(2320, blood, Some("ci/blood/Roots.lean")),
 ];
 
 fn steps() -> impl Iterator<Item = &'static Step> {

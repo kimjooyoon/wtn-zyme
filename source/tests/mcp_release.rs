@@ -52,7 +52,7 @@ fn with_frames(command: &mut Command, extra: &[Value]) -> Output {
     child.wait_with_output().unwrap()
 }
 
-const LOOKUPS: [&str; 4] = ["cutover", "handover", "custody", "rekey"];
+const LOOKUPS: [&str; 5] = ["cutover", "handover", "custody", "rekey", "succession"];
 
 fn catalog() -> Vec<Value> {
     let mut rows = Vec::new();
@@ -71,28 +71,49 @@ fn catalog() -> Vec<Value> {
     }
     rows.push(json!({"id":rows.len()+4,"method":"tools/call","params":{"name":"zyme",
        "arguments":{"call":"task","args":["run","pq_cutover",[[4]]],"tokens":512,"remaining":2048}}}));
-    for mode in 0..4 {
+    for task in ["pq_rekey", "pq_succession"] {
+        for mode in 0..4 {
+            rows.push(
+                json!({"id":rows.len()+4,"method":"tools/call","params":{"name":"zyme",
+           "arguments":{"call":"task","args":["run",task,[mode]],"tokens":512,"remaining":2048}}}),
+            );
+        }
+    }
+    for mode in 0..5 {
         rows.push(json!({"id":rows.len()+4,"method":"tools/call","params":{"name":"zyme",
-           "arguments":{"call":"task","args":["run","pq_rekey",[mode]],"tokens":512,"remaining":2048}}}));
+          "arguments":{"call":"task","args":["run","blood_lean",[mode]],"tokens":512,"remaining":2048}}}));
+    }
+    let pin = "a1".repeat(32);
+    for next in [
+        Value::Null,
+        json!(["wtn-asset", "pq-succession", pin, "first", "read"]),
+    ] {
+        rows.push(json!({"id":rows.len()+4,"method":"tools/call","params":{"name":"zyme",
+          "arguments":{"call":"task","args":["run","pq_succession",[[pin,next]]],"tokens":512,"remaining":2048}}}));
     }
     rows
 }
 
 fn readback(rows: &[Value]) {
     let end = 4 * LOOKUPS.len();
-    assert_eq!(rows.len(), end + 5);
+    assert_eq!(rows.len(), end + 16);
     for (i, row) in rows.iter().enumerate() {
         assert_eq!(row["id"], i + 4);
         assert_eq!(row["result"]["isError"], false);
         let text = row["result"]["content"][0]["text"].as_str().unwrap();
         assert!(text.len() <= 512);
         let response: Value = serde_json::from_str(text).unwrap();
-        assert!(response.get("next").is_none());
+        assert!(response.get("next").is_none(), "{i} {response}");
         let data = &response["data"];
         if i > end {
             let p = &data[0]["preview"];
             assert_eq!(data[0]["dispatch"], false);
             assert_eq!(data[0]["authority"], "none");
+            if (9..=13).contains(&(i - end)) {
+                let key = ["kernel", "append", "packet", "pin", "fallback"][i - end - 9];
+                assert!(p.get(key).is_some());
+                continue;
+            }
             for key in ["verified", "sign", "activation", "write", "retry", "ready"] {
                 assert_eq!(p[key], false);
             }
@@ -101,6 +122,20 @@ fn readback(rows: &[Value]) {
                 2 => assert_eq!(p["pins"].as_array().unwrap().len(), 8),
                 3 => assert_eq!(p["each_read"], "new_challenge"),
                 4 => assert_eq!(p["lost_quorum"], "hold"),
+                5 => assert_eq!(p["id"], "wtn.native.pq-succession.1"),
+                6 => assert_eq!(p["suite"], "wtn.native.ml-dsa-87.1"),
+                7 => assert_eq!(p["read"][1], "read"),
+                8 => assert_eq!(p["ack_lost"], "read_only"),
+                14 | 15 => assert_eq!(
+                    p["prefix"],
+                    json!([
+                        "wtn-asset",
+                        "pq-succession",
+                        "a1".repeat(32),
+                        "first",
+                        "read"
+                    ])
+                ),
                 _ => unreachable!(),
             }
             continue;

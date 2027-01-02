@@ -1,5 +1,7 @@
 use serde_json::{Value, json};
 use wtn_zyme::Agent;
+#[path = "capabilities/blood.rs"]
+mod blood;
 #[path = "capabilities/bundle.rs"]
 mod bundle;
 #[path = "capabilities/checkpoint.rs"]
@@ -14,6 +16,8 @@ mod floor;
 mod handover;
 #[path = "capabilities/rekey.rs"]
 mod rekey;
+#[path = "capabilities/succession.rs"]
+mod succession;
 
 fn fresh() -> Agent {
     Agent::open(None).unwrap()

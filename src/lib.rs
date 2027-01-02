@@ -12,6 +12,7 @@ use std::{collections::HashMap, rc::Rc};
 
 pub type Fault = (u32, usize);
 type R<T> = Result<T, Fault>;
+pub const BLOOD_LEAN_REVISION: &str = "acc5fc7e14bc6b2afb22cfb2eb3bfeca07e2e203";
 pub const LIMIT: usize = 65535;
 #[derive(Clone)]
 enum Item {
@@ -323,6 +324,7 @@ pub use actions::span;
 pub mod author;
 mod award;
 pub use award::{Discovery, discovery_ir, review_ir};
+mod blood;
 mod casplan;
 pub mod checkpoint;
 pub mod checks;

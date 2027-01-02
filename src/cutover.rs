@@ -2,6 +2,7 @@ use crate::{R, Value, json, library::hash, tranche::Step};
 
 pub(crate) mod custody;
 pub(crate) mod images;
+mod succession;
 
 pub(crate) const STEPS: &[Step] = &[
     Step {
@@ -20,7 +21,7 @@ pub(crate) const STEPS: &[Step] = &[
         key: "checkpoint.handover",
         name: "pq_handover",
         fields: &[
-            "0 profile | 1 pins | profile or plan | [stage|read,pins,now_s,elapsed_since_challenge_s,reply|null]",
+            "v1 archive 0 profile|1 pins|profile|plan|[stage|read,pins,now_s,age_s,reply|null] | v2 pq_succession",
         ],
         tags: "pq_handover pq-handover WTN first appointments founder pool custody external_latest lost acknowledgement",
         out: "redacted hold, reported scope and time only, no signature verification or retry",
@@ -44,6 +45,15 @@ pub(crate) const STEPS: &[Step] = &[
         fields: &["0 source|1 pins|2 restart|3 limits|rekey profile"],
         tags: "pq_rekey pq-rekey WTN ML-DSA-87 planned device replacement same_images retiring incoming restart",
         out: "discovery only, no dispatch or authority",
+        after: None,
+    },
+    Step {
+        id: 2254,
+        key: "checkpoint.succession",
+        name: "pq_succession",
+        fields: &["0 source|1 policy|2 restart|3 pins|profile|[mandate_sha256,first.next|null]"],
+        tags: "pq_succession pq-succession WTN ML-DSA-87 mandate owner retirement first read restore",
+        out: "read prefix only, no verification or authority",
         after: None,
     },
 ];
@@ -120,6 +130,7 @@ pub(crate) fn run(op: &str, args: &[&Value]) -> R<Value> {
         "pq_handover" => handover(arg)?,
         "pq_custody" => custody::inspect(arg)?,
         "pq_rekey" => rekey(arg)?,
+        "pq_succession" => succession::inspect(arg)?,
         "pq_cutover" => match arg.as_u64() {
             Some(0) => {
                 json!({"wtn":SOURCE,"argv":["wtn-asset","pq-cutover","BIN_DIR"],"hold_exit":2,"input":ID})

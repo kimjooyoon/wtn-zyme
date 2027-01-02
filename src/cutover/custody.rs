@@ -196,7 +196,7 @@ pub(super) fn inspect(v: &Value) -> R<Value> {
         }
         Some(1) => {
             json!({"input":["independent_pins[6]","retained_prompt.challenge","now_s","elapsed_s","reply|null"],
-            "suite":SUITE,"ttl_s":SECONDS,"requires":"pq-handover stage","trust":"external","checks":"report_only"})
+            "suite":SUITE,"ttl_s":SECONDS,"requires":"retained_v1_only","v2":"pq_succession","trust":"external","checks":"report_only"})
         }
         Some(2) => prompt::contract(),
         Some(3) => evidence::discovery(),

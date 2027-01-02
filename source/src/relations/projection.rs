@@ -4,7 +4,7 @@ use std::sync::OnceLock;
 
 pub(crate) const EDGE: &str = "projection_name";
 
-pub(crate) fn checkpoints() -> [Value; 10] {
+pub(crate) fn checkpoints() -> [Value; 11] {
     [
         gate(
             "checkpoint.program",
@@ -40,6 +40,7 @@ pub(crate) fn checkpoints() -> [Value; 10] {
             "serial_lost_ack_hold",
         ),
         gate("checkpoint.rekey", "pq_rekey", "discovery_only"),
+        gate("checkpoint.succession", "pq_succession", "read_prefix_only"),
     ]
 }
 
@@ -53,8 +54,8 @@ fn gate(key: &str, op: &str, scope: &str) -> Value {
     ])
 }
 
-fn fixtures() -> Option<&'static [Value; 20]> {
-    static SET: OnceLock<Option<[Value; 20]>> = OnceLock::new();
+fn fixtures() -> Option<&'static [Value; 22]> {
+    static SET: OnceLock<Option<[Value; 22]>> = OnceLock::new();
     SET.get_or_init(|| {
         let args = json!([1]);
         let ir = Agent::preview_task(&json!("review_ir"), &args).ok()?;
@@ -86,6 +87,13 @@ fn fixtures() -> Option<&'static [Value; 20]> {
         }
         let statuses=|codes:&str|json!([{"authority":"none","dispatch":false,"preview":{"codes":codes,"current":null,"verified":false,"retry":false}}]);
         Some([
+            json!([null,"wtn-zyme#proof.blood","blood_lean",[0],
+            [{"authority":"none","dispatch":false,"preview":{"argv":["cargo","run","--offline","--locked","--quiet","--example","blood"],
+            "kernel":wtn_zyme::BLOOD_LEAN_REVISION,"engine":"blood-lean","frontend":"Lean 4.34.1"}}]]),
+            json!([null,"wtn-zyme#checkpoint.succession","pq_succession",[0],
+            [{"authority":"none","dispatch":false,"preview":{"argv":["wtn-asset","pq"],"wtn":"d4c2684c27a299b9b949efef13f4a07cfe0a5c04","id":"wtn.native.pq-succession.1",
+              "pointer":"/transition/floor/succession","sha256":"69787387524c793b5f34b86dc9be224a49f2872bd58de6797f95a531dcbd16de","hold_exit":2,
+              "verified":false,"current":null,"ready":false,"activation":false,"sign":false,"retry":false,"write":false,"authority":[]}}]]),
             json!([null,"wtn-zyme#checkpoint.rekey","pq_rekey",[0],
             [{"authority":"none","dispatch":false,"preview":{"argv":["wtn-asset","pq"],"wtn":"abbf873084da585d46ea3f329dd47133e9c3e351","id":"wtn.native.pq-rekey.1",
               "pointer":"/transition/floor/observe/rekey","sha256":"7688adef74a49d4413564522daeb29effcfe2b04734df18a4fad643fae1849ef","hold_exit":2,
