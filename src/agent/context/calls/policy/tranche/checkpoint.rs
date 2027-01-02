@@ -65,6 +65,15 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
     g.link(custody, CheckedBy, "tests/capabilities/handover.rs")?;
     g.link(custody, Uses, "checkpoint.observe")?;
     g.link(custody, Excludes, "retry_uncertain_write")?;
+    let rekey = crate::cutover::STEPS[3].key;
+    let cases = "tests/capabilities/rekey.rs";
+    g.add(2307, cases, Check, "pinned replacement discovery only")?;
+    g.link("wtn", Offers, rekey)?;
+    g.link(review, Offers, rekey)?;
+    g.link(rekey, Uses, "checkpoint.floor")?;
+    g.link(rekey, Uses, "checkpoint.observe")?;
+    g.link(rekey, CheckedBy, cases)?;
+    g.link(rekey, Excludes, "retry_uncertain_write")?;
     let cost = "checkpoint_costs";
     g.add(
         2233,

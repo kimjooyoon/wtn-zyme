@@ -4,7 +4,7 @@ use std::sync::OnceLock;
 
 pub(crate) const EDGE: &str = "projection_name";
 
-pub(crate) fn checkpoints() -> [Value; 9] {
+pub(crate) fn checkpoints() -> [Value; 10] {
     [
         gate(
             "checkpoint.program",
@@ -39,6 +39,7 @@ pub(crate) fn checkpoints() -> [Value; 9] {
             "pq_floor_trace",
             "serial_lost_ack_hold",
         ),
+        gate("checkpoint.rekey", "pq_rekey", "discovery_only"),
     ]
 }
 
@@ -52,8 +53,8 @@ fn gate(key: &str, op: &str, scope: &str) -> Value {
     ])
 }
 
-fn fixtures() -> Option<&'static [Value; 19]> {
-    static SET: OnceLock<Option<[Value; 19]>> = OnceLock::new();
+fn fixtures() -> Option<&'static [Value; 20]> {
+    static SET: OnceLock<Option<[Value; 20]>> = OnceLock::new();
     SET.get_or_init(|| {
         let args = json!([1]);
         let ir = Agent::preview_task(&json!("review_ir"), &args).ok()?;
@@ -85,6 +86,10 @@ fn fixtures() -> Option<&'static [Value; 19]> {
         }
         let statuses=|codes:&str|json!([{"authority":"none","dispatch":false,"preview":{"codes":codes,"current":null,"verified":false,"retry":false}}]);
         Some([
+            json!([null,"wtn-zyme#checkpoint.rekey","pq_rekey",[0],
+            [{"authority":"none","dispatch":false,"preview":{"argv":["wtn-asset","pq"],"wtn":"abbf873084da585d46ea3f329dd47133e9c3e351","id":"wtn.native.pq-rekey.1",
+              "pointer":"/transition/floor/observe/rekey","sha256":"7688adef74a49d4413564522daeb29effcfe2b04734df18a4fad643fae1849ef","hold_exit":2,
+              "verified":false,"current":null,"ready":false,"activation":false,"sign":false,"retry":false,"write":false,"authority":[]}}]]),
             json!([null,"wtn-zyme#checkpoint.custody","pq_custody",[0],
             [{"authority":"none","dispatch":false,"preview":{"argv":["wtn-asset","pq"],"wtn":"f85de2e8b9e6492b1b424c934759cb54342fa7be","id":"wtn.native.pq-custody.1",
               "pointer":"/transition/floor/custody","sha256":"de15e3714eff1d2d67a3c3d4772ba3ac6502e2216e98eb9e41472450342cb660","hold_exit":2,

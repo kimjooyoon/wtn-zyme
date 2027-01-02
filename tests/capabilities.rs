@@ -12,6 +12,8 @@ mod cutover;
 mod floor;
 #[path = "capabilities/handover.rs"]
 mod handover;
+#[path = "capabilities/rekey.rs"]
+mod rekey;
 
 fn fresh() -> Agent {
     Agent::open(None).unwrap()

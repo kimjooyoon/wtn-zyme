@@ -52,9 +52,11 @@ fn with_frames(command: &mut Command, extra: &[Value]) -> Output {
     child.wait_with_output().unwrap()
 }
 
+const LOOKUPS: [&str; 4] = ["cutover", "handover", "custody", "rekey"];
+
 fn catalog() -> Vec<Value> {
     let mut rows = Vec::new();
-    for name in ["cutover", "handover", "custody"] {
+    for name in LOOKUPS {
         for args in [
             ["search", &format!("pq_{name}")],
             ["search", &format!("pq-{name}")],
@@ -69,11 +71,16 @@ fn catalog() -> Vec<Value> {
     }
     rows.push(json!({"id":rows.len()+4,"method":"tools/call","params":{"name":"zyme",
        "arguments":{"call":"task","args":["run","pq_cutover",[[4]]],"tokens":512,"remaining":2048}}}));
+    for mode in 0..4 {
+        rows.push(json!({"id":rows.len()+4,"method":"tools/call","params":{"name":"zyme",
+           "arguments":{"call":"task","args":["run","pq_rekey",[mode]],"tokens":512,"remaining":2048}}}));
+    }
     rows
 }
 
 fn readback(rows: &[Value]) {
-    assert_eq!(rows.len(), 13);
+    let end = 4 * LOOKUPS.len();
+    assert_eq!(rows.len(), end + 5);
     for (i, row) in rows.iter().enumerate() {
         assert_eq!(row["id"], i + 4);
         assert_eq!(row["result"]["isError"], false);
@@ -82,7 +89,23 @@ fn readback(rows: &[Value]) {
         let response: Value = serde_json::from_str(text).unwrap();
         assert!(response.get("next").is_none());
         let data = &response["data"];
-        if i == 12 {
+        if i > end {
+            let p = &data[0]["preview"];
+            assert_eq!(data[0]["dispatch"], false);
+            assert_eq!(data[0]["authority"], "none");
+            for key in ["verified", "sign", "activation", "write", "retry", "ready"] {
+                assert_eq!(p[key], false);
+            }
+            match i - end {
+                1 => assert_eq!(p["id"], "wtn.native.pq-rekey.1"),
+                2 => assert_eq!(p["pins"].as_array().unwrap().len(), 8),
+                3 => assert_eq!(p["each_read"], "new_challenge"),
+                4 => assert_eq!(p["lost_quorum"], "hold"),
+                _ => unreachable!(),
+            }
+            continue;
+        }
+        if i == end {
             let p = &data[0]["preview"];
             assert_eq!(p["source"], json!([17, 88, 3]));
             assert_eq!(p["scope"], "reported_bytes_only");
@@ -90,7 +113,7 @@ fn readback(rows: &[Value]) {
             assert_eq!(data[0]["authority"], "none");
             continue;
         }
-        let name = ["cutover", "handover", "custody"][i / 4];
+        let name = LOOKUPS[i / 4];
         assert_eq!(
             data[0],
             json!([

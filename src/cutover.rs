@@ -37,6 +37,15 @@ pub(crate) const STEPS: &[Step] = &[
         out: "offline preview, no authority or retry",
         after: Some(2251),
     },
+    Step {
+        id: 2253,
+        key: "checkpoint.rekey",
+        name: "pq_rekey",
+        fields: &["0 source|1 pins|2 restart|3 limits|rekey profile"],
+        tags: "pq_rekey pq-rekey WTN ML-DSA-87 planned device replacement same_images retiring incoming restart",
+        out: "discovery only, no dispatch or authority",
+        after: None,
+    },
 ];
 
 const SOURCE: &str = "67f2e5bcf62565b2cf86b9fb2b436504c40f2235";
@@ -110,6 +119,7 @@ pub(crate) fn run(op: &str, args: &[&Value]) -> R<Value> {
     let mut out = match op {
         "pq_handover" => handover(arg)?,
         "pq_custody" => custody::inspect(arg)?,
+        "pq_rekey" => rekey(arg)?,
         "pq_cutover" => match arg.as_u64() {
             Some(0) => {
                 json!({"wtn":SOURCE,"argv":["wtn-asset","pq-cutover","BIN_DIR"],"hold_exit":2,"input":ID})
@@ -153,6 +163,41 @@ const HEAD: &str = "992cd0ed74b4a320d92f130d4d990ed7cd7094d71d6203f95571b5c630b9
 const SUITE: &str = "wtn.native.ml-dsa-87.1";
 const SECONDS: u64 = 90;
 const BAD: crate::Fault = (27, 0);
+
+fn rekey(v: &Value) -> R<Value> {
+    const SOURCE: &str = "abbf873084da585d46ea3f329dd47133e9c3e351";
+    const CONTRACT: &str = "7688adef74a49d4413564522daeb29effcfe2b04734df18a4fad643fae1849ef";
+    const ID: &str = "wtn.native.pq-rekey.1";
+    let mut view = match v.as_u64() {
+        Some(0) => {
+            json!({"wtn":SOURCE,"argv":["wtn-asset","pq"],"pointer":"/transition/floor/observe/rekey",
+            "id":ID,"sha256":CONTRACT,"hold_exit":2})
+        }
+        Some(1) => json!({"pins":["previous_trust","previous_checkpoint","checkpoint_trust",
+            "release_trust","latest_checkpoint","reviewed_images","previous_state","plan"],
+            "source":"outside_restore_domain","candidate_as_pin":false}),
+        Some(2) => {
+            json!({"argv":["wtn-asset","pq-rekey","read","BIN_DIR","PRIVATE_DIR","EIGHT_PINS"],
+            "retain":["previous_certificate","proposal","18_signature_lists","next_certificate"],
+            "each_read":"new_challenge","reuse_reply":false,"repeat_advance":false})
+        }
+        Some(3) => {
+            json!({"suite":SUITE,"images":"same_nine","requires":["retiring_quorums","all_incoming_keys"],
+            "lost_quorum":"hold","pq-floor read":"local_only","next_release":"replacement_checkpoint_and_distinct_images"})
+        }
+        None if v["id"] == ID
+            && v.as_object().is_some_and(|m| m.len() == 24)
+            && hash(v) == CONTRACT =>
+        {
+            json!({"profile_match":true,"next":["pq_rekey",1],"scope":"discovery_only"})
+        }
+        _ => return Err(BAD),
+    };
+    for key in ["verified", "write", "activation"] {
+        view[key] = json!(false);
+    }
+    Ok(view)
+}
 
 fn hexword(s: &str) -> bool {
     s.len() == 64
