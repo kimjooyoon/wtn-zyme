@@ -1,6 +1,7 @@
 use super::*;
 use std::process::{Command, Stdio};
 mod inputs;
+mod outputs;
 mod proof;
 pub(super) mod units;
 

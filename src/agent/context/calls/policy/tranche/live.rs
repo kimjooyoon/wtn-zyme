@@ -23,6 +23,8 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         (2429, "examples/blood/live/pair/proof.rs"),
         (2470, "examples/blood/live/pair/units.rs"),
         (2471, "ci/proof-build.sh"),
+        (2472, "examples/blood/live/pair/outputs.rs"),
+        (2473, "source/src/adapters.rs"),
     ] {
         g.add(id, path, Check, "product witness runtime binding")?;
         g.link(key, CheckedBy, path)?;
@@ -56,6 +58,7 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         g.link(c.source, CheckedBy, c.audit)?;
         if matches!(c.scope, "choice" | "approval") {
             g.link(c.script, CheckedBy, "examples/blood/live/pair.rs")?;
+            g.link(c.script, CheckedBy, "examples/blood/live/pair/outputs.rs")?;
             g.link(c.runner, CheckedBy, "ci/proof-build.sh")?;
         }
         if let Some(dep) = c.requires {
