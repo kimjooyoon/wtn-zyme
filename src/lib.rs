@@ -350,6 +350,7 @@ mod payers;
 pub mod preview;
 pub mod proof_cover;
 mod proofplan;
+pub mod readback;
 mod recheck;
 pub mod recovery;
 mod refine;

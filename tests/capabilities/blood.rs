@@ -18,6 +18,13 @@ fn kernel_discovery_requires_no_source_or_proof_payload() {
         if mode == 3 {
             assert_eq!(reply["preview"]["lean_required"], false);
         }
+        if mode == 4 {
+            let trust = &reply["preview"];
+            assert_eq!(trust["verifier"], "blood-lean");
+            assert_eq!(trust["verifier_tests"], "upstream_only");
+            assert_eq!(trust["replay"], "product_proof");
+            assert_eq!(trust["fallback"], false);
+        }
     }
     assert!(Agent::preview_task(&json!("blood_lean"), &json!([7])).is_err());
     let g = json!([

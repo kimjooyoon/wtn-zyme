@@ -176,7 +176,7 @@ pub(crate) fn api() -> impl IntoIterator<Item = Value> {
         ]),
     ]
     .into_iter()
-    .chain(crate::relations::projection::checkpoints())
+    .chain(crate::relations::projection::gates())
     .chain([
         json!([
             "lookup",

@@ -18,6 +18,8 @@ mod floor_trace;
 mod handover;
 #[path = "capabilities/origins.rs"]
 mod origins;
+#[path = "capabilities/readback.rs"]
+mod readback;
 #[path = "capabilities/rekey.rs"]
 mod rekey;
 #[path = "capabilities/succession.rs"]

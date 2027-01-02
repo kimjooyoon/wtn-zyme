@@ -25,7 +25,7 @@ unpack() (
     commit=$3
     checkout=$4
     tree=$5
-    if test "$1" = reference && test -d "$stage/wtn.git"; then
+    if test "$repo" = kimjooyoon/wtn && test -d "$stage/wtn.git"; then
         checkout=$stage/wtn.git
     elif test "${BLOOD_FETCH:-0}" = 1; then
         checkout=$stage/$1.git
@@ -37,6 +37,14 @@ unpack() (
     git -C "$checkout" archive --format=tar "$commit$tree" >"$stage/$1.tar"
     tar -xf "$stage/$1.tar" -C "$dest"
 )
+credit() {
+    unpack credit kimjooyoon/wtn "$wtn" "${WTN_ROOT:-../wtn}" :src/bin/wtn-credit
+}
+if test "$scope" = receipt; then
+    credit
+    printf '%s\n' "$wtn" >"$stage/wtn-revision"
+    exit
+fi
 src=${BLOOD_LEAN_ROOT:-../blood-lean}
 unpack bl kimjooyoon/blood-lean "$kernel" "$src" ""
 archive=${BLOOD_KIT:-$src/.tools/blood-$blood-$kit.tar.gz}
@@ -82,6 +90,7 @@ case "$scope" in
     all|wtn) unpack wtn kimjooyoon/wtn "$wtn" "${WTN_ROOT:-../wtn}" :spec/lean ;;
 esac
 if test "${3:-}" = portfolio; then
+    credit
     unpack reference kimjooyoon/wtn "$wtn" "${WTN_ROOT:-../wtn}" :src/bin/wtn-asset/pq
     printf '%s\n' "$wtn" >"$stage/wtn-revision"
 fi

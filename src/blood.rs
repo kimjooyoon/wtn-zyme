@@ -33,7 +33,8 @@ pub(crate) fn run(op: &str, args: &[&Value]) -> R<Value> {
             json!({"argv":["sh","ci/blood/check.sh","replay","GROUP_DIR","INDEX_SHA256"],"pin":"independently_retained","lean_required":false,"current":null})
         }
         Some(4) => {
-            json!({"proof":"exported_theorems_only","unverified":["source_intent","runtime","issuer"],
+            json!({"verifier":"blood-lean","verifier_tests":"upstream_only","replay":"product_proof",
+            "frontend":"Lean 4.34.1","proof":"exported_theorems_only","unverified":["source_intent","runtime","issuer"],
             "axioms":["propext","Classical.choice","Quot.sound"],"fallback":false})
         }
         Some(5) => {

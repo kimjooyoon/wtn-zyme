@@ -4,7 +4,7 @@ use std::sync::OnceLock;
 
 pub(crate) const EDGE: &str = "projection_name";
 
-pub(crate) fn checkpoints() -> [Value; 12] {
+pub(crate) fn gates() -> [Value; 14] {
     [
         gate(
             "checkpoint.program",
@@ -46,6 +46,16 @@ pub(crate) fn checkpoints() -> [Value; 12] {
             "pq_floor_match",
             "synthetic_origins_no_retry",
         ),
+        gate(
+            "reward.receipt_program",
+            "receipt_ir",
+            "synthetic_record_only",
+        ),
+        gate(
+            "reward.receipt_log",
+            "receipt_log",
+            "synthetic_history_no_settlement",
+        ),
     ]
 }
 
@@ -59,8 +69,8 @@ fn gate(key: &str, op: &str, scope: &str) -> Value {
     ])
 }
 
-fn fixtures() -> Option<&'static [Value; 23]> {
-    static SET: OnceLock<Option<[Value; 23]>> = OnceLock::new();
+fn fixtures() -> Option<&'static [Value; 25]> {
+    static SET: OnceLock<Option<[Value; 25]>> = OnceLock::new();
     SET.get_or_init(|| {
         let args = json!([1]);
         let ir = Agent::preview_task(&json!("review_ir"), &args).ok()?;
@@ -112,6 +122,14 @@ fn fixtures() -> Option<&'static [Value; 23]> {
               "pointer":"/transition/floor/handover","sha256":"54067122ca9e741d7d72c947c81b2650a26218fce662eae0fac9d6e13d7671f6","hold_exit":2,
               "verified":false,"current":null,"ready":false,"activation":false,"sign":false,"retry":false,"write":false,"authority":[]}}]]),
             json!([null,"wtn-zyme#checkpoint.cutover","pq_cutover",[0],cutover]),
+            json!([null,"wtn-zyme#reward.receipt_program","receipt_ir",[2],
+                [{"authority":"none","dispatch":false,"preview":{
+                    "codes":"x refused = duplicate + appended v revision @ marked ? unknown n none o open r resolved",
+                    "last":["fix if read","review","links"],"invalidate":"append or revision","links":64,"steps":256,
+                    "verified":false,"authority":[],"select":["receipt_ir",3]}}]]),
+            json!([null,"wtn-zyme#reward.receipt_log","receipt_log",[[[0,1,0],[6,0,1],[7,0],[2,2,1],[7,0],[6,0,1],[7,0]]],
+                [{"authority":"none","dispatch":false,"preview":{"codes":"+@n+?@o","last":[1,1,2],
+                    "sim":true,"current":null,"verified":false,"balance_delta":0,"retry":false}}]]),
             json!([null,"wtn-zyme#checkpoint.origins","pq_floor_match",
                 [[[2,1,4,5,0,1,2],[3,2,6,7,1,4,5]],[[0,1,0],[2,2,1],[1,2,0]],".?"],
                 [{"authority":"none","dispatch":false,"preview":{"starts":"00000000000000003",

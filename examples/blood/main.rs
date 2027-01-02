@@ -278,6 +278,10 @@ fn replay(base: &Path, path: &Path, pin: &str) -> Result<Value> {
 fn dispatch() -> Result<Value> {
     let args = env::args().skip(1).collect::<Vec<_>>();
     match args.as_slice() {
+        [op, mode] if op == "receipt" => ordered::receipts::run(
+            &env::current_dir()?.join(env::var("ZYME_BLOOD_STAGE")?),
+            mode,
+        ),
         [op, mode, rest @ ..] if op == "ordered" => ordered::run(
             &env::current_dir()?.join(env::var("ZYME_BLOOD_STAGE")?),
             mode,

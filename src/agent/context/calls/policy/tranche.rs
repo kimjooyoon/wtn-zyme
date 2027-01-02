@@ -14,6 +14,7 @@ mod history;
 mod original;
 mod period;
 mod phase;
+mod readback;
 mod recovery;
 mod retained;
 mod scatter;
@@ -344,6 +345,7 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
     cover::attach(g)?;
     award::attach(g)?;
     checkpoint::attach(g)?;
+    readback::attach(g)?;
     for (id, file) in [
         (2241, "tests/capabilities/qualified.rs"),
         (2242, "source/src/tests.rs"),

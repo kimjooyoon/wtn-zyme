@@ -15,6 +15,8 @@ mod original;
 mod independent;
 #[path = "origins.rs"]
 mod origins;
+#[path = "receipts.rs"]
+pub(super) mod receipts;
 #[path = "../../tests/original/floor.rs"]
 mod reference;
 
@@ -298,6 +300,11 @@ pub(super) fn run(base: &Path, mode: &str, rest: &[String]) -> Result<Value> {
         }
         return case("input", v, false);
     }
+    let receipts = if let ("portfolio", [path]) = (mode, rest) {
+        receipts::suite(base, Some(&Path::new(path).join("readback")))?
+    } else {
+        Value::Null
+    };
     let cases = workloads()
         .into_iter()
         .map(|(k, v)| case(k, v, true))
@@ -306,6 +313,7 @@ pub(super) fn run(base: &Path, mode: &str, rest: &[String]) -> Result<Value> {
         json!({"v":1,"scope":"prepared_synthetic_traces","proof":evidence,"cases":cases,
         "replays_per_sample":N,"pairs":PAIRS,"blocks":BLOCKS,"limit_bp":300,
         "origins":origins::suite()?,
+        "receipts":receipts,
         "compile_per_sample":{"compiled":1,"rebuild":N},
         "inline_B":{"trace":size_of::<Trace>(),"program":size_of::<Program>()},
         "platform":[env::consts::OS,env::consts::ARCH],"image":digest(&env::current_exe()?)?,
