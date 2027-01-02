@@ -301,6 +301,7 @@
   "src/findex/source.rs",
   "src/floor.rs",
   "src/floor/generated.rs",
+  "src/floor/program.rs",
   "src/flow.rs",
   "src/flow/compare.rs",
   "src/flow/image.rs",

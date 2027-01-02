@@ -111,12 +111,28 @@ fn catalog() -> Vec<Value> {
         rows.push(json!({"id":rows.len()+4,"method":"tools/call","params":{"name":"zyme",
           "arguments":{"call":"task","args":["run","blood_lean",[query]],"tokens":512,"remaining":2048}}}));
     }
+    for (task, args) in [
+        ("pq_floor_ir", json!([4])),
+        (
+            "pq_floor_trace",
+            json!([
+                [0, 1],
+                [[2, 1, 101, 201, 0, 100, 200]],
+                [[0, 1, 0], [1, 1, 0]]
+            ]),
+        ),
+    ] {
+        rows.push(
+            json!({"id":rows.len()+4,"method":"tools/call","params":{"name":"zyme",
+          "arguments":{"call":"task","args":["run",task,args],"tokens":512,"remaining":2048}}}),
+        );
+    }
     rows
 }
 
 fn readback(rows: &[Value]) {
     let end = 4 * LOOKUPS.len();
-    assert_eq!(rows.len(), end + 24);
+    assert_eq!(rows.len(), end + 26);
     for (i, row) in rows.iter().enumerate() {
         assert_eq!(row["id"], i + 4);
         assert_eq!(row["result"]["isError"], false);
@@ -129,6 +145,19 @@ fn readback(rows: &[Value]) {
             let p = &data[0]["preview"];
             assert_eq!(data[0]["dispatch"], false);
             assert_eq!(data[0]["authority"], "none");
+            if i >= end + 24 {
+                assert_eq!(p["retry"], false);
+                if i == end + 24 {
+                    assert_eq!(p["task"], "pq_floor_trace");
+                    assert_eq!(p["proof"], "proof/floortrace/Program.lean");
+                } else {
+                    assert_eq!(p["first_code"], 0);
+                    assert_eq!(p["codes"], json!(["56", "26"]));
+                    assert_eq!(p["stored"], json!([1, 1]));
+                    assert_eq!(p["verified"], false);
+                }
+                continue;
+            }
             if i >= end + 16 {
                 assert_eq!(p["status"], "index_only");
                 match i - end {

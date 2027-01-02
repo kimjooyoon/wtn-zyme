@@ -2,7 +2,7 @@ use super::{selection::*, *};
 use std::{hint::black_box, time::Instant};
 use wtn_zyme::{
     Fault,
-    floor::{Engine, Trace, Transcript},
+    floor::{Engine, Program, Trace, Transcript},
 };
 
 #[path = "../../perf/src/meter.rs"]
@@ -16,7 +16,12 @@ mod independent;
 #[path = "../../tests/original/floor.rs"]
 mod reference;
 
-const PROOF: &str = "4c576cd808bbef85742e972c3eaf3cd71a8e7dcd12f2b1e0eb6e720d9ec9dec1";
+fn proof_pin() -> Result<&'static str> {
+    wtn_zyme::blood_scopes()
+        .find(|g| g.0 == "floortrace")
+        .map(|g| g.2)
+        .ok_or_else(|| "trace_group".into())
+}
 const N: usize = 8192;
 const ENGINES: [Engine; 3] = [Engine::Lowered, Engine::Folded, Engine::Consecutive];
 const SMT: &[u8] = include_bytes!("../../proof/ledger/floor.smt2");
@@ -41,7 +46,7 @@ fn checked(base: &Path, input: Input<'_>) -> Result<PathBuf> {
         }
         Input::Portfolio(dir) => ("all", dir.to_owned()),
         Input::Retained(dir) => {
-            replay(base, dir, PROOF)?;
+            replay(base, dir, proof_pin()?)?;
             return Ok(dir.to_owned());
         }
     };
@@ -52,7 +57,7 @@ fn checked(base: &Path, input: Input<'_>) -> Result<PathBuf> {
         .iter()
         .find(|row| row[0] == "floortrace")
         .ok_or("trace_group")?;
-    if trace[4] != PROOF {
+    if trace[4] != proof_pin()? {
         return Err("trace_proof".into());
     }
     if scope == "all" {
@@ -65,12 +70,18 @@ fn checked(base: &Path, input: Input<'_>) -> Result<PathBuf> {
 }
 
 fn proof(base: &Path, input: Input<'_>) -> Result<Value> {
-    let index = evidence::index(&checked(base, input)?, PROOF)?;
+    let index = evidence::index(&checked(base, input)?, proof_pin()?)?;
     if index["sources"]
-        != json!([[
-            "proof/floortrace/Serial.lean",
-            sha(include_bytes!("../../proof/floortrace/Serial.lean"))
-        ]])
+        != json!([
+            [
+                "proof/floortrace/Serial.lean",
+                sha(include_bytes!("../../proof/floortrace/Serial.lean"))
+            ],
+            [
+                "proof/floortrace/Program.lean",
+                sha(include_bytes!("../../proof/floortrace/Program.lean"))
+            ]
+        ])
     {
         return Err("trace_source".into());
     }
@@ -110,10 +121,10 @@ fn proof(base: &Path, input: Input<'_>) -> Result<Value> {
         return Err("trace_smt".into());
     }
     Ok(
-        json!({"kernel":KERNEL,"index":PROOF,"roots":roots(&index)?.len(),
+        json!({"kernel":KERNEL,"index":proof_pin()?,"roots":roots(&index)?.len(),
         "smt":sha(SMT),"wtn":[wtn.trim_end(),source],"model":"locked_compare_and_validated_event_sequence",
         "compiler":[sha(include_bytes!("../../src/floor.rs")),sha(include_bytes!("../../src/floor/generated.rs")),
-        sha(include_bytes!("../../src/checkpoint/folded.rs"))],
+        sha(include_bytes!("../../src/checkpoint/folded.rs")),sha(include_bytes!("../../src/floor/program.rs"))],
         "measurement":[sha(include_bytes!("../../tests/original/trace.rs")),sha(include_bytes!("ordered.rs")),
             sha(include_bytes!("selection.rs")),sha(include_bytes!("../../perf/src/meter.rs"))]}),
     )
@@ -130,6 +141,16 @@ fn batch(trace: &Trace, arm: usize, out: &mut [Observation]) {
     if arm == 0 {
         for slot in out.iter_mut() {
             *slot = independent::execute(black_box(trace))
+        }
+    } else if arm == REUSE {
+        let program = black_box(trace).program();
+        for slot in out.iter_mut() {
+            *slot = black_box(&program).replay(black_box(trace.initial()))
+        }
+    } else if arm == REBUILD {
+        for slot in out.iter_mut() {
+            let input = black_box(trace);
+            *slot = input.program().replay(input.initial())
         }
     } else {
         let path = ENGINES[arm - 1];
@@ -195,20 +216,25 @@ fn case(name: &str, input: Value, detail: bool) -> Result<Value> {
     };
     let count = lost.map_or(trace.events().len(), |u| u[0] as usize + 1);
     let series = measure(&trace, expected)?;
-    let (chosen, rows) = select(&series)?;
-    let engine = ENGINES[chosen - 1];
-    require_same(&trace.replay(engine), &expected)?;
-    let result = trace.view(engine).map_err(|_| "trace_replay")?;
+    let (chosen, rows) = select(&series, detail)?;
+    let mut got = [Err((31, usize::MAX))];
+    batch(&trace, chosen, &mut got);
+    require_same(&got[0], &expected)?;
+    let result = trace
+        .preview(got[0].map_err(|_| "trace_replay")?)
+        .map_err(|_| "trace_output")?;
     if !detail {
-        return Ok(json!({"v":1,"engine":ARMS[chosen],"proof":PROOF,
+        return Ok(json!({"v":1,"engine":ARMS[chosen],"proof":proof_pin()?,
             "p95_1000x":rows[chosen]["p95_1000x"],"memory_1000x":null,
             "holds":[rows[2]["hold"],rows[3]["hold"]],
+            "lowered":rows[1]["hold"],"compiled":rows[REUSE]["hold"],"rebuild":rows[REBUILD]["hold"],
             "output":result,"dispatch":false,"promote":false,"authority":[]}));
     }
+    let single = select(&series, false)?.0;
     Ok(
         json!({"case":name,"input":sha(&serde_json::to_vec(&input)?),
         "events":trace.events().len(),"consumed":count,"output":result,
-        "equivalent":true,"executed":ARMS[chosen],"rows":rows}),
+        "equivalent":true,"executed":ARMS[chosen],"single":ARMS[single],"rows":rows}),
     )
 }
 
@@ -286,6 +312,8 @@ pub(super) fn run(base: &Path, mode: &str, rest: &[String]) -> Result<Value> {
     Ok(
         json!({"v":1,"scope":"prepared_synthetic_traces","proof":evidence,"cases":cases,
         "replays_per_sample":N,"pairs":PAIRS,"blocks":BLOCKS,"limit_bp":300,
+        "compile_per_sample":{"compiled":1,"rebuild":N},
+        "inline_B":{"trace":size_of::<Trace>(),"program":size_of::<Program>()},
         "platform":[env::consts::OS,env::consts::ARCH],"image":digest(&env::current_exe()?)?,
         "rss":null,"memory_1000x":null,"current":null,"retry":false,
         "promote":false,"dispatch":false,"authority":[]}),
@@ -300,8 +328,12 @@ mod tests {
         for (name, input) in workloads() {
             let t = Trace::parse(&input[0], &input[1], &input[2]).unwrap();
             let expected = independent::execute(&t);
-            for e in ENGINES {
-                require_same(&t.replay(e), &expected).unwrap()
+            for arm in 0..COUNT {
+                let mut got = [Err((31, usize::MAX)); 2];
+                batch(&t, arm, &mut got);
+                for result in got {
+                    require_same(&result, &expected).unwrap()
+                }
             }
             let mut wrong = expected.unwrap();
             if name == "lost" {

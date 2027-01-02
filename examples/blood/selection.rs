@@ -1,6 +1,15 @@
 use super::*;
 
-pub const ARMS: [&str; 4] = ["wtn", "lowered", "folded", "consecutive"];
+pub const ARMS: [&str; 6] = [
+    "wtn",
+    "lowered",
+    "folded",
+    "consecutive",
+    "compiled",
+    "rebuild",
+];
+pub const REUSE: usize = 4;
+pub const REBUILD: usize = 5;
 pub const PAIRS: usize = 31;
 pub const BLOCKS: usize = 2;
 pub const COUNT: usize = ARMS.len();
@@ -69,7 +78,7 @@ impl Summary {
     }
 }
 
-pub fn select(series: &[Series; COUNT]) -> Result<(usize, Value)> {
+pub fn select(series: &[Series; COUNT], batch: bool) -> Result<(usize, Value)> {
     if series
         .iter()
         .any(|s| s.first == 0 || s.times.iter().any(|r| r.contains(&0)))
@@ -83,15 +92,16 @@ pub fn select(series: &[Series; COUNT]) -> Result<(usize, Value)> {
         independent: s.times[0] != s.times[1],
     });
     let wtn = stats[0];
-    let mut selected = 1;
+    let mut selected = 0;
     let mut rows = vec![];
     for (i, row) in stats.iter().enumerate() {
-        let hold = if i > 1 {
-            row.hold(stats[1]).or_else(|| row.hold(wtn))
-        } else {
-            None
+        let hold = match i {
+            0 => None,
+            1 => row.hold(wtn),
+            REUSE if !batch => Some("batch_only"),
+            _ => row.hold(stats[1]).or_else(|| row.hold(wtn)),
         };
-        if i > 1 && hold.is_none() && row.rank() < stats[selected].rank() {
+        if i > 0 && hold.is_none() && row.rank() < stats[selected].rank() {
             selected = i;
         }
         let speed = if i == 0 {
@@ -113,7 +123,7 @@ mod tests {
     use super::*;
 
     fn input() -> [Series; COUNT] {
-        [5100, 7000, 3000, 2000].map(|n| {
+        [5100, 7000, 3000, 2000, 8000, 9000].map(|n| {
             let mut s = Series {
                 times: [[n; PAIRS]; 2],
                 first: n,
@@ -126,7 +136,7 @@ mod tests {
 
     #[test]
     fn choose_only_for_independent_consistent_improvements() {
-        assert_eq!(select(&input()).unwrap().0, 3);
+        assert_eq!(select(&input(), true).unwrap().0, 3);
         for (i, key) in ["duplicate", "spread", "first", "heap", "gain", "tail"]
             .iter()
             .enumerate()
@@ -140,15 +150,39 @@ mod tests {
                 4 => a[3].times = [[5000; PAIRS], [5001; PAIRS]],
                 _ => a[3].times[1][2] = 8000,
             }
-            let (picked, rows) = select(&a).unwrap();
+            let (picked, rows) = select(&a, true).unwrap();
             assert_eq!(picked, 2);
             assert_eq!(rows[3]["hold"], *key);
         }
         let mut a = input();
         a[0].times[0] = a[0].times[1];
-        assert_eq!(select(&a).unwrap().0, 1);
+        assert_eq!(select(&a, true).unwrap().0, 0);
         a[1].times[1][0] = 0;
-        assert!(select(&a).is_err())
+        assert!(select(&a, true).is_err())
+    }
+
+    #[test]
+    fn fallback_executes_wtn_and_one_off_cannot_amortize() {
+        let mut a = input();
+        a.swap(0, 3);
+        for batch in [true, false] {
+            let (choice, rows) = select(&a, batch).unwrap();
+            assert_eq!(choice, 0);
+            assert!(
+                rows.as_array().unwrap()[1..]
+                    .iter()
+                    .all(|r| r["hold"].is_string())
+            );
+        }
+        a.swap(0, REUSE);
+        assert_eq!(select(&a, true).unwrap().0, REUSE);
+        let (choice, rows) = select(&a, false).unwrap();
+        assert_eq!(choice, 2);
+        assert_eq!(rows[REUSE]["hold"], "batch_only");
+        a.swap(REUSE, REBUILD);
+        assert_eq!(select(&a, false).unwrap().0, REBUILD);
+        a.swap(REBUILD, 1);
+        assert_eq!(select(&a, true).unwrap().0, 1);
     }
 
     #[test]
@@ -156,8 +190,8 @@ mod tests {
         let mut a = input();
         a[0].times = [[2_000_000; PAIRS]; 2];
         a[0].times[0][0] += 1;
-        assert_eq!(select(&a).unwrap().1[3]["p95_1000x"], true);
+        assert_eq!(select(&a, true).unwrap().1[3]["p95_1000x"], true);
         a[0].times[1] = [1_999_999; PAIRS];
-        assert_eq!(select(&a).unwrap().1[3]["p95_1000x"], false);
+        assert_eq!(select(&a, true).unwrap().1[3]["p95_1000x"], false);
     }
 }

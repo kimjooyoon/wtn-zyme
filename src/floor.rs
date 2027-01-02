@@ -1,13 +1,15 @@
 use crate::{R, Value, json, tranche::Step};
 
 mod generated;
+mod program;
+pub use program::Program;
 
 pub(crate) const STEPS: &[Step] = &[
     Step {
         id: 2270,
         key: "checkpoint.floor_program",
         name: "pq_floor_ir",
-        fields: &["1 compare | 2 ordered trace | 3 verified replay"],
+        fields: &["1 compare | 2 trace | 3 replay | 4 paired starts"],
         tags: "pq_floor_ir wtn pq-floor compare predecessor compare-and-swap source proof",
         out: "program, pinned original, status map, no verification or dispatch",
         after: None,
@@ -28,12 +30,12 @@ pub(crate) const STEPS: &[Step] = &[
         key: "checkpoint.floor_trace",
         name: "pq_floor_trace",
         fields: &[
-            "initial id 0 absent",
-            "1..64 [height,release,state,head,prev_id,prev_state,parent] id=index+1, prev_id 0 external",
-            "1..64 [0 init|1 read|2 advance,id,0 simulated|1 lost write ack]",
+            "id|[left,right] 0 absent",
+            "1..64 [height,release,state,head,prev,prior,parent] id=index+1 prev 0 external",
+            "1..64 [0 init|1 read|2 advance,id,0 ack|1 lost write]",
         ],
-        tags: "pq_floor_trace wtn pq-floor serial checkpoint replay competing writes rollback stale lost acknowledgement",
-        out: "synthetic lock order, pq_floor codes, ? stops before suffix, unknown=[offset,old,target], no retry",
+        tags: "pq_floor_trace wtn pq-floor serial checkpoint replay competing writes rollback stale lost ack paired starts",
+        out: "synthetic pq_floor codes, ? stops at [offset,old,target], no retry",
         after: Some(2271),
     },
 ];
@@ -241,11 +243,22 @@ impl Trace {
         Ok((codes, Some(stored), None))
     }
 
+    fn codes<'a>(&self, t: &'a Transcript) -> R<&'a str> {
+        let end = match t.2 {
+            Some([i, ..]) if i < self.len as u64 => i as usize + 1,
+            Some(_) => return Err((31, 0)),
+            None => self.len,
+        };
+        std::str::from_utf8(&t.0[..end]).map_err(|_| (31, 0))
+    }
+
     pub fn view(&self, engine: Engine) -> R<Value> {
-        let (codes, stored, unknown) = self.replay(engine)?;
-        let events = self.events();
-        let end = unknown.map_or(events.len(), |u| u[0] as usize + 1);
-        let codes = std::str::from_utf8(&codes[..end]).map_err(|_| (31, 0))?;
+        self.preview(self.replay(engine)?)
+    }
+
+    pub fn preview(&self, t: Transcript) -> R<Value> {
+        let (_, stored, unknown) = t;
+        let codes = self.codes(&t)?;
         Ok(json!({"codes":codes,"stored":stored,"unknown":unknown,
         "scope":"synthetic","current":null,"verified":false,"retry":false}))
     }
@@ -261,8 +274,17 @@ pub(crate) fn run(op: &str, args: &[&Value]) -> R<Value> {
             "stdin":"[initial,table,steps]","offline":["replay","GROUP_DIR"],"ci":["suite"],
             "authority":[],"retry":false,"current":null
         })),
+        ("pq_floor_ir", [n]) if n.as_u64() == Some(4) => Ok(json!({
+            "task":"pq_floor_trace","args":[["left","right"],"table","steps"],
+            "first_code":"zero-based or null, compare end states separately",
+            "word":["guard 0 init 1..64 prev 65 never 66 read","target + 128 lost","span"],
+            "proof":"proof/floortrace/Program.lean","authority":[],"retry":false,"current":null
+        })),
         ("pq_floor", [rows]) => crate::checkpoint::batch(rows, compare, b"01234567"),
         ("pq_floor_trace", [initial, table, steps]) => {
+            if let Some([left, right]) = initial.as_array().map(Vec::as_slice) {
+                return Trace::parse(left, table, steps)?.pair(right);
+            }
             Trace::parse(initial, table, steps)?.view(Engine::Lowered)
         }
         _ => Err((27, 0)),
