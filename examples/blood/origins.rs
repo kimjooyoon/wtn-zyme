@@ -85,7 +85,10 @@ fn choose(
         evaluate(t, patterns, cached, arm, &mut out);
         let elapsed = clock.elapsed().as_nanos().try_into()?;
         let peak = meter::peak(base);
-        if meter::reset() != base || out != expected {
+        if meter::reset() != base {
+            return Err("origin_heap".into());
+        }
+        if out != expected {
             return Err("origin_sample".into());
         }
         Ok((elapsed, peak))
@@ -236,8 +239,36 @@ pub(super) fn one(input: &Value) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn isolated(body: fn()) {
+        const KEY: &str = "ZYME_ORIGINS_METER";
+        let thread = std::thread::current();
+        let name = thread.name().unwrap();
+        if let Ok(only) = env::var(KEY) {
+            assert_eq!(name, only);
+            body();
+            eprintln!("{name}");
+            return;
+        }
+        let child = Command::new(env::current_exe().unwrap())
+            .env_clear()
+            .env(KEY, name)
+            .args(["--exact", name, "--test-threads=1", "--nocapture"])
+            .output()
+            .unwrap();
+        let log = String::from_utf8_lossy(&child.stderr);
+        assert!(
+            child.status.success() && log.lines().any(|s| s == name),
+            "{name}: {log}"
+        );
+    }
+
     #[test]
     fn all_direct_and_reused_answers_including_conflicts_match() {
+        isolated(all_answers)
+    }
+
+    fn all_answers() {
         for (_, v) in workloads() {
             let t = Trace::parse(&v[0], &v[1], &v[2]).unwrap();
             let patterns = bank(&t);
@@ -260,12 +291,19 @@ mod tests {
             }
             let mut wrong = expected;
             wrong[0].as_mut().unwrap().starts ^= 1;
-            assert!(choose(&t, &patterns, true, &wrong).is_err());
+            assert_eq!(
+                choose(&t, &patterns, true, &wrong).unwrap_err().to_string(),
+                "origin_sample"
+            );
         }
     }
 
     #[test]
     fn ordered_batch_commits_to_all_results_including_unknowns() {
+        isolated(batch_results)
+    }
+
+    fn batch_results() {
         let table = json!([[2, 1, 1, 2, 0, 3, 1]]);
         let query = |patterns: Value| {
             one(&json!([
@@ -298,6 +336,10 @@ mod tests {
 
     #[test]
     fn explicit_one_rejects_dropped_barriers_and_ignores_no_suffix_input() {
+        isolated(single_result)
+    }
+
+    fn single_result() {
         let table = json!([[2, 1, 1, 2, 0, 3, 1]]);
         for pattern in [".", "?1", "1", ""] {
             assert!(
