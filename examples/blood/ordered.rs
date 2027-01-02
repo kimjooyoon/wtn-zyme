@@ -26,20 +26,46 @@ fn sha(bytes: &[u8]) -> String {
     hex::encode(Sha256::digest(bytes))
 }
 
-fn proof(base: &Path, retained: Option<&Path>) -> Result<Value> {
-    let folder = base.join("coverage");
-    let group = folder.join("floortrace");
-    let packet = retained.unwrap_or(&group);
-    if retained.is_none() {
-        fs::create_dir(&folder)?;
-        let report = check(base, "floortrace", &folder)?;
-        if report["rows"][0][4] != PROOF {
-            return Err("trace_proof".into());
+enum Input<'a> {
+    Trace,
+    Portfolio(&'a Path),
+    Retained(&'a Path),
+}
+
+fn checked(base: &Path, input: Input<'_>) -> Result<PathBuf> {
+    let (scope, folder) = match input {
+        Input::Trace => {
+            let dir = base.join("coverage");
+            fs::create_dir(&dir)?;
+            ("floortrace", dir)
         }
-    } else {
-        replay(base, packet, PROOF)?;
+        Input::Portfolio(dir) => ("all", dir.to_owned()),
+        Input::Retained(dir) => {
+            replay(base, dir, PROOF)?;
+            return Ok(dir.to_owned());
+        }
+    };
+    let report = check(base, scope, &folder)?;
+    let trace = report["rows"]
+        .as_array()
+        .ok_or("groups")?
+        .iter()
+        .find(|row| row[0] == "floortrace")
+        .ok_or("trace_group")?;
+    if trace[4] != PROOF {
+        return Err("trace_proof".into());
     }
-    let index = evidence::index(packet, PROOF)?;
+    if scope == "all" {
+        writeln!(
+            fs::File::create_new(folder.join("verified.json"))?,
+            "{report}"
+        )?;
+    }
+    Ok(folder.join("floortrace"))
+}
+
+fn proof(base: &Path, input: Input<'_>) -> Result<Value> {
+    let index = evidence::index(&checked(base, input)?, PROOF)?;
     if index["sources"]
         != json!([[
             "proof/floortrace/Serial.lean",
@@ -233,9 +259,10 @@ pub(super) fn run(base: &Path, mode: &str, rest: &[String]) -> Result<Value> {
     if cfg!(debug_assertions) {
         return Err("trace_release".into());
     }
-    let retained = match (mode, rest) {
-        ("one" | "suite", []) => None,
-        ("one" | "suite", [path]) => Some(Path::new(path)),
+    let input = match (mode, rest) {
+        ("one" | "suite", []) => Input::Trace,
+        ("one", [path]) => Input::Retained(Path::new(path)),
+        ("portfolio", [dir]) => Input::Portfolio(Path::new(dir)),
         _ => return Err("input".into()),
     };
     let data = if mode == "one" {
@@ -248,7 +275,7 @@ pub(super) fn run(base: &Path, mode: &str, rest: &[String]) -> Result<Value> {
     } else {
         None
     };
-    let evidence = proof(base, retained)?;
+    let evidence = proof(base, input)?;
     if let Some(v) = data {
         return case("input", v, false);
     }

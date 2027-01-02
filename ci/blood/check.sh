@@ -9,7 +9,7 @@ case "$#:${1:-}" in
     1:ordered) scope=ordered; mode=one ;;
     2:ordered) test "$2" = suite; scope=ordered; mode=suite ;;
     3:ordered) test "$2" = replay; scope=ordered-replay; mode=one ;;
-    2:portfolio) scope=all ;;
+    2:portfolio|3:portfolio) scope=all ;;
     1:portfolio) exit 2 ;;
     1:*|2:*) scope=$1 ;;
     *) exit 2 ;;
@@ -43,8 +43,10 @@ if test "$1" = portfolio; then
         export CARGO_PROFILE_RELEASE_STRIP=${CARGO_PROFILE_RELEASE_STRIP:-none}
     fi
     cargo test --quiet --offline --locked --example blood >&2
-    cargo run --offline --quiet --locked --release --example blood -- verify all "$out" >"$out/verified.json"
-    cargo run --offline --quiet --locked --release --example blood -- ordered suite "$out/floortrace"
+    cargo run --offline --quiet --locked --release --example blood -- ordered portfolio "$out"
+    if test "$#" = 3; then
+        LEAN_PATH="$stage/objects/proof/ledger" "$ZYME_EVIDENCE" 6 "$3" >"$out/ledger.json"
+    fi
     exit
 fi
 cargo run --offline --quiet --locked --example blood -- verify "$scope" "$out"

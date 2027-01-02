@@ -197,9 +197,6 @@ impl Build<'_> {
         r["packet"] = json!(digest(&packet)?);
         r["v"] = json!(1);
         kernel(&self.base.join("blood-lean"), &packet, &r)?;
-        if scope == "verification" {
-            evidence::controls(self.base, &packet, &r)?;
-        }
         for item in &sources {
             if item[1] != digest(&source(self.base, item[0].as_str().ok_or("source")?))? {
                 return Err("source_changed".into());

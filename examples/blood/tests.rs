@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-fn no_fallback_or_root_substitution() {
+fn only_matching_receipts_can_be_attached_to_a_zyme_group() {
     let report =
         json!({"modules":["Book"],"roots":[["Book","Book.a"],["Book","Book.b"]],"declarations":13});
     let reply = json!({"v":1,"engine":"kernel","status":"verified","checked":13,"roots":["Book.a","Book.b"],
