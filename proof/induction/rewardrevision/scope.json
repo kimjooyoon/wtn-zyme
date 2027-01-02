@@ -1,64 +1,14 @@
 {
- "v":1,
- "entry":["sh","proof/induction/rewardrevision/check.sh"],
- "args":["level?","case?"],
- "levels":["rust_bridge","rust_bridge_lean"],
- "requires":["cargo","rustc","jq","../lines","../deals"],
- "source":["bridge/Cargo.toml","bridge/program.json","bridge/src/scope.rs","bridge/src/native/matched.rs","proof/induction/matched/fixture.rs","proof/induction/matched/transport.rs","proof/induction/matched/host.rs","proof/induction/matched/scope.json","proof/induction/rewards/model.rs","proof/induction/rewardflow/runner.rs","proof/induction/rewardflow/scope.json","proof/induction/rewardresume/runner.rs","proof/induction/rewardresume/ResumeWire.lean","proof/induction/matched/MatchedRead.lean"],
- "contract":{
-  "case":[0,4],
-  "captures":["3*i","3*i+1"],
-  "source":1,
-  "key":["source","text"],
-  "index":["source:u64le","receipt_ids:u64le[]"],
-  "inputs":["pre:u64[][4]","event:u64[4]","receipt:u64[11]","review:u64[11]","payment:u64[8]"],
-  "frames":[19,4,12,38,43],
-  "modes":[[70,71],[72,73]],
-  "log":"sha256(canonical_prior_text)",
-  "status":["fresh","stale","stale_underfunded_authority","fresh_revision_only_control"],
-  "access":[128,1,1,0,65535,2,2,100,100,1],
-  "cut":[7,99],
-  "account":[1,2],
-  "scope":"../matched/scope.json#/contract/scope",
-  "selected":["capture_indices","prior_events","prior_index","current_index","compiled","prior_codes","current_codes","statuses","before","after","control"],
-  "view":["[total,earned?][]","[fees_free,fees_earned,withdrawn]"],
-  "fees":"ceil(gross/20)",
-  "prior":[0,2],
-  "current":[2,2],
-  "observed":[null,[19,0],[18,0],null]
- },
- "graph":{
-  "nodes":[["old","RewardFlow.Capture"],["now","RewardFlow.Capture"],["worker","RewardResume.openBytes"],["prior","Rewards.Journal"],["current","Rewards.Journal"],["e","Rewards.Evidence"],["request","Book.Event"],["host","Book.Store"],["write","Book.Matched.append"],["fresh","Book.Store"],["control","Book.Store"]],
-  "edges":[["old","restore","prior"],["now","restore","current"],["worker","replay","old"],["worker","replay","now"],["prior","approve","e"],["current","duplicate","e"],["e","project","request"],["host","apply","write"],["write","requires_revision","old"],["write","on_success","fresh"],["fresh","matches","now"],["fresh","refuse_stale","request"],["fresh","rebase_without_receipt_check","control"]]
- },
- "kernel":{
-  "version":"4.34.1",
-  "axioms":["propext","Classical.choice","Quot.sound"],
-  "domain":["checked_capture","no_transfer_in_funding_prefix","u64_index_fields","exact_event_list_revision","append_only_authoritative_store"],
-  "live":{"theorems":["bound0","bound1","bound2","bound3","bound4"]},
-  "theorems":{"Revision":["local_check","unchanged","stale","stale_index","duplicate","accepted","bound_commit","paid","after_commit"],"LiveBinding":["unbound","verify"]}
- },
- "rust":{
-  "counterexamples":10,
-  "fresh":10,
-  "ledgers":10,
-  "pairs":5,
-  "refreshed":5,
-  "restores":10,
-  "scope":10,
-  "stale":10
- },
- "boundary":{
-  "proved":["unchanged_on_refusal","any_stale_prefix_rejected","no_resubmit_after_any_extension","current_duplicate_rejected_any_row","recipient_and_reader_match","no_self_reward","budget_and_write_debit","per_kind_asset_conservation","fee_and_net","additional_credit_on_unbound_success"],
-  "observed":["matched_processes","canonical_file_before_after","binary_resume_worker","agent38_receipts","agent43_trace","revision_only_control_repeats_payment"],
-  "assumed":["one_authoritative_append_only_host","trusted_ordered_source_receipts","revision_equality_reflects_event_log_equality","authority_reissued_per_probe"],
-  "excluded":["host_selection","copied_or_rolled_back_host","hash_correctness","receipt_authentication","cross_ledger_atomicity","wtn_107_runtime","live_payment","external_revenue"]
- },
- "environment":{
-  "lines":"dcbc4e2",
-  "deals":"549a66a",
-  "host":"bridge/Cargo.lock",
-  "storage":"mktemp",
-  "traffic":"synthetic"
- }
+"v":1,
+"entry":["sh","proof/induction/rewardrevision/check.sh"],
+"args":["level?","case?"],
+"levels":["rust_bridge","rust_bridge_blood_catalog"],
+"requires":["cargo","rustc","../lines","../deals"],
+"source":["bridge/Cargo.toml","bridge/program.json","bridge/src/scope.rs","bridge/src/native/matched.rs","proof/induction/matched/fixture.rs","proof/induction/matched/transport.rs","proof/induction/matched/host.rs","proof/induction/matched/scope.json","proof/induction/rewards/model.rs","proof/induction/rewardflow/runner.rs","proof/induction/rewardflow/scope.json","proof/induction/rewardresume/runner.rs","proof/induction/rewardresume/ResumeWire.lean","proof/induction/matched/MatchedRead.lean"],
+"contract":{"case":[0,4],"captures":["3*i","3*i+1"],"source":1,"key":["source","text"],"index":["source:u64le","receipt_ids:u64le[]"],"inputs":["pre:u64[][4]","event:u64[4]","receipt:u64[11]","review:u64[11]","payment:u64[8]"],"frames":[19,4,12,38,43],"modes":[[70,71],[72,73]],"log":"sha256(canonical_prior_text)","status":["fresh","stale","stale_underfunded_authority","fresh_revision_only_control"],"access":[128,1,1,0,65535,2,2,100,100,1],"cut":[7,99],"account":[1,2],"scope":"../matched/scope.json#/contract/scope","selected":["capture_indices","prior_events","prior_index","current_index","compiled","prior_codes","current_codes","statuses","before","after","control"],"view":["[total,earned?][]","[fees_free,fees_earned,withdrawn]"],"fees":"ceil(gross/20)","prior":[0,2],"current":[2,2],"observed":[null,[19,0],[18,0],null]},
+"graph":{"nodes":[["old","RewardFlow.Capture"],["now","RewardFlow.Capture"],["worker","RewardResume.openBytes"],["prior","Rewards.Journal"],["current","Rewards.Journal"],["e","Rewards.Evidence"],["request","Book.Event"],["host","Book.Store"],["write","Book.Matched.append"],["fresh","Book.Store"],["control","Book.Store"]],"edges":[["old","restore","prior"],["now","restore","current"],["worker","replay","old"],["worker","replay","now"],["prior","approve","e"],["current","duplicate","e"],["e","project","request"],["host","apply","write"],["write","requires_revision","old"],["write","on_success","fresh"],["fresh","matches","now"],["fresh","refuse_stale","request"],["fresh","rebase_without_receipt_check","control"]]},
+"kernel":{"version":"4.34.1","axioms":["propext","Classical.choice","Quot.sound"],"domain":["checked_capture","no_transfer_in_funding_prefix","u64_index_fields","exact_event_list_revision","append_only_authoritative_store"],"live":{"theorems":["bound0","bound1","bound2","bound3","bound4"]},"theorems":{"Revision":["local_check","unchanged","stale","stale_index","duplicate","accepted","bound_commit","paid","after_commit"],"LiveBinding":["unbound","verify"]},"verifier":"blood-lean","portfolio":["sh","ci/blood/check.sh","portfolio","NEW_DIR"]},
+"rust":{"counterexamples":10,"fresh":10,"ledgers":10,"pairs":5,"refreshed":5,"restores":10,"scope":10,"stale":10},
+"boundary":{"proved":["unchanged_on_refusal","any_stale_prefix_rejected","no_resubmit_after_any_extension","current_duplicate_rejected_any_row","recipient_and_reader_match","no_self_reward","budget_and_write_debit","per_kind_asset_conservation","fee_and_net","additional_credit_on_unbound_success"],"observed":["matched_processes","canonical_file_before_after","binary_resume_worker","agent38_receipts","agent43_trace","revision_only_control_repeats_payment"],"assumed":["one_authoritative_append_only_host","trusted_ordered_source_receipts","revision_equality_reflects_event_log_equality","authority_reissued_per_probe"],"excluded":["host_selection","copied_or_rolled_back_host","hash_correctness","receipt_authentication","cross_ledger_atomicity","wtn_107_runtime","live_payment","external_revenue"]},
+"environment":{"lines":"dcbc4e2","deals":"549a66a","host":"bridge/Cargo.lock","storage":"mktemp","traffic":"synthetic"}
 }

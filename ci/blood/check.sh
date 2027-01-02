@@ -16,6 +16,7 @@ case "$#:${1:-}" in
     3:ordered) test "$2" = replay; scope=ordered-replay; mode=one ;;
     2:portfolio|3:portfolio) scope=all ;;
     1:portfolio) exit 2 ;;
+    3:capture) exec sh ci/blood/live.sh "$2" emit "$3" ;;
     3:ledger) scope=ledger ;;
     1:*|2:*) scope=$1 ;;
     *) exit 2 ;;

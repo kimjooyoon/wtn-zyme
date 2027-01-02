@@ -106,8 +106,15 @@ pub(super) fn query(args: &[Value]) -> R<Value> {
             json!({"status":"index_only","modules":MODULES.len(),"groups":GROUPS.len(),
             "roots":GROUPS.iter().map(|g|g.1).sum::<usize>(),
             "ops":[["find","part",0],["show","path"],["edges","path",0],
-            ["impact","path|paths",0],["groups",0],["members","scope",0],["edits"]]}),
+            ["impact","path|paths",0],["groups",0],["members","scope",0],["edits"],["live","scope|offset"]]}),
         ),
+        [op, offset] if op == "live" && offset.is_u64() => page(
+            &["scope", "source"],
+            offset,
+            super::live::CAPTURES.iter(),
+            |item| json!([item.scope, item.source]),
+        ),
+        [op, k] if op == "live" => super::live::query(key(k)?),
         [op] if op == "edits" => Ok(
             json!({"status":"index_only","domain":["proof/**/*.lean","verification/**/*.lean"],
             "plan":["sh","ci/blood/check.sh","edits"],"run":["sh","ci/blood/check.sh","edits","NEW_DIR"],

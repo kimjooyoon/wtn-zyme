@@ -206,6 +206,23 @@ fn review(old: &Inputs, mut now: Inputs, mut plan: Plan, out: &Path) -> Result<V
     Ok(plan.summary(true))
 }
 
+pub(super) fn unchanged(scopes: &[&str]) -> Result<()> {
+    let pinned = Inputs::pinned();
+    let local = pinned.local()?;
+    for scope in scopes {
+        let modules = pinned.graph.groups.get(*scope).ok_or("scope")?;
+        if local.graph.groups.get(*scope) != Some(modules)
+            || pinned.graph.order(modules)?.iter().any(|k| {
+                pinned.graph.imports.get(k) != local.graph.imports.get(k)
+                    || pinned.sources.get(k) != local.sources.get(k)
+            })
+        {
+            return Err(format!("capture_scope:{scope}").into());
+        }
+    }
+    Ok(())
+}
+
 pub(super) fn run_edits(out: Option<&Path>) -> Result<Value> {
     let old = Inputs::pinned();
     let now = old.local()?;

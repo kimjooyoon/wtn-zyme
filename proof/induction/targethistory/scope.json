@@ -1,71 +1,18 @@
 {
- "v":1,
- "entry":["sh","proof/induction/targethistory/check.sh"],
- "args":["level?","case?"],
- "levels":["binary","binary_lean"],
- "requires":["cargo","git","tar","jq","rustc","../wtn"],
- "source":{
-  "prior":"8ed705000825bb4fbf6145e39f0678015932d087",
-  "introduced":"0d91e7e1bcfcf0a654b69271827b6919f60642a2",
-  "wtn":"7bcc482082f039e7f91bde8ac2c35f24206970b7",
-  "target":"streams/target.json",
-  "read":"ecosystem/equivalence/order/received.json",
-  "compiled":"proof/induction/rewardread/scope.json"
- },
- "program":[[1,1],[1,1],[1,2],[0,0,1000],[0,0,100],[5,1,[0,3]],[5,2,[0,1,4,2]]],
- "seed":[
-  [[49],[48,49]],
-  [[48,49],[48,48,49]],
-  [[65],[97]],
-  [[57],[48,48,57]],
-  [[234,176,128],[237,158,163]],
-  [[109,234,176,128,49],[109,237,158,163,49]]
- ],
- "texts":[[114,101,97,100,32,101,204,129],[114,101,97,100,32,195,169]],
- "modes":["absent","paid","other_recipient","other_reader","other_lookup","other_text","unrelated_before","unrelated_after"],
- "statuses":[2,6,5,1,0,2,6,6],
- "kernel":{
-  "version":"4.34.1",
-  "axioms":["propext","Classical.choice","Quot.sound"],
-  "live":{"theorems":["accepted","verified"]},
-  "theorems":{"Membership":["receipt_iff","at_position","first_match","stable","other_recipient","syntax_alone","verify","all_verified"]}
- },
- "rust":{
-  "bytes":7061,
-  "calls":[20,39],
-  "cases":48,
-  "invalid_controls":96,
-  "sha256":"4514d68093370f3c84583a66009bd7d0a8a9c9bbc03c8579e14711fb67561695",
-  "status":[6,6,12,0,0,6,18],
-  "transfers":54
- },
- "contract":{
-  "frame":"u32le_messagepack",
-  "lower":[44,45,46],
-  "host":"reward_status",
-  "roles":["author","other"],
-  "range":[0,47],
-  "seed":["author_and_id","other"],
-  "lookup":"exact_bytes",
-  "selected":["index","capture"],
-  "capture":["query","transfers","row","sha256[2]"],
-  "query":["id","lookup","author","reader","claim"],
-  "transfer":["claim","recipient"],
-  "row":["status","gross","fee","net"],
-  "files":["market.needs","market.deals"],
-  "bytes":"sum_fixture_bytes_before_read",
-  "statuses":"ecosystem/equivalence/order/received.json#/status",
-  "controls":[-32601,-32602],
-  "amounts":[100,5,95]
- },
- "graph":{
-  "nodes":[["source","program"],["table","target"],["ticket","pin"],["log","List Transfer"],["request","Query"],["facts","RewardRead.Facts"],["packet","Zyme.Packet"],["out","Result"],["record","Capture"],["proof","Verified"]],
-  "edges":[["source","lower","ticket"],["table","bind","ticket"],["ticket","fixture_only","log"],["log","find","facts"],["request","lookup","facts"],["facts","input","packet"],["packet","invoke","out"],["request","read","record"],["record","verify","proof"],["out","corresponds","proof"]]
- },
- "boundary":{
-  "proved":["arbitrary_byte_exact_query_and_log","first_matching_transfer_with_distinct_sponsor","visible_iff_id_reader_recipient_match","matching_position_in_log","append_preserves_first_match","pin_alone_insufficient","compiled_receipt_dag_on_all_captures"],
-  "executed":["legacy_and_current_programs_identical_v1","ascii_v2_or_explicit_name_refusal","synthetic_pair_bytes_unchanged_after_host_exit","one_process_per_case","payment_present_and_absent","wrong_reader","numeric_aliases","precomposed_and_decomposed_payloads","non_ascii_control_suffix"],
-  "assumed":["public_question_active","fixed_nonempty_sponsor_distinct_from_author","valid_given_rows","gross_100","exact_keys_supplied_from_fixture","no_duplicate_claim_in_host_log"],
-  "excluded":["dispatch_of_payments","signature_verification","production_data","external_income","general_wtn_data_model","formal_rust_refinement","normalizer_or_hash_proof"]
- }
+"v":1,
+"entry":["sh","proof/induction/targethistory/check.sh"],
+"args":["level?","case?"],
+"levels":["binary","binary_blood_catalog"],
+"requires":["cargo","git","tar","rustc","../wtn"],
+"source":{"prior":"8ed705000825bb4fbf6145e39f0678015932d087","introduced":"0d91e7e1bcfcf0a654b69271827b6919f60642a2","wtn":"7bcc482082f039e7f91bde8ac2c35f24206970b7","target":"streams/target.json","read":"ecosystem/equivalence/order/received.json","compiled":"proof/induction/rewardread/scope.json"},
+"program":[[1,1],[1,1],[1,2],[0,0,1000],[0,0,100],[5,1,[0,3]],[5,2,[0,1,4,2]]],
+"seed":[[[49],[48,49]],[[48,49],[48,48,49]],[[65],[97]],[[57],[48,48,57]],[[234,176,128],[237,158,163]],[[109,234,176,128,49],[109,237,158,163,49]]],
+"texts":[[114,101,97,100,32,101,204,129],[114,101,97,100,32,195,169]],
+"modes":["absent","paid","other_recipient","other_reader","other_lookup","other_text","unrelated_before","unrelated_after"],
+"statuses":[2,6,5,1,0,2,6,6],
+"kernel":{"version":"4.34.1","axioms":["propext","Classical.choice","Quot.sound"],"live":{"theorems":["accepted","verified"]},"theorems":{"Membership":["receipt_iff","at_position","first_match","stable","other_recipient","syntax_alone","verify","all_verified"]},"verifier":"blood-lean","portfolio":["sh","ci/blood/check.sh","portfolio","NEW_DIR"]},
+"rust":{"bytes":7061,"calls":[20,39],"cases":48,"invalid_controls":96,"sha256":"4514d68093370f3c84583a66009bd7d0a8a9c9bbc03c8579e14711fb67561695","status":[6,6,12,0,0,6,18],"transfers":54},
+"contract":{"frame":"u32le_messagepack","lower":[44,45,46],"host":"reward_status","roles":["author","other"],"range":[0,47],"seed":["author_and_id","other"],"lookup":"exact_bytes","selected":["index","capture"],"capture":["query","transfers","row","sha256[2]"],"query":["id","lookup","author","reader","claim"],"transfer":["claim","recipient"],"row":["status","gross","fee","net"],"files":["market.needs","market.deals"],"bytes":"sum_fixture_bytes_before_read","statuses":"ecosystem/equivalence/order/received.json#/status","controls":[-32601,-32602],"amounts":[100,5,95]},
+"graph":{"nodes":[["source","program"],["table","target"],["ticket","pin"],["log","List Transfer"],["request","Query"],["facts","RewardRead.Facts"],["packet","Zyme.Packet"],["out","Result"],["record","Capture"],["proof","Verified"]],"edges":[["source","lower","ticket"],["table","bind","ticket"],["ticket","fixture_only","log"],["log","find","facts"],["request","lookup","facts"],["facts","input","packet"],["packet","invoke","out"],["request","read","record"],["record","verify","proof"],["out","corresponds","proof"]]},
+"boundary":{"proved":["arbitrary_byte_exact_query_and_log","first_matching_transfer_with_distinct_sponsor","visible_iff_id_reader_recipient_match","matching_position_in_log","append_preserves_first_match","pin_alone_insufficient","compiled_receipt_dag_on_all_captures"],"executed":["legacy_and_current_programs_identical_v1","ascii_v2_or_explicit_name_refusal","synthetic_pair_bytes_unchanged_after_host_exit","one_process_per_case","payment_present_and_absent","wrong_reader","numeric_aliases","precomposed_and_decomposed_payloads","non_ascii_control_suffix"],"assumed":["public_question_active","fixed_nonempty_sponsor_distinct_from_author","valid_given_rows","gross_100","exact_keys_supplied_from_fixture","no_duplicate_claim_in_host_log"],"excluded":["dispatch_of_payments","signature_verification","production_data","external_income","general_wtn_data_model","formal_rust_refinement","normalizer_or_hash_proof"]}
 }

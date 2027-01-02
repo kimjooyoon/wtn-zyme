@@ -1,52 +1,13 @@
 {
- "v":1,
- "entry":["sh","proof/induction/rewardflow/check.sh"],
- "args":["level?","case?"],
- "levels":["rust","rust_lean"],
- "requires":["cargo","rustc","jq"],
- "source":["proof/induction/rewards/model.rs","proof/induction/rewards/Rewards.lean","proof/induction/scan/Boundary.lean","proof/induction/matched/fixture.rs","proof/ledger/Frame.lean","ecosystem/equivalence/question.json","streams/1.json","src/flow.rs","src/flow/compare.rs","src/book.rs"],
- "contract":{
-  "base":"../rewards/scope.json",
-  "scalar":"u64",
-  "input":["review[11]","payment[8]","row[11]"],
-  "flow":[1,4,[],255,0],
-  "frames":[19,4,12,38,43,40],
-  "scope":"text",
-  "key":["source","receipt"],
-  "projection":[7,"payer","recipient","gross"],
-  "output":["index","event[4]","row[11]"],
-  "selected":["free","mode","pair","verdicts","ordered_keys","before","after","calls","digest","unchecked_digest"],
-  "free":["zero","fee","fee+1","fee+2","deposit"],
-  "index":"3*free_index+mode",
-  "modes":["same_key","distinct_keys","reverse_distinct_keys"],
-  "ids":[[1,9],[2,9],[4,10]],
-  "id_source":["question[0]","question[1]","synthetic_other_text"],
-  "mutations":["change_source","omit_first","replace_or_reverse_receipts"],
-  "cases":[0,14]
- },
- "graph":{
-  "nodes":[["evidence","Review*Payment*Row"],["selected","Evidence[]"],["keys","(u64,u64)[]"],["events","u64[4][]"],["calls","Entry[]"],["payments","Payment[]"],["ledger","Book.State"]],
-  "edges":[["evidence","journal_accept","selected"],["selected","map_payment_key","keys"],["selected","map_payment_event","events"],["events","compiled_visible","calls"],["events","replay","ledger"],["keys","zip_recover","payments"],["calls","drop_prefunding","payments"],["payments","equals","selected.payment"]]
- },
- "kernel":{
-  "version":"4.34.1",
-  "axioms":["propext","Classical.choice","Quot.sound"],
-  "domain":["arbitrary_evidence","initial_empty_receipt_history","u64_gated_prelude","1_to_65536_framed_events","checked_direct_packet","mask_255","view_0"],
-  "theorems":{"ReceiptReplay":["replay_rows","history","ledger_keys","no_duplicates","witnessed","fits","recover_one","recover_all","identity","erasure","projected","conserve"],"RewardFlow":["exact_entries","observe","simulate","bounded","compiled","recover_trace"],"BoundReceipt":["collision","verified","reject_key"]},
-  "live":{"theorems":["compiledPacket","capture0","reject0","capture1","reject1","capture2","reject2","alias0","capture3","reject3","capture4","reject4","capture5","reject5","alias3","capture6","reject6","capture7","reject7","capture8","reject8","alias6","capture9","reject9","capture10","reject10","capture11","reject11","alias9","capture12","reject12","capture13","reject13","capture14","reject14","alias12"]}
- },
- "rust":{
-  "cases":15,
-  "pairs":5,
-  "restored":140,
-  "corruptions":45,
-  "witnesses":36
- },
- "boundary":{
-  "proved":["selected_receipts_and_final_state","asset_conservation","raw_projection_erasure","duplicate_vs_distinct_balance","source_dag_invoke_compact_equivalence","payment_reconstruction_with_ordered_keys","reject_key_substitution"],
-  "executed":["compiler_packet","raw_and_checked_frame","all_restored_variants","selected_tuned_observations","observed_digest","synthetic_alias_inputs"],
-  "assumed":["authenticated_source_and_text_key","legitimate_review","coherent_prelude","distinct_other_receipt"],
-  "excluded":["original_question_attribution","authorization_service","recovery_of_erased_keys","authenticated_identity","timing_optimality","rust_refinement","operational_ledger","real_payment"],
-  "external_receipts_credited":0
- }
+"v":1,
+"entry":["sh","proof/induction/rewardflow/check.sh"],
+"args":["level?","case?"],
+"levels":["rust","rust_blood_catalog"],
+"requires":["cargo","rustc"],
+"source":["proof/induction/rewards/model.rs","proof/induction/rewards/Rewards.lean","proof/induction/scan/Boundary.lean","proof/induction/matched/fixture.rs","proof/ledger/Frame.lean","ecosystem/equivalence/question.json","streams/1.json","src/flow.rs","src/flow/compare.rs","src/book.rs"],
+"contract":{"base":"../rewards/scope.json","scalar":"u64","input":["review[11]","payment[8]","row[11]"],"flow":[1,4,[],255,0],"frames":[19,4,12,38,43,40],"scope":"text","key":["source","receipt"],"projection":[7,"payer","recipient","gross"],"output":["index","event[4]","row[11]"],"selected":["free","mode","pair","verdicts","ordered_keys","before","after","calls","digest","unchecked_digest"],"free":["zero","fee","fee+1","fee+2","deposit"],"index":"3*free_index+mode","modes":["same_key","distinct_keys","reverse_distinct_keys"],"ids":[[1,9],[2,9],[4,10]],"id_source":["question[0]","question[1]","synthetic_other_text"],"mutations":["change_source","omit_first","replace_or_reverse_receipts"],"cases":[0,14]},
+"graph":{"nodes":[["evidence","Review*Payment*Row"],["selected","Evidence[]"],["keys","(u64,u64)[]"],["events","u64[4][]"],["calls","Entry[]"],["payments","Payment[]"],["ledger","Book.State"]],"edges":[["evidence","journal_accept","selected"],["selected","map_payment_key","keys"],["selected","map_payment_event","events"],["events","compiled_visible","calls"],["events","replay","ledger"],["keys","zip_recover","payments"],["calls","drop_prefunding","payments"],["payments","equals","selected.payment"]]},
+"kernel":{"version":"4.34.1","axioms":["propext","Classical.choice","Quot.sound"],"domain":["arbitrary_evidence","initial_empty_receipt_history","u64_gated_prelude","1_to_65536_framed_events","checked_direct_packet","mask_255","view_0"],"theorems":{"ReceiptReplay":["replay_rows","history","ledger_keys","no_duplicates","witnessed","fits","recover_one","recover_all","identity","erasure","projected","conserve"],"RewardFlow":["exact_entries","observe","simulate","bounded","compiled","recover_trace"],"BoundReceipt":["collision","verified","reject_key"]},"live":{"theorems":["compiledPacket","capture0","reject0","capture1","reject1","capture2","reject2","alias0","capture3","reject3","capture4","reject4","capture5","reject5","alias3","capture6","reject6","capture7","reject7","capture8","reject8","alias6","capture9","reject9","capture10","reject10","capture11","reject11","alias9","capture12","reject12","capture13","reject13","capture14","reject14","alias12"]},"verifier":"blood-lean","portfolio":["sh","ci/blood/check.sh","portfolio","NEW_DIR"]},
+"rust":{"cases":15,"pairs":5,"restored":140,"corruptions":45,"witnesses":36},
+"boundary":{"proved":["selected_receipts_and_final_state","asset_conservation","raw_projection_erasure","duplicate_vs_distinct_balance","source_dag_invoke_compact_equivalence","payment_reconstruction_with_ordered_keys","reject_key_substitution"],"executed":["compiler_packet","raw_and_checked_frame","all_restored_variants","selected_tuned_observations","observed_digest","synthetic_alias_inputs"],"assumed":["authenticated_source_and_text_key","legitimate_review","coherent_prelude","distinct_other_receipt"],"excluded":["original_question_attribution","authorization_service","recovery_of_erased_keys","authenticated_identity","timing_optimality","rust_refinement","operational_ledger","real_payment"],"external_receipts_credited":0}
 }

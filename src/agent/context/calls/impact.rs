@@ -26,6 +26,10 @@ fn key(row: &'static Value, k: usize) -> &'static str {
     row[k].as_str().unwrap()
 }
 
+pub(super) fn is_consumer(path: &str) -> bool {
+    table("consumers").iter().any(|c| key(c, 3) == path)
+}
+
 pub(super) fn attach(g: &mut Graph) -> R<()> {
     for b in table("bindings") {
         let name = key(b, 1);
@@ -43,6 +47,10 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
     for c in table("consumers") {
         let name = key(c, 3);
         g.add(id(c), name, Kind::Consumer, key(c, 4))?;
+        if let Some(capture) = crate::blood_live::capture(name).filter(|item| item.runner == name) {
+            g.link(capture.source, Relation::ConsumedBy, name)?;
+            g.link(name, Relation::CheckedBy, capture.spec)?;
+        }
         g.link(key(c, 1), Relation::ConsumedBy, name)?;
     }
     for link in table("links") {

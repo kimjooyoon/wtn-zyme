@@ -1,44 +1,13 @@
 {
- "v":1,
- "entry":["sh","proof/induction/rewardread/check.sh"],
- "args":["level?","[mask:u9,gross:u64]?"],
- "levels":["kernel","kernel_lean"],
- "requires":["rustc","cargo","jq"],
- "source":["ecosystem/equivalence/order/received.json","ecosystem/equivalence/order/src/bin/received.rs","proof/induction/matched/fixture.rs","proof/induction/rewards/Rewards.lean","proof/ledger/Book.lean","proof/Machine.lean","proof/Wire.lean","proof/Closure.lean","src/kernel.rs"],
- "contract":{
-  "ssot":"ecosystem/equivalence/order/received.json",
-  "inputs":"#/fields",
-  "results":"#/results",
-  "status":"#/status",
-  "mask":"slot[i]=(mask>>i)&1",
-  "range":[0,511],
-  "gross":[0,18446744073709551615],
-  "selected":["input:u64[10]","output:u64[4]"],
-  "frames":[19,4,12],
-  "histogram":"status_index",
-  "amounts":[[0,40],["2^64-40","2^64-1"],[999999999,1000000000]],
-  "blocks":[1,63,64,65,127,128]
- },
- "graph":{
-  "nodes":[["accepted","Rewards.Evidence"],["host","Facts"],["job","Zyme.Rows"],["packet","Zyme.Packet"],["typed","Zyme.Result"],["amount","UInt64"],["policy","UInt64[4]"]],
-  "edges":[["accepted","authorized_projection","host"],["host","encode","packet"],["amount","slot_9","packet"],["amount","book_fee","policy"],["host","classify","policy"],["job","parse_lower","packet"],["packet","invoke","typed"],["packet","meaning","typed"],["policy","typed","typed"]]
- },
- "kernel":{
-  "version":"4.34.1",
-  "axioms":["propext","Classical.choice","Quot.sound"],
-  "domain":["all_nine_boolean_fields","all_uint64_amounts","closed_pure_packet"],
-  "live":{"theorems":["checked_packet","parsed","unfolded","received"]},
-  "theorems":{"Policy":["fee_exact","fee_le","conserved","visible","private_row","retract","authorized_row"],"Routing":["threshold","increment","subtract","positive","yes","no","both","unit_gate","flags_exact","checks","forget"],"Circuit":["gate_ok","route_exact","exact_circuit","compiled","disclose","redact"]}
- },
- "rust":{
-  "batch":254976,
-  "histogram":[21248,10624,2656,2656,4988,162,162],
-  "scalar":42496
- },
- "boundary":{
-  "proved":["captured_job_to_stack_and_plan","machine_result_equals_receipt_policy","all_gates_and_checked_arithmetic","gross_equals_net_plus_fee","visible_iff_public_owner_valid_nonself_recipient","redact_all_other_amounts","retraction_independent_after_entry","accepted_evidence_projects_to_received"],
-  "executed":["certified_agent_dag","artifact_and_graph_match","code_pin","plan_eval","kernel_apply","kernel_batch"],
-  "assumed":["host_nine_flags_authentic","amount_belongs_to_same_receipt"],
-  "excluded":["files","identity_resolution","authentication","text_normalization","rust_refinement","external_payment"]
- }
+"v":1,
+"entry":["sh","proof/induction/rewardread/check.sh"],
+"args":["level?","[mask:u9,gross:u64]?"],
+"levels":["kernel","kernel_blood_catalog"],
+"requires":["rustc","cargo"],
+"source":["ecosystem/equivalence/order/received.json","ecosystem/equivalence/order/src/bin/received.rs","proof/induction/matched/fixture.rs","proof/induction/rewards/Rewards.lean","proof/ledger/Book.lean","proof/Machine.lean","proof/Wire.lean","proof/Closure.lean","src/kernel.rs"],
+"contract":{"ssot":"ecosystem/equivalence/order/received.json","inputs":"#/fields","results":"#/results","status":"#/status","mask":"slot[i]=(mask>>i)&1","range":[0,511],"gross":[0,18446744073709551615],"selected":["input:u64[10]","output:u64[4]"],"frames":[19,4,12],"histogram":"status_index","amounts":[[0,40],["2^64-40","2^64-1"],[999999999,1000000000]],"blocks":[1,63,64,65,127,128]},
+"graph":{"nodes":[["accepted","Rewards.Evidence"],["host","Facts"],["job","Zyme.Rows"],["packet","Zyme.Packet"],["typed","Zyme.Result"],["amount","UInt64"],["policy","UInt64[4]"]],"edges":[["accepted","authorized_projection","host"],["host","encode","packet"],["amount","slot_9","packet"],["amount","book_fee","policy"],["host","classify","policy"],["job","parse_lower","packet"],["packet","invoke","typed"],["packet","meaning","typed"],["policy","typed","typed"]]},
+"kernel":{"version":"4.34.1","axioms":["propext","Classical.choice","Quot.sound"],"domain":["all_nine_boolean_fields","all_uint64_amounts","closed_pure_packet"],"live":{"theorems":["checked_packet","parsed","unfolded","received"]},"theorems":{"Policy":["fee_exact","fee_le","conserved","visible","private_row","retract","authorized_row"],"Routing":["threshold","increment","subtract","positive","yes","no","both","unit_gate","flags_exact","checks","forget"],"Circuit":["gate_ok","route_exact","exact_circuit","compiled","disclose","redact"]},"verifier":"blood-lean","portfolio":["sh","ci/blood/check.sh","portfolio","NEW_DIR"]},
+"rust":{"batch":254976,"histogram":[21248,10624,2656,2656,4988,162,162],"scalar":42496},
+"boundary":{"proved":["captured_job_to_stack_and_plan","machine_result_equals_receipt_policy","all_gates_and_checked_arithmetic","gross_equals_net_plus_fee","visible_iff_public_owner_valid_nonself_recipient","redact_all_other_amounts","retraction_independent_after_entry","accepted_evidence_projects_to_received"],"executed":["certified_agent_dag","artifact_and_graph_match","code_pin","plan_eval","kernel_apply","kernel_batch"],"assumed":["host_nine_flags_authentic","amount_belongs_to_same_receipt"],"excluded":["files","identity_resolution","authentication","text_normalization","rust_refinement","external_payment"]}
 }

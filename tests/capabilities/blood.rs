@@ -204,3 +204,58 @@ fn no_implicit_module_selection_or_offset_coercion() {
         );
     }
 }
+
+#[test]
+fn product_captures_are_discoverable_without_execution() {
+    let mut a = fresh();
+    let rows = collect(&mut a, json!(["live", 0]));
+    assert_eq!(rows.len(), wtn_zyme::blood_live::CAPTURES.len());
+    for (row, item) in rows.iter().zip(wtn_zyme::blood_live::CAPTURES) {
+        assert_eq!(*row, json!([item.scope, item.source]));
+        let plan = read(&mut a, json!(["live", item.scope]));
+        assert_eq!(plan["match"], json!(["sh", item.script, 1]));
+        assert_eq!(
+            plan["emit"],
+            json!(["sh", "ci/blood/check.sh", "capture", item.scope, "NEW_DIR"])
+        );
+        for key in [item.script, item.runner, item.source, item.spec, item.audit] {
+            assert_eq!(plan, read(&mut a, json!(["live", key])));
+        }
+        assert_eq!(
+            all(
+                &mut a,
+                json!([
+                    "guard",
+                    "proof.live",
+                    "checked_by",
+                    item.script,
+                    item.source,
+                    if item.scope == "targethistory" {
+                        "consumed_by"
+                    } else {
+                        "checked_by"
+                    },
+                    item.runner,
+                    item.runner,
+                    "checked_by",
+                    item.spec
+                ])
+            ),
+            [json!([1, 3])]
+        );
+        if let Some(dep) = item.requires {
+            let parent = wtn_zyme::blood_live::capture(dep).unwrap();
+            let groups = collect(&mut a, json!(["impact", parent.source, 0]));
+            assert!(groups.contains(&json!([item.scope])));
+        }
+    }
+    for k in [
+        json!("../rewardread"),
+        json!("LiveRead"),
+        json!(7),
+        json!(""),
+        json!(null),
+    ] {
+        assert!(Agent::preview_task(&json!("blood_lean"), &json!([["live", k]])).is_err());
+    }
+}

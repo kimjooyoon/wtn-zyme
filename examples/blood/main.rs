@@ -12,6 +12,7 @@ use std::{
 mod catalog;
 mod edits;
 mod evidence;
+mod live;
 mod ordered;
 mod price;
 mod selection;
@@ -278,6 +279,7 @@ fn replay(base: &Path, path: &Path, pin: &str) -> Result<Value> {
 fn dispatch() -> Result<Value> {
     let args = env::args().skip(1).collect::<Vec<_>>();
     match args.as_slice() {
+        [op, group, argv @ ..] if op == "witness" => live::run(group, argv),
         [op, mode] if op == "receipt" => ordered::receipts::run(
             &env::current_dir()?.join(env::var("ZYME_BLOOD_STAGE")?),
             mode,
@@ -298,7 +300,9 @@ fn dispatch() -> Result<Value> {
                 [m, paths @ .., n] if m == "impact" && paths.len() > 1 => {
                     json!([m, paths, n.parse::<usize>()?])
                 }
-                [m, k] if m == "show" => json!([m, k]),
+                [m, k] if m == "show" || (m == "live" && k.parse::<usize>().is_err()) => {
+                    json!([m, k])
+                }
                 [m, n] => json!([m, n.parse::<usize>()?]),
                 [m, k, n] => json!([m, k, n.parse::<usize>()?]),
                 _ => return Err("input".into()),

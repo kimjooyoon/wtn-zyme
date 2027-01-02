@@ -1,71 +1,15 @@
 {
- "v":1,
- "entry":["sh","proof/induction/targetascii/check.sh"],
- "args":["level?","case?"],
- "levels":["binary","binary_lean"],
- "requires":["cargo","git","tar","jq","rustc"],
- "source":{
-  "prior":"8ed705000825bb4fbf6145e39f0678015932d087",
-  "introduced":"0d91e7e1bcfcf0a654b69271827b6919f60642a2",
-  "ssot":"streams/target.json",
-  "lower":"src/target.rs",
-  "transport":"src/transport.rs"
- },
- "contract":{
-  "frame":"u32le_messagepack",
-  "ops":[44,45,46],
-  "versions":[1,2],
-  "classes":[2,1,3],
-  "fields":["name","who","raw"],
-  "cap":[500,100,"nonempty"],
-  "ranges":[[45,46],[48,57],[65,90],[97,122]],
-  "legacy_scalar":[44032,55203],
-  "forms":[8,6],
-  "roots":[3,4],
-  "control":["prove","claim"],
-  "matrix":["ok","name","who","raw"],
-  "axes":["v1","v2"],
-  "calls":["prior","now"],
-  "pins":["parameter_v1","parameter_v2"],
-  "mismatch":[-1,31,0],
-  "rejection":[-1,27,"zero_based_field"],
-  "selected":["index","capture"],
-  "range":[0,58],
-  "capture":["name_who_raw","position[3]?","bytes[3]","first_width[2]"],
-  "observations":["prior.v1","now.v1","now.v2"],
-  "bounds":["name_length","who_length","raw_length","command_count"],
-  "budget":["index_for_code_4?","emitted_bytes"],
-  "raw_cap":65535,
-  "output_cap":1048576,
-  "budget_calls_per_case":[2,4],
-  "qualified_source":"f8bb1d74b2caf2c01807977832f8836ce0b24913",
-  "boundary_order":["fields_before_rows","raw_oversize_index_65535","first_row_over_1048576"]
- },
- "graph":{
-  "nodes":[["source","program"],["control","WHO_NAME"],["typed","target.graph"],["pin","bytes32"],["opaque","Bytes"],["policy","Bool"],["failure","Option Nat"],["output","Bytes"],["capture","Capture"],["reply","Verified"],["width","Nat"],["cap","Nat"],["cut","Option Nat"]],
-  "edges":[["source","lower","typed"],["source","bind","pin"],["control","admitted","policy"],["policy","failAt","failure"],["opaque","encode","output"],["typed","emit","output"],["pin","execute","output"],["failure","reject","capture"],["output","record","capture"],["capture","verify","reply"],["opaque","double_length","width"],["control","field_length","width"],["width","first_overflow","cut"],["cap","guard","cut"]]
- },
- "rust":{
-  "calls":[12516,25020],
-  "cases":59,
-  "cross_version":2,
-  "literal":586,
-  "matrix":[[158,5592,5591,0],[0,208,0,0],[0,0,208,0],[0,0,0,1]],
-  "pins":["82373c001b6e7333d5a3e7ef870e4d8d37158d9a7d6e9424b863e6ea07f63414","098957374c05983fb3b35ff7739e81863bf5c40e12b2e3b225f043a60224c7bb"],
-  "sha256":"da90ca4f6dd9e7b8a5400a56352894337e69c1d67c31e52c51df33cb0202514a"
- },
- "kernel":{
-  "version":"4.34.1",
-  "axioms":["propext","Classical.choice","Quot.sound"],
-  "theorems":{"Admission":["unique_triple","plain_ascii","compatible","ascii_iff","rejection","exact_new","legacy_only"],"Emit":["digit_value","reversible","raw_distinct","hex_length","locate","emit_iff","preserves","split_offsets","append_only"],"Capture":["verify","all_verified"],"Bounds":["width_upper","pair_fits","first_overflow","all_fit"]},
-  "live":{"theorems":["accepted","verified","boundaries"]},
-  "domain":["List_UInt8","typed_prove_claim_pair","shared_input_indices","field_precedence","source_and_output_budgets_satisfied","arbitrary_equal_width_repetitions"]
- },
- "boundary":{
-  "proved":["new_iff_valid_legacy_without_high_bytes","non_ascii_rejected_any_position","legacy_unicode_triple_injective","raw_hex_reversible","prefix_unchanged","exact_two_offsets","old_bytes_preserved_for_new_accepts","no_partial_rows_in_captures","pair_fits_even_at_maximum_input","first_equal_width_overflow_node"],
-  "executed":["pinned_prior_and_worktree_binary","all_11172_legacy_scalar_values_alternating_fields","all_byte_values_inside_both_names","raw_0_to_255","literal_parameter_equivalence","canonical_messagepack","graph_roots_and_offsets","version_pin_mismatch","level_1_exact_1MiB_and_fault_boundaries"],
-  "excluded":["host_dispatch","payment_authority","proof_of_prior_membership","arbitrary_target_nodes","rust_source_refinement","hash_security","external_income"]
- },
- "bounds":[[500,100,65535,2],[2,1,65530,8],[2,1,65530,9],[2,1,65531,8],[500,100,65535,8],[2,1,65536,2]],
- "budget":[[null,263358],[null,1048576],[11,0],[10,0],[10,0],[65535,0]]
+"v":1,
+"entry":["sh","proof/induction/targetascii/check.sh"],
+"args":["level?","case?"],
+"levels":["binary","binary_blood_catalog"],
+"requires":["cargo","git","tar","rustc"],
+"source":{"prior":"8ed705000825bb4fbf6145e39f0678015932d087","introduced":"0d91e7e1bcfcf0a654b69271827b6919f60642a2","ssot":"streams/target.json","lower":"src/target.rs","transport":"src/transport.rs"},
+"contract":{"frame":"u32le_messagepack","ops":[44,45,46],"versions":[1,2],"classes":[2,1,3],"fields":["name","who","raw"],"cap":[500,100,"nonempty"],"ranges":[[45,46],[48,57],[65,90],[97,122]],"legacy_scalar":[44032,55203],"forms":[8,6],"roots":[3,4],"control":["prove","claim"],"matrix":["ok","name","who","raw"],"axes":["v1","v2"],"calls":["prior","now"],"pins":["parameter_v1","parameter_v2"],"mismatch":[-1,31,0],"rejection":[-1,27,"zero_based_field"],"selected":["index","capture"],"range":[0,58],"capture":["name_who_raw","position[3]?","bytes[3]","first_width[2]"],"observations":["prior.v1","now.v1","now.v2"],"bounds":["name_length","who_length","raw_length","command_count"],"budget":["index_for_code_4?","emitted_bytes"],"raw_cap":65535,"output_cap":1048576,"budget_calls_per_case":[2,4],"qualified_source":"f8bb1d74b2caf2c01807977832f8836ce0b24913","boundary_order":["fields_before_rows","raw_oversize_index_65535","first_row_over_1048576"]},
+"graph":{"nodes":[["source","program"],["control","WHO_NAME"],["typed","target.graph"],["pin","bytes32"],["opaque","Bytes"],["policy","Bool"],["failure","Option Nat"],["output","Bytes"],["capture","Capture"],["reply","Verified"],["width","Nat"],["cap","Nat"],["cut","Option Nat"]],"edges":[["source","lower","typed"],["source","bind","pin"],["control","admitted","policy"],["policy","failAt","failure"],["opaque","encode","output"],["typed","emit","output"],["pin","execute","output"],["failure","reject","capture"],["output","record","capture"],["capture","verify","reply"],["opaque","double_length","width"],["control","field_length","width"],["width","first_overflow","cut"],["cap","guard","cut"]]},
+"rust":{"calls":[12516,25020],"cases":59,"cross_version":2,"literal":586,"matrix":[[158,5592,5591,0],[0,208,0,0],[0,0,208,0],[0,0,0,1]],"pins":["82373c001b6e7333d5a3e7ef870e4d8d37158d9a7d6e9424b863e6ea07f63414","098957374c05983fb3b35ff7739e81863bf5c40e12b2e3b225f043a60224c7bb"],"sha256":"da90ca4f6dd9e7b8a5400a56352894337e69c1d67c31e52c51df33cb0202514a"},
+"kernel":{"version":"4.34.1","axioms":["propext","Classical.choice","Quot.sound"],"theorems":{"Admission":["unique_triple","plain_ascii","compatible","ascii_iff","rejection","exact_new","legacy_only"],"Emit":["digit_value","reversible","raw_distinct","hex_length","locate","emit_iff","preserves","split_offsets","append_only"],"Capture":["verify","all_verified"],"Bounds":["width_upper","pair_fits","first_overflow","all_fit"]},"live":{"theorems":["accepted","verified","boundaries"]},"domain":["List_UInt8","typed_prove_claim_pair","shared_input_indices","field_precedence","source_and_output_budgets_satisfied","arbitrary_equal_width_repetitions"],"verifier":"blood-lean","portfolio":["sh","ci/blood/check.sh","portfolio","NEW_DIR"]},
+"boundary":{"proved":["new_iff_valid_legacy_without_high_bytes","non_ascii_rejected_any_position","legacy_unicode_triple_injective","raw_hex_reversible","prefix_unchanged","exact_two_offsets","old_bytes_preserved_for_new_accepts","no_partial_rows_in_captures","pair_fits_even_at_maximum_input","first_equal_width_overflow_node"],"executed":["pinned_prior_and_worktree_binary","all_11172_legacy_scalar_values_alternating_fields","all_byte_values_inside_both_names","raw_0_to_255","literal_parameter_equivalence","canonical_messagepack","graph_roots_and_offsets","version_pin_mismatch","level_1_exact_1MiB_and_fault_boundaries"],"excluded":["host_dispatch","payment_authority","proof_of_prior_membership","arbitrary_target_nodes","rust_source_refinement","hash_security","external_income"]},
+"bounds":[[500,100,65535,2],[2,1,65530,8],[2,1,65530,9],[2,1,65531,8],[500,100,65535,8],[2,1,65536,2]],
+"budget":[[null,263358],[null,1048576],[11,0],[10,0],[10,0],[65535,0]]
 }

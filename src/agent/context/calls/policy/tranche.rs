@@ -11,6 +11,7 @@ mod epochs;
 mod fused;
 mod group;
 mod history;
+mod live;
 mod original;
 mod period;
 mod phase;
@@ -345,6 +346,7 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
     cover::attach(g)?;
     award::attach(g)?;
     checkpoint::attach(g)?;
+    live::attach(g)?;
     readback::attach(g)?;
     for (id, file) in [
         (2241, "tests/capabilities/qualified.rs"),
