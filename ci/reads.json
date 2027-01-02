@@ -276,6 +276,7 @@
   "src/cutover/custody/evidence/appointments.rs",
   "src/cutover/custody/evidence/opening.rs",
   "src/cutover/custody/prompt.rs",
+  "src/cutover/images.rs",
   "src/daemon.rs",
   "src/daemon/state.rs",
   "src/dindex.rs",

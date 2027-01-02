@@ -6,6 +6,18 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
     g.link("wtn", Offers, review)?;
     g.link(program, Offers, review)?;
     g.link(review, Excludes, "retry_uncertain_write")?;
+    for (id, path) in [
+        (2305, "src/cutover/images.rs"),
+        (2306, "proof/ledger/cutover_images.smt2"),
+    ] {
+        g.add(
+            id,
+            path,
+            Check,
+            "nine-image handover binding, no runtime authority",
+        )?;
+        g.link(review, CheckedBy, path)?;
+    }
     let handover = crate::cutover::STEPS[1].key;
     g.add(
         2262,
@@ -22,6 +34,8 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
     )?;
     g.link("wtn", Offers, handover)?;
     g.link(review, Offers, handover)?;
+    g.link(handover, CheckedBy, "proof/ledger/cutover_images.smt2")?;
+    g.link(handover, CheckedBy, "src/cutover/images.rs")?;
     g.link(handover, Uses, "checkpoint.observe")?;
     g.link(handover, Excludes, "retry_uncertain_write")?;
     let custody = crate::cutover::STEPS[2].key;
@@ -192,6 +206,10 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         g.link(handover, CheckedBy, path)?;
         g.link(custody, CheckedBy, path)?;
     }
+    for k in [review, handover, custody] {
+        g.link(k, CheckedBy, "source/tests/mcp_release.rs")?;
+    }
+    g.link(review, CheckedBy, "source/src/query/api/native.rs")?;
     g.link(handover, CheckedBy, "tests/capabilities/handover.rs")?;
     g.link(program, Uses, "compile")?;
     for key in [
@@ -231,6 +249,13 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         "src/tranche.rs",
         "src/lib.rs",
         "src/agent/context/calls/policy/tranche/checkpoint.rs",
+        "src/checkpoint.rs",
+        "src/checkpoint/generated.rs",
+        "src/equivalence/checkpoint.rs",
+        "source/src/custody.rs",
+        "source/src/native/duel/rules.rs",
+        "src/cutover/custody/evidence.rs",
+        "tests/capabilities/custody/fixture.rs",
         "tests/capabilities.rs",
     ] {
         g.link(review, CheckedBy, path)?;

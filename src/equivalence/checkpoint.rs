@@ -1,6 +1,6 @@
 use super::*;
 use crate::{
-    checkpoint::{ADVANCE, APPOINT, OBSERVE, OPENING, QUORUM},
+    checkpoint::{ADVANCE, APPOINT, IMAGES, OBSERVE, OPENING, QUORUM},
     compile,
 };
 
@@ -211,6 +211,48 @@ fn opening_model() -> String {
     t
 }
 
+fn image_model() -> String {
+    let mut t = circuit(IMAGES, 9);
+    for (name, slots, cond) in [
+        ("unknown", 9, "(bvugt p@ one)"),
+        ("any", 9, "(= p@ one)"),
+        ("base", 4, "(= p@ one)"),
+    ] {
+        write!(t, "(define-fun {name} () Bool (or").unwrap();
+        for i in 0..slots {
+            write!(t, " {}", cond.replace('@', &i.to_string())).unwrap();
+        }
+        t.push_str("))\n");
+    }
+    t.push_str(
+        r#"(define-fun two () (_ BitVec 64) (_ bv2 64))
+(define-fun three () (_ BitVec 64) (_ bv3 64))
+(define-fun expected () (_ BitVec 64) (ite unknown zero (ite base three (ite any two one))))
+(push)
+(assert (or fault (distinct output expected)))
+(check-sat)
+(pop)
+(push)
+(assert (or (and (= output one) (or any unknown))
+            (and (= output two) base)
+            (and (distinct output zero) unknown)))
+(check-sat)
+(pop)
+(push)
+(assert (and (= p3 one) (= output three)))
+(check-sat)
+(pop)
+(push)
+(assert (and (= p4 one) (= output two)))
+(check-sat)
+(pop)
+(assert (and (= p0 one) (= p8 top) (= output zero)))
+(check-sat)
+"#,
+    );
+    t
+}
+
 fn lowering() -> String {
     let emit = super::discovery::lower;
     let mut text = emit(
@@ -257,6 +299,15 @@ fn lowering() -> String {
         10,
         1,
     ));
+    text.push('\n');
+    text.push_str(&emit(
+        &compile(IMAGES).unwrap(),
+        IMAGES,
+        "IMAGES",
+        "images",
+        9,
+        1,
+    ));
     text
 }
 
@@ -267,14 +318,16 @@ fn checkpoint_artifacts_match_the_compiled_plans() {
     let quorum = quorum_model();
     let appointments = appointment_model();
     let opening = opening_model();
-    if quorum != include_str!("../../proof/ledger/custody_quorum.smt2")
+    let images = image_model();
+    if images != include_str!("../../proof/ledger/cutover_images.smt2")
+        || quorum != include_str!("../../proof/ledger/custody_quorum.smt2")
         || appointments != include_str!("../../proof/ledger/custody_appointments.smt2")
         || opening != include_str!("../../proof/ledger/custody_opening.smt2")
         || rust != include_str!("../checkpoint/generated.rs")
         || proof != include_str!("../../proof/ledger/checkpoint.smt2")
     {
         print!(
-            "BEGIN_RUST\n{rust}BEGIN_SMT\n{proof}BEGIN_QUORUM\n{quorum}BEGIN_APPOINTMENTS\n{appointments}BEGIN_OPENING\n{opening}END_MODEL\n"
+            "BEGIN_RUST\n{rust}BEGIN_SMT\n{proof}BEGIN_QUORUM\n{quorum}BEGIN_APPOINTMENTS\n{appointments}BEGIN_OPENING\n{opening}BEGIN_IMAGES\n{images}END_MODEL\n"
         );
         panic!("checkpoint artifacts");
     }

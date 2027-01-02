@@ -1,15 +1,18 @@
 use crate::{R, Value, json, library::hash, tranche::Step};
 
 pub(crate) mod custody;
+pub(crate) mod images;
 
 pub(crate) const STEPS: &[Step] = &[
     Step {
         id: 2250,
         key: "checkpoint.cutover",
         name: "pq_cutover",
-        fields: &["0 inventory | 1 anchor | 2 review | 3 action | pq-images.2 object"],
-        tags: "pq_cutover wtn post quantum ml-dsa-87 ml-dsa-65 pq-anchor pq-cutover pq-action wallet validator treasury award recovery hold",
-        out: "first filename, blocked_rows zero based in images, reported status only, no authority",
+        fields: &[
+            "0 inventory|1 anchor|2 review|3 action|[4] binding|pq-images.2|[pins,plan,reviewed,observed]",
+        ],
+        tags: "pq_cutover wtn post quantum ml-dsa-87 ml-dsa-65 pq-anchor pq-cutover pq-action wallet validator treasury award recovery hold image_manifest pq-images package",
+        out: "zero-based image differences, no authority",
         after: None,
     },
     Step {
@@ -40,7 +43,7 @@ const SOURCE: &str = "67f2e5bcf62565b2cf86b9fb2b436504c40f2235";
 const ID: &str = "wtn.native.pq-images.2";
 const ROLES: &str = "39c48b12e36e26d759b80463382e6225309030750daccc2015ad96ef654b3c21";
 
-fn inventory(v: &Value) -> R<Value> {
+fn summary(v: &Value) -> R<Value> {
     let bad = (27, 0);
     if v["id"] != ID
         || v["basis"] != "operator_files_only"
@@ -122,7 +125,14 @@ pub(crate) fn run(op: &str, args: &[&Value]) -> R<Value> {
                 json!({"argv":["wtn-asset","pq"],"id":"wtn.native.pq-action.1",
                 "pointer":"/transition/floor/observe/cutover/finality/action","cutover_hold":2})
             }
-            None if arg.is_object() => inventory(arg)?,
+            None if arg
+                .as_array()
+                .is_some_and(|v| v.len() == 1 && v[0].as_u64() == Some(4)) =>
+            {
+                images::hint()
+            }
+            None if arg.is_array() => images::preview(arg)?,
+            None if arg.is_object() => images::inventory(arg)?,
             _ => return Err((27, 0)),
         },
         _ => return Err((27, 0)),

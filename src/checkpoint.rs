@@ -4,6 +4,7 @@ pub use crate::cutover::custody::evidence::{
 };
 use crate::{R, Value, json, tranche::Step};
 
+pub use crate::cutover::images::{cutover_compare, cutover_contract};
 pub mod folded;
 mod generated;
 
@@ -76,6 +77,17 @@ pub(crate) const APPOINT: &[u8] = &[
       10,2,131,35,10,1,10,2,192,36,130,34,131,38,129,32,35,41,42,41,
     129,45,48,
 ];
+
+#[rustfmt::skip]
+pub(crate) const IMAGES: &[u8] = &[
+    10,0,10,1,37,10,2,37,10,3,37,10,4,37,10,5,37,10,6,37,10,7,37,10,8,37,
+    4,128,40,129,45,5,129,40,10,0,10,1,37,10,2,37,10,3,37,129,40,129,45,130,32,45,32,48,
+];
+
+#[inline]
+pub(crate) fn images(row: &[u64; 9]) -> R<u64> {
+    generated::images(row).map(|[x]| x).ok_or((7, 0))
+}
 
 #[rustfmt::skip]
 pub(crate) const OPENING: &[u8] = &[

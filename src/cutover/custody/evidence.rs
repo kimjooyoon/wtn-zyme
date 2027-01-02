@@ -78,7 +78,7 @@ fn line(r: &mut impl BufRead, limit: usize) -> R<Vec<u8>> {
     Ok(data)
 }
 
-fn item(r: &mut impl BufRead, limit: usize) -> R<Value> {
+pub(in crate::cutover) fn item(r: &mut impl BufRead, limit: usize) -> R<Value> {
     let mut bytes = line(r, limit)?;
     bytes.pop();
     let v: Value = serde_json::from_slice(&bytes).map_err(|_| BAD)?;

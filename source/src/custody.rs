@@ -3,7 +3,7 @@ use aws_lc_rs::signature::{ML_DSA_87, ParsedPublicKey};
 use std::io::{self, BufRead};
 use wtn_zyme::checkpoint::{
     CustodyMessage, custody_appointments, custody_bound, custody_contract, custody_extended,
-    custody_messages, custody_opening, opening_contract,
+    custody_messages, custody_opening, cutover_compare, cutover_contract, opening_contract,
 };
 
 #[cfg(test)]
@@ -45,6 +45,7 @@ fn clock(s: &str) -> Option<u64> {
 
 fn check(args: &[String], input: impl BufRead) -> Option<Value> {
     match args {
+        [mode, pins @ ..] if mode == "3" && pins.len() == 6 => cutover_compare(pins, input).ok(),
         [mode, scope] if mode == "2" && scope == "0" => custody_opening(input).ok(),
         [mode, pins @ .., retained, now, elapsed]
             if matches!(mode.as_str(), "1" | "2") && pins.len() == 6 =>
@@ -88,6 +89,10 @@ pub(crate) fn run(args: &[String]) -> Result<bool> {
         }
         [mode] if mode == "1" => {
             println!("{}", custody_extended());
+            return Ok(true);
+        }
+        [mode] if mode == "3" => {
+            println!("{}", cutover_contract());
             return Ok(true);
         }
         [mode] if mode == "2" => {

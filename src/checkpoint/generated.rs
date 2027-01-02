@@ -218,3 +218,39 @@ pub(super) fn opening(row: &[u64; 10]) -> Option<[u64; 1]> {
     let v34 = crate::calc(45, v33, v1)?;
     Some([v34])
 }
+
+#[rustfmt::skip]
+const _: () = assert!(matches!(super::IMAGES, [10, 0, 10, 1, 37, 10, 2, 37, 10, 3, 37, 10, 4, 37, 10, 5, 37, 10, 6, 37, 10, 7, 37, 10, 8, 37, 4, 128, 40, 129, 45, 5, 129, 40, 10, 0, 10, 1, 37, 10, 2, 37, 10, 3, 37, 129, 40, 129, 45, 130, 32, 45, 32, 48]));
+
+#[inline]
+pub(super) fn images(row: &[u64; 9]) -> Option<[u64; 1]> {
+    let v0 = row[0];
+    let v1 = row[1];
+    let v2 = crate::calc(37, v0, v1)?;
+    let v3 = row[2];
+    let v4 = crate::calc(37, v2, v3)?;
+    let v5 = row[3];
+    let v6 = crate::calc(37, v4, v5)?;
+    let v7 = row[4];
+    let v8 = crate::calc(37, v6, v7)?;
+    let v9 = row[5];
+    let v10 = crate::calc(37, v8, v9)?;
+    let v11 = row[6];
+    let v12 = crate::calc(37, v10, v11)?;
+    let v13 = row[7];
+    let v14 = crate::calc(37, v12, v13)?;
+    let v15 = row[8];
+    let v16 = crate::calc(37, v14, v15)?;
+    let v17 = 0u64;
+    let v18 = crate::calc(40, v16, v17)?;
+    let v19 = 1u64;
+    let v20 = crate::calc(45, v18, v19)?;
+    let v21 = crate::calc(40, v16, v19)?;
+    let v22 = crate::calc(40, v6, v19)?;
+    let v23 = crate::calc(45, v22, v19)?;
+    let v24 = 2u64;
+    let v25 = crate::calc(32, v23, v24)?;
+    let v26 = crate::calc(45, v21, v25)?;
+    let v27 = crate::calc(32, v20, v26)?;
+    Some([v27])
+}

@@ -16,6 +16,7 @@ pub(super) fn append(entries: &mut Vec<Value>) {
             "host_only"
         ]),
         json!(["native",[17,88],"pq_custody",wtn_zyme::checkpoint::custody_contract()]),
+        json!(["native",[17,88,3],"pq_cutover image_manifest",wtn_zyme::checkpoint::cutover_contract()]),
         json!(["native",[17,87],"mcp_release",crate::mcp_release::policy()]),
         json!([
             "native",

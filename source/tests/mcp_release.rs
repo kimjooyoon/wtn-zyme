@@ -20,6 +20,10 @@ const PROOF: &str = "ZYME_MCP_PROOF";
 const REQUEST: &str = "ZYME_MCP_REQUEST";
 
 fn run(command: &mut Command) -> Output {
+    with_frames(command, &[])
+}
+
+fn with_frames(command: &mut Command, extra: &[Value]) -> Output {
     let managed = command.get_args().count() == 1;
     let mut child = command
         .stdin(Stdio::piped())
@@ -37,7 +41,7 @@ fn run(command: &mut Command) -> Output {
         } else {
             json!({"id":3,"method":"tools/call","params":{"name":"zyme_graph","arguments":{"op":"repos"}}})
         },
-    ] {
+    ].into_iter().chain(extra.iter().cloned()) {
         let mut msg = frame;
         msg["jsonrpc"] = json!("2.0");
         if writeln!(input, "{msg}").is_err() {
@@ -46,6 +50,63 @@ fn run(command: &mut Command) -> Output {
     }
     drop(input);
     child.wait_with_output().unwrap()
+}
+
+fn catalog() -> Vec<Value> {
+    let mut rows = Vec::new();
+    for name in ["cutover", "handover", "custody"] {
+        for args in [
+            ["search", &format!("pq_{name}")],
+            ["search", &format!("pq-{name}")],
+            ["show", &format!("checkpoint.{name}")],
+            ["show", &format!("wtn-zyme#checkpoint.{name}")],
+        ] {
+            rows.push(
+                json!({"id":rows.len()+4,"method":"tools/call","params":{"name":"zyme",
+              "arguments":{"call":"find","args":args,"tokens":512,"remaining":2048}}}),
+            );
+        }
+    }
+    rows.push(json!({"id":rows.len()+4,"method":"tools/call","params":{"name":"zyme",
+       "arguments":{"call":"task","args":["run","pq_cutover",[[4]]],"tokens":512,"remaining":2048}}}));
+    rows
+}
+
+fn readback(rows: &[Value]) {
+    assert_eq!(rows.len(), 13);
+    for (i, row) in rows.iter().enumerate() {
+        assert_eq!(row["id"], i + 4);
+        assert_eq!(row["result"]["isError"], false);
+        let text = row["result"]["content"][0]["text"].as_str().unwrap();
+        assert!(text.len() <= 512);
+        let response: Value = serde_json::from_str(text).unwrap();
+        assert!(response.get("next").is_none());
+        let data = &response["data"];
+        if i == 12 {
+            let p = &data[0]["preview"];
+            assert_eq!(p["source"], json!([17, 88, 3]));
+            assert_eq!(p["scope"], "reported_bytes_only");
+            assert_eq!(data[0]["dispatch"], false);
+            assert_eq!(data[0]["authority"], "none");
+            continue;
+        }
+        let name = ["cutover", "handover", "custody"][i / 4];
+        assert_eq!(
+            data[0],
+            json!([
+                2250 + i / 4,
+                format!("checkpoint.{name}"),
+                "available",
+                "wire"
+            ])
+        );
+        if i % 4 >= 2 {
+            assert_eq!(data[1]["args"][1], format!("pq_{name}"));
+            assert_eq!(data[1]["authority"], "none");
+            assert_eq!(data[1]["dispatch"], false);
+            assert_eq!(data[1]["retry"], false);
+        }
+    }
 }
 
 fn denied(cmd: &mut Command) {
@@ -152,7 +213,8 @@ fn mcp_requires_external_pins_on_every_start_before_any_rpc() {
     );
     denied(start_host().env(HEAD, &latest));
     denied(start_host().env("ZYME_IMPACT", "absent"));
-    let output = run(&mut start_host());
+    let calls = catalog();
+    let output = with_frames(&mut start_host(), &calls);
     assert!(
         output.status.success(),
         "{:?}",
@@ -162,7 +224,8 @@ fn mcp_requires_external_pins_on_every_start_before_any_rpc() {
         .into_iter()
         .collect::<Result<_, _>>()
         .unwrap();
-    assert_eq!(host_frames.len(), 3);
+    assert_eq!(host_frames.len(), 3 + calls.len());
+    readback(&host_frames[3..]);
     assert_eq!(host_frames[1]["result"]["tools"][0]["name"], "zyme");
     let result: Value = serde_json::from_str(
         host_frames[2]["result"]["content"][0]["text"]
