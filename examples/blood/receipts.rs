@@ -166,6 +166,7 @@ fn case(name: &str, raw: &Value, pin: Option<&Value>) -> Result<Value> {
     }
     Ok(
         json!({"case":name,"steps":ops.len(),"reads":ops.iter().filter(|o|matches!(o,Op::Read(_))).count(),
+        "observations":ops.iter().filter(|o|matches!(o,Op::Observe(_))).count(),
         "input":input,"output":answer,"equivalent":true,"executed":NAMES[arm],"rows":rows}),
     )
 }
@@ -181,7 +182,35 @@ fn dense(close: u64) -> Value {
     Value::Array(ops)
 }
 
-fn workloads() -> [(&'static str, Value); 5] {
+fn lost_ack() -> Value {
+    let mut ops = vec![
+        json!([0, 1, 0]),
+        json!([2, 2, 1]),
+        json!([4, 1]),
+        json!([5, 2]),
+        json!([3, 3, 1, 2, 3]),
+    ];
+    ops.extend((4..=64).map(|i| json!([1, i, 1])));
+    ops.extend([
+        json!([4, 3]),
+        json!([5, 4]),
+        json!([6, 63, 1]),
+        json!([8, 3, 3, 1, 2, 3]),
+        json!([8, 3, 3, 1, 2, 5]),
+        json!([8, 2, 2, 1, 1]),
+    ]);
+    for i in 4..=64 {
+        ops.extend([
+            json!([8, 1, i, 1, 3]),
+            json!([8, 1, i, 0, 3]),
+            json!([8, 1, i + 61, 1, 3]),
+        ]);
+    }
+    ops.push(json!([7, 63]));
+    Value::Array(ops)
+}
+
+fn workloads() -> [(&'static str, Value); 6] {
     let mut updates = vec![];
     let mut spread = vec![];
     for i in 1..=64 {
@@ -206,6 +235,7 @@ fn workloads() -> [(&'static str, Value); 5] {
         ("last_open", dense(31)),
         ("distinct", Value::Array(spread)),
         ("stale", Value::Array(updates)),
+        ("lost_ack", lost_ack()),
     ]
 }
 
@@ -257,10 +287,21 @@ mod tests {
     use super::*;
     #[test]
     fn every_prefix_matches_before_timing() {
-        for ((_, v), last) in workloads().into_iter().zip([b'n', b'r', b'o', b'o', b'n']) {
+        for ((name, v), last) in workloads().into_iter().zip(*b"nroonr") {
             let ops = parse(&v).unwrap();
             let replies = equivalent(&ops).unwrap();
             assert_eq!(replies.last().unwrap().code, last);
+            if name == "lost_ack" {
+                assert_eq!(replies.len(), 256);
+                assert_eq!(
+                    replies[69..255]
+                        .iter()
+                        .map(|v| char::from(v.code))
+                        .collect::<String>(),
+                    format!("ece{}", "ec?".repeat(61))
+                );
+                assert_eq!(replies.last().unwrap().revision, 5);
+            }
             if last == b'r' {
                 assert_eq!(replies.last().unwrap().links, 64);
             }

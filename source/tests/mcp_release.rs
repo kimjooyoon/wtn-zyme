@@ -114,7 +114,8 @@ fn catalog() -> Vec<Value> {
     let table = [[2, 1, 101, 201, 0, 100, 200]];
     let trace = json!([[0, 1], table, [[0, 1, 0], [1, 1, 0]]]);
     let origins = json!([table, [[0, 1, 1], [1, 1, 0]], "?"]);
-    let receipt = json!([[[0, 1, 0], [6, 0, 1], [7, 0], [2, 2, 1], [7, 0]]]);
+    let probe = [8, 2, 2, 1, 1];
+    let receipt = json!([[[0, 1, 0], [6, 0, 1], [7, 0], [2, 2, 1], [7, 0], probe]]);
     for (task, args) in [
         ("pq_floor_ir", json!([4])),
         ("pq_floor_trace", trace),
@@ -150,7 +151,7 @@ fn readback(rows: &[Value]) {
                     assert_eq!(p["task"], "pq_floor_trace");
                     assert_eq!(p["proof"], "proof/floortrace/Program.lean");
                 } else if i == end + 27 {
-                    assert_eq!(p["codes"], "+@n+?");
+                    assert_eq!(p["codes"], "+@n+?e");
                     assert_eq!(p["balance_delta"], 0);
                 } else if i == end + 26 {
                     assert_eq!(p["starts"], "00000000000000001");

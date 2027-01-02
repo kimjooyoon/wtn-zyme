@@ -26,6 +26,106 @@ fn compare(ops: &[Op]) -> String {
 }
 
 #[test]
+fn observation_uses_the_original_link_and_never_replays_it() {
+    let script = json!([
+        [8, 0, 1, 0, 1],
+        [0, 1, 0],
+        [6, 63, 1],
+        [8, 0, 1, 0, 1],
+        [8, 1, 1, 0, 1],
+        [8, 0, 1, 0, 2],
+        [7, 63],
+        [2, 2, 1],
+        [4, 1],
+        [5, 2],
+        [3, 3, 1, 2, 3],
+        [6, 63, 1],
+        [8, 3, 3, 1, 2, 3],
+        [8, 3, 3, 9, 2, 3],
+        [8, 3, 3, 1, 9, 3],
+        [8, 3, 3, 1, 2, 1],
+        [7, 63],
+        [4, 3],
+        [8, 2, 2, 1, 1],
+        [8, 3, 3, 1, 2, 3],
+        [7, 63],
+        [5, 4],
+        [0, 1, 0],
+        [3, 3, 1, 2, 5],
+        [8, 0, 1, 0, 5],
+        [8, 3, 3, 1, 2, 5],
+        [8, 3, 3, 1, 2, 3],
+        [8, 3, 4, 1, 2, 5],
+        [6, 0, 1],
+        [7, 0]
+    ]);
+    let ops = parse(&script).unwrap();
+    assert_eq!(compare(&ops), "?+@eccn+vv+@ecccrvee?v=xcce?@r");
+    let mut a = Session::default();
+    let mut b = Session::default();
+    for op in ops {
+        let got = a.step(op);
+        if !matches!(op, Observe(_)) {
+            assert_eq!(got, b.step(op));
+        }
+    }
+    let replies = [a.step(Read(0)), b.step(Read(0))];
+    assert_eq!(replies[0], replies[1]);
+    assert_eq!(render(&replies).unwrap()["last"], json!([1, 5, 3]));
+}
+
+#[test]
+fn absent_conflict_and_recorded_survive_every_short_suffix() {
+    use wtn_zyme::readback::{Probe, Subject};
+    let max = u64::MAX;
+    let alphabet = [
+        Fix(max, 0),
+        Fix(1, max),
+        Retest(2, 0),
+        Retest(2, max),
+        Dispute(1, max),
+        Resolve(2, max, 1, 3),
+        Resolve(3, max, 1, 3),
+        Reopen(1),
+        Confirm(2),
+        Reopen(3),
+    ];
+    let observe = |id, subject, review| {
+        Observe(Probe {
+            id,
+            subject,
+            review,
+        })
+    };
+    for mut n in 0..alphabet.len().pow(3) {
+        let mut ops = [
+            Fix(max, 0),
+            Dispute(1, max),
+            Read(0),
+            Read(0),
+            Read(0),
+            Mark(63, max),
+            observe(max, Subject::Fix(0), 1),
+            observe(1, Subject::Dispute(max), 1),
+            observe(1, Subject::Dispute(0), 1),
+            observe(1, Subject::Fix(max), 1),
+            observe(2, Subject::Retest(0), 1),
+            observe(2, Subject::Retest(max), 2),
+            observe(2, Subject::Resolution(max, 1), 3),
+            observe(3, Subject::Resolution(max, 1), 3),
+            Read(63),
+        ];
+        for op in &mut ops[2..5] {
+            *op = alphabet[n % alphabet.len()];
+            n /= alphabet.len();
+        }
+        let codes = compare(&ops);
+        assert_eq!(&codes[5..10], "@eecc");
+        assert!(codes.ends_with(['o', 'r']));
+    }
+}
+
+#[test]
 fn duplicate_fix_is_stable_but_mutation_or_new_review_expires_coverage() {
     assert_eq!(
         compare(&[
@@ -161,6 +261,14 @@ fn malformed_wire_has_no_partial_run() {
         json!([[4, 1, 0]]),
         json!([[5, null]]),
         json!([[8]]),
+        json!([[8, 0, 0, 0, 1]]),
+        json!([[8, 2, 1, 1, 0]]),
+        json!([[8, 3, 1, 1, 1]]),
+        json!([[8, 3, 1, 1, 0, 1]]),
+        json!([[8, 3, 1, 0, 1, 1]]),
+        json!([[8, 4, 1, 1, 1]]),
+        json!([[8, 0, 1, 0, 1, 1]]),
+        json!([[8, 3, 1, 1, 2, 3, 0]]),
         json!(vec![[7, 0]; 257]),
     ] {
         assert!(parse(&input).is_err());
@@ -214,9 +322,11 @@ fn bounded_read_only_projection_and_its_proof_are_discoverable() {
         ("receipt_ir", json!([1])),
         ("receipt_ir", json!([2])),
         ("receipt_ir", json!([3])),
+        ("receipt_ir", json!([4])),
         ("receipt_log", json!([rows])),
         ("receipt_log", json!([full])),
         ("receipt_log", json!([vec![[7, 0]; 256]])),
+        ("receipt_log", json!([vec![[8, 0, 1, 0, 1]; 256]])),
     ] {
         let page =
             a.tool(&json!({"call":"task","args":["run",task,args],"tokens":512,"remaining":2048}));

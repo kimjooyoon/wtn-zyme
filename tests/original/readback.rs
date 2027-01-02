@@ -1,5 +1,5 @@
 use std::{collections::BTreeMap, sync::Arc};
-use wtn_zyme::readback::{Log, Op, Reply, SLOTS};
+use wtn_zyme::readback::{Log, Op, Probe, Reply, SLOTS, Subject};
 
 #[rustfmt::skip]
 #[path="review.rs"]
@@ -55,6 +55,9 @@ pub struct Masks {
 }
 
 pub trait Engine: Default {
+    fn observed(&self, _probe: Probe) -> Option<u8> {
+        None
+    }
     fn insert(&mut self, _op: Op, _seen: u64) {}
     fn mark(&mut self, _k: usize, _fix: Option<u64>) {}
     fn cached(&self, _k: usize) -> Option<u8> {
@@ -89,6 +92,9 @@ impl Default for Masks {
     }
 }
 impl Engine for Masks {
+    fn observed(&self, probe: Probe) -> Option<u8> {
+        Some(self.log.observe(probe))
+    }
     fn insert(&mut self, op: Op, seen: u64) {
         assert_eq!(self.log.note(op, seen), Some(true));
     }
@@ -172,8 +178,39 @@ impl<E: Engine> Original<E> {
         })
     }
 
+    fn observe(&self, probe: Probe) -> u8 {
+        if !probe.valid() {
+            return b'x';
+        }
+        if self.record.original.view.observe(&self.source).is_none() {
+            return b'?';
+        }
+        if let Some(code) = self.extra.observed(probe) {
+            return code;
+        }
+        let links = &self.record.links;
+        let Some(&(parent, note, revision)) = links.get(&probe.id) else {
+            return b'?';
+        };
+        let same = match probe.subject {
+            Subject::Fix(p) => (parent, note) == (p, Note::Fix),
+            Subject::Retest(p) => (parent, note) == (p, Note::Retest),
+            Subject::Dispute(p) => (parent, note) == (p, Note::Dispute),
+            Subject::Resolution(f, o) => {
+                (parent, note) == (o, Note::Resolution)
+                    && matches!(links.get(&o), Some(&(id, Note::Dispute, _)) if id == f)
+            }
+        };
+        if same && revision == probe.review {
+            b'e'
+        } else {
+            b'c'
+        }
+    }
+
     pub fn step(&mut self, op: Op) -> Reply {
         let code = match op {
+            Op::Observe(probe) => self.observe(probe),
             Op::Read(k) => {
                 if let Some(r) = self.project(k as usize) {
                     return r;

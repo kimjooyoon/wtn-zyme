@@ -8,7 +8,7 @@ pub(crate) const STEPS: &[Step] = &[
         id: 2400,
         key: "reward.receipt_program",
         name: "receipt_ir",
-        fields: &["1 ops 2 replies 3 select"],
+        fields: &["1 ops 2 replies 3 select 4 observe"],
         tags: "receipt_ir wtn-credit annotation readback dispute fix resolution synthetic program",
         out: "one record, simulation only, no signing or settlement",
         after: None,
@@ -18,7 +18,7 @@ pub(crate) const STEPS: &[Step] = &[
         key: "reward.receipt_log",
         name: "receipt_log",
         fields: &["1..256 receipt_ir ops on one synthetic record"],
-        tags: "receipt_log wtn-credit readback award correction dispute resolution revision checkpoint history stale status",
+        tags: "receipt_log wtn-credit readback award correction dispute resolution revision checkpoint history stale status observe duplicate lost acknowledgement conflict",
         out: "ordered codes and last projection if final op reads a valid mark, no settlement",
         after: Some(2400),
     },
@@ -27,6 +27,32 @@ pub(crate) const STEPS: &[Step] = &[
 pub const LIMIT: usize = 256;
 pub const SLOTS: usize = 64;
 pub const REFERENCE: &str = "d4c2684c27a299b9b949efef13f4a07cfe0a5c04";
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Subject {
+    Fix(u64),
+    Retest(u64),
+    Dispute(u64),
+    Resolution(u64, u64),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Probe {
+    pub id: u64,
+    pub subject: Subject,
+    pub review: u64,
+}
+
+impl Probe {
+    pub fn valid(self) -> bool {
+        self.id != 0
+            && self.review != 0
+            && !matches!(
+                self.subject,
+                Subject::Resolution(0, _) | Subject::Resolution(_, 0)
+            )
+    }
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Op {
@@ -38,6 +64,7 @@ pub enum Op {
     Confirm(u64),
     Mark(u8, u64),
     Read(u8),
+    Observe(Probe),
 }
 
 pub fn parse(rows: &Value) -> R<Vec<Op>> {
@@ -47,8 +74,11 @@ pub fn parse(rows: &Value) -> R<Vec<Op>> {
     }
     let mut ops = Vec::with_capacity(items.len());
     for (i, row) in items.iter().enumerate() {
-        let mut words = [0; 5];
-        let fields = row.as_array().filter(|r| r.len() <= 5).ok_or((27, i))?;
+        let mut words = [0; 6];
+        let fields = row
+            .as_array()
+            .filter(|r| r.len() <= words.len())
+            .ok_or((27, i))?;
         for (dst, value) in words.iter_mut().zip(fields) {
             *dst = value.as_u64().ok_or((27, i))?;
         }
@@ -61,6 +91,24 @@ pub fn parse(rows: &Value) -> R<Vec<Op>> {
             [5, seen] => Op::Confirm(seen),
             [6, k, fix] if k < 64 => Op::Mark(k as u8, fix),
             [7, k] if k < 64 => Op::Read(k as u8),
+            [8, ref args @ ..] => {
+                let (id, subject, review) = match *args {
+                    [0, id, p, r] => (id, Subject::Fix(p), r),
+                    [1, id, p, r] => (id, Subject::Retest(p), r),
+                    [2, id, p, r] => (id, Subject::Dispute(p), r),
+                    [3, id, f, o, r] => (id, Subject::Resolution(f, o), r),
+                    _ => return Err((27, i)),
+                };
+                let probe = Probe {
+                    id,
+                    subject,
+                    review,
+                };
+                if !probe.valid() {
+                    return Err((27, i));
+                }
+                Op::Observe(probe)
+            }
             _ => return Err((27, i)),
         });
     }
@@ -95,6 +143,7 @@ impl Session {
     pub fn step(&mut self, op: Op) -> Reply {
         let mut fix = None;
         let code = match op {
+            Op::Observe(probe) => self.log.observe(probe),
             Op::Reopen(r) | Op::Confirm(r) => {
                 let action = if matches!(op, Op::Reopen(_)) { 1 } else { 2 };
                 let next = project([action, 1, 1, self.revision, 1, 1, r]);
@@ -154,16 +203,21 @@ pub(crate) fn run(op: &str, args: &[&Value]) -> R<Value> {
         ("receipt_ir", [v]) => match v.as_u64() {
             Some(1) => Ok(json!({"task":"receipt_log","initial_review":1,"ops":[
                 "0 fix id parent","1 retest id parent","2 dispute id fix","3 resolve id fix dispute review",
-                "4 reopen review","5 confirm review","6 mark k fix","7 read k"],
+                "4 reopen review","5 confirm review","6 mark k fix","7 read k","8 see receipt_ir 4"],
                 "id":"u64 >0, parent 0 original","k":"0..63","replies":["receipt_ir",2]})),
             Some(2) => Ok(
-                json!({"codes":"x refused = duplicate + appended v revision @ marked ? unknown n none o open r resolved",
+                json!({"codes":"x refused = duplicate + appended v revision @ marked ? unknown n none o open r resolved e exact c id conflict",
                 "last":["fix if read","review","links"],"invalidate":"append or revision","links":64,"steps":LIMIT,
                 "verified":false,"authority":[],"select":["receipt_ir",3]}),
             ),
             Some(3) => Ok(json!({"argv":["sh","ci/blood/check.sh","receipt"],
                 "stdin":["receipt_log","ops"],"wtn":REFERENCE,
                 "proof":"proof/readback/Status.lean","use":"catalog","scope":"one synthetic award","retry":false})),
+            Some(4) => Ok(
+                json!({"task":"receipt_log","observe":["8 0|1|2 id parent original_review","8 3 id fix dispute original_review"],
+                "codes":"e exact c id conflict ? unseen","scope":"supplied prefix only","review":">0 at append",
+                "example":[[0,9,0],[8,0,9,0,1]],"retry":false,"authority":[]}),
+            ),
             _ => Err((27, 0)),
         },
         ("receipt_log", [v]) => {

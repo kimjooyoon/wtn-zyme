@@ -8,7 +8,7 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
         2402,
         cost,
         Contract,
-        "WTN revision bound history scan guarded memo indexed status p95 heap",
+        "WTN revision bound history scan guarded memo indexed status lost acknowledgement p95 heap",
     )?;
     for key in [log, program] {
         g.link("wtn", Offers, key)?;

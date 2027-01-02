@@ -1,4 +1,4 @@
-use super::{Op, SLOTS};
+use super::{Op, Probe, SLOTS, Subject};
 
 #[derive(Clone, Copy, Default, Eq, PartialEq)]
 enum Kind {
@@ -50,6 +50,35 @@ impl Log {
     pub fn fix(&self, id: u64) -> Option<u8> {
         self.slot(id)
             .filter(|&i| self.links[usize::from(i)].kind == Kind::Fix)
+    }
+
+    pub fn observe(&self, probe: Probe) -> u8 {
+        if !probe.valid() {
+            return b'x';
+        }
+        let Some(i) = self.slot(probe.id) else {
+            return b'?';
+        };
+        let link = self.links[usize::from(i)];
+        let parent = |l: Link| l.parent.map(|k| self.links[usize::from(k)]);
+        let prior = parent(link);
+        let id = prior.map_or(0, |p| p.id);
+        let subject = match link.kind {
+            Kind::Fix => Subject::Fix(id),
+            Kind::Retest => Subject::Retest(id),
+            Kind::Dispute => Subject::Dispute(id),
+            Kind::Resolution => {
+                let Some(fix) = prior.and_then(parent) else {
+                    return b'?';
+                };
+                Subject::Resolution(fix.id, id)
+            }
+        };
+        if link.revision == probe.review && subject == probe.subject {
+            b'e'
+        } else {
+            b'c'
+        }
     }
 
     pub fn note(&mut self, op: Op, review: u64) -> Option<bool> {
