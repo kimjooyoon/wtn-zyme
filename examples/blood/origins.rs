@@ -71,27 +71,41 @@ fn reference(t: &Trace, patterns: &Patterns) -> Result<Vec<Answer>> {
     Ok(expected)
 }
 
+type Sample = fn(&Trace, &Patterns, bool, usize, &mut [Answer]) -> Result<(u64, usize)>;
+
+fn timed(
+    t: &Trace,
+    patterns: &Patterns,
+    cached: bool,
+    arm: usize,
+    out: &mut [Answer],
+) -> Result<(u64, usize)> {
+    let base = meter::reset();
+    let clock = Instant::now();
+    evaluate(t, patterns, cached, arm, out);
+    let elapsed = clock.elapsed().as_nanos().try_into()?;
+    let peak = meter::peak(base);
+    if meter::reset() != base {
+        return Err("origin_heap".into());
+    }
+    Ok((elapsed, peak))
+}
+
 fn choose(
     t: &Trace,
     patterns: &Patterns,
     cached: bool,
     expected: &[Answer],
+    measure: Sample,
 ) -> Result<(usize, Value)> {
     let mut out = vec![Err((31, 0)); patterns.len()];
     let sample = |arm| {
         out.fill(Err((31, usize::MAX)));
-        let base = meter::reset();
-        let clock = Instant::now();
-        evaluate(t, patterns, cached, arm, &mut out);
-        let elapsed = clock.elapsed().as_nanos().try_into()?;
-        let peak = meter::peak(base);
-        if meter::reset() != base {
-            return Err("origin_heap".into());
-        }
+        let measurement = measure(t, patterns, cached, arm, &mut out)?;
         if out != expected {
             return Err("origin_sample".into());
         }
-        Ok((elapsed, peak))
+        Ok(measurement)
     };
     if cached {
         against_reference(&sample_series(sample)?, REUSED)
@@ -126,8 +140,14 @@ fn bank(t: &Trace) -> Patterns {
         .collect()
 }
 
-fn summarize(t: &Trace, patterns: &Patterns, cached: bool, expected: &[Answer]) -> Result<Value> {
-    let (chosen, rows) = choose(t, patterns, cached, expected)?;
+fn summarize(
+    t: &Trace,
+    patterns: &Patterns,
+    cached: bool,
+    expected: &[Answer],
+    measure: Sample,
+) -> Result<Value> {
+    let (chosen, rows) = choose(t, patterns, cached, expected, measure)?;
     let mut out = vec![Err((31, 0)); patterns.len()];
     evaluate(t, patterns, cached, chosen, &mut out);
     if out != expected {
@@ -166,8 +186,8 @@ fn report(name: &str, v: Value) -> Result<Value> {
         "patterns":sha(&serde_json::to_vec(&patterns)?),
         "distinct":patterns.iter().collect::<std::collections::BTreeSet<_>>().len(),
         "output":digest,"empty_unknown_known":counts,
-        "direct":summarize(&t,&patterns,false,&expected)?,
-        "reused":summarize(&t,&patterns,true,&expected)?}),
+        "direct":summarize(&t,&patterns,false,&expected,timed)?,
+        "reused":summarize(&t,&patterns,true,&expected,timed)?}),
     )
 }
 
@@ -176,15 +196,35 @@ pub(super) fn suite() -> Result<Value> {
         .into_iter()
         .map(|(k, v)| report(k, v))
         .collect::<Result<Vec<_>>>()?;
+    let table = [[2, 1, 1, 2, 0, 3, 1]];
+    let single = one(&json!([
+        "pq_floor_match",
+        table,
+        [[0, 1, 1], [1, 1, 0]],
+        "?"
+    ]))?;
+    let batch = one(&json!([
+        "pq_floor_match",
+        [table, [[1, 1, 0], [0, 1, 1]], ["1?", "6?"]]
+    ]))?;
+    if single["output"]["unknown"] != json!([0, 0, 1])
+        || batch["empty_unknown_known"] != json!([1, 1, 0])
+    {
+        return Err("origin_request".into());
+    }
     Ok(
         json!({"scope":"all_starts_partial_observations","queries":REQUESTS,
         "preparations_per_sample":{"direct":REQUESTS,"reused":1},
         "inline_B":{"wtn_rows":size_of::<[History;65]>(),"index":size_of::<Index>(),"packed":size_of::<Rows>()},
-        "memory_1000x":null,"rss":null,"cases":cases}),
+        "memory_1000x":null,"rss":null,"cases":cases,"requests":[single,batch]}),
     )
 }
 
 pub(super) fn one(input: &Value) -> Result<Value> {
+    request(input, timed)
+}
+
+fn request(input: &Value, measure: Sample) -> Result<Value> {
     let (table, steps, observed) = match input.as_array().ok_or("origin")?.as_slice() {
         [_, table, steps, observed] => (table, steps, observed),
         [_, Value::Array(args)] if args.len() == 3 => (&args[0], &args[1], &args[2]),
@@ -203,7 +243,7 @@ pub(super) fn one(input: &Value) -> Result<Value> {
         }
         let expected = reference(&t, &patterns)?;
         let (digest, counts) = commitment(&expected)?;
-        let r = summarize(&t, &patterns, true, &expected)?;
+        let r = summarize(&t, &patterns, true, &expected, measure)?;
         let holds = r["rows"]
             .as_array()
             .ok_or("rows")?
@@ -222,7 +262,7 @@ pub(super) fn one(input: &Value) -> Result<Value> {
     t.origins(p).map_err(|_| "origin_shape")?;
     let patterns = vec![p.to_vec(); REQUESTS];
     let expected = reference(&t, &patterns)?;
-    let (picked, rows) = choose(&t, &patterns, false, &expected)?;
+    let (picked, rows) = choose(&t, &patterns, false, &expected, measure)?;
     let mut out = [Err((31, 0))];
     evaluate(&t, &patterns, false, picked, &mut out);
     if out[0] != expected[0] {
@@ -240,35 +280,23 @@ pub(super) fn one(input: &Value) -> Result<Value> {
 mod tests {
     use super::*;
 
-    fn isolated(body: fn()) {
-        const KEY: &str = "ZYME_ORIGINS_METER";
-        let thread = std::thread::current();
-        let name = thread.name().unwrap();
-        if let Ok(only) = env::var(KEY) {
-            assert_eq!(name, only);
-            body();
-            eprintln!("{name}");
-            return;
-        }
-        let child = Command::new(env::current_exe().unwrap())
-            .env_clear()
-            .env(KEY, name)
-            .args(["--exact", name, "--test-threads=1", "--nocapture"])
-            .output()
-            .unwrap();
-        let log = String::from_utf8_lossy(&child.stderr);
-        assert!(
-            child.status.success() && log.lines().any(|s| s == name),
-            "{name}: {log}"
-        );
+    fn tied(
+        t: &Trace,
+        p: &Patterns,
+        cached: bool,
+        arm: usize,
+        out: &mut [Answer],
+    ) -> Result<(u64, usize)> {
+        evaluate(t, p, cached, arm, out);
+        Ok((1, 0))
+    }
+
+    fn untimed(input: &Value) -> Result<Value> {
+        request(input, tied)
     }
 
     #[test]
     fn all_direct_and_reused_answers_including_conflicts_match() {
-        isolated(all_answers)
-    }
-
-    fn all_answers() {
         for (_, v) in workloads() {
             let t = Trace::parse(&v[0], &v[1], &v[2]).unwrap();
             let patterns = bank(&t);
@@ -292,7 +320,9 @@ mod tests {
             let mut wrong = expected;
             wrong[0].as_mut().unwrap().starts ^= 1;
             assert_eq!(
-                choose(&t, &patterns, true, &wrong).unwrap_err().to_string(),
+                choose(&t, &patterns, true, &wrong, tied)
+                    .unwrap_err()
+                    .to_string(),
                 "origin_sample"
             );
         }
@@ -300,13 +330,9 @@ mod tests {
 
     #[test]
     fn ordered_batch_commits_to_all_results_including_unknowns() {
-        isolated(batch_results)
-    }
-
-    fn batch_results() {
         let table = json!([[2, 1, 1, 2, 0, 3, 1]]);
         let query = |patterns: Value| {
-            one(&json!([
+            untimed(&json!([
                 "pq_floor_match",
                 [table, [[1, 1, 0], [0, 1, 1]], patterns]
             ]))
@@ -322,6 +348,8 @@ mod tests {
         }
         let a = query(json!(["1?", "6?"])).unwrap();
         let b = query(json!(["6?", "1?"])).unwrap();
+        assert_eq!(a["engine"], REUSED[0]);
+        assert_eq!(a["hold"], json!(["duplicate", "duplicate"]));
         assert_ne!(a["output"], b["output"]);
         assert_ne!(a["input"], b["input"]);
         assert_eq!(a["empty_unknown_known"], json!([1, 1, 0]));
@@ -336,14 +364,10 @@ mod tests {
 
     #[test]
     fn explicit_one_rejects_dropped_barriers_and_ignores_no_suffix_input() {
-        isolated(single_result)
-    }
-
-    fn single_result() {
         let table = json!([[2, 1, 1, 2, 0, 3, 1]]);
         for pattern in [".", "?1", "1", ""] {
             assert!(
-                one(&json!([
+                untimed(&json!([
                     "pq_floor_match",
                     table,
                     [[0, 1, 1], [1, 1, 0]],
@@ -352,7 +376,7 @@ mod tests {
                 .is_err()
             );
         }
-        let r = one(&json!([
+        let r = untimed(&json!([
             "pq_floor_match",
             table,
             [[0, 1, 1], [1, 1, 0]],
@@ -360,7 +384,16 @@ mod tests {
         ]))
         .unwrap();
         assert_eq!(r["output"]["unknown"], json!([0, 0, 1]));
+        assert_eq!(r["engine"], STREAM[0]);
+        assert_eq!(r["hold"], "duplicate");
         assert_eq!(r["dispatch"], false);
         assert!(r.to_string().len() <= 512);
+        let v = json!(["pq_floor_match", table, [[0, 1, 1]], "?"]);
+        assert_eq!(
+            request(&v, |_, _, _, _, _| Err("origin_heap".into()))
+                .unwrap_err()
+                .to_string(),
+            "origin_heap"
+        );
     }
 }
