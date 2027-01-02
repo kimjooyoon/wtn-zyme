@@ -78,7 +78,57 @@ impl Summary {
     }
 }
 
+pub fn sample_series<const M: usize>(
+    mut sample: impl FnMut(usize) -> Result<(u64, usize)>,
+) -> Result<[Series; M]> {
+    let mut series: [Series; M] = std::array::from_fn(|_| Series::default());
+    for (arm, s) in series.iter_mut().enumerate() {
+        (s.first, s.peak) = sample(arm)?;
+    }
+    for block in 0..BLOCKS {
+        for n in 0..PAIRS {
+            for offset in 0..M {
+                let arm = (if block == 0 {
+                    n + offset
+                } else {
+                    n + M - 1 - offset
+                }) % M;
+                let (ns, peak) = sample(arm)?;
+                series[arm].times[block][n] = ns;
+                series[arm].peak = series[arm].peak.max(peak);
+            }
+        }
+    }
+    Ok(series)
+}
+
 pub fn select(series: &[Series; COUNT], batch: bool) -> Result<(usize, Value)> {
+    rank(series, ARMS, |i, stats| match i {
+        0 => None,
+        1 => stats[1].hold(stats[0]),
+        REUSE if !batch => Some("batch_only"),
+        _ => stats[i].hold(stats[1]).or_else(|| stats[i].hold(stats[0])),
+    })
+}
+
+pub fn against_reference<const M: usize>(
+    series: &[Series; M],
+    names: [&str; M],
+) -> Result<(usize, Value)> {
+    rank(series, names, |i, stats| {
+        if i == 0 {
+            None
+        } else {
+            stats[i].hold(stats[0])
+        }
+    })
+}
+
+fn rank<const M: usize>(
+    series: &[Series; M],
+    names: [&str; M],
+    hold: impl Fn(usize, &[Summary; M]) -> Option<&'static str>,
+) -> Result<(usize, Value)> {
     if series
         .iter()
         .any(|s| s.first == 0 || s.times.iter().any(|r| r.contains(&0)))
@@ -95,12 +145,7 @@ pub fn select(series: &[Series; COUNT], batch: bool) -> Result<(usize, Value)> {
     let mut selected = 0;
     let mut rows = vec![];
     for (i, row) in stats.iter().enumerate() {
-        let hold = match i {
-            0 => None,
-            1 => row.hold(wtn),
-            REUSE if !batch => Some("batch_only"),
-            _ => row.hold(stats[1]).or_else(|| row.hold(wtn)),
-        };
+        let hold = hold(i, &stats);
         if i > 0 && hold.is_none() && row.rank() < stats[selected].rank() {
             selected = i;
         }
@@ -110,7 +155,7 @@ pub fn select(series: &[Series; COUNT], batch: bool) -> Result<(usize, Value)> {
             Some((0..BLOCKS).all(|k| row.q[k][1] <= wtn.q[k][1] / 1000))
         };
         rows.push(
-            json!({"arm":ARMS[i],"first_ns":row.first,"p50_p95_max_ns":row.q,
+            json!({"arm":names[i],"first_ns":row.first,"p50_p95_max_ns":row.q,
             "stable":row.stable(),"hold":hold,"peak_increment_B":row.peak,
             "p95_1000x":speed,"samples_ns":series[i].times}),
         );
@@ -132,6 +177,20 @@ mod tests {
             s.times[1][0] += 1;
             s
         })
+    }
+
+    #[test]
+    fn every_alternative_is_compared_to_the_same_reference() {
+        let names = ["base", "slow", "fast"];
+        let [a, b, c, ..] = input();
+        let mut series = [a, b, c];
+        let (picked, rows) = against_reference(&series, names).unwrap();
+        assert_eq!(picked, 2);
+        assert_eq!(rows[1]["hold"], "first");
+        series[2].peak = 1;
+        let (picked, rows) = against_reference(&series, names).unwrap();
+        assert_eq!(picked, 0);
+        assert_eq!(rows[2]["hold"], "heap");
     }
 
     #[test]

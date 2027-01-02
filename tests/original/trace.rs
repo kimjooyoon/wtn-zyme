@@ -6,9 +6,16 @@ use wtn_zyme::{
 use super::reference;
 
 pub fn execute(trace: &Trace) -> Result<Transcript, Fault> {
-    let mut stored = trace.initial();
-    let points = trace.points();
     let mut codes = [0; 64];
+    let (stored, unknown) = walk(trace, trace.initial(), &mut codes)?;
+    Ok((codes, stored, unknown))
+}
+
+type End = (Option<u64>, Option<[u64; 3]>);
+
+#[inline]
+pub fn walk(trace: &Trace, mut stored: u64, codes: &mut [u8; 64]) -> Result<End, Fault> {
+    let points = trace.points();
     for (i, &[mode, target, lost]) in trace.events().iter().enumerate() {
         let [height, release, state, head, ..] = points[stored as usize];
         let [h, r, _, _, previous, prior, parent] = points[target as usize];
@@ -34,12 +41,12 @@ pub fn execute(trace: &Trace) -> Result<Transcript, Fault> {
                 return Err((27, i));
             }
             codes[i] = b'?';
-            return Ok((codes, None, Some([i as u64, stored, target])));
+            return Ok((None, Some([i as u64, stored, target])));
         }
         if commits {
             stored = target
         }
         codes[i] = b'0' + code as u8;
     }
-    Ok((codes, Some(stored), None))
+    Ok((Some(stored), None))
 }

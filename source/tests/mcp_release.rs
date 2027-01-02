@@ -111,15 +111,16 @@ fn catalog() -> Vec<Value> {
         rows.push(json!({"id":rows.len()+4,"method":"tools/call","params":{"name":"zyme",
           "arguments":{"call":"task","args":["run","blood_lean",[query]],"tokens":512,"remaining":2048}}}));
     }
+    let table = [[2, 1, 101, 201, 0, 100, 200]];
     for (task, args) in [
         ("pq_floor_ir", json!([4])),
         (
             "pq_floor_trace",
-            json!([
-                [0, 1],
-                [[2, 1, 101, 201, 0, 100, 200]],
-                [[0, 1, 0], [1, 1, 0]]
-            ]),
+            json!([[0, 1], table, [[0, 1, 0], [1, 1, 0]]]),
+        ),
+        (
+            "pq_floor_match",
+            json!([table, [[0, 1, 1], [1, 1, 0]], "?"]),
         ),
     ] {
         rows.push(
@@ -132,7 +133,7 @@ fn catalog() -> Vec<Value> {
 
 fn readback(rows: &[Value]) {
     let end = 4 * LOOKUPS.len();
-    assert_eq!(rows.len(), end + 26);
+    assert_eq!(rows.len(), end + 27);
     for (i, row) in rows.iter().enumerate() {
         assert_eq!(row["id"], i + 4);
         assert_eq!(row["result"]["isError"], false);
@@ -150,6 +151,11 @@ fn readback(rows: &[Value]) {
                 if i == end + 24 {
                     assert_eq!(p["task"], "pq_floor_trace");
                     assert_eq!(p["proof"], "proof/floortrace/Program.lean");
+                } else if i == end + 26 {
+                    assert_eq!(p["starts"], "00000000000000001");
+                    assert_eq!(p["ends"], Value::Null);
+                    assert_eq!(p["unknown"], json!([0, 0, 1]));
+                    assert_eq!(p["verified"], false);
                 } else {
                     assert_eq!(p["first_code"], 0);
                     assert_eq!(p["codes"], json!(["56", "26"]));

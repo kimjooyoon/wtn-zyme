@@ -1,4 +1,5 @@
 use super::*;
+mod origins;
 
 pub(super) fn attach(g: &mut Graph) -> R<()> {
     let program = "checkpoint.program";
@@ -390,5 +391,5 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
     ] {
         g.link(cost, CheckedBy, path)?;
     }
-    Ok(())
+    origins::attach(g, trace.key, ordered)
 }

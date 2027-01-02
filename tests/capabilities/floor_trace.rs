@@ -6,7 +6,7 @@ use wtn_zyme::{
 };
 
 #[path = "../original/trace.rs"]
-mod independent;
+pub(super) mod independent;
 
 const TABLE: [[u64; 7]; 4] = [
     [2, 1, 101, 201, 0, 100, 200],

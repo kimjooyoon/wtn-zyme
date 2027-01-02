@@ -1,8 +1,8 @@
 use super::*;
 
-const NEVER: u8 = LIMIT as u8 + 1;
-const READ: u8 = NEVER + 1;
-const LOST: u8 = 128;
+pub(crate) const NEVER: u8 = LIMIT as u8 + 1;
+pub(crate) const READ: u8 = NEVER + 1;
+pub(crate) const LOST: u8 = 128;
 
 pub struct Program {
     words: [[u8; 3]; LIMIT],
@@ -25,17 +25,24 @@ impl Trace {
         }
     }
 
-    pub fn program(&self) -> Program {
-        let mut words = [[0; 3]; LIMIT];
-        for (i, &[op, id, lost]) in self.events().iter().enumerate().rev() {
-            let target = id as u8;
+    pub(crate) fn instructions(
+        &self,
+    ) -> impl DoubleEndedIterator<Item = [u8; 2]> + ExactSizeIterator {
+        self.events().iter().map(|&[op, id, lost]| {
             let guard = match op {
                 0 => 0,
                 1 => READ,
                 _ => self.guard(id as usize),
             };
+            [guard, id as u8 | ((lost as u8) << 7)]
+        })
+    }
+
+    pub fn program(&self) -> Program {
+        let mut words = [[0; 3]; LIMIT];
+        for (i, [guard, target]) in self.instructions().enumerate().rev() {
             let mut span = 1;
-            if lost == 0 && i + 1 < self.len {
+            if target < LOST && i + 1 < self.len {
                 let [g, t, n] = words[i + 1];
                 if (guard == READ && g == READ && t == target)
                     || (guard != READ && g == target && t < LOST)
@@ -43,7 +50,7 @@ impl Trace {
                     span += n;
                 }
             }
-            words[i] = [guard, target | ((lost as u8) << 7), span];
+            words[i] = [guard, target, span];
         }
         Program {
             words,

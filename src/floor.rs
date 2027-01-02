@@ -3,13 +3,14 @@ use crate::{R, Value, json, tranche::Step};
 mod generated;
 mod program;
 pub use program::Program;
+pub(crate) use program::{LOST, NEVER, READ};
 
 pub(crate) const STEPS: &[Step] = &[
     Step {
         id: 2270,
         key: "checkpoint.floor_program",
         name: "pq_floor_ir",
-        fields: &["1 compare | 2 trace | 3 replay | 4 paired starts"],
+        fields: &["1 compare 2 trace 3 replay 4 pair 5 match"],
         tags: "pq_floor_ir wtn pq-floor compare predecessor compare-and-swap source proof",
         out: "program, pinned original, status map, no verification or dispatch",
         after: None,
@@ -69,7 +70,7 @@ pub fn compare(row: &[u64; 10]) -> R<u64> {
     generated::compare(row).map(|[x]| x).ok_or((7, 0))
 }
 
-const LIMIT: usize = 64;
+pub(crate) const LIMIT: usize = 64;
 const UNKNOWN: u64 = LIMIT as u64 + 1;
 
 #[rustfmt::skip]
@@ -279,6 +280,13 @@ pub(crate) fn run(op: &str, args: &[&Value]) -> R<Value> {
             "first_code":"zero-based or null, compare end states separately",
             "word":["guard 0 init 1..64 prev 65 never 66 read","target + 128 lost","span"],
             "proof":"proof/floortrace/Program.lean","authority":[],"retry":false,"current":null
+        })),
+        ("pq_floor_ir", [n]) if n.as_u64() == Some(5) => Ok(json!({
+            "task":"pq_floor_match","args":["table","steps","observed"],
+            "pattern":"1..7 exact . omitted ? lost write then stop",
+            "hex":"bit id, bit 0 absent","first_empty":"zero-based",
+            "proof":"proof/floortrace/Origins.lean","argv":["sh","ci/blood/check.sh","ordered"],
+            "stdin":["pq_floor_match","table","steps","pattern|pattern[2..128]"],"retry":false
         })),
         ("pq_floor", [rows]) => crate::checkpoint::batch(rows, compare, b"01234567"),
         ("pq_floor_trace", [initial, table, steps]) => {

@@ -4,7 +4,7 @@ use std::sync::OnceLock;
 
 pub(crate) const EDGE: &str = "projection_name";
 
-pub(crate) fn checkpoints() -> [Value; 11] {
+pub(crate) fn checkpoints() -> [Value; 12] {
     [
         gate(
             "checkpoint.program",
@@ -41,6 +41,11 @@ pub(crate) fn checkpoints() -> [Value; 11] {
         ),
         gate("checkpoint.rekey", "pq_rekey", "discovery_only"),
         gate("checkpoint.succession", "pq_succession", "read_prefix_only"),
+        gate(
+            "checkpoint.origins",
+            "pq_floor_match",
+            "synthetic_origins_no_retry",
+        ),
     ]
 }
 
@@ -54,8 +59,8 @@ fn gate(key: &str, op: &str, scope: &str) -> Value {
     ])
 }
 
-fn fixtures() -> Option<&'static [Value; 22]> {
-    static SET: OnceLock<Option<[Value; 22]>> = OnceLock::new();
+fn fixtures() -> Option<&'static [Value; 23]> {
+    static SET: OnceLock<Option<[Value; 23]>> = OnceLock::new();
     SET.get_or_init(|| {
         let args = json!([1]);
         let ir = Agent::preview_task(&json!("review_ir"), &args).ok()?;
@@ -107,6 +112,11 @@ fn fixtures() -> Option<&'static [Value; 22]> {
               "pointer":"/transition/floor/handover","sha256":"54067122ca9e741d7d72c947c81b2650a26218fce662eae0fac9d6e13d7671f6","hold_exit":2,
               "verified":false,"current":null,"ready":false,"activation":false,"sign":false,"retry":false,"write":false,"authority":[]}}]]),
             json!([null,"wtn-zyme#checkpoint.cutover","pq_cutover",[0],cutover]),
+            json!([null,"wtn-zyme#checkpoint.origins","pq_floor_match",
+                [[[2,1,4,5,0,1,2],[3,2,6,7,1,4,5]],[[0,1,0],[2,2,1],[1,2,0]],".?"],
+                [{"authority":"none","dispatch":false,"preview":{"starts":"00000000000000003",
+                    "ends":null,"first_empty":null,"unknown":[1,1,2],"scope":"synthetic",
+                    "current":null,"verified":false,"retry":false}}]]),
             json!([null,"wtn-zyme#checkpoint.floor_program","pq_floor_ir",args,floor]),
             json!([null,"wtn-zyme#checkpoint.floor_trace","pq_floor_trace",
                 [1,[[2,1,4,5,0,1,2],[3,2,6,7,1,4,5],[3,2,8,9,1,4,5]],[[2,2,0],[2,3,0],[1,3,0],[1,2,0]]],

@@ -13,6 +13,8 @@ mod meter;
 mod original;
 #[path = "../../tests/original/trace.rs"]
 mod independent;
+#[path = "origins.rs"]
+mod origins;
 #[path = "../../tests/original/floor.rs"]
 mod reference;
 
@@ -80,6 +82,10 @@ fn proof(base: &Path, input: Input<'_>) -> Result<Value> {
             [
                 "proof/floortrace/Program.lean",
                 sha(include_bytes!("../../proof/floortrace/Program.lean"))
+            ],
+            [
+                "proof/floortrace/Origins.lean",
+                sha(include_bytes!("../../proof/floortrace/Origins.lean"))
             ]
         ])
     {
@@ -124,9 +130,11 @@ fn proof(base: &Path, input: Input<'_>) -> Result<Value> {
         json!({"kernel":KERNEL,"index":proof_pin()?,"roots":roots(&index)?.len(),
         "smt":sha(SMT),"wtn":[wtn.trim_end(),source],"model":"locked_compare_and_validated_event_sequence",
         "compiler":[sha(include_bytes!("../../src/floor.rs")),sha(include_bytes!("../../src/floor/generated.rs")),
-        sha(include_bytes!("../../src/checkpoint/folded.rs")),sha(include_bytes!("../../src/floor/program.rs"))],
+        sha(include_bytes!("../../src/checkpoint/folded.rs")),sha(include_bytes!("../../src/floor/program.rs")),
+        sha(include_bytes!("../../src/origins.rs")),sha(include_bytes!("../../src/origins/rows.rs"))],
         "measurement":[sha(include_bytes!("../../tests/original/trace.rs")),sha(include_bytes!("ordered.rs")),
-            sha(include_bytes!("selection.rs")),sha(include_bytes!("../../perf/src/meter.rs"))]}),
+            sha(include_bytes!("selection.rs")),sha(include_bytes!("../../perf/src/meter.rs")),
+            sha(include_bytes!("origins.rs")),sha(include_bytes!("../../tests/original/origins.rs"))]}),
     )
 }
 
@@ -183,26 +191,8 @@ fn sample(
 }
 
 fn measure(trace: &Trace, expected: Observation) -> Result<[Series; COUNT]> {
-    let mut series: [Series; COUNT] = std::array::from_fn(|_| Series::default());
     let mut out = vec![Err((31, usize::MAX)); N];
-    for (arm, s) in series.iter_mut().enumerate() {
-        (s.first, s.peak) = sample(trace, arm, &mut out, &expected)?;
-    }
-    for block in 0..BLOCKS {
-        for n in 0..PAIRS {
-            for offset in 0..COUNT {
-                let arm = (if block == 0 {
-                    n + offset
-                } else {
-                    n + COUNT - 1 - offset
-                }) % COUNT;
-                let (ns, peak) = sample(trace, arm, &mut out, &expected)?;
-                series[arm].times[block][n] = ns;
-                series[arm].peak = series[arm].peak.max(peak);
-            }
-        }
-    }
-    Ok(series)
+    sample_series(|arm| sample(trace, arm, &mut out, &expected))
 }
 
 fn case(name: &str, input: Value, detail: bool) -> Result<Value> {
@@ -291,7 +281,7 @@ pub(super) fn run(base: &Path, mode: &str, rest: &[String]) -> Result<Value> {
         ("portfolio", [dir]) => Input::Portfolio(Path::new(dir)),
         _ => return Err("input".into()),
     };
-    let data = if mode == "one" {
+    let data: Option<Value> = if mode == "one" {
         let mut bytes = Vec::new();
         io::stdin().take(16385).read_to_end(&mut bytes)?;
         if bytes.len() > 16384 {
@@ -303,6 +293,9 @@ pub(super) fn run(base: &Path, mode: &str, rest: &[String]) -> Result<Value> {
     };
     let evidence = proof(base, input)?;
     if let Some(v) = data {
+        if v.get(0).is_some_and(|s| s == "pq_floor_match") {
+            return origins::one(&v);
+        }
         return case("input", v, false);
     }
     let cases = workloads()
@@ -312,6 +305,7 @@ pub(super) fn run(base: &Path, mode: &str, rest: &[String]) -> Result<Value> {
     Ok(
         json!({"v":1,"scope":"prepared_synthetic_traces","proof":evidence,"cases":cases,
         "replays_per_sample":N,"pairs":PAIRS,"blocks":BLOCKS,"limit_bp":300,
+        "origins":origins::suite()?,
         "compile_per_sample":{"compiled":1,"rebuild":N},
         "inline_B":{"trace":size_of::<Trace>(),"program":size_of::<Program>()},
         "platform":[env::consts::OS,env::consts::ARCH],"image":digest(&env::current_exe()?)?,
