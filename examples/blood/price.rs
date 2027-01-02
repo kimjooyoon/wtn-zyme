@@ -25,6 +25,14 @@ fn select(rows: &[Value], name: &str) -> Result<PathBuf> {
     Ok(p.into())
 }
 
+fn library(rows: &[Value], name: &str, deps: &Path) -> Result<PathBuf> {
+    let lib = select(rows, name)?;
+    if lib.parent() != Some(deps) {
+        return Err("artifact_scope".into());
+    }
+    Ok(lib)
+}
+
 pub(super) fn generate(base: &Path) -> Result<Value> {
     let mut rows = vec![];
     for line in io::BufReader::new(fs::File::open(base.join("build"))?).lines() {
@@ -38,10 +46,7 @@ pub(super) fn generate(base: &Path) -> Result<Value> {
         .args(["--edition", "2024", "-Dwarnings", "-L"])
         .arg(format!("dependency={}", deps.display()));
     for name in ["serde_json", "rmp_serde"] {
-        let lib = select(&rows, name)?;
-        if lib.parent() != Some(deps.as_path()) {
-            return Err("artifact_scope".into());
-        }
+        let lib = library(&rows, name, &deps)?;
         runner
             .arg("--extern")
             .arg(format!("{name}={}", lib.display()));
@@ -60,4 +65,24 @@ pub(super) fn generate(base: &Path) -> Result<Value> {
         "price",
     )?;
     Ok(json!({"v":1,"module":"LivePrice","sha256":digest(&out)?}))
+}
+
+#[test]
+fn price_uses_only_one_library_in_the_designated_build() {
+    let deps = Path::new("target/debug/deps");
+    let name = "serde_json";
+    let row = |dir: &str| {
+        json!({"reason":"compiler-artifact","target":{"name":name},
+        "filenames":[format!("{dir}/libserde_json-test.rlib")]})
+    };
+    let ok = row("target/debug/deps");
+    let other = row("other/debug/deps");
+    assert!(library(std::slice::from_ref(&ok), name, deps).is_ok());
+    assert_eq!(
+        library(std::slice::from_ref(&other), name, deps)
+            .unwrap_err()
+            .to_string(),
+        "artifact_scope"
+    );
+    assert!(library(&[ok, other], name, deps).is_err());
 }
