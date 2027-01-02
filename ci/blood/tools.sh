@@ -7,6 +7,7 @@ kernel=$(sed -n 's/^pub const BLOOD_LEAN_REVISION: &str = "\([0-9a-f]*\)";$/\1/p
 test "${#kernel}" = 40
 blood=0.0.29
 exporter=076e8e57707e813375e8f9da8bf989799ace9680
+wtn=d4c2684c27a299b9b949efef13f4a07cfe0a5c04
 case "$(uname -sm)" in
     "Darwin arm64")
         kit=macos-arm64
@@ -59,7 +60,12 @@ tar -xzf "$archive" -C "$stage/kit"
     cd "$stage/bl"
     "$stage/kit/blood" build --release --opt 3 --lto full --offline -o "$stage/blood-lean"
 )
-if test "$scope" = replay; then exit 0; fi
+case "$scope" in
+    ordered|ordered-replay)
+        unpack reference kimjooyoon/wtn "$wtn" "${WTN_ROOT:-../wtn}" :src/bin/wtn-asset/pq
+        printf '%s\n' "$wtn" >"$stage/wtn-revision" ;;
+esac
+case "$scope" in replay|ordered-replay) exit 0 ;; esac
 unpack export leanprover/lean4export "$exporter" "$src/.lake/packages/lean4export" ""
 cp ci/blood/Roots.lean "$stage/export"
 (
@@ -71,7 +77,7 @@ cp ci/blood/Roots.lean "$stage/export"
     leanc -O1 -o "$stage/roots" Export.c Roots.c
 )
 case "$scope" in
-    all|wtn) unpack wtn kimjooyoon/wtn d4c2684c27a299b9b949efef13f4a07cfe0a5c04 "${WTN_ROOT:-../wtn}" :spec/lean ;;
+    all|wtn) unpack wtn kimjooyoon/wtn "$wtn" "${WTN_ROOT:-../wtn}" :spec/lean ;;
 esac
 case "$scope" in
     all|deals) unpack deals kimjooyoon/deals 9434e4ba4c52dd5166d0d13d4a7440be95879c92 "${DEALS_ROOT:-../deals}" :spec/lean ;;

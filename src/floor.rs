@@ -7,7 +7,7 @@ pub(crate) const STEPS: &[Step] = &[
         id: 2270,
         key: "checkpoint.floor_program",
         name: "pq_floor_ir",
-        fields: &["1 compare | 2 ordered trace"],
+        fields: &["1 compare | 2 ordered trace | 3 verified replay"],
         tags: "pq_floor_ir wtn pq-floor compare predecessor compare-and-swap source proof",
         out: "program, pinned original, status map, no verification or dispatch",
         after: None,
@@ -104,81 +104,167 @@ fn words<const N: usize>(row: &Value, i: usize) -> R<[u64; N]> {
     Ok(out)
 }
 
-fn trace(initial: &Value, table: &Value, steps: &Value) -> R<Value> {
-    let rows = bounded(table)?;
-    let events = bounded(steps)?;
-    let n = rows.len() as u64;
-    let mut stored = initial.as_u64().filter(|&v| v <= n).ok_or((27, 0))?;
-    let mut points = [[0u64; 7]; LIMIT + 1];
-    for (i, row) in rows.iter().enumerate() {
-        let data @ [height, _, state, head, prev, prior, parent] = words(row, i)?;
-        if height < 2
-            || [state, head, prior, parent].contains(&0)
-            || head == parent
-            || prev > n
-            || prev == i as u64 + 1
-            || points[1..=i]
-                .iter()
-                .any(|p| p[2] == state && p[..4] != data[..4])
-        {
-            return Err((27, i));
-        }
-        points[i + 1] = data;
-    }
-    let mut codes = [0u8; LIMIT];
-    let mut unknown = None;
-    for (i, row) in events.iter().enumerate() {
-        let [op, target, lost] = words(row, i)?;
-        if op > 2 || !(1..=n).contains(&target) || lost > 1 || op == 1 && lost != 0 {
-            return Err((27, i));
-        }
-        if unknown.is_some() {
-            continue;
-        }
-        let [h, r, state, head, ..] = points[stored as usize];
-        let [nh, nr, _, _, prev, prior, parent] = points[target as usize];
-        let linked = stored != 0 && prev == stored;
-        let code = compare(&[
-            op,
-            u64::from(stored != 0),
-            u64::from(target == stored),
-            u64::from(linked),
-            u64::from(linked && prior == state),
-            u64::from(head == parent),
-            h,
-            r,
-            nh,
-            nr,
-        ])?;
-        let [next] = generated::next(&[code, stored, target, lost]).ok_or((7, i))?;
-        if next == UNKNOWN {
-            if !matches!(code, 5 | 7) {
+pub struct Trace {
+    start: u64,
+    max: u64,
+    points: [[u64; 7]; LIMIT + 1],
+    events: [[u64; 3]; LIMIT],
+    len: usize,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Engine {
+    Lowered,
+    Folded,
+    Consecutive,
+}
+
+pub type Transcript = ([u8; LIMIT], Option<u64>, Option<[u64; 3]>);
+
+impl Trace {
+    pub fn parse(initial: &Value, table: &Value, steps: &Value) -> R<Self> {
+        let rows = bounded(table)?;
+        let events = bounded(steps)?;
+        let n = rows.len() as u64;
+        let start = initial.as_u64().filter(|&v| v <= n).ok_or((27, 0))?;
+        let mut points = [[0u64; 7]; LIMIT + 1];
+        for (i, row) in rows.iter().enumerate() {
+            let data @ [height, _, state, head, prev, prior, parent] = words(row, i)?;
+            if height < 2
+                || [state, head, prior, parent].contains(&0)
+                || head == parent
+                || prev > n
+                || prev == i as u64 + 1
+                || points[1..=i]
+                    .iter()
+                    .any(|p| p[2] == state && p[..4] != data[..4])
+            {
                 return Err((27, i));
             }
-            unknown = Some([i as u64, stored, target]);
-            codes[i] = b'?';
-        } else {
-            if next > n || !(1..=7).contains(&code) {
-                return Err((31, i));
-            }
-            codes[i] = b'0' + code as u8;
+            points[i + 1] = data;
         }
-        stored = next;
+        let mut trace = Self {
+            start,
+            max: n,
+            points,
+            events: [[0; 3]; LIMIT],
+            len: 0,
+        };
+        for (i, row) in events.iter().enumerate() {
+            match words(row, i) {
+                Ok(data @ [op, target, lost])
+                    if op <= 2
+                        && (1..=n).contains(&target)
+                        && lost <= 1
+                        && (op != 1 || lost == 0) =>
+                {
+                    trace.events[i] = data;
+                    trace.len += 1;
+                }
+                _ => {
+                    trace.replay(Engine::Lowered)?;
+                    return Err((27, i));
+                }
+            }
+        }
+        Ok(trace)
     }
-    let end = unknown.map_or(events.len(), |u| u[0] as usize + 1);
-    let codes = std::str::from_utf8(&codes[..end]).map_err(|_| (31, 0))?;
-    Ok(
-        json!({"codes":codes,"stored":unknown.is_none().then_some(stored),"unknown":unknown,
-        "scope":"synthetic","current":null,"verified":false,"retry":false}),
-    )
+
+    pub fn initial(&self) -> u64 {
+        self.start
+    }
+    pub fn events(&self) -> &[[u64; 3]] {
+        &self.events[..self.len]
+    }
+    pub fn points(&self) -> &[[u64; 7]] {
+        &self.points[..=self.max as usize]
+    }
+
+    pub fn replay(&self, engine: Engine) -> R<Transcript> {
+        match engine {
+            Engine::Lowered => self.execute::<false, false>(),
+            Engine::Folded => self.execute::<true, false>(),
+            Engine::Consecutive => self.execute::<true, true>(),
+        }
+    }
+
+    fn execute<const FOLDED: bool, const CACHE: bool>(&self) -> R<Transcript> {
+        let points = &self.points;
+        let mut stored = self.start;
+        let mut previous = None;
+        let mut codes = [0; LIMIT];
+        for (i, &[op, target, lost]) in self.events().iter().enumerate() {
+            if CACHE
+                && op == 1
+                && let Some((id, code)) = previous
+                && target == id
+            {
+                codes[i] = code;
+                continue;
+            }
+            let [h, r, state, head, ..] = points[stored as usize];
+            let [nh, nr, _, _, prev, prior, parent] = points[target as usize];
+            let linked = stored != 0 && prev == stored;
+            let input = [
+                op,
+                u64::from(stored != 0),
+                u64::from(target == stored),
+                u64::from(linked),
+                u64::from(linked && prior == state),
+                u64::from(head == parent),
+                h,
+                r,
+                nh,
+                nr,
+            ];
+            let code = if FOLDED {
+                crate::checkpoint::folded::compare(&input)
+            } else {
+                compare(&input)?
+            };
+            let [next] = generated::next(&[code, stored, target, lost]).ok_or((7, i))?;
+            if next == UNKNOWN {
+                if !matches!(code, 5 | 7) {
+                    return Err((27, i));
+                }
+                codes[i] = b'?';
+                return Ok((codes, None, Some([i as u64, stored, target])));
+            } else {
+                if next > self.max || !(1..=7).contains(&code) {
+                    return Err((31, i));
+                }
+                codes[i] = b'0' + code as u8;
+            }
+            previous = (CACHE && op == 1).then_some((target, codes[i]));
+            stored = next;
+        }
+        Ok((codes, Some(stored), None))
+    }
+
+    pub fn view(&self, engine: Engine) -> R<Value> {
+        let (codes, stored, unknown) = self.replay(engine)?;
+        let events = self.events();
+        let end = unknown.map_or(events.len(), |u| u[0] as usize + 1);
+        let codes = std::str::from_utf8(&codes[..end]).map_err(|_| (31, 0))?;
+        Ok(json!({"codes":codes,"stored":stored,"unknown":unknown,
+        "scope":"synthetic","current":null,"verified":false,"retry":false}))
+    }
 }
 
 pub(crate) fn run(op: &str, args: &[&Value]) -> R<Value> {
     match (op, args) {
         ("pq_floor_ir", [n]) if n.as_u64() == Some(1) => Ok(ir()),
         ("pq_floor_ir", [n]) if n.as_u64() == Some(2) => Ok(trace_ir()),
+        ("pq_floor_ir", [n]) if n.as_u64() == Some(3) => Ok(json!({
+            "argv":["sh","ci/blood/check.sh","ordered"],"scope":"synthetic_locked_trace",
+            "proof":"proof/floortrace/Serial.lean","requires":["blood_lean",6],
+            "stdin":"[initial,table,steps]","offline":["replay","GROUP_DIR"],"ci":["suite"],
+            "authority":[],"retry":false,"current":null
+        })),
         ("pq_floor", [rows]) => crate::checkpoint::batch(rows, compare, b"01234567"),
-        ("pq_floor_trace", [initial, table, steps]) => trace(initial, table, steps),
+        ("pq_floor_trace", [initial, table, steps]) => {
+            Trace::parse(initial, table, steps)?.view(Engine::Lowered)
+        }
         _ => Err((27, 0)),
     }
 }

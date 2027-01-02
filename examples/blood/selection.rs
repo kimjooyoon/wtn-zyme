@@ -1,0 +1,163 @@
+use super::*;
+
+pub const ARMS: [&str; 4] = ["wtn", "lowered", "folded", "consecutive"];
+pub const PAIRS: usize = 31;
+pub const BLOCKS: usize = 2;
+pub const COUNT: usize = ARMS.len();
+
+#[derive(Clone, Default)]
+pub struct Series {
+    pub times: [[u64; PAIRS]; BLOCKS],
+    pub first: u64,
+    pub peak: usize,
+}
+
+#[derive(Clone, Copy)]
+struct Summary {
+    q: [[u64; 3]; BLOCKS],
+    first: u64,
+    peak: usize,
+    independent: bool,
+}
+
+fn quantiles(mut row: [u64; PAIRS]) -> [u64; 3] {
+    row.sort_unstable();
+    [
+        row[PAIRS / 2],
+        row[(95 * PAIRS).div_ceil(100) - 1],
+        row[PAIRS - 1],
+    ]
+}
+
+fn near(a: u64, b: u64) -> bool {
+    u128::from(a.max(b)) * 100 <= u128::from(a.min(b)) * 103
+}
+
+impl Summary {
+    fn stable(self) -> bool {
+        self.independent
+            && self.q.iter().all(|q| near(q[0], q[1]))
+            && (0..2).all(|i| near(self.q[0][i], self.q[1][i]))
+    }
+    fn rank(self) -> (u64, u64, u64) {
+        let [p50, p95, max] = [0, 1, 2].map(|i| self.q[0][i].max(self.q[1][i]));
+        (p95, p50, max)
+    }
+    fn hold(self, base: Self) -> Option<&'static str> {
+        if !self.independent || !base.independent {
+            return Some("duplicate");
+        }
+        if !self.stable() || !base.stable() {
+            return Some("spread");
+        }
+        if self.first > base.first {
+            return Some("first");
+        }
+        if self.peak > base.peak {
+            return Some("heap");
+        }
+        if (0..2).any(|k| {
+            self.q[0][k].max(self.q[1][k]) as u128 * 100
+                >= base.q[0][k].min(base.q[1][k]) as u128 * 97
+        }) {
+            return Some("gain");
+        }
+        if self.q.iter().zip(base.q).any(|(q, r)| q[2] > r[2]) {
+            return Some("tail");
+        }
+        None
+    }
+}
+
+pub fn select(series: &[Series; COUNT]) -> Result<(usize, Value)> {
+    if series
+        .iter()
+        .any(|s| s.first == 0 || s.times.iter().any(|r| r.contains(&0)))
+    {
+        return Err("clock".into());
+    }
+    let stats = series.each_ref().map(|s| Summary {
+        q: s.times.map(quantiles),
+        first: s.first,
+        peak: s.peak,
+        independent: s.times[0] != s.times[1],
+    });
+    let wtn = stats[0];
+    let mut selected = 1;
+    let mut rows = vec![];
+    for (i, row) in stats.iter().enumerate() {
+        let hold = if i > 1 {
+            row.hold(stats[1]).or_else(|| row.hold(wtn))
+        } else {
+            None
+        };
+        if i > 1 && hold.is_none() && row.rank() < stats[selected].rank() {
+            selected = i;
+        }
+        let speed = if i == 0 {
+            None
+        } else {
+            Some((0..BLOCKS).all(|k| row.q[k][1] <= wtn.q[k][1] / 1000))
+        };
+        rows.push(
+            json!({"arm":ARMS[i],"first_ns":row.first,"p50_p95_max_ns":row.q,
+            "stable":row.stable(),"hold":hold,"peak_increment_B":row.peak,
+            "p95_1000x":speed,"samples_ns":series[i].times}),
+        );
+    }
+    Ok((selected, Value::Array(rows)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn input() -> [Series; COUNT] {
+        [5100, 7000, 3000, 2000].map(|n| {
+            let mut s = Series {
+                times: [[n; PAIRS]; 2],
+                first: n,
+                peak: 0,
+            };
+            s.times[1][0] += 1;
+            s
+        })
+    }
+
+    #[test]
+    fn choose_only_for_independent_consistent_improvements() {
+        assert_eq!(select(&input()).unwrap().0, 3);
+        for (i, key) in ["duplicate", "spread", "first", "heap", "gain", "tail"]
+            .iter()
+            .enumerate()
+        {
+            let mut a = input();
+            match i {
+                0 => a[3].times[1] = a[3].times[0],
+                1 => a[3].times[1] = [2500; PAIRS],
+                2 => a[3].first = 5101,
+                3 => a[3].peak = 1,
+                4 => a[3].times = [[5000; PAIRS], [5001; PAIRS]],
+                _ => a[3].times[1][2] = 8000,
+            }
+            let (picked, rows) = select(&a).unwrap();
+            assert_eq!(picked, 2);
+            assert_eq!(rows[3]["hold"], *key);
+        }
+        let mut a = input();
+        a[0].times[0] = a[0].times[1];
+        assert_eq!(select(&a).unwrap().0, 1);
+        a[1].times[1][0] = 0;
+        assert!(select(&a).is_err())
+    }
+
+    #[test]
+    fn thousandfold_needs_both_paired_tails() {
+        let mut a = input();
+        a[0].times = [[2_000_000; PAIRS]; 2];
+        a[0].times[0][0] += 1;
+        assert_eq!(select(&a).unwrap().1[3]["p95_1000x"], true);
+        a[0].times[1] = [1_999_999; PAIRS];
+        assert_eq!(select(&a).unwrap().1[3]["p95_1000x"], false);
+    }
+}

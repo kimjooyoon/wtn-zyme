@@ -11,7 +11,9 @@ use std::{
 
 mod catalog;
 mod evidence;
+mod ordered;
 mod price;
+mod selection;
 #[cfg(test)]
 mod tests;
 use catalog::{Catalog, name, source};
@@ -267,6 +269,11 @@ fn replay(base: &Path, path: &Path, pin: &str) -> Result<Value> {
 fn dispatch() -> Result<Value> {
     let args = env::args().skip(1).collect::<Vec<_>>();
     match args.as_slice() {
+        [op, mode, rest @ ..] if op == "ordered" => ordered::run(
+            &env::current_dir()?.join(env::var("ZYME_BLOOD_STAGE")?),
+            mode,
+            rest,
+        ),
         [op] if op == "price" => price::generate(&PathBuf::from(env::var("ZYME_BLOOD_STAGE")?)),
         [] => Ok(Catalog::load(None)?.graph()),
         [op, path, pin, term, offset] if op == "roots" => {

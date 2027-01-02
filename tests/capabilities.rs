@@ -12,6 +12,8 @@ mod custody;
 mod cutover;
 #[path = "capabilities/floor.rs"]
 mod floor;
+#[path = "capabilities/floor_trace.rs"]
+mod floor_trace;
 #[path = "capabilities/handover.rs"]
 mod handover;
 #[path = "capabilities/rekey.rs"]

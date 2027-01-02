@@ -4,7 +4,7 @@ use sha2::{Digest, Sha256};
 use wtn_zyme::{Agent, compile, floor};
 
 #[path = "../original/floor.rs"]
-mod reference;
+pub(super) mod reference;
 
 #[test]
 fn locked_floor_compares_original_kernel_and_lowered_decisions() {

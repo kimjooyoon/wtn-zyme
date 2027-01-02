@@ -16,3 +16,11 @@ for unit in Book Transitions Assets Trace Bounds Frame Projection Commit Compact
     lean "$toolchain" -DwarningAsError=true -R proof/ledger -o "$out/$unit.olean" "proof/ledger/$unit.lean"
 done
 ZYME="$ZYME" "$ZYME_EVIDENCE" 6 "$out"
+if [ "${GITHUB_ACTIONS:-}" = true ]; then
+    mkdir -p target/evidence
+    (
+        unset GH_TOKEN GITHUB_TOKEN
+        BLOOD_FETCH=1 sh ci/blood/check.sh ordered suite </dev/null
+    ) >"$out/ordered"
+    mv "$out/ordered" target/evidence/floor-trace.json
+fi

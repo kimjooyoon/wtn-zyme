@@ -6,6 +6,9 @@ unset LEAN_PATH LEAN_SRC_PATH
 case "$#:${1:-}" in
     3:replay) scope=replay ;;
     1:replay|2:replay) exit 2 ;;
+    1:ordered) scope=ordered; mode=one ;;
+    2:ordered) test "$2" = suite; scope=ordered; mode=suite ;;
+    3:ordered) test "$2" = replay; scope=ordered-replay; mode=one ;;
     1:*|2:*) scope=$1 ;;
     *) exit 2 ;;
 esac
@@ -14,6 +17,14 @@ stage=$(cd "$stage" && pwd -P)
 trap 'rm -r "$stage"' EXIT
 export ZYME_BLOOD_STAGE="$stage"
 sh ci/blood/tools.sh "$stage" "$scope" >&2
+if test "$scope" = ordered || test "$scope" = ordered-replay; then
+    if test "$(uname -s)" = Darwin; then
+        export CARGO_PROFILE_RELEASE_STRIP=${CARGO_PROFILE_RELEASE_STRIP:-none}
+    fi
+    if test "$scope" = ordered; then set --; else set -- "$3"; fi
+    cargo run --offline --quiet --locked --release --example blood -- ordered "$mode" "$@"
+    exit
+fi
 if test "$scope" = replay; then
     cargo run --offline --quiet --locked --example blood -- replay "$2" "$3"
     exit

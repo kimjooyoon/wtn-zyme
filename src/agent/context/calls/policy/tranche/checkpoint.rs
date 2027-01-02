@@ -121,6 +121,37 @@ pub(super) fn attach(g: &mut Graph) -> R<()> {
     g.link(trace.key, Uses, floor_ir.key)?;
     g.link(floor_ir.key, Uses, "compile")?;
     g.link(floor.key, MeasuredBy, cost)?;
+    let ordered = "checkpoint.trace_cost";
+    g.add(2342,ordered,Contract,"pq_floor_ir 3 ordered trace WTN folded consecutive reads same-input candidate selection no promotion")?;
+    g.link(trace.key, MeasuredBy, ordered)?;
+    g.link(ordered, Uses, blood)?;
+    g.link(ordered, Uses, floor_ir.key)?;
+    g.link(ordered, Excludes, "retry_uncertain_write")?;
+    for (id, path) in [
+        (2343, "proof/floortrace/Serial.lean"),
+        (2344, "tests/original/trace.rs"),
+        (2345, "tests/capabilities/floor_trace.rs"),
+        (2346, "examples/blood/ordered.rs"),
+        (2347, "examples/blood/selection.rs"),
+    ] {
+        g.add(
+            id,
+            path,
+            Check,
+            "same locked trace and stop on uncertain write",
+        )?;
+        g.link(ordered, CheckedBy, path)?;
+        g.link(trace.key, CheckedBy, path)?;
+    }
+    for path in [
+        "proof/ledger/check.sh",
+        "ci/blood/check.sh",
+        "ci/blood/tools.sh",
+        "examples/blood/main.rs",
+        "proof/ledger/floor.smt2",
+    ] {
+        g.link(ordered, CheckedBy, path)?;
+    }
     let candidate = "checkpoint_folded";
     g.add(
         2292,
